@@ -338,3 +338,49 @@ def test_only_the_release_decision_carries_an_output_contract(
 
 def test_every_check_of_the_interface_is_covered(engine: CedarPolicyEngine) -> None:
     assert {c.value for c in PolicyCheck} <= set(engine.cedar_text.replace('"', " ").split())
+
+
+class _ErroredAllow:
+    """What cedarpy returns when a forbid failed to evaluate and was skipped."""
+
+    def __init__(self, reasons: list[str]) -> None:
+        import cedarpy
+
+        self.decision = cedarpy.Decision.Allow
+        self.allowed = True
+
+        class Diagnostics:
+            pass
+
+        self.diagnostics = Diagnostics()
+        self.diagnostics.reasons = reasons  # type: ignore[attr-defined]
+        self.diagnostics.errors = ["error while evaluating policy `policy0`"]  # type: ignore[attr-defined]
+
+
+def test_an_evaluation_error_denies_even_when_cedar_says_allow(
+    engine: CedarPolicyEngine, analyst: TrustedContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A forbid that errors is skipped by Cedar; the engine must not trust the resulting allow."""
+    import cedarpy
+
+    permit_index = next(
+        i
+        for i, s in enumerate(engine._statements)
+        if s.document.id == "financial_reporting_v1" and s.check is PolicyCheck.EXECUTION
+    )
+    monkeypatch.setattr(
+        cedarpy, "is_authorized", lambda *a, **k: _ErroredAllow([f"policy{permit_index}"])
+    )
+    decision = engine.allow_execution(analyst, CAP)
+    assert (decision.allowed, decision.reason) == (False, ReasonCode.GUARD_UNAVAILABLE)
+
+
+def test_an_unknown_policy_id_in_cedars_answer_denies(
+    engine: CedarPolicyEngine, analyst: TrustedContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import cedarpy
+
+    result = _ErroredAllow(["policy999"])
+    result.diagnostics.errors = []  # type: ignore[attr-defined]
+    monkeypatch.setattr(cedarpy, "is_authorized", lambda *a, **k: result)
+    assert not engine.allow_execution(analyst, CAP).allowed

@@ -110,10 +110,17 @@ def test_protected_data_is_read_only_by_the_registered_aggregate() -> None:
         )
     )
     assert readers == [
+        "cli.py",  # operator command that loads the synthetic dataset, as pel_migrator only
         "db/migrations/versions/0001_initial.py",
         "runtime/aggregate.py",
         "runtime/postgres_finance.py",
     ]
+
+
+def test_the_gateway_never_imports_the_operator_cli() -> None:
+    for path in sorted(SRC.rglob("*.py")):
+        if path.name != "cli.py":
+            assert "pel_core.cli" not in path.read_text(), path.relative_to(SRC)
 
 
 def test_no_sql_is_built_from_strings_at_runtime() -> None:
@@ -123,3 +130,12 @@ def test_no_sql_is_built_from_strings_at_runtime() -> None:
         for needle in ('text(f"', "text(f'", 'execute(f"', "execute(f'", ".format(", "% ("):
             if needle in source and "migrations" not in path.parts:
                 raise AssertionError(f"{needle!r} in {path.relative_to(SRC)}")
+
+
+def test_the_sdk_resource_check_stays_on_in_real_mode() -> None:
+    """Second audience check, after JwtVerifier's: the SDK refuses tokens for another resource."""
+    source = (SRC / "gateway" / "app.py").read_text()
+    assert "validate_token_resource=True" in source
+    assert "validate_token_resource=False" not in source
+    transport = (SRC / "identity" / "transport.py").read_text()
+    assert "resource=self._resource" in transport

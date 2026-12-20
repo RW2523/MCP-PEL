@@ -40,6 +40,8 @@ def base_env(tmp_path: Path, port: int, **overrides: str) -> dict[str, str]:
     env["PEL_PORT"] = str(port)
     env["PEL_DEV_TOKEN_FILE"] = str(tmp_path / "run" / "dev-tokens.json")
     env["PEL_POLICY_DIR"] = str(Path(__file__).resolve().parents[2] / "policies")
+    # Real mode must fail closed here: the receipt key it needs does not exist.
+    env["PEL_RECEIPT_KEY_FILE"] = str(tmp_path / "missing" / "receipt-ed25519.pem")
     env.update(overrides)
     return env
 
