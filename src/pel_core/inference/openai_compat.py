@@ -1,0 +1,94 @@
+"""An OpenAI-compatible chat endpoint (vLLM, SGLang, llama.cpp server, Ollama) on loopback.
+
+Status: mock-tested only. No model server has been started for MCP-PEL; starting one needs
+operator approval (CLAUDE.md). The base URL must be ``http://127.0.0.1:<port>/v1``: the planning
+model is a private backend, never a remote service, and strict-local mode has no fallback.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections.abc import Mapping
+from typing import Any
+
+import httpx2
+
+from pel_core.inference.contracts import InferenceError, StructuredRequest, StructuredResult
+from pel_core.schemas.errors import ErrorCode
+
+_LOOPBACK_BASE = re.compile(r"^http://127\.0\.0\.1:(\d{2,5})/v1$")
+MAX_RESPONSE_BYTES = 256 * 1024
+
+
+class OpenAICompatibleBackend:
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        served_model: str,
+        extra_body: Mapping[str, Any] | None = None,
+        transport: httpx2.BaseTransport | None = None,
+    ) -> None:
+        match = _LOOPBACK_BASE.fullmatch(base_url)
+        if match is None or not 1024 <= int(match.group(1)) <= 65535:
+            raise ValueError("the planning backend must be http://127.0.0.1:<port>/v1")
+        self._base_url = base_url
+        self._served_model = served_model
+        self._extra_body = dict(extra_body or {})
+        self._transport = transport
+
+    @property
+    def model_id(self) -> str:
+        return self._served_model
+
+    def generate_structured(self, request: StructuredRequest) -> StructuredResult:
+        body: dict[str, Any] = {
+            **self._extra_body,
+            "model": self._served_model,
+            "messages": [m.model_dump() for m in request.messages],
+            "max_tokens": request.max_output_tokens,
+            "temperature": request.temperature,
+            "stream": False,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": request.schema_name,
+                    "schema": request.output_schema,
+                    "strict": True,
+                },
+            },
+        }
+        started = time.monotonic()
+        try:
+            with httpx2.Client(
+                transport=self._transport, timeout=request.timeout_seconds, follow_redirects=False
+            ) as http:
+                response = http.post(f"{self._base_url}/chat/completions", json=body)
+        except httpx2.TimeoutException:
+            raise InferenceError(ErrorCode.TIMEOUT) from None
+        except httpx2.HTTPError:
+            raise InferenceError(ErrorCode.BACKEND_UNHEALTHY) from None
+        latency = time.monotonic() - started
+        if response.status_code != 200 or len(response.content) > MAX_RESPONSE_BYTES:
+            raise InferenceError(ErrorCode.BACKEND_UNHEALTHY)
+        try:
+            payload = response.json()
+            text = payload["choices"][0]["message"]["content"]
+            usage = payload.get("usage") or {}
+        except (ValueError, KeyError, IndexError, TypeError):
+            raise InferenceError(ErrorCode.BACKEND_UNHEALTHY) from None
+        content: dict[str, Any] | None
+        try:
+            parsed = json.loads(text) if isinstance(text, str) else None
+            content = parsed if isinstance(parsed, dict) else None
+        except ValueError:
+            content = None
+        return StructuredResult(
+            content=content,
+            model_id=self._served_model,
+            latency_seconds=latency,
+            prompt_tokens=usage.get("prompt_tokens"),
+            completion_tokens=usage.get("completion_tokens"),
+        )

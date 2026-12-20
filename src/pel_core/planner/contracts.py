@@ -1,0 +1,60 @@
+"""What the planning model is asked to produce. Its output is untrusted input."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from typing import Annotated, Any
+
+from pydantic import Field
+
+from pel_core.schemas import Contract
+
+MAX_STEPS = 6
+
+
+class Intent(StrEnum):
+    """Intent classification. The model's label decides nothing on its own."""
+
+    PRIVATE_AGGREGATE = "private_aggregate"
+    CAPABILITY_QUESTION = "capability_question"
+    OUT_OF_SCOPE = "out_of_scope"
+    NOT_PERMITTED = "not_permitted"
+
+
+class PlanStep(Contract):
+    model_config = Contract.model_config | {"strict": False}
+
+    capability: Annotated[str, Field(max_length=64)]
+    arguments: dict[str, Any]
+
+
+class PlanProposal(Contract):
+    model_config = Contract.model_config | {"strict": False}
+
+    intent: Intent
+    steps: Annotated[list[PlanStep], Field(max_length=MAX_STEPS)]
+
+
+def proposal_schema() -> dict[str, Any]:
+    """The JSON Schema given to the model for guided decoding. Kept flat and closed."""
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["intent", "steps"],
+        "properties": {
+            "intent": {"type": "string", "enum": [i.value for i in Intent]},
+            "steps": {
+                "type": "array",
+                "maxItems": MAX_STEPS,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["capability", "arguments"],
+                    "properties": {
+                        "capability": {"type": "string", "maxLength": 64},
+                        "arguments": {"type": "object"},
+                    },
+                },
+            },
+        },
+    }
