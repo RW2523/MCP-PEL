@@ -1,6 +1,7 @@
 # ADR-0006: Storage and durable job queue
 
-Status: Proposed — implemented in P2 (metadata) and P3 (jobs)
+Status: Accepted for P2 (PostgreSQL image download approved by the owner on 2026-12-20).
+Jobs follow in P3.
 
 ## Context
 

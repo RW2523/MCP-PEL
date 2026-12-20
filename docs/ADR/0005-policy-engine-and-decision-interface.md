@@ -1,6 +1,7 @@
 # ADR-0005: Policy engine and decision interface
 
-Status: Decision interface accepted (P0). Engine proposed — owner decision D3, needed before P2.
+Status: Interface accepted (P0). Engine accepted by the owner on 2026-12-20 (decision D3:
+Cedar via `cedarpy`). Being implemented in P2.
 
 ## Context
 

@@ -1,7 +1,7 @@
 # MCP-PEL — phase-by-phase build and test plan
 
 Written 2026-12-20 from `docs/IMPLEMENTATION_BLUEPRINT.md` v1.0 and `CLAUDE.md`.
-**P0 is complete. P1 is complete except the manual Mac test (A12). P2–P9 are proposed.** Current state of every phase and adapter is in `docs/STATUS.md`.
+**P0 is complete. P1 is complete except the manual Mac test (A12). P2 is in progress (decisions D2–D4 made 2026-12-20). P3–P9 are proposed.** Current state of every phase and adapter is in `docs/STATUS.md`.
 
 ## 1. What we are building
 
@@ -181,6 +181,23 @@ mcp-pel/
 - Audit chain: an edited row is detected. Log scan finds no payloads, prompts or tokens.
 
 **Approval gates.** Pull Postgres and IdP images; where the signing key lives; binding the private interface.
+
+**Build order (written 2026-12-20, after decisions D2–D4).** One commit or more per slice; each
+slice ends with `make check` green.
+
+| Slice | What | Acceptance | Main risk |
+|---|---|---|---|
+| P2.1 | Compose stack: PostgreSQL 18.7 and Keycloak 26.8.3, pinned by digest, published on `127.0.0.1` only, generated passwords in `~/.config/mcp-pel/secrets/` | Both healthy; nothing listening beyond loopback; EchoMind containers untouched | Port or name clash with existing workloads |
+| P2.2 | Alembic schema and registries: tenants, users, roles, clients/devices, grants with revocation, resources, policy versions, disclosure events, receipts, audit | Migrations up and down; synthetic finance data in its own schema; the query role can read only that table, only through one view | Role grants too broad |
+| P2.3 | Cedar engine: policy files validated by schema, compiled to Cedar, deny overrides allow | P1 policy tests pass against Cedar; forbid beats permit; unknown or malformed policy means deny | Cedar semantics differ from the P1 table |
+| P2.4 | Keycloak realm (synthetic users, one client per enrolled device), JWT validation, protected-resource metadata, server-side identity from the registry | Identity matrix: unregistered client, wrong audience, wrong issuer, expired, revoked grant, unenrolled device, spoofed headers all rejected | Audience handling in Keycloak; clock skew |
+| P2.5 | Disclosure ledger: per principal, resource, purpose, recipient and grant window; symmetric-difference check against earlier cohorts; budget; atomic reserve under a row lock | Cohort minus one denied; budget not reset by retry or new session; N parallel releases against a budget of one gives exactly one | Lock ordering, deadlocks |
+| P2.6 | Ed25519 receipts over canonical JSON; hash-chained audit written in the same transaction as the release | Verify passes; a changed byte, unknown key or wrong response fails; an edited audit row is found | Canonical form drifting from RFC 8785 |
+| P2.7 | Real-mode gateway on these parts; P1 tests rerun against it | Real mode starts with no test switch; every P1 acceptance test still passes | Two code paths drifting apart |
+| P2.8 | TLS and bind to the tailnet interface | Asked for separately (ADR-0003): needs a certificate decision and a bind approval | — |
+
+Synthetic data only throughout. Real mode in P2 means no test shortcuts on the security path; it
+does not mean real data.
 
 **Exit gate.** Goals G01, G04, G05 evidenced on synthetic data.
 

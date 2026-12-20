@@ -1,7 +1,7 @@
 # ADR-0004: Identity provider and token model
 
-Status: Proposed — owner decision D4, needed before P2. The test-mode rule below is accepted and
-enforced in P0.
+Status: Accepted by the owner on 2026-12-20 (decision D4: Keycloak; no existing identity
+provider to reuse). Being implemented in P2.
 
 ## Context
 

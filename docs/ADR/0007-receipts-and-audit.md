@@ -1,6 +1,7 @@
 # ADR-0007: Signed receipts and audit log
 
-Status: Proposed — P2
+Status: Accepted for P2. Signing-key location decided by the owner on 2026-12-20: an
+owner-only file outside the repository.
 
 ## Context
 
@@ -35,4 +36,6 @@ and not signed; `receipt_id` in a release is always `null` until P2.
 
 ## Consequences
 
-Where the signing key lives and who can read it is an operator decision at the start of P2.
+The P2 key is an Ed25519 private key in `~/.config/mcp-pel/keys/`, mode 600, owned by the user
+that runs the gateway, outside the repository. Anyone with that account can sign receipts, so
+moving the key to a hardware token or secret manager is a P9 task.

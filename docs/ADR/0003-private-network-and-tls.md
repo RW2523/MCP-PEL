@@ -1,6 +1,7 @@
 # ADR-0003: Private network path and TLS
 
-Status: Proposed — owner decision D2, needed before P2
+Status: Accepted by the owner on 2026-12-20 (decision D2: Tailscale with TLS on top). The
+bind to the tailnet interface is a separate operator approval and has not been done.
 
 ## Context
 
@@ -10,7 +11,7 @@ alternative. On this Spark, Tailscale is already installed and active; WireGuard
 installed. The preflight shows three services already listening on all interfaces (22, 3389 and
 28734), which are outside this project.
 
-## Proposed decision
+## Decision
 
 - P1: the gateway binds to loopback only. The Mac reaches it through an SSH port-forward. No new
   listening port, no firewall change.
@@ -25,6 +26,13 @@ installed. The preflight shows three services already listening on all interface
 
 WireGuard configured by hand: no third-party coordination service, but needs a privileged install
 and firewall changes on this host, which require explicit operator approval.
+
+## Found while starting P2
+
+`tailscale status` on the Spark reports no certificate domains, so Tailscale's own HTTPS
+certificates are not enabled for this tailnet. TLS therefore needs either that feature switched
+on in the tailnet admin console (an owner action) or a private certificate authority for this
+project, whose key is a new secret. That choice is asked for before the bind, not made silently.
 
 ## Consequences
 
