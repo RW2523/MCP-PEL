@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import json
+from collections.abc import Iterable, Sequence
 
 from pel_core.inference import InferenceBackend, InferenceError
 from pel_core.planner.contracts import Intent, PlanProposal, PlanStep, proposal_schema
-from pel_core.planner.prompt import planning_request
+from pel_core.planner.interpret import (
+    InterpretationCheck,
+    check_interpretation,
+    interpretation_request,
+)
+from pel_core.planner.prompt import Observation, planning_request
 from pel_core.planner.validate import PlanOutcome, Rejection, ValidatedStep, validate_proposal
 from pel_core.runtime.aggregate import AggregateRequest
 from pel_core.schemas import CapabilityDefinition, Contract
@@ -23,27 +29,63 @@ INPUT_MODELS: dict[str, type[Contract]] = {
 
 
 def propose(
-    backend: InferenceBackend, user_request: str, visible: Iterable[CapabilityDefinition]
+    backend: InferenceBackend,
+    user_request: str,
+    visible: Iterable[CapabilityDefinition],
+    observations: Sequence[Observation] = (),
+    *,
+    max_output_tokens: int = 1024,
 ) -> PlanOutcome:
-    """Ask the model for a plan over the caller's visible capabilities and validate it."""
+    """Ask the model for a plan over the caller's visible capabilities and validate it.
+
+    ``observations`` makes this a replanning round. A step identical to one that was denied is
+    removed from the validated plan even if the model proposes it again: a denial is final.
+    """
     capabilities = tuple(visible)
     try:
-        result = backend.generate_structured(planning_request(user_request, capabilities))
+        request = planning_request(
+            user_request,
+            capabilities,
+            observations=observations,
+            max_output_tokens=max_output_tokens,
+        )
+        result = backend.generate_structured(request)
     except InferenceError:
         return PlanOutcome(None, (), Rejection.NOT_A_PROPOSAL)
-    return validate_proposal(
+    outcome = validate_proposal(
         result.content, visible={c.name for c in capabilities}, input_models=INPUT_MODELS
     )
+    return drop_denied_retries(outcome, observations)
+
+
+def _key(capability: str, arguments: object) -> str:
+    return json.dumps({"c": capability, "a": arguments}, sort_keys=True)
+
+
+def drop_denied_retries(outcome: PlanOutcome, observations: Sequence[Observation]) -> PlanOutcome:
+    """Remove steps identical to ones that were denied. Deterministic; does not trust the model."""
+    denied = {
+        _key(o.capability, o.arguments)
+        for o in observations
+        if o.outcome in ("POLICY_DENIED", "RELEASE_DENIED")
+    }
+    kept = tuple(s for s in outcome.steps if _key(s.capability, s.arguments) not in denied)
+    return PlanOutcome(outcome.intent, kept, outcome.rejection)
 
 
 __all__ = [
     "INPUT_MODELS",
     "Intent",
+    "InterpretationCheck",
+    "Observation",
     "PlanOutcome",
     "PlanProposal",
     "PlanStep",
     "Rejection",
     "ValidatedStep",
+    "check_interpretation",
+    "drop_denied_retries",
+    "interpretation_request",
     "planning_request",
     "proposal_schema",
     "propose",

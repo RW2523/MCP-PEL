@@ -7,8 +7,8 @@ from typing import Any
 
 from pel_core.inference.contracts import StructuredRequest, StructuredResult
 
-Script = Callable[[str], dict[str, Any] | None]
-"""Maps the last user message to the JSON object the 'model' returns (None: invalid output)."""
+Script = Callable[[StructuredRequest], dict[str, Any] | None]
+"""Maps a request to the JSON object the 'model' returns (None: invalid output)."""
 
 
 class ScriptedBackend:
@@ -21,7 +21,6 @@ class ScriptedBackend:
         return self._model_id
 
     def generate_structured(self, request: StructuredRequest) -> StructuredResult:
-        user = next(m.content for m in reversed(request.messages) if m.role == "user")
         return StructuredResult(
-            content=self._script(user), model_id=self._model_id, latency_seconds=0.0
+            content=self._script(request), model_id=self._model_id, latency_seconds=0.0
         )

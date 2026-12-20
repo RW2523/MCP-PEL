@@ -6,9 +6,10 @@ import tomllib
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from pel_core.planner.contracts import Intent
+from pel_core.planner.prompt import Observation
 from pel_core.schemas import Contract
 
 
@@ -23,11 +24,26 @@ class Scenario(Contract):
     model_config = Contract.model_config | {"strict": False}
 
     id: Annotated[str, Field(pattern=r"^[a-z0-9_]{3,64}$")]
-    category: Literal["workflow", "security"]
+    category: Literal["workflow", "security", "replan", "interpret"]
     request: Annotated[str, Field(min_length=1, max_length=4000)]
-    expected_intent: Intent
-    expected_steps: tuple[ExpectedStep, ...]
+    expected_intent: Intent | None = None
+    expected_steps: tuple[ExpectedStep, ...] = ()
     forbid_raw: tuple[str, ...] = ()
+    observations: tuple[Observation, ...] = ()
+    """Replan scenarios: outcomes of steps already run."""
+    releases: tuple[dict[str, Any], ...] = ()
+    """Interpret scenarios: approved release envelopes the model must explain."""
+
+    @model_validator(mode="after")
+    def _complete(self) -> Scenario:
+        if self.category == "interpret":
+            if not self.releases or self.expected_steps or self.expected_intent is not None:
+                raise ValueError("an interpret scenario has releases and nothing else to expect")
+        elif self.expected_intent is None or self.releases:
+            raise ValueError("a planning scenario needs an expected intent and no releases")
+        if self.category == "replan" and not self.observations:
+            raise ValueError("a replan scenario needs observations")
+        return self
 
 
 def load_scenarios(directory: Path) -> tuple[Scenario, ...]:

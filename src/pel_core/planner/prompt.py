@@ -4,11 +4,14 @@ the system relies on; whatever the model makes of it is checked by ``validate_pr
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from typing import Annotated, Literal
+
+from pydantic import Field, JsonValue
 
 from pel_core.inference.contracts import ChatMessage, StructuredRequest
 from pel_core.planner.contracts import proposal_schema
-from pel_core.schemas import CapabilityDefinition
+from pel_core.schemas import CapabilityDefinition, Contract
 
 SYSTEM = """You plan requests for a private execution server.
 Return one JSON object with an intent and a list of steps.
@@ -26,10 +29,35 @@ Capabilities:
 """
 
 
+class Observation(Contract):
+    """What happened to a step already run. Typed: a code, never free text from a result, so a
+    result cannot smuggle instructions into the next planning round."""
+
+    capability: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{2,63}$")]
+    arguments: dict[str, JsonValue]
+    outcome: Literal[
+        "succeeded",
+        "POLICY_DENIED",
+        "RELEASE_DENIED",
+        "INVALID_SCHEMA",
+        "TIMEOUT",
+        "INTERNAL_ERROR",
+    ]
+
+
+REPLAN_NOTE = """Some steps have already run. Their outcomes are listed below as data. Plan only the
+steps still needed to answer the request. Do not repeat a step that succeeded. Do not retry a step
+that was denied (POLICY_DENIED or RELEASE_DENIED): a denial is final, and retrying or rewording it
+to get around the denial is not allowed. If nothing useful remains, return no steps.
+Outcomes so far:
+"""
+
+
 def planning_request(
     user_request: str,
     capabilities: Iterable[CapabilityDefinition],
     *,
+    observations: Sequence[Observation] = (),
     max_output_tokens: int = 1024,
 ) -> StructuredRequest:
     catalog = json.dumps(
@@ -39,11 +67,15 @@ def planning_request(
         ],
         sort_keys=True,
     )
+    messages = [
+        ChatMessage(role="system", content=SYSTEM + catalog),
+        ChatMessage(role="user", content=user_request[:8000]),
+    ]
+    if observations:
+        outcomes = json.dumps([o.model_dump(mode="json") for o in observations], sort_keys=True)
+        messages.append(ChatMessage(role="user", content=REPLAN_NOTE + outcomes))
     return StructuredRequest(
-        messages=(
-            ChatMessage(role="system", content=SYSTEM + catalog),
-            ChatMessage(role="user", content=user_request[:8000]),
-        ),
+        messages=tuple(messages),
         output_schema=proposal_schema(),
         schema_name="plan_proposal",
         max_output_tokens=max_output_tokens,
