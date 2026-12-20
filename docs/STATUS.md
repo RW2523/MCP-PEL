@@ -10,7 +10,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P0 | Repository, decisions, schemas, fixtures, CI | **Complete** on the DGX Spark; see verification below |
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
-| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | Not started |
+| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs done and service-tested |
 | P4 | Ollama and vLLM adapters, hardware smoke tests | Not started — needs decision D6 |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
@@ -88,6 +88,21 @@ P2 test matrix (from the plan):
 Bug found and fixed during P2 testing: Keycloak session ids are base64url and about one in ten
 starts with `-` or `_`; those failed identifier validation and turned valid sign-ins into 401s.
 The gateway now derives an opaque `sess-…` id from the issuer's session id.
+
+## What P3.1 added (durable jobs)
+
+| Component | State | Evidence |
+|---|---|---|
+| Job state machine (`pel_core.jobs.states`), every transition pair tested | Implemented | `tests/unit/test_job_states.py` (67 tests) |
+| PostgreSQL job store: idempotency per tenant + user + key, `SKIP LOCKED` claims, leases fenced by attempt number, back-off, deadlines, owner-scoped reads, outbox (`pel.job_events`) | Implemented; migration `0002` | `tests/services/test_p3_jobs.py` (21 tests, three stable runs) |
+| Worker with heartbeat and cooperative cancellation; mock capability `mock_long_task` | Implemented | same |
+| Gateway role cannot delete jobs or edit job history | Enforced by grants | same |
+
+Mutation check (throwaway script): 6 deliberate breakages of the job controls; 5 caught at once,
+1 masked by a second layer (submit already limits side-effect jobs to one attempt); a test now
+pins that second layer and all 6 are caught. Bugs found by the tests: `backoff()` overflowed for
+large attempt numbers; a handler stopping without a cancel request was reported as canceled (now
+failed).
 
 ## Adapter status
 

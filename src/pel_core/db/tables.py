@@ -1,0 +1,51 @@
+"""SQLAlchemy Core descriptions of tables the gateway changes with composed statements.
+
+Used instead of formatting SQL strings: Core builds the statement, values are always bound.
+They mirror the Alembic migrations, which remain the source of truth for the schema.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, Text
+from sqlalchemy.dialects.postgresql import JSONB
+
+metadata = MetaData(schema="pel")
+
+jobs = Table(
+    "jobs",
+    metadata,
+    Column("id", Text, primary_key=True),
+    Column("tenant_id", Text, nullable=False),
+    Column("user_id", Text, nullable=False),
+    Column("agent_id", Text),
+    Column("client_id", Text, nullable=False),
+    Column("grant_id", Text),
+    Column("capability", Text, nullable=False),
+    Column("side_effect", Text, nullable=False),
+    Column("request_digest", String(64), nullable=False),
+    Column("request", JSONB, nullable=False),
+    Column("idempotency_key", Text, nullable=False),
+    Column("state", Text, nullable=False),
+    Column("attempts", Integer, nullable=False),
+    Column("max_attempts", Integer, nullable=False),
+    Column("lease_owner", Text),
+    Column("lease_expires_at", DateTime(timezone=True)),
+    Column("not_before", DateTime(timezone=True), nullable=False),
+    Column("deadline", DateTime(timezone=True), nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    Column("result", JSONB),
+    Column("error_code", Text),
+)
+
+job_events = Table(
+    "job_events",
+    metadata,
+    Column("seq", Integer, primary_key=True),
+    Column("job_id", Text, nullable=False),
+    Column("at", DateTime(timezone=True), nullable=False),
+    Column("from_state", Text),
+    Column("to_state", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("delivered_at", DateTime(timezone=True)),
+)

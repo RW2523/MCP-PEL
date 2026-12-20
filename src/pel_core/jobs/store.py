@@ -1,0 +1,362 @@
+"""Durable jobs in PostgreSQL (blueprint 13.3).
+
+Every state change is one conditional UPDATE plus one outbox row in the same transaction, guarded
+by the state machine. Workers hold a lease; ``attempts`` is the fencing token, so a worker whose
+lease expired cannot complete a job that another worker has since claimed. Times come from the
+injected clock so that leases, back-off and deadlines are testable. Statements are composed with
+SQLAlchemy Core; no SQL is built from strings.
+
+Reads are owner-scoped: a job belonging to someone else is reported exactly like a job that does
+not exist.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import secrets
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import Connection, Engine, and_, insert, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from pel_core.clock import Clock
+from pel_core.db.tables import job_events, jobs
+from pel_core.jobs.states import TERMINAL, JobState, check_transition
+from pel_core.receipts.canonical import canonical_json
+from pel_core.schemas import TrustedContext
+
+MAX_BACKOFF = timedelta(minutes=5)
+_FIELDS = (
+    "id", "tenant_id", "user_id", "agent_id", "capability", "side_effect", "state", "attempts",
+    "max_attempts", "lease_owner", "lease_expires_at", "not_before", "deadline", "request",
+    "result", "error_code",
+)  # fmt: skip
+_SELECTED = tuple(jobs.c[name] for name in _FIELDS)
+
+
+class JobConflict(ValueError):
+    """The idempotency key was already used for a different request."""
+
+
+class StaleLease(RuntimeError):
+    """The job changed underneath the caller (lease expired and reclaimed, or state moved)."""
+
+
+@dataclass(frozen=True)
+class Job:
+    id: str
+    tenant_id: str
+    user_id: str
+    agent_id: str | None
+    capability: str
+    side_effect: str
+    state: JobState
+    attempts: int
+    max_attempts: int
+    lease_owner: str | None
+    lease_expires_at: datetime | None
+    not_before: datetime
+    deadline: datetime
+    request: dict[str, Any]
+    result: dict[str, Any] | None
+    error_code: str | None
+
+    @property
+    def terminal(self) -> bool:
+        return self.state in TERMINAL
+
+
+def _job(row: Any) -> Job:
+    values = {name: row[name] for name in _FIELDS}
+    return Job(**{**values, "state": JobState(values["state"])})
+
+
+def request_digest(capability: str, arguments: Mapping[str, Any]) -> str:
+    return hashlib.sha256(canonical_json({"c": capability, "a": dict(arguments)})).hexdigest()
+
+
+def backoff(attempt: int) -> timedelta:
+    exponent = min(max(attempt - 1, 0), 16)  # 2**16 s already exceeds the cap
+    return min(timedelta(seconds=2**exponent), MAX_BACKOFF)
+
+
+class PostgresJobStore:
+    def __init__(self, engine: Engine, clock: Clock) -> None:
+        self._engine = engine
+        self._clock = clock
+
+    # --- writes inside one transaction -------------------------------------
+
+    def _event(
+        self, db: Connection, job_id: str, old: JobState | None, new: JobState, reason: str
+    ) -> None:
+        db.execute(
+            insert(job_events).values(
+                job_id=job_id,
+                at=self._clock(),
+                from_state=old.value if old else None,
+                to_state=new.value,
+                reason=reason,
+            )
+        )
+
+    def _move(
+        self,
+        db: Connection,
+        job: Job,
+        target: JobState,
+        reason: str,
+        *,
+        fence: tuple[str, int] | None = None,
+        **fields: Any,
+    ) -> Job:
+        """Conditionally move ``job`` to ``target``. Raises StaleLease if the row changed."""
+        check_transition(job.state, target)
+        condition = and_(jobs.c.id == job.id, jobs.c.state == job.state.value)
+        if fence is not None:
+            condition = and_(condition, jobs.c.lease_owner == fence[0], jobs.c.attempts == fence[1])
+        statement = (
+            update(jobs)
+            .where(condition)
+            .values(state=target.value, updated_at=self._clock(), **fields)
+            .returning(*_SELECTED)
+        )
+        row = db.execute(statement).mappings().first()
+        if row is None:
+            raise StaleLease(job.id)
+        self._event(db, job.id, job.state, target, reason)
+        return _job(row)
+
+    def _locked(self, db: Connection, job_id: str) -> Job | None:
+        statement = select(*_SELECTED).where(jobs.c.id == job_id).with_for_update()
+        row = db.execute(statement).mappings().first()
+        return None if row is None else _job(row)
+
+    # --- submission ----------------------------------------------------------
+
+    def submit(
+        self,
+        ctx: TrustedContext,
+        capability: str,
+        arguments: Mapping[str, Any],
+        *,
+        side_effect: str,
+        idempotency_key: str | None = None,
+        timeout: timedelta = timedelta(minutes=10),
+        max_attempts: int = 3,
+    ) -> Job:
+        """Create a queued job, or return the existing one for the same key and request.
+
+        Jobs with side effects get exactly one attempt: they are never retried automatically.
+        """
+        digest = request_digest(capability, arguments)
+        key = idempotency_key or digest
+        now = self._clock()
+        job_id = f"job-{secrets.token_hex(16)}"
+        statement = (
+            pg_insert(jobs)
+            .values(
+                id=job_id,
+                tenant_id=ctx.tenant_id,
+                user_id=ctx.user_id,
+                agent_id=ctx.agent_id,
+                client_id=ctx.client_id,
+                grant_id=ctx.grant_id,
+                capability=capability,
+                side_effect=side_effect,
+                request_digest=digest,
+                request=dict(arguments),
+                idempotency_key=key,
+                state=JobState.QUEUED.value,
+                attempts=0,
+                max_attempts=max_attempts if side_effect == "none" else 1,
+                not_before=now,
+                deadline=now + timeout,
+                created_at=now,
+                updated_at=now,
+            )
+            .on_conflict_do_nothing(index_elements=["tenant_id", "user_id", "idempotency_key"])
+            .returning(*_SELECTED)
+        )
+        with self._engine.begin() as db:
+            row = db.execute(statement).mappings().first()
+            if row is not None:
+                self._event(db, job_id, None, JobState.QUEUED, "submitted")
+                return _job(row)
+            existing = (
+                db.execute(
+                    select(*_SELECTED, jobs.c.request_digest).where(
+                        jobs.c.tenant_id == ctx.tenant_id,
+                        jobs.c.user_id == ctx.user_id,
+                        jobs.c.idempotency_key == key,
+                    )
+                )
+                .mappings()
+                .one()
+            )
+        if existing["request_digest"] != digest:
+            raise JobConflict(key)
+        return _job(existing)
+
+    # --- reads -----------------------------------------------------------------
+
+    def get_for_owner(self, ctx: TrustedContext, job_id: str) -> Job | None:
+        """The job, only if it belongs to this tenant, user and agent; otherwise None."""
+        statement = select(*_SELECTED).where(
+            jobs.c.id == job_id,
+            jobs.c.tenant_id == ctx.tenant_id,
+            jobs.c.user_id == ctx.user_id,
+            jobs.c.agent_id.is_not_distinct_from(ctx.agent_id),
+        )
+        with self._engine.connect() as db:
+            row = db.execute(statement).mappings().first()
+        return None if row is None else _job(row)
+
+    def events(self, job_id: str) -> list[tuple[str | None, str, str]]:
+        statement = (
+            select(job_events.c.from_state, job_events.c.to_state, job_events.c.reason)
+            .where(job_events.c.job_id == job_id)
+            .order_by(job_events.c.seq)
+        )
+        with self._engine.connect() as db:
+            return [(r[0], r[1], r[2]) for r in db.execute(statement)]
+
+    # --- workers ---------------------------------------------------------------
+
+    def claim(self, worker_id: str, capabilities: Sequence[str], lease: timedelta) -> Job | None:
+        now = self._clock()
+        statement = (
+            select(*_SELECTED)
+            .where(
+                jobs.c.state.in_([JobState.QUEUED.value, JobState.RETRY_WAIT.value]),
+                jobs.c.not_before <= now,
+                jobs.c.deadline > now,
+                jobs.c.capability.in_(list(capabilities)),
+            )
+            .order_by(jobs.c.created_at, jobs.c.id)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        with self._engine.begin() as db:
+            row = db.execute(statement).mappings().first()
+            if row is None:
+                return None
+            job = _job(row)
+            return self._move(
+                db,
+                job,
+                JobState.RUNNING,
+                "claimed",
+                lease_owner=worker_id,
+                lease_expires_at=now + lease,
+                attempts=job.attempts + 1,
+            )
+
+    def heartbeat(self, job: Job, worker_id: str, lease: timedelta) -> bool:
+        """Extend the lease. Returns True if cancellation was requested. Raises StaleLease."""
+        now = self._clock()
+        statement = (
+            update(jobs)
+            .where(
+                jobs.c.id == job.id,
+                jobs.c.lease_owner == worker_id,
+                jobs.c.attempts == job.attempts,
+                jobs.c.state.in_([JobState.RUNNING.value, JobState.CANCEL_REQUESTED.value]),
+                jobs.c.lease_expires_at > now,
+            )
+            .values(lease_expires_at=now + lease, updated_at=now)
+            .returning(jobs.c.state)
+        )
+        with self._engine.begin() as db:
+            state = db.execute(statement).scalar_one_or_none()
+        if state is None:
+            raise StaleLease(job.id)
+        return bool(state == JobState.CANCEL_REQUESTED.value)
+
+    def finish(
+        self,
+        job: Job,
+        worker_id: str,
+        outcome: JobState,
+        *,
+        result: Mapping[str, Any] | None = None,
+        error_code: str | None = None,
+    ) -> Job:
+        """Record a worker's final outcome. Fenced: only the current lease holder may do this."""
+        if outcome not in (JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELED):
+            raise ValueError("a worker can only report succeeded, failed or canceled")
+        with self._engine.begin() as db:
+            current = self._locked(db, job.id)
+            if (
+                current is None
+                or current.lease_owner != worker_id
+                or current.attempts != job.attempts
+            ):
+                raise StaleLease(job.id)
+            return self._move(
+                db,
+                current,
+                outcome,
+                outcome.value,
+                fence=(worker_id, job.attempts),
+                lease_owner=None,
+                lease_expires_at=None,
+                result=dict(result) if result is not None else None,
+                error_code=error_code,
+            )
+
+    # --- control -----------------------------------------------------------------
+
+    def request_cancel(self, ctx: TrustedContext, job_id: str) -> Job | None:
+        """Owner-scoped. Queued work is canceled at once; running work is asked to stop."""
+        if self.get_for_owner(ctx, job_id) is None:
+            return None
+        with self._engine.begin() as db:
+            job = self._locked(db, job_id)
+            if job is None or job.terminal or job.state is JobState.CANCEL_REQUESTED:
+                return job
+            if job.state is JobState.RUNNING:
+                return self._move(db, job, JobState.CANCEL_REQUESTED, "cancel_requested")
+            return self._move(db, job, JobState.CANCELED, "canceled_before_start")
+
+    def reconcile(self) -> int:
+        """Recover after crashes: expired leases and passed deadlines. Returns rows changed."""
+        now = self._clock()
+        statement = (
+            select(*_SELECTED)
+            .where(
+                jobs.c.state.not_in([s.value for s in TERMINAL]),
+                or_(
+                    jobs.c.deadline <= now,
+                    and_(jobs.c.lease_owner.is_not(None), jobs.c.lease_expires_at <= now),
+                ),
+            )
+            .with_for_update(skip_locked=True)
+        )
+        changed = 0
+        released = {"lease_owner": None, "lease_expires_at": None}
+        with self._engine.begin() as db:
+            for row in db.execute(statement).mappings().all():
+                job = _job(row)
+                if job.deadline <= now:
+                    self._move(
+                        db, job, JobState.TIMED_OUT, "deadline_passed",
+                        error_code="timeout", **released,
+                    )  # fmt: skip
+                elif job.state is JobState.CANCEL_REQUESTED:
+                    self._move(db, job, JobState.CANCELED, "canceled_worker_lost", **released)
+                elif job.side_effect == "none" and job.attempts < job.max_attempts:
+                    self._move(
+                        db, job, JobState.RETRY_WAIT, "lease_expired_retry",
+                        not_before=now + backoff(job.attempts), **released,
+                    )  # fmt: skip
+                else:
+                    self._move(
+                        db, job, JobState.FAILED, "lease_expired_no_retry",
+                        error_code="worker_lost", **released,
+                    )  # fmt: skip
+                changed += 1
+        return changed

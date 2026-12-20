@@ -14,7 +14,8 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P0 Foundation | done |
 | P1 Synthetic vertical slice | done except A12 (manual Mac test, not run) |
 | P2 Identity, policy, ledger, receipts | **in progress** |
-| P3–P9 | proposed |
+| P3 Registry, lifecycle, jobs, artifacts | **in progress**: P3.1 done |
+| P4–P9 | proposed |
 
 ## P2 slices
 
@@ -41,8 +42,19 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | Step B: Qwen4-35B-A3B-FP8 on vLLM nightly, PEL-Bench | **done 2026-12-20**: every rate 1.0 (effort off and low), p50 1.22 s. Server stopped |
 | Step C: Qwen4-35B-A3B NVFP4 (NVIDIA 46.9 GB, RedHat 65.1 GB) | awaits approval |
 
+## P3 slices
+
+| Slice | State |
+|---|---|
+| P3.1 Durable jobs: state machine, PostgreSQL store with leases and fencing, reconciliation, cancellation, outbox, worker | **done**, service-tested (21 tests, mutation-checked) |
+| P3.2 Job tools reauthorized per call | next |
+| P3.3 Execution grants | proposed |
+| P3.4 Private artifact store | proposed |
+| P3.5 Adapter SDK, manifest, lifecycle, `ensure_ready` | proposed |
+| P3.6 Resource reservations | proposed |
+| P3.7 Worker isolation baseline (ADR-0010) | proposed |
+
 ## Next unfinished task
 
-Make PEL-Bench harder (replanning after a denied step, longer decompositions, result
-interpretation), since both candidates now score 1.0 on v1. Then wire the planner into the gateway.
-Waiting on the owner: step C approval and the TLS decision for P2.8.
+P3.2: `get_job_status`, `cancel_job` and `get_job_result` as MCP tools, each reauthorized on every
+call. Waiting on the owner: step C approval (NVFP4) and the TLS decision for P2.8.

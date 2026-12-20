@@ -89,3 +89,13 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - A recipe's utilization figure assumes nothing else on the machine. On unified memory, add the
   host-side parts (Qwen4's N-gram table) before choosing it.
 - Second loads of large checkpoints are fast from the page cache (57 GB in 29 s).
+
+## P3.1 durable jobs (2026-12-20)
+
+- Use the attempt counter as the fencing token: every worker write is `WHERE lease_owner = me AND
+  attempts = n`. A woken-up stale worker then fails cleanly.
+- Compose dynamic SQL with SQLAlchemy Core (`update(table).where(...).values(...)`) rather than
+  f-strings; it keeps the "no formatted SQL" rule enforceable by a simple test.
+- A database CHECK tying `state` to `lease_owner` catches state bugs the code might miss.
+- Inject the clock into the store and pass times as parameters; then lease expiry, back-off and
+  deadlines are testable without sleeping.

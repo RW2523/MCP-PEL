@@ -158,7 +158,8 @@ def test_migrations_are_at_head(real_settings: Settings) -> None:
         check=True,
         timeout=60,
     )
-    assert "0001 (head)" in result.stdout
+    heads = sorted(Path(REPO, "src/pel_core/db/migrations/versions").glob("0*.py"))
+    assert f"{heads[-1].name[:4]} (head)" in result.stdout
 
 
 # ------------------------------------------------------------------ identity matrix

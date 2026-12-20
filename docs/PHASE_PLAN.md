@@ -221,6 +221,23 @@ does not mean real data.
 
 **Exit gate.** G03 (on mock), G08, and the adapter half of G09.
 
+**Build order (written 2026-12-20, after P2.1–P2.7).** One slice at a time; each ends with
+`make check-all` green and its docs updated.
+
+| Slice | What | Acceptance | Main risk |
+|---|---|---|---|
+| P3.1 | Job state machine (blueprint 13.1) and durable jobs in PostgreSQL: idempotency key per tenant + principal + request digest, claim by lease with `SKIP LOCKED`, heartbeat, reconciliation, cooperative cancellation, outbox of status events | illegal transitions rejected; duplicate submit returns the same job; 2 workers never run one job; a killed worker's job is reclaimed after lease expiry; cancel stops a running mock job | lease timing; double execution |
+| P3.2 | Tools `get_job_status`, `cancel_job`, `get_job_result`, reauthorized on every call (owner, tenant, policy, grant still valid) | another user's job is indistinguishable from a missing one; revoked grant blocks result read | ID enumeration; leaking job existence |
+| P3.3 | Short-lived execution grants (Ed25519, bound to job, capability, tenant, expiry), verified by the worker | expired, altered or other-job grants refused | key handling |
+| P3.4 | Private artifact store outside the repository: atomic temp-to-final writes, opaque owner-bound handles, expiry, orphan cleanup | path traversal impossible; another user's handle refused; partial writes never visible | filesystem races |
+| P3.5 | Adapter SDK contracts, manifest JSON Schema, registry states, lifecycle state machine, `ensure_ready` with per-service lock and leases, mock adapter, shared contract suite | 50 concurrent `ensure_ready` start one instance; contract suite passes on the mock | leak of leases |
+| P3.6 | Resource reservations (mock numbers), admission and release | over-commit refused; reservation reclaimed on crash | accounting drift |
+| P3.7 | Worker isolation baseline (ADR-0010) | profile reviewed; no Docker socket, non-root, no outbound network by default | — |
+
+Planner finding feeding P3: the model should not decide retries. PEL-Bench v2 showed Qwen4 at
+effort off declining to retry a timed-out step; retries of safe idempotent steps are the job
+system's decision (P3.1), reauthorized each time.
+
 ### P4 — Real inference: Ollama, then vLLM (days 19–25)
 
 **Goal.** First real models, on this hardware, behind the same gates. TensorRT-LLM is deferred until a pinned, tested setup exists.
