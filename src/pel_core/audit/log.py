@@ -45,6 +45,7 @@ class AuditEvent(Contract):
     policy_id: Identifier | None = None
     decision_ids: tuple[Identifier, ...] = ()
     release_format: ReleaseFormat | None = None
+    receipt_id: Identifier | None = None
 
 
 class AuditSink(Protocol):

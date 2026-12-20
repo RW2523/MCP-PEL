@@ -8,9 +8,10 @@ department. Nothing a caller sends is ever concatenated into SQL.
 
 from __future__ import annotations
 
+import secrets
 import sqlite3
 import threading
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Protocol
 
 from pydantic import Field
 
@@ -39,14 +40,30 @@ class AggregateRequest(Contract):
 
 
 class PrivateAggregate(Contract):
-    """An intermediate value. It stays inside the boundary; only the release guard reads it."""
+    """An intermediate value. It stays inside the boundary; only the release guard and the
+    disclosure ledger read it."""
 
     cohort_size: Annotated[int, Field(ge=0)]
     total: Annotated[int, Field(ge=0)]
+    members: frozenset[str] = frozenset()
+    """Opaque row keys of the cohort, for the ledger's differencing check. They identify rows
+    only to someone who can read the protected table, which the gateway's roles cannot."""
+
+
+class FinanceStore(Protocol):
+    """Runs the one registered aggregate. Implementations take the tenant from the caller's
+    TrustedContext, never from the request."""
+
+    adapter_id: str
+
+    def aggregate(
+        self, *, tenant_id: str, field: AggregateField, department: Department
+    ) -> PrivateAggregate: ...
 
 
 _CREATE = """
 CREATE TABLE employees (
+    row_key     TEXT NOT NULL UNIQUE,
     tenant_id   TEXT NOT NULL,
     employee_id TEXT NOT NULL PRIMARY KEY,
     full_name   TEXT NOT NULL,
@@ -55,11 +72,12 @@ CREATE TABLE employees (
     hire_year   INTEGER NOT NULL
 )
 """
-_INSERT = "INSERT INTO employees VALUES (?, ?, ?, ?, ?, ?)"
+_INSERT = "INSERT INTO employees VALUES (?, ?, ?, ?, ?, ?, ?)"
 
 _AGGREGATE_TEMPLATES: dict[AggregateField, str] = {
     "salary_usd": (
-        "SELECT COUNT(salary_usd), COALESCE(SUM(salary_usd), 0) "
+        "SELECT COUNT(salary_usd), COALESCE(SUM(salary_usd), 0), "
+        "COALESCE(GROUP_CONCAT(row_key, ','), '') "
         "FROM employees WHERE tenant_id = ? AND department = ?"
     ),
 }
@@ -68,6 +86,8 @@ _AGGREGATE_TEMPLATES: dict[AggregateField, str] = {
 
 class SyntheticFinanceStore:
     """Holds the synthetic dataset and answers the one registered aggregate. Test mode only."""
+
+    adapter_id = "synthetic-sqlite-0.2.0"
 
     def __init__(self, settings: Settings, dataset: SyntheticDataset) -> None:
         require_test_mode(settings, "the synthetic finance store")
@@ -79,7 +99,15 @@ class SyntheticFinanceStore:
         self._connection.executemany(
             _INSERT,
             [
-                (e.tenant_id, e.employee_id, e.full_name, e.department, e.salary_usd, e.hire_year)
+                (
+                    secrets.token_hex(16),
+                    e.tenant_id,
+                    e.employee_id,
+                    e.full_name,
+                    e.department,
+                    e.salary_usd,
+                    e.hire_year,
+                )
                 for e in dataset.employees
             ],
         )
@@ -96,8 +124,9 @@ class SyntheticFinanceStore:
         statement = _AGGREGATE_TEMPLATES[field]
         with self._lock:
             row = self._connection.execute(statement, (tenant_id, department)).fetchone()
-        cohort_size, total = row
-        return PrivateAggregate(cohort_size=int(cohort_size), total=int(total))
+        cohort_size, total, keys = row
+        members = frozenset(key for key in str(keys).split(",") if key)
+        return PrivateAggregate(cohort_size=int(cohort_size), total=int(total), members=members)
 
     def close(self) -> None:
         with self._lock:

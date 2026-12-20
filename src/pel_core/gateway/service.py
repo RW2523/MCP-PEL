@@ -9,7 +9,8 @@ Every request follows the same order, and the order is the security design:
 4. the read and the release are each authorized before anything runs;
 5. the private computation runs with the server-resolved tenant;
 6. the release guard re-checks the decision and the output contract;
-7. the outcome is written to the audit log, and only then returned.
+7. the committer re-checks the grant, applies the disclosure ledger, signs a receipt and writes
+   the audit record, all in one transaction; only then is the result returned.
 """
 
 from __future__ import annotations
@@ -24,10 +25,11 @@ from pel_core.audit.log import AuditEvent, AuditSink, identity_fields, new_event
 from pel_core.clock import Clock
 from pel_core.errors import PelError
 from pel_core.guard import ReleaseGuard, parse_arguments
+from pel_core.ledger import Disclosure, ReleaseCommitter
 from pel_core.policy import PolicyEngine
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.builtin import COMPUTE_PRIVATELY, LIST_CAPABILITIES
-from pel_core.runtime.aggregate import AggregateRequest, SyntheticFinanceStore
+from pel_core.runtime.aggregate import AggregateRequest, FinanceStore
 from pel_core.schemas import (
     CapabilityDefinition,
     Contract,
@@ -56,6 +58,8 @@ class _Trace:
     policy_id: str | None = None
     release_format: ReleaseFormat | None = None
     decision_ids: list[str] = field(default_factory=list)
+    audited: bool = False
+    """True once the release transaction has written this request's audit record."""
 
     def note(self, decision: PolicyDecision) -> PolicyDecision:
         self.decision_ids.append(decision.decision_id)
@@ -70,14 +74,18 @@ class GatewayService:
         *,
         registry: CapabilityRegistry,
         policy: PolicyEngine,
-        store: SyntheticFinanceStore,
+        store: FinanceStore,
         release_guard: ReleaseGuard,
+        committer: ReleaseCommitter,
         audit: AuditSink,
         clock: Clock,
+        policy_hash: str,
     ) -> None:
         self._registry = registry
         self._policy = policy
         self._store = store
+        self._committer = committer
+        self._policy_hash = policy_hash
         self._release_guard = release_guard
         self._audit = audit
         self._clock = clock
@@ -119,7 +127,8 @@ class GatewayService:
         try:
             payload = self._dispatch(ctx, name, arguments, trace)
             # The audit record is part of the release: if it cannot be written, nothing leaves.
-            self._record("call", "allowed", ctx, trace, None)
+            if not trace.audited:
+                self._record("call", "allowed", ctx, trace, None)
         except PelError as error:
             self._record_quietly("call", "denied", ctx, trace, error)
             raise
@@ -198,9 +207,54 @@ class GatewayService:
             request=request, computation=computation, decision=release
         )
         trace.release_format = envelope.release.format
-        return envelope.model_dump(mode="json")
+        disclosure = Disclosure(
+            ctx=ctx,
+            capability=capability,
+            capability_version=COMPUTE_PRIVATELY.version,
+            adapter_id=self._store.adapter_id,
+            resource=request.resource,
+            operation=request.operation,
+            field=request.parameters.field,
+            members=computation.members,
+            decision=release,
+            decision_ids=tuple(trace.decision_ids),
+            policy_hash=self._policy_hash,
+        )
+        released = self._committer.commit(
+            disclosure,
+            envelope,
+            lambda receipt_id: self._event("call", "allowed", ctx, trace, None, receipt_id),
+        )
+        trace.audited = True
+        return released.model_dump(mode="json")
 
     # --- audit -------------------------------------------------------------
+
+    def _event(
+        self,
+        action: str,
+        outcome: str,
+        ctx: TrustedContext | None,
+        trace: _Trace,
+        error: PelError | None,
+        receipt_id: str | None = None,
+    ) -> AuditEvent:
+        return AuditEvent.model_validate(
+            {
+                "event_id": new_event_id(),
+                "at": self._clock(),
+                "action": action,
+                "outcome": outcome,
+                **identity_fields(ctx),
+                "capability": trace.capability,
+                "error_code": error.code if error else None,
+                "reason": error.reason if error else None,
+                "policy_id": trace.policy_id,
+                "decision_ids": tuple(trace.decision_ids),
+                "release_format": trace.release_format if receipt_id else None,
+                "receipt_id": receipt_id,
+            }
+        )
 
     def _record(
         self,
@@ -210,23 +264,7 @@ class GatewayService:
         trace: _Trace,
         error: PelError | None,
     ) -> None:
-        self._audit.record(
-            AuditEvent.model_validate(
-                {
-                    "event_id": new_event_id(),
-                    "at": self._clock(),
-                    "action": action,
-                    "outcome": outcome,
-                    **identity_fields(ctx),
-                    "capability": trace.capability,
-                    "error_code": error.code if error else None,
-                    "reason": error.reason if error else None,
-                    "policy_id": trace.policy_id,
-                    "decision_ids": tuple(trace.decision_ids),
-                    "release_format": trace.release_format,
-                }
-            )
-        )
+        self._audit.record(self._event(action, outcome, ctx, trace, error))
 
     def _record_quietly(
         self,

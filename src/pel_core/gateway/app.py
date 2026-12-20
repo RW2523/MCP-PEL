@@ -1,4 +1,14 @@
-"""The ASGI application, and the test-mode composition root."""
+"""The ASGI application and its two composition roots.
+
+``build_dev_gateway``   test mode: test identity, synthetic SQLite store, memory ledger and audit,
+                        a throwaway receipt key. Refuses real mode.
+``build_real_gateway``  real mode: Keycloak tokens, the PostgreSQL registry, ledger, receipts and
+                        audit, the owner-only receipt key. Every dependency is checked at start-up
+                        and any failure refuses to start.
+
+Both use the same policy files, the same Cedar engine, the same gateway service and the same
+release steps, so the test path and the real path cannot drift apart in what they enforce.
+"""
 
 from __future__ import annotations
 
@@ -9,34 +19,47 @@ from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.lowlevel import Server
 from pydantic import AnyHttpUrl
+from sqlalchemy import Engine, text
 from starlette.applications import Starlette
 
 from pel_core.audit import AuditLog
+from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.clock import Clock, utc_now
+from pel_core.db.engine import make_engine
 from pel_core.gateway.mcp_server import build_mcp_server
 from pel_core.gateway.service import GatewayService
 from pel_core.guard import ReleaseGuard
-from pel_core.identity.dev import DEV_POLICY_VERSION, DevIdentityProvider
-from pel_core.policy import StaticPolicyEngine
-from pel_core.policy.demo import DEMO_RULES
+from pel_core.identity.dev import DevIdentityProvider
+from pel_core.identity.jwks import IssuerKeys
+from pel_core.identity.registry import RegistryIdentityResolver
+from pel_core.identity.tokens import GATEWAY_SCOPE, JwtVerifier
+from pel_core.identity.transport import RegistryTokenVerifier
+from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
+from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
+from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES
 from pel_core.runtime.aggregate import SyntheticFinanceStore
-from pel_core.settings import Settings, require_test_mode
+from pel_core.runtime.postgres_finance import PostgresFinanceStore
+from pel_core.schemas._base import stable_json
+from pel_core.settings import PelMode, Settings, require_test_mode
 from pel_core.synthetic import generate
 
 LOOPBACK_HOST = "127.0.0.1"
-"""P1 binds to loopback only. Reaching it from another machine means an SSH port-forward."""
+"""The gateway binds to loopback only until the tailnet bind is approved (ADR-0003)."""
 
 MCP_PATH = "/mcp"
 MAX_REQUEST_BODY_BYTES = 64 * 1024
 
-_NO_ISSUER_YET = AnyHttpUrl("http://issuer.invalid")
-"""The SDK's auth settings require an issuer URL. P1 has no authorization server, so this is a
-reserved never-resolving name, and no OAuth metadata route is published (ADR-0004)."""
+_NO_ISSUER = AnyHttpUrl("http://issuer.invalid")
+"""Test mode has no authorization server; the SDK still requires an issuer URL."""
 
 
-def build_asgi_app(server: Server[Any], verifier: TokenVerifier) -> Starlette:
+class StartupError(RuntimeError):
+    """A dependency of the real-mode gateway is missing or wrong. The gateway does not start."""
+
+
+def build_asgi_app(server: Server[Any], verifier: TokenVerifier, auth: AuthSettings) -> Starlette:
     """Streamable HTTP, stateless, whole-response JSON, bearer token required.
 
     Stateless: every request is authenticated and authorized on its own.
@@ -49,7 +72,7 @@ def build_asgi_app(server: Server[Any], verifier: TokenVerifier) -> Starlette:
         json_response=True,
         host=LOOPBACK_HOST,
         max_request_body_size=MAX_REQUEST_BODY_BYTES,
-        auth=AuthSettings(issuer_url=_NO_ISSUER_YET, resource_server_url=None),
+        auth=auth,
         token_verifier=verifier,
     )
 
@@ -61,24 +84,125 @@ class DevGateway:
     service: GatewayService
     audit: AuditLog
     store: SyntheticFinanceStore
+    committer: MemoryReleaseCommitter
+    policies: PolicySet
 
     def close(self) -> None:
         self.store.close()
 
 
 def build_dev_gateway(settings: Settings, clock: Clock = utc_now) -> DevGateway:
-    """Wire the whole P1 slice over synthetic data. Refuses to run outside test mode."""
+    """Wire the slice over synthetic data in memory. Refuses to run outside test mode."""
     require_test_mode(settings, "the test-mode gateway")
-    identity = DevIdentityProvider(settings, clock)
+    policies = load_policy_set(settings.policy_dir)
+    identity = DevIdentityProvider(settings, clock, policy_version=policies.version)
     audit = AuditLog()
     store = SyntheticFinanceStore(settings, generate())
+    committer = MemoryReleaseCommitter(ReceiptSigner.ephemeral(), audit, clock)
     service = GatewayService(
         registry=CapabilityRegistry(BUILTIN_CAPABILITIES),
-        policy=StaticPolicyEngine(DEMO_RULES, policy_version=DEV_POLICY_VERSION, clock=clock),
+        policy=CedarPolicyEngine(policies, clock=clock),
         store=store,
         release_guard=ReleaseGuard(clock),
+        committer=committer,
         audit=audit,
         clock=clock,
+        policy_hash=policies.hash,
     )
-    app = build_asgi_app(build_mcp_server(service, identity), identity)
-    return DevGateway(app=app, identity=identity, service=service, audit=audit, store=store)
+    app = build_asgi_app(
+        build_mcp_server(service, identity),
+        identity,
+        AuthSettings(issuer_url=_NO_ISSUER, resource_server_url=None),
+    )
+    return DevGateway(
+        app=app,
+        identity=identity,
+        service=service,
+        audit=audit,
+        store=store,
+        committer=committer,
+        policies=policies,
+    )
+
+
+@dataclass(frozen=True)
+class RealGateway:
+    app: Starlette
+    service: GatewayService
+    app_engine: Engine
+    query_engine: Engine
+    policies: PolicySet
+    signer: ReceiptSigner
+
+    def close(self) -> None:
+        self.app_engine.dispose()
+        self.query_engine.dispose()
+
+
+def _record_policy_version(engine: Engine, policies: PolicySet) -> None:
+    documents = stable_json([d.model_dump(mode="json") for d in policies.documents]).decode()
+    with engine.begin() as db:
+        db.execute(
+            text(
+                "INSERT INTO pel.policy_versions (policy_hash, documents) "
+                "VALUES (:hash, CAST(:documents AS jsonb)) ON CONFLICT (policy_hash) DO NOTHING"
+            ),
+            {"hash": policies.hash, "documents": documents},
+        )
+
+
+def build_real_gateway(
+    settings: Settings, clock: Clock = utc_now, *, keys: IssuerKeys | None = None
+) -> RealGateway:
+    """Wire the real-mode gateway. Raises StartupError if anything it depends on is not right."""
+    if settings.mode is not PelMode.REAL:
+        raise StartupError("the real-mode gateway runs only with PEL_MODE=real")
+    try:
+        policies = load_policy_set(settings.policy_dir)
+        engine = CedarPolicyEngine(policies, clock=clock)
+        signer = ReceiptSigner.from_file(settings.receipt_key_file)
+        app_engine = make_engine(settings, "app")
+        query_engine = make_engine(settings, "query")
+        with app_engine.connect() as db:
+            db.execute(text("SELECT 1 FROM pel.tenants LIMIT 1"))
+        _record_policy_version(app_engine, policies)
+        issuer = str(settings.issuer_url).rstrip("/")
+        keys = keys or IssuerKeys(issuer)
+        if keys.refresh() < 1:
+            raise StartupError("the issuer publishes no usable signing key")
+    except StartupError:
+        raise
+    except Exception as error:
+        raise StartupError(f"cannot start: {type(error).__name__}") from None
+
+    resolver = RegistryIdentityResolver(app_engine, clock, lambda: policies.version)
+    verifier = RegistryTokenVerifier(
+        JwtVerifier(issuer=issuer, audience=settings.resource_url, keys=keys, clock=clock),
+        resolver,
+        settings.resource_url,
+    )
+    service = GatewayService(
+        registry=CapabilityRegistry(BUILTIN_CAPABILITIES),
+        policy=engine,
+        store=PostgresFinanceStore(query_engine),
+        release_guard=ReleaseGuard(clock),
+        committer=PostgresReleaseCommitter(app_engine, signer, clock),
+        audit=PostgresAuditLog(app_engine),
+        clock=clock,
+        policy_hash=policies.hash,
+    )
+    auth = AuthSettings(
+        issuer_url=AnyHttpUrl(issuer),
+        resource_server_url=AnyHttpUrl(settings.resource_url),
+        required_scopes=[GATEWAY_SCOPE],
+        validate_token_resource=True,
+    )
+    app = build_asgi_app(build_mcp_server(service, resolver), verifier, auth)
+    return RealGateway(
+        app=app,
+        service=service,
+        app_engine=app_engine,
+        query_engine=query_engine,
+        policies=policies,
+        signer=signer,
+    )

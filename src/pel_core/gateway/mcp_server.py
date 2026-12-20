@@ -13,8 +13,10 @@ Facts this module relies on were observed against mcp==2.4.0 (ADR-0002):
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
+import anyio
 import mcp.types as types
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.context import ServerRequestContext
@@ -24,7 +26,15 @@ from pel_core import __version__
 from pel_core.errors import PelError
 from pel_core.gateway.service import GatewayService, Payload
 from pel_core.identity import IdentityResolver
-from pel_core.schemas import CapabilityDefinition, SafeError, SideEffectClass, TrustedContext
+from pel_core.schemas import (
+    CapabilityDefinition,
+    ErrorCode,
+    SafeError,
+    SideEffectClass,
+    TrustedContext,
+)
+
+_logger = logging.getLogger("pel.gateway")
 
 SERVER_NAME = "mcp-pel"
 _INSTRUCTIONS = (
@@ -75,21 +85,29 @@ def build_mcp_server(service: GatewayService, resolver: IdentityResolver) -> Ser
         user = getattr(ctx.request, "user", None)
         if not isinstance(user, AuthenticatedUser):
             return None
-        return resolver.resolve(user.access_token.token)
+        return resolver.resolve(user.access_token)
 
     async def on_list_tools(
         ctx: ServerRequestContext[Any], params: types.PaginatedRequestParams | None
     ) -> types.ListToolsResult:
-        visible = service.visible_capabilities(resolve(ctx))
+        context = await anyio.to_thread.run_sync(resolve, ctx)
+        visible = await anyio.to_thread.run_sync(service.visible_capabilities, context)
         return types.ListToolsResult(tools=[_to_tool(definition) for definition in visible])
 
     async def on_call_tool(
         ctx: ServerRequestContext[Any], params: types.CallToolRequestParams
     ) -> types.CallToolResult:
         try:
-            return _success(service.call(resolve(ctx), params.name, params.arguments))
+            context = await anyio.to_thread.run_sync(resolve, ctx)
+            payload = await anyio.to_thread.run_sync(
+                service.call, context, params.name, params.arguments
+            )
+            return _success(payload)
         except PelError as error:
             return _failure(error.to_safe_error())
+        except Exception as error:
+            _logger.error("handler failed: %s", type(error).__name__)
+            return _failure(SafeError(code=ErrorCode.INTERNAL_ERROR))
 
     server: Server[Any] = Server(
         SERVER_NAME,
