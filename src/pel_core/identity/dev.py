@@ -39,6 +39,7 @@ class DevPrincipal:
     purpose: str | None = None
     agent_id: str | None = None
     delegation_parent: str | None = None
+    sponsor_roles: frozenset[str] = frozenset()
     recipient_profile: RecipientProfile = RecipientProfile.EXTERNAL_SAFE
 
 
@@ -86,6 +87,7 @@ _PRINCIPALS = (
         device_id="device-dev-5",
         agent_id="agent-ext-1",
         delegation_parent="user-employee-1",
+        sponsor_roles=frozenset({"employee"}),
     ),
 )
 
@@ -116,12 +118,14 @@ class DevIdentityProvider:
         settings: Settings,
         clock: Clock,
         *,
+        policy_version: str = DEV_POLICY_VERSION,
         session_length: timedelta = timedelta(minutes=DEV_SESSION_MINUTES),
     ) -> None:
         require_test_mode(settings, "the test identity provider")
         if not settings.enable_test_identity:
             raise MockOnlyFeatureError("the test identity provider is not enabled")
         self._clock = clock
+        self._policy_version = policy_version
         self._session_length = session_length
         self._sessions: dict[str, _Session] = {}
 
@@ -158,7 +162,11 @@ class DevIdentityProvider:
             subject=session.principal.user_id,
         )
 
-    def resolve(self, bearer: str) -> TrustedContext | None:
+    def resolve(self, access_token: AccessToken) -> TrustedContext | None:
+        return self.resolve_token(access_token.token)
+
+    def resolve_token(self, bearer: str) -> TrustedContext | None:
+        """Resolve a raw test token. Used by the transport adapter and by tests."""
         session = self._lookup(bearer)
         if session is None:
             return None
@@ -174,9 +182,10 @@ class DevIdentityProvider:
             recipient_profile=principal.recipient_profile,
             issued_at=session.issued_at,
             expires_at=session.expires_at,
-            policy_version=DEV_POLICY_VERSION,
+            policy_version=self._policy_version,
             grant_id=principal.grant_id,
             purpose=principal.purpose,
             agent_id=principal.agent_id,
             delegation_parent=principal.delegation_parent,
+            sponsor_roles=principal.sponsor_roles,
         )

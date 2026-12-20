@@ -1,0 +1,144 @@
+"""Server-side identity: from verified token claims to a TrustedContext, via the registry.
+
+The token says who signed in and through which client. Everything else (tenant, roles, device
+enrolment, recipient profile, purpose, grant window, delegation) comes from the registry tables,
+which the gateway's database role can read but not change.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from mcp.server.auth.provider import AccessToken
+from pydantic import ValidationError
+from sqlalchemy import Engine, text
+
+from pel_core.clock import Clock
+from pel_core.identity.tokens import VerifiedToken
+from pel_core.schemas import RecipientProfile, TrustedContext
+
+_PRINCIPAL = text(
+    """
+    SELECT u.id, u.tenant_id, u.kind, c.client_id, c.kind AS client_kind, c.device_id,
+           c.enrolled, c.recipient_profile
+    FROM pel.users AS u
+    JOIN pel.tenants AS t ON t.id = u.tenant_id AND t.active
+    JOIN pel.clients AS c ON c.client_id = :client_id AND c.tenant_id = u.tenant_id
+                         AND c.revoked_at IS NULL
+    WHERE u.issuer = :issuer AND u.subject = :subject AND u.active
+    """
+)
+_ROLES = text("SELECT role FROM pel.user_roles WHERE user_id = :user_id")
+_AGENT = text(
+    """
+    SELECT a.agent_id, a.sponsor_user_id
+    FROM pel.agents AS a
+    JOIN pel.users AS s ON s.id = a.sponsor_user_id AND s.active AND s.tenant_id = :tenant_id
+    WHERE a.client_id = :client_id AND a.service_user_id = :user_id AND a.active
+    """
+)
+_GRANT = text(
+    """
+    SELECT id, purpose, expires_at
+    FROM pel.grants
+    WHERE user_id = :user_id
+      AND (client_id IS NULL OR client_id = :client_id)
+      AND revoked_at IS NULL AND issued_at <= :now AND expires_at > :now
+    ORDER BY expires_at DESC, id
+    LIMIT 1
+    """
+)
+
+VERIFIED_CLAIMS_KEY = "pel_verified"
+
+
+class RegistryIdentityResolver:
+    def __init__(self, engine: Engine, clock: Clock, policy_version: Callable[[], str]) -> None:
+        self._engine = engine
+        self._clock = clock
+        self._policy_version = policy_version
+
+    def resolve(self, access_token: AccessToken) -> TrustedContext | None:
+        claims = (access_token.claims or {}).get(VERIFIED_CLAIMS_KEY)
+        if not isinstance(claims, dict):
+            return None
+        return self.resolve_verified(VerifiedToken.from_claims(claims, tuple(access_token.scopes)))
+
+    def resolve_verified(self, token: VerifiedToken) -> TrustedContext | None:
+        """The identity for a verified token, or None if the registry does not admit it."""
+        try:
+            return self._resolve(token)
+        except ValidationError:
+            return None
+
+    def _resolve(self, token: VerifiedToken) -> TrustedContext | None:
+        now = self._clock()
+        with self._engine.connect() as db:
+            principal = (
+                db.execute(
+                    _PRINCIPAL,
+                    {
+                        "issuer": token.issuer,
+                        "subject": token.subject,
+                        "client_id": token.client_id,
+                    },
+                )
+                .mappings()
+                .first()
+            )
+            if principal is None:
+                return None
+            is_agent_client = principal["client_kind"] == "agent"
+            if is_agent_client != (principal["kind"] == "service"):
+                return None  # a person through an agent client, or a service account on a device
+            roles = frozenset(db.execute(_ROLES, {"user_id": principal["id"]}).scalars())
+            fields: dict[str, Any] = {}
+            if is_agent_client:
+                agent = (
+                    db.execute(
+                        _AGENT,
+                        {
+                            "client_id": token.client_id,
+                            "user_id": principal["id"],
+                            "tenant_id": principal["tenant_id"],
+                        },
+                    )
+                    .mappings()
+                    .first()
+                )
+                if agent is None:
+                    return None
+                sponsor_roles = frozenset(
+                    db.execute(_ROLES, {"user_id": agent["sponsor_user_id"]}).scalars()
+                )
+                fields |= {
+                    "agent_id": agent["agent_id"],
+                    "delegation_parent": agent["sponsor_user_id"],
+                    "sponsor_roles": sponsor_roles,
+                }
+            grant = (
+                db.execute(
+                    _GRANT, {"user_id": principal["id"], "client_id": token.client_id, "now": now}
+                )
+                .mappings()
+                .first()
+            )
+        expires_at = token.expires_at
+        if grant is not None:
+            fields |= {"grant_id": grant["id"], "purpose": grant["purpose"]}
+            expires_at = min(expires_at, grant["expires_at"])
+        return TrustedContext(
+            user_id=principal["id"],
+            tenant_id=principal["tenant_id"],
+            roles=roles,
+            client_id=token.client_id,
+            device_id=principal["device_id"],
+            device_enrolled=principal["enrolled"],
+            session_id=token.session_id,
+            recipient_profile=RecipientProfile(principal["recipient_profile"]),
+            issued_at=token.issued_at,
+            expires_at=expires_at,
+            policy_version=self._policy_version(),
+            **fields,
+        )
