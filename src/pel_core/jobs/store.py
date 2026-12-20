@@ -30,7 +30,8 @@ from pel_core.schemas import TrustedContext
 
 MAX_BACKOFF = timedelta(minutes=5)
 _FIELDS = (
-    "id", "tenant_id", "user_id", "agent_id", "capability", "side_effect", "state", "attempts",
+    "id", "tenant_id", "user_id", "agent_id", "client_id", "grant_id", "request_digest",
+    "capability", "side_effect", "state", "attempts",
     "max_attempts", "lease_owner", "lease_expires_at", "not_before", "deadline", "request",
     "result", "error_code",
 )  # fmt: skip
@@ -51,6 +52,9 @@ class Job:
     tenant_id: str
     user_id: str
     agent_id: str | None
+    client_id: str
+    grant_id: str | None
+    request_digest: str
     capability: str
     side_effect: str
     state: JobState
@@ -201,7 +205,7 @@ class PostgresJobStore:
                 return _job(row)
             existing = (
                 db.execute(
-                    select(*_SELECTED, jobs.c.request_digest).where(
+                    select(*_SELECTED).where(
                         jobs.c.tenant_id == ctx.tenant_id,
                         jobs.c.user_id == ctx.user_id,
                         jobs.c.idempotency_key == key,

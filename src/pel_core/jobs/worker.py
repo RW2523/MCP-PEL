@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
+from pel_core.jobs.grants import GrantIssuer, GrantVerifier
 from pel_core.jobs.states import JobState
 from pel_core.jobs.store import Job, PostgresJobStore, StaleLease
 
@@ -29,9 +30,13 @@ class Canceled(Exception):
 
 @dataclass
 class Worker:
+    """Runs one job attempt at a time. Nothing runs without a verified execution grant (P3.3)."""
+
     store: PostgresJobStore
     worker_id: str
     handlers: Mapping[str, Handler]
+    issuer: GrantIssuer
+    verifier: GrantVerifier
     lease: timedelta = timedelta(seconds=10)
     heartbeat_every: float = 2.0
 
@@ -39,6 +44,15 @@ class Worker:
         job = self.store.claim(self.worker_id, list(self.handlers), self.lease)
         if job is None:
             return None
+        grant = self.issuer.issue(job, self.lease)
+        if not self.verifier.verify(grant, job):
+            # Reauthorization failed (owner, device, grant or policy changed): never retried.
+            try:
+                return self.store.finish(
+                    job, self.worker_id, JobState.FAILED, error_code="not_authorized"
+                )
+            except StaleLease:
+                return None
         cancel = threading.Event()
         lost = threading.Event()
         stop = threading.Event()

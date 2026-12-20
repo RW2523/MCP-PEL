@@ -17,6 +17,8 @@ from pel_core.jobs import Job, JobConflict, JobState, PostgresJobStore
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 
 MOCK_CAPABILITY = "mock_long_task"
+JOB_POLICY_NAMES = {MOCK_CAPABILITY: "submit_mock_task"}
+"""Which public capability's policy governs each internal job capability (for grants)."""
 Payload = dict[str, JsonValue]
 
 _UNFINISHED_RESULT = {

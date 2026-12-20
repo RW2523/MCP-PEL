@@ -10,7 +10,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P0 | Repository, decisions, schemas, fixtures, CI | **Complete** on the DGX Spark; see verification below |
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
-| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs and P3.2 job tools done and service-tested |
+| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs, P3.2 job tools and P3.3 execution grants done and service-tested |
 | P4 | Ollama and vLLM adapters, hardware smoke tests | Not started — needs decision D6 |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
@@ -115,6 +115,17 @@ failed).
 
 Found while testing: with the request digest as a permanent implicit key, a repeat of an identical
 request returned an old, finished job (seen as a canceled job from an earlier test run).
+
+## What P3.3 added (execution grants)
+
+| Component | State | Evidence |
+|---|---|---|
+| Reauthorization at every claim, including retries: owner from the registry by id (user, tenant, client, enrolment, delegation, and the job's own grant, never a newer one), then Cedar `allow_execution` for the governing public capability | Implemented | `tests/services/test_p3_grants.py` |
+| Ed25519 grant over canonical JSON, bound to job, attempt, capability, request digest, tenant, user, agent; expiry at most 10 minutes, the lease, the job deadline and the owner's window; key generated in memory per gateway process | Implemented | same |
+| Worker verifies before calling any handler; refusal ends the job `failed` / `not_authorized`, never retried | Implemented | same (handler never called in all refusal cases) |
+
+Mutation check: 6 breakages (attempt binding, policy recheck, owner recheck, expiry, worker
+ignoring the grant, grant swapped for a newer one), all caught.
 
 ## Adapter status
 

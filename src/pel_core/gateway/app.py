@@ -29,7 +29,7 @@ from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.clock import Clock, utc_now
 from pel_core.db.engine import make_engine
-from pel_core.gateway.job_tools import MOCK_CAPABILITY, JobTools
+from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
 from pel_core.gateway.service import GatewayService
 from pel_core.guard import ReleaseGuard
@@ -38,7 +38,7 @@ from pel_core.identity.jwks import IssuerKeys
 from pel_core.identity.registry import RegistryIdentityResolver
 from pel_core.identity.tokens import GATEWAY_SCOPE, JwtVerifier
 from pel_core.identity.transport import RegistryTokenVerifier
-from pel_core.jobs import PostgresJobStore, Worker, mock_long_task
+from pel_core.jobs import GrantIssuer, GrantVerifier, PostgresJobStore, Worker, mock_long_task
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.receipts import ReceiptSigner
@@ -160,13 +160,27 @@ class RealGateway:
     policies: PolicySet
     signer: ReceiptSigner
     jobs: PostgresJobStore
+    owners: RegistryIdentityResolver
+    policy_engine: CedarPolicyEngine
+    clock: Clock = utc_now
     _worker_stop: threading.Event = field(default_factory=threading.Event)
     _worker_thread: list[threading.Thread] = field(default_factory=list)
 
     def start_worker(self, worker_id: str = "gateway-worker-1", poll_seconds: float = 0.2) -> None:
         """Run the mock-task worker in a background thread (P3: in-process; P3.7 isolates it)."""
+        issuer = GrantIssuer(
+            owners=self.owners,
+            policy=self.policy_engine,
+            clock=self.clock,
+            policy_names=JOB_POLICY_NAMES,
+        )
         worker = Worker(
-            self.jobs, worker_id, {MOCK_CAPABILITY: mock_long_task}, heartbeat_every=1.0
+            self.jobs,
+            worker_id,
+            {MOCK_CAPABILITY: mock_long_task},
+            issuer=issuer,
+            verifier=GrantVerifier({issuer.key_id: issuer.public_key}, self.clock),
+            heartbeat_every=1.0,
         )
 
         def loop() -> None:
@@ -261,4 +275,7 @@ def build_real_gateway(
         policies=policies,
         signer=signer,
         jobs=job_store,
+        owners=resolver,
+        policy_engine=engine,
+        clock=clock,
     )

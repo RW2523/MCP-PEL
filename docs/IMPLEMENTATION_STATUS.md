@@ -14,7 +14,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P0 Foundation | done |
 | P1 Synthetic vertical slice | done except A12 (manual Mac test, not run) |
 | P2 Identity, policy, ledger, receipts | **in progress** |
-| P3 Registry, lifecycle, jobs, artifacts | **in progress**: P3.1 and P3.2 done |
+| P3 Registry, lifecycle, jobs, artifacts | **in progress**: P3.1–P3.3 done |
 | P4–P9 | proposed |
 
 ## P2 slices
@@ -48,13 +48,13 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 |---|---|
 | P3.1 Durable jobs: state machine, PostgreSQL store with leases and fencing, reconciliation, cancellation, outbox, worker | **done**, service-tested (21 tests, mutation-checked) |
 | P3.2 Job tools (`submit_mock_task`, `get_job_status`, `cancel_job`, `get_job_result`) reauthorized per call; in-process worker | **done**, service-tested over HTTP with real tokens (12 tests) |
-| P3.3 Execution grants | next |
-| P3.4 Private artifact store | proposed |
+| P3.3 Execution grants: reauthorize every attempt (registry + Cedar), sign a short-lived grant bound to job, attempt, capability and request; worker verifies before running | **done**, service-tested (11 tests, 6-point mutation check fully caught) |
+| P3.4 Private artifact store | next |
 | P3.5 Adapter SDK, manifest, lifecycle, `ensure_ready` | proposed |
 | P3.6 Resource reservations | proposed |
 | P3.7 Worker isolation baseline (ADR-0010) | proposed |
 
 ## Next unfinished task
 
-P3.3 execution grants. P2.8 switches on as soon as the two owner steps in
-`docs/MAC_CONNECT_TAILSCALE.md` are done (then run section 2 and test from the Mac).
+P3.4: private artifact store (atomic writes, opaque owner-bound handles, expiry, orphan cleanup).
+P2.8 switches on once the two owner steps in `docs/MAC_CONNECT_TAILSCALE.md` are done.

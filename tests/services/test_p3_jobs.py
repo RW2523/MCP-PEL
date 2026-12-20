@@ -11,8 +11,12 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, exc, text
 
+from pel_core.gateway.job_tools import JOB_POLICY_NAMES
+from pel_core.identity.registry import RegistryIdentityResolver
 from pel_core.jobs import (
     Canceled,
+    GrantIssuer,
+    GrantVerifier,
     IllegalTransition,
     Job,
     JobConflict,
@@ -23,8 +27,10 @@ from pel_core.jobs import (
     check_transition,
     mock_long_task,
 )
+from pel_core.policy import CedarPolicyEngine, load_policy_set
 from pel_core.schemas import RecipientProfile, TrustedContext
 from pel_core.synthetic import TENANT_A, TENANT_B
+from tests.conftest import POLICY_DIR
 
 pytestmark = pytest.mark.services
 CAP = "mock_long_task"
@@ -86,6 +92,35 @@ def _quiet_queue(migrator: Engine) -> None:
             ),
             {"c": CAP},
         )
+
+
+_KIT: dict[str, Any] = {}
+
+
+@pytest.fixture(autouse=True)
+def _grants(app_engine: Engine, clock: ShiftClock) -> None:
+    """A real grant issuer for every worker in this module: registry identity plus Cedar policy,
+    on the same shifted clock as the store."""
+    owners = RegistryIdentityResolver(app_engine, clock, lambda: "pv-test")
+    issuer = GrantIssuer(
+        owners=owners,
+        policy=CedarPolicyEngine(load_policy_set(POLICY_DIR), clock=clock),
+        clock=clock,
+        policy_names=JOB_POLICY_NAMES,
+    )
+    _KIT["issuer"] = issuer
+    _KIT["verifier"] = GrantVerifier({issuer.key_id: issuer.public_key}, clock)
+
+
+def make_worker(store: PostgresJobStore, name: str, handlers: dict[str, Any]) -> Worker:
+    return Worker(
+        store,
+        name,
+        handlers,
+        issuer=_KIT["issuer"],
+        verifier=_KIT["verifier"],
+        heartbeat_every=0.05,
+    )
 
 
 def key() -> str:
@@ -172,7 +207,7 @@ def test_jobs_with_side_effects_get_one_attempt(store: PostgresJobStore) -> None
 
 def test_a_worker_runs_a_job_to_success_with_an_outbox_trail(store: PostgresJobStore) -> None:
     job = submit(store)
-    done = Worker(store, "worker-1", {CAP: mock_long_task}, heartbeat_every=0.05).run_once()
+    done = make_worker(store, "worker-1", {CAP: mock_long_task}).run_once()
     assert done is not None
     assert (done.id, done.state, done.result, done.attempts) == (
         job.id,
@@ -193,7 +228,7 @@ def test_two_workers_never_run_the_same_job(store: PostgresJobStore) -> None:
     lock = threading.Lock()
 
     def work(name: str) -> None:
-        worker = Worker(store, name, {CAP: mock_long_task}, heartbeat_every=0.05)
+        worker = make_worker(store, name, {CAP: mock_long_task})
         while (job := worker.run_once()) is not None:
             with lock:
                 ran.append(job.id)
@@ -277,7 +312,7 @@ def test_cancel_before_start(store: PostgresJobStore) -> None:
 
 def test_cancel_while_running_stops_the_worker(store: PostgresJobStore) -> None:
     job = submit(store, arguments={"duration_ms": 5000, "value": 1})
-    worker = Worker(store, "worker-1", {CAP: mock_long_task}, heartbeat_every=0.05)
+    worker = make_worker(store, "worker-1", {CAP: mock_long_task})
     outcome: list[Job | None] = []
     thread = threading.Thread(target=lambda: outcome.append(worker.run_once()))
     thread.start()
@@ -327,7 +362,7 @@ def test_a_handler_error_records_only_its_type(store: PostgresJobStore) -> None:
     def leaky(job: Job, should_cancel: Any) -> dict[str, int]:
         raise RuntimeError("PELCANARY-EMP-0001 salary 123456")
 
-    done = Worker(store, "worker-1", {CAP: leaky}, heartbeat_every=0.05).run_once()
+    done = make_worker(store, "worker-1", {CAP: leaky}).run_once()
     assert done is not None
     assert (done.state, done.error_code) == (JobState.FAILED, "RuntimeError")
     with store._engine.connect() as db:
@@ -344,7 +379,7 @@ def test_a_handler_that_stops_unasked_has_failed(store: PostgresJobStore) -> Non
     def stops(job: Job, should_cancel: Any) -> dict[str, int]:
         raise Canceled
 
-    done = Worker(store, "worker-1", {CAP: stops}, heartbeat_every=0.05).run_once()
+    done = make_worker(store, "worker-1", {CAP: stops}).run_once()
     assert done is not None
     assert (done.state, done.error_code) == (JobState.FAILED, "stopped_without_request")
 
