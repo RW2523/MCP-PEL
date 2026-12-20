@@ -34,6 +34,16 @@ or tokens, and a requested tool name that is not registered is not stored. Event
 in-memory buffer and to the `pel.audit` logger as JSON lines. They are not durable, not chained
 and not signed; `receipt_id` in a release is always `null` until P2.
 
+## As built in P2
+
+Receipts: format `mcp-pel-receipt-v1`, Ed25519, canonical JSON (RFC 8785 restricted to ASCII keys
+and safe integers), key id `ed25519-<sha256 prefix>`. The body records tenant, user, agent, client,
+grant, purpose, recipient profile, capability and adapter versions, policy id, version and hash,
+decision ids, release format, the response digest (excluding the receipt id) and the audit-chain
+head. Receipt, disclosure event and audit record are written in one transaction. The audit log is
+chained with SHA-256 over the previous hash and the canonical event. `pelctl verify-receipt` and
+`pelctl verify-audit` check them.
+
 ## Consequences
 
 The P2 key is an Ed25519 private key in `~/.config/mcp-pel/keys/`, mode 600, owned by the user

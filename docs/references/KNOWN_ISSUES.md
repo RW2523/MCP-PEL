@@ -17,6 +17,13 @@ Each entry: what happens, where it was seen, what to do. Newest first within a s
 
 ## Services
 
+- **Keycloak 26 session ids are base64url and can start with `-` or `_`** (about one in ten in a
+  sample of 60). Used raw as an identifier they failed validation and caused intermittent 401s. The
+  gateway maps them to an opaque `sess-<sha256>` id. Fixed 2026-12-20; regression test resolves 40
+  real tokens.
+- **Keycloak access tokens remain valid until they expire (5 minutes) after logout.** MCP-PEL's own
+  revocation (grant, client, user in the registry) is checked on every request and at release.
+
 - **PostgreSQL running as a non-root user** logs `chmod: changing permissions of
   '/run/postgresql': Operation not permitted` at start. Harmless. It runs as the host user so the
   mode-600 secret files stay unreadable to other accounts.

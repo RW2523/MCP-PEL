@@ -9,11 +9,10 @@ in phases. It has not been security reviewed and must not be used with real priv
 
 ## Status
 
-**Phase P1 complete except the manual Mac test.** There is a working MCP server, but it is a
-test-mode slice: it serves one aggregate over an invented dataset, with a stand-in for identity,
-on the loopback address only. An authorized analyst gets one number; everything else is denied.
-See [docs/STATUS.md](docs/STATUS.md) for exactly what is and is not verified, and
-[docs/PHASE_PLAN.md](docs/PHASE_PLAN.md) for what comes next.
+**P2 nearly complete.** The MCP server now runs in real mode: Keycloak sign-in, a Cedar policy
+engine, a PostgreSQL registry, a disclosure ledger, signed receipts and a hash-chained audit log,
+on the loopback address only, over invented data. TLS and the tailnet bind (P2.8) are still to do.
+See [docs/STATUS.md](docs/STATUS.md) for what is and is not verified.
 
 ## Quick start
 
@@ -35,6 +34,19 @@ Other targets (`make help` lists them all):
 | `make run-dev` | Start the test-mode gateway on `127.0.0.1:8765` with synthetic data |
 | `make spark-preflight` | Read-only inventory of the machine; changes nothing |
 | `make fixtures-summary` | Cohort sizes and digest of the synthetic dataset |
+
+## Run the real-mode stack (synthetic data)
+
+```bash
+make stack-up                      # PostgreSQL and Keycloak on 127.0.0.1
+uv run alembic upgrade head
+uv run python tools/keycloak_setup.py
+uv run pelctl generate-receipt-key
+uv run pelctl load-synthetic
+uv run pelctl seed-dev-registry
+uv run python -m pel_core.gateway  # PEL_MODE defaults to real
+make test-services
+```
 
 ## Try the P1 slice
 

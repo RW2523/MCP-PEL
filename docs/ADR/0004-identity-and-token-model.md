@@ -38,6 +38,17 @@ trusting `Settings` alone. The tokens are opaque, not audience-bound and not dev
 is not an authentication system; it exists to prove that the gateway takes identity from the
 credential and from nowhere else. `device_enrolled` is a field of the synthetic principal.
 
+## As built in P2
+
+Keycloak 26.8.3, realm `mcp-pel`, 5-minute RS256 access tokens. The `mcp-pel` client scope adds the
+gateway's resource URI to `aud`; no other client scope does. `JwtVerifier` enforces issuer,
+audience, `typ: Bearer`, the `mcp-pel` scope, a 15-minute maximum lifetime and the injected clock,
+and accepts only RS256 signing keys of 2048 bits or more. `RegistryIdentityResolver` takes tenant,
+roles, device enrolment, recipient profile, the active grant and delegation from the registry,
+never from token claims. A client must belong to the user's tenant; an agent client must carry a
+service account and a person must use a device client. The issuer's session id is replaced by an
+opaque `sess-` digest. The SDK's own resource check is on as a second audience check.
+
 ## Consequences
 
 An identity provider is one more service to run, pin and back up. Pulling its image needs operator

@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-20, end of P1 (automated part). This file records what exists and what has actually been run.
+Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiting on decisions. This file records what exists and what has actually been run.
 "Verified" always names the machine and the command.
 
 ## Phases
@@ -9,7 +9,7 @@ Last updated 2026-12-20, end of P1 (automated part). This file records what exis
 |---|---|---|
 | P0 | Repository, decisions, schemas, fixtures, CI | **Complete** on the DGX Spark; see verification below |
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
-| P2 | Real identity, policy, release contracts, ledger, receipts | Not started — **stopped here for review**; needs decisions D2, D3, D4 |
+| P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
 | P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | Not started |
 | P4 | Ollama and vLLM adapters, hardware smoke tests | Not started — needs decision D6 |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
@@ -41,6 +41,54 @@ person or touches real data.
 | Connection from a Mac | **Not run** | `docs/P1_MAC_TEST.md` |
 | Real identity, real policy engine, TLS, durable storage, receipts, disclosure ledger | **Not implemented** | P2 |
 
+## What P2 added (real mode; synthetic data)
+
+| Component | State | Evidence |
+|---|---|---|
+| PostgreSQL 18.7 and Keycloak 26.8.3 (arm64, pinned by digest), `127.0.0.1` only | Running, healthy | `make stack-up`, `make stack-status` |
+| Schema and three database roles (Alembic `0001`) | Applied; gateway role cannot read finance data or change the registry; query role can only execute the aggregate function | `tests/services` privilege tests |
+| Cedar policy engine over `policies/*.toml` | Implemented; replaces the P1 rule table in both modes | `tests/unit/test_policy_engine.py` |
+| JWT validation (RS256, issuer, audience, `typ`, scope, lifetime, injected clock) and issuer key fetch | Implemented | `tests/unit/test_tokens.py`, `tests/services` |
+| Registry-resolved identity: tenant, roles, device, grant, delegation | Implemented | `tests/services` identity matrix |
+| Disclosure ledger: budget per grant, tenant-wide differencing, atomic reserve | Implemented (PostgreSQL and memory) | `tests/unit/test_receipts_ledger.py`, `tests/services` |
+| Ed25519 receipts over canonical JSON; key in `~/.config/mcp-pel/keys/` (600) | Implemented; key `ed25519-9cf1148d5993ab10` | unit and services tests, `pelctl verify-receipt` |
+| Hash-chained, append-only audit log | Implemented | unit and services tests, `pelctl verify-audit` |
+| Real-mode gateway (`PEL_MODE=real`), protected-resource metadata | Implemented; refuses to start if any dependency is missing | `tests/services`, `tests/integration/test_gateway_process.py` |
+| `pelctl` operator CLI | Implemented | used for setup on this Spark |
+| TLS and tailnet bind (P2.8) | **Not done**: needs a certificate decision and bind approval | ADR-0003 |
+
+## P2 verification
+
+Machine and date as above. Commands run on 2026-12-20:
+
+| Command | Result |
+|---|---|
+| `make stack-up` | both containers healthy; listeners `127.0.0.1:54329` and `127.0.0.1:18080` only |
+| `uv run alembic upgrade head`, `downgrade base`, `upgrade head` | applied, rolled back, re-applied |
+| `tools/keycloak_setup.py` (twice) | realm created; second run idempotent |
+| `pelctl generate-receipt-key`, `load-synthetic`, `seed-dev-registry` | key created (mode 600), 55 synthetic records, registry seeded |
+| `make check` | lint clean; mypy strict: no issues in 76 files; **482 passed**; secret scan clean |
+| `make test-services` | **32 passed**, five consecutive runs stable after the session-id fix below |
+| Mutation check (throwaway script) | 29 deliberate breakages of P2 controls. First run was invalid: a security test failed on the unmutated tree and masked results; fixed and rerun. Then 24 caught, 5 survived: 2 redundant layers (PyJWT's algorithm list, the SDK's resource check), 3 real gaps; tests added for all 5 |
+
+P2 test matrix (from the plan):
+
+| Case | Result |
+|---|---|
+| Unregistered client, wrong audience, wrong issuer, tampered or spoofed token, expired token, client of another tenant, disabled user, person through an agent client | refused (401 at HTTP; resolver returns nothing) |
+| Unenrolled device | identity resolves with `device_enrolled=false`; every check denied by the baseline forbid |
+| Role demo: employee, HR admin, delegated agent | `POLICY_DENIED`; analyst gets the aggregate; tenant B gets only tenant B's value |
+| Grant revoked during the computation | `RELEASE_DENIED`, no disclosure event written |
+| Same cohort minus one person | `RELEASE_DENIED` (differencing) |
+| 12 parallel releases against a budget of one | exactly one released; a new session does not reset the budget |
+| Receipts | verify; a changed byte, unknown key, other response or other receipt id fails |
+| Audit chain | intact after the run; an edited row is detected |
+| Logs and audit | no synthetic record and no token found |
+
+Bug found and fixed during P2 testing: Keycloak session ids are base64url and about one in ten
+starts with `-` or `_`; those failed identifier validation and turned valid sign-ins into 401s.
+The gateway now derives an opaque `sess-…` id from the issuer's session id.
+
 ## Adapter status
 
 Labels: `proposed` · `mock-tested` · `device-verified` · `unsupported` · `deferred`.
@@ -50,6 +98,7 @@ a real data source, so nothing is `device-verified`.
 | Adapter | Capability | Planned phase | Status |
 |---|---|---|---|
 | Private aggregate (synthetic SQL template, in-memory SQLite) | `compute_privately` | P1 | **mock-tested** |
+| Private aggregate (PostgreSQL function, synthetic data) | `compute_privately` | P2 | **service-tested** (real local PostgreSQL; synthetic data; no GPU involved) |
 | Mock application | lifecycle contract | P3 | proposed |
 | Ollama | `generate_text`, `generate_embeddings` | P4 | proposed |
 | vLLM (single device) | `generate_text` | P4 | proposed |
@@ -126,26 +175,25 @@ Allowed and denied demonstration for this phase:
 
 ## Not verified
 
-- **A12: nothing has been run from a Mac, and no third-party MCP host has connected.** Only the
-  SDK's own client has talked to the gateway. A host that requires OAuth sign-in for remote
-  servers will not connect to P1.
-- **CI has never run.** `.github/workflows/ci.yml` exists but there is no remote. Whether the
-  `ubuntu-24.04-arm` runner is available to this account is unknown.
-- **Timing.** A hidden tool and a non-existent tool return identical bytes; whether they take
-  measurably different time was not measured.
-- **Load and long runs.** One concurrency test (12 threads, 120 requests) passes; nothing larger.
-- **`cedarpy`.** Wheel availability was checked on PyPI; it is not installed or exercised.
+- **A12 and any real MCP host.** Nothing has connected from a Mac. The `pel-device-mac-1` client
+  (authorization code with PKCE) exists but no host has completed sign-in with it.
+- **TLS and the tailnet bind (P2.8).** Everything is HTTP on loopback.
+- **Keycloak reached from another machine.** Its issuer is `http://127.0.0.1:18080/...`; a remote
+  host needs the same issuer URL, which needs the P2.8 hostname decision.
+- **CI has never run** (no remote).
+- **Timing side channels** were not measured.
+- **Load.** The largest concurrency test is 12 parallel releases and 12 parallel HTTP clients.
 
-## Known limits of P1 (by design, fixed in the phase named)
+## Known limits (by design, fixed in the phase named)
 
-- The identity is a test stand-in: opaque tokens in a file, no audience, no device binding, no
-  revocation list (P2).
-- HTTP without TLS, on loopback only (P2, decision D2).
-- No cumulative disclosure ledger. Exact totals, counts and averages over fixed, disjoint groups
-  are released as often as asked. A group floor alone does not stop reconstruction once
-  overlapping filters exist, so no filter is added before the ledger (P2).
+- Test mode still uses the test identity stand-in; real mode uses Keycloak.
+- HTTP without TLS, on loopback only (P2.8).
+- Access tokens stay valid at Keycloak for up to 5 minutes after logout. Revoking a grant, client
+  or user in the registry takes effect on the next request and blocks in-flight releases.
+- Tokens are bound to a client, not to a device key (no DPoP or mTLS yet).
+- The password grant is enabled on the test clients for automated tests (synthetic users only).
+- The ledger's differencing check is a heuristic, not differential privacy.
 - `RELEASE_DENIED` tells an authorized analyst that a group is smaller than ten.
-- Audit events are not durable, chained or signed; `receipt_id` is always `null` (P2).
 - No rate limiting.
 
 ## Deviations from the plan as first written

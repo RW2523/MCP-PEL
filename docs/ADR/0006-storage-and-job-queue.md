@@ -28,6 +28,15 @@ to `query_only`, and exposes one method that runs one constant SQL statement wit
 values. It refuses to load unless `PEL_MODE=test` and `PEL_ENABLE_MOCK_ADAPTERS=true`. Nothing is
 written to disk.
 
+## As built in P2
+
+PostgreSQL 18.7 on `127.0.0.1:54329`, run as the host user so the mode-600 password files stay
+private. Roles: `pel_owner` (owns everything), `pel_migrator` (migrations, fixtures, operator
+commands), `pel_app` (registry read; append-only ledger, receipts and audit; no finance access),
+`pel_query` (EXECUTE on `finance.salary_cohort` only). Revocation and release exclude each other
+with a per-grant advisory lock; releases on one tenant, resource and field are serialized with a
+scope lock.
+
 ## Consequences
 
 One database is a single point of failure for the control plane; backup and restore drills are

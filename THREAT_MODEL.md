@@ -57,9 +57,9 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 | Unused protocol surface | Tools only; resources, prompts, sampling, logging answer `Method not found` | P1 | Implemented, tested |
 | Decision goes stale during a slow computation | Decision expiry re-checked at release; never outlives the grant | P1 | Implemented, tested |
 | Misconfiguration silently ignored | Unknown `PEL_*` variables and incomplete test configuration refuse to start | P1 | Implemented, tested |
-| Credential theft, replay, stale grants | Short-lived audience-bound tokens, revocation, recheck at release | P2 | Planned |
-| Repeated-query reconstruction | Cumulative disclosure ledger, overlap checks, atomic reserve | P2 | Planned |
-| Tampered receipt or audit record | Signed receipts, hash-chained audit | P2 | Planned |
+| Credential theft, replay, stale grants | 5-minute audience-bound tokens; grant, client and user revocation checked per request and inside the release transaction | P2 | Implemented, service-tested; tokens not yet device-bound |
+| Repeated-query reconstruction | Ledger: budget per grant, tenant-wide differencing, atomic reserve under locks | P2 | Implemented, service-tested (heuristic, not differential privacy) |
+| Tampered receipt or audit record | Ed25519 receipts, hash-chained append-only audit | P2 | Implemented, service-tested |
 | Cross-user job or artifact access | Owner and tenant checks on every read | P3 | Planned |
 | Worker compromise | Restricted containers, per-job grants, no outbound network by default | P3 | Planned |
 | Backend reached directly | Backends bound to loopback or private networks only | P4 | Planned |

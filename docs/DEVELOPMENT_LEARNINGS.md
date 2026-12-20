@@ -46,3 +46,14 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   DGX Station variants. Pin a commit and read the specific README when its phase starts.
 - No playbook covers the P2 security stack (identity, policy, ledger, receipts). The first phases
   where playbooks drive implementation are P4 (Ollama, vLLM) and P5 (ComfyUI, VLM, RAG).
+
+## P2 testing (2026-12-20)
+
+- A security test that fails on the unmutated tree silently turns a mutation check into a list of
+  false "caught" results. Run the plain suite first and make sure it is green before mutating.
+- Fail-closed code that swallows a validation error hides real bugs (the Keycloak session-id 401s).
+  Log the rejected field names, never the values.
+- Intermittent failures with real identity providers are often data-shape issues (random ids).
+  Sample many real tokens before assuming a format.
+- Defence in depth shows up in mutation checks as "survivors" (for example PyJWT's algorithm list
+  behind our own header check). Keep both layers, and add a test pinning the second one.

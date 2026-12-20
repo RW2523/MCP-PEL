@@ -44,6 +44,15 @@ seconds or when the grant expires, whichever is sooner. `authorize_effect` and
 `allow_artifact_access` always deny. The rules live in code, not in a `policies/` directory,
 because loading policy from files is part of decision D3.
 
+## As built in P2
+
+`CedarPolicyEngine` replaces the P1 table in both modes. Documents in `policies/*.toml` are
+validated (unknown fields, missing conditions, permits for effects or artifacts, and full-record
+releases all refuse the whole set), compiled to Cedar and validated against a Cedar schema at
+start-up. Evaluation errors, unknown policy ids and two permits with different release contracts
+deny. A delegated agent is permitted something only if both it and its sponsor are. The policy set
+hash is recorded in `pel.policy_versions` and in every receipt.
+
 ## Consequences
 
 The engine can be swapped without touching callers, because callers only see `PolicyDecision`.
