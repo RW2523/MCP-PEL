@@ -92,7 +92,10 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
             http_users.append(name)
         if "import subprocess" in source:
             process_users.append(name)
-    assert http_users == ["identity/jwks.py"]
+    assert http_users == ["identity/jwks.py", "inference/openai_compat.py"]
+    model_client = (SRC / "inference" / "openai_compat.py").read_text()
+    assert r"^http://127\.0\.0\.1:(\d{2,5})/v1$" in model_client
+    assert "follow_redirects=False" in model_client
     assert process_users == ["preflight.py"]
     jwks = (SRC / "identity" / "jwks.py").read_text()
     assert "follow_redirects=False" in jwks
