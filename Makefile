@@ -1,0 +1,44 @@
+.DEFAULT_GOAL := help
+.PHONY: help bootstrap lint format typecheck test test-contracts test-security \
+        secrets-scan check spark-preflight fixtures-summary
+
+UV ?= uv
+
+help:  ## List targets
+	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 20
+
+bootstrap:  ## Create the dev environment from the lockfile
+	$(UV) sync --locked
+
+lint:  ## Lint and check formatting
+	$(UV) run ruff check .
+	$(UV) run ruff format --check .
+
+format:  ## Apply formatting and safe lint fixes
+	$(UV) run ruff format .
+	$(UV) run ruff check --fix .
+
+typecheck:  ## Strict static typing
+	$(UV) run mypy
+
+test:  ## All tests that need no services or hardware
+	$(UV) run pytest
+
+test-contracts:  ## Contract tests for shared schemas (adapter suite arrives in P3)
+	$(UV) run pytest tests/contract
+
+test-security:  ## Security and repository-hygiene tests, then the secret scan
+	$(UV) run pytest tests/security
+	$(MAKE) --no-print-directory secrets-scan
+
+secrets-scan:  ## Fail if a tracked or new file contains something that looks like a secret
+	git ls-files -z --cached --others --exclude-standard \
+	  | xargs -0 $(UV) run detect-secrets-hook --baseline .secrets.baseline
+
+check: lint typecheck test secrets-scan  ## Everything CI runs
+
+spark-preflight:  ## Read-only hardware inventory; changes nothing
+	$(UV) run python -m pel_core.preflight
+
+fixtures-summary:  ## Cohort sizes and digest of the synthetic dataset (no records)
+	$(UV) run python -m pel_core.synthetic

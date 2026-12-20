@@ -1,0 +1,61 @@
+# --- secrets and credentials: never commit ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.jks
+secrets/
+*.secret
+
+# --- private runtime data: lives outside the repository ---
+var/
+data/
+datasets/
+artifacts/
+artifact_store/
+exports/
+generated/
+prompts/
+results/
+*.sqlite
+*.sqlite3
+*.db
+
+# --- model weights and checkpoints ---
+models/
+checkpoints/
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.engine
+*.bin
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# --- node (console, later phases) ---
+node_modules/
+
+# --- editors, OS, local tool state ---
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json
+*.log
