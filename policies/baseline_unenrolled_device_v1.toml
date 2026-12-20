@@ -1,0 +1,7 @@
+id = "baseline_unenrolled_device_v1"
+version = 1
+effect = "forbid"
+description = "Nothing at all is permitted from a client that is not an enrolled device."
+checks = ["allow_execution", "authorize_read", "authorize_effect", "allow_release", "allow_artifact_access"]
+when_device_not_enrolled = true
+reason = "device_not_enrolled"

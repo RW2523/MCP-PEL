@@ -1,0 +1,7 @@
+id = "baseline_agents_no_data_v1"
+version = 1
+effect = "forbid"
+description = """Delegated agents may discover capabilities but may not read or receive protected \
+data in this phase, whatever any permit says."""
+checks = ["authorize_read", "allow_release", "authorize_effect", "allow_artifact_access"]
+agents_only = true

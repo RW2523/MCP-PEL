@@ -47,6 +47,9 @@ class TrustedContext(Contract):
     agent_id: Identifier | None = None
     delegation_parent: Identifier | None = None
     """The sponsoring principal when an agent acts on someone's behalf."""
+    sponsor_roles: frozenset[Identifier] = frozenset()
+    """The sponsor's roles, from the registry. A delegated agent is permitted something only if
+    both it and its sponsor are permitted it: delegation intersects, it never elevates."""
 
     @model_validator(mode="after")
     def _check_consistency(self) -> Self:
@@ -54,6 +57,8 @@ class TrustedContext(Contract):
             raise ValueError("expires_at must be after issued_at")
         if self.delegation_parent is not None and self.agent_id is None:
             raise ValueError("delegation_parent requires agent_id")
+        if self.sponsor_roles and self.delegation_parent is None:
+            raise ValueError("sponsor_roles requires delegation_parent")
         if (self.purpose is None) != (self.grant_id is None):
             raise ValueError("purpose and grant_id are set together or not at all")
         return self

@@ -1,0 +1,141 @@
+"""Policy documents: the reviewed, versioned source of every authorization rule (ADR-0005).
+
+One TOML file per document in the policy directory; the file name is the document id. A document
+either permits or forbids. Permits are narrow and list every condition; there are no wildcards.
+Forbids override permits. Anything that does not validate stops the gateway from starting.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from pathlib import Path
+from typing import Annotated, Literal, Self
+
+from pydantic import Field, ValidationError, model_validator
+
+from pel_core.schemas import (
+    Contract,
+    Identifier,
+    OutputContract,
+    PolicyCheck,
+    ReasonCode,
+    RecipientProfile,
+    ReleaseFormat,
+)
+from pel_core.schemas._base import sha256_hex, stable_json
+from pel_core.schemas.capability import CapabilityName
+
+DocumentId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{2,63}$")]
+Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+
+_NOT_YET_PERMITTABLE = frozenset({PolicyCheck.EFFECT, PolicyCheck.ARTIFACT_ACCESS})
+
+
+class PolicyError(ValueError):
+    """The policy set is invalid. The gateway refuses to start."""
+
+
+class PolicyDocument(Contract):
+    id: DocumentId
+    version: Annotated[int, Field(ge=1)]
+    effect: Literal["permit", "forbid"]
+    description: Annotated[str, Field(min_length=1, max_length=300)]
+    checks: Annotated[frozenset[PolicyCheck], Field(min_length=1)]
+
+    roles: frozenset[Name] = frozenset()
+    """Permit: the principal must hold one of these. Forbid: empty means every principal."""
+    capabilities: frozenset[CapabilityName] = frozenset()
+    """Permit: the capability must be one of these. Forbid: empty means every capability."""
+
+    # --- permit only ---
+    recipient_profiles: frozenset[RecipientProfile] = frozenset()
+    purpose: Name | None = None
+    require_enrolled_device: bool = True
+    resources: frozenset[Identifier] = frozenset()
+    operations: frozenset[Name] = frozenset()
+    disclosure: OutputContract | None = None
+
+    # --- forbid only ---
+    when_device_not_enrolled: bool = False
+    agents_only: bool = False
+    reason: ReasonCode = ReasonCode.EXPLICIT_DENY
+
+    @model_validator(mode="after")
+    def _well_formed(self) -> Self:
+        if self.effect == "permit":
+            self._check_permit()
+        else:
+            self._check_forbid()
+        return self
+
+    def _check_permit(self) -> None:
+        if not (self.roles and self.capabilities and self.recipient_profiles):
+            raise ValueError("a permit must name roles, capabilities and recipient_profiles")
+        if self.checks & _NOT_YET_PERMITTABLE:
+            raise ValueError("effects and artifact access cannot be permitted in this phase")
+        reads = PolicyCheck.READ in self.checks
+        releases = PolicyCheck.RELEASE in self.checks
+        if (reads or releases) and not self.resources:
+            raise ValueError("a permit for reads or releases must name its resources")
+        if reads and not self.operations:
+            raise ValueError("a permit for reads must name its operations")
+        if releases and self.disclosure is None:
+            raise ValueError("a permit for releases must carry a disclosure contract")
+        if not releases and self.disclosure is not None:
+            raise ValueError("a disclosure contract belongs only to a permit for releases")
+        if self.disclosure is not None and ReleaseFormat.FULL_RECORD in self.disclosure.formats:
+            raise ValueError("full records cannot be released to an MCP host")
+        if self.when_device_not_enrolled or self.agents_only:
+            raise ValueError("when_device_not_enrolled and agents_only belong to forbids")
+        if self.reason is not ReasonCode.EXPLICIT_DENY:
+            raise ValueError("reason belongs to forbids")
+
+    def _check_forbid(self) -> None:
+        permit_only = (
+            self.recipient_profiles,
+            self.purpose,
+            self.resources,
+            self.operations,
+            self.disclosure,
+        )
+        if any(permit_only) or not self.require_enrolled_device:
+            raise ValueError("a forbid takes only roles, capabilities, conditions and a reason")
+
+
+class PolicySet:
+    """A validated, immutable set of documents with a content hash."""
+
+    def __init__(self, documents: tuple[PolicyDocument, ...]) -> None:
+        ids = [document.id for document in documents]
+        if len(set(ids)) != len(ids):
+            raise PolicyError("duplicate policy id")
+        if not any(document.effect == "permit" for document in documents):
+            raise PolicyError("a policy set with no permit would deny everything; refusing")
+        self.documents = tuple(sorted(documents, key=lambda document: document.id))
+        self.hash = sha256_hex(
+            stable_json([document.model_dump(mode="json") for document in self.documents])
+        )
+        self.version = f"pv-{self.hash[:16]}"
+
+    def by_id(self, document_id: str) -> PolicyDocument:
+        return next(document for document in self.documents if document.id == document_id)
+
+
+def load_policy_set(directory: Path) -> PolicySet:
+    """Load every ``*.toml`` file in ``directory``. Any problem raises PolicyError."""
+    if not directory.is_dir():
+        raise PolicyError(f"policy directory not found: {directory}")
+    documents = []
+    for path in sorted(directory.glob("*.toml")):
+        try:
+            with path.open("rb") as handle:
+                raw = tomllib.load(handle)
+            document = PolicyDocument.model_validate(raw, strict=False)
+        except (OSError, tomllib.TOMLDecodeError, ValidationError) as error:
+            raise PolicyError(f"invalid policy file {path.name}: {type(error).__name__}") from None
+        if document.id != path.stem:
+            raise PolicyError(f"policy id does not match file name: {path.name}")
+        documents.append(document)
+    if not documents:
+        raise PolicyError("no policy files found")
+    return PolicySet(tuple(documents))

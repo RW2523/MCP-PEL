@@ -1,0 +1,20 @@
+id = "financial_reporting_v1"
+version = 2
+effect = "permit"
+description = """Financial analysts with a financial-reporting grant may receive salary aggregates \
+over cohorts of ten or more. No record, row or individual value is ever released."""
+checks = ["allow_execution", "authorize_read", "allow_release"]
+roles = ["financial_analyst"]
+capabilities = ["compute_privately"]
+recipient_profiles = ["external_safe"]
+purpose = "financial_reporting"
+resources = ["finance_db"]
+operations = ["calculate_average", "calculate_total", "count"]
+
+[disclosure]
+formats = ["aggregate"]
+permitted_fields = ["department", "field", "operation", "value"]
+deny_fields = ["employee_id", "full_name", "salary_usd", "hire_year", "row_key"]
+minimum_group_size = 10
+max_releases_per_grant = 50
+cumulative_disclosure_check = true

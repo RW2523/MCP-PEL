@@ -47,6 +47,9 @@ class ReasonCode(StrEnum):
     OUTPUT_NOT_IN_CONTRACT = "output_not_in_contract"
     GROUP_TOO_SMALL = "group_too_small"
     INTERNAL_FAILURE = "internal_failure"
+    BUDGET_EXHAUSTED = "budget_exhausted"
+    DIFFERENCING_RISK = "differencing_risk"
+    GRANT_NO_LONGER_VALID = "grant_no_longer_valid"
 
 
 class Obligation(StrEnum):

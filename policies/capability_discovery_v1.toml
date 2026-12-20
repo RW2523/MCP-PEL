@@ -1,0 +1,8 @@
+id = "capability_discovery_v1"
+version = 1
+effect = "permit"
+description = "Any enrolled principal may ask which capabilities it may use. It learns nothing else."
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "external_agent", "hr_admin"]
+capabilities = ["list_capabilities"]
+recipient_profiles = ["external_safe", "managed_viewer"]

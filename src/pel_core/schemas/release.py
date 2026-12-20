@@ -30,12 +30,33 @@ class OutputContract(Contract):
 
     formats: Annotated[frozenset[ReleaseFormat], Field(min_length=1)]
     permitted_fields: frozenset[FieldName] = frozenset()
+    deny_fields: frozenset[FieldName] = frozenset()
+    """Fields that may never appear in a release, even if also listed as permitted."""
     minimum_group_size: Annotated[int, Field(ge=1)] | None = None
+    max_releases_per_grant: Annotated[int, Field(ge=1)] | None = None
+    """Cumulative budget: releases from one resource under one grant. None means no budget,
+    which an aggregate contract does not allow."""
+    cumulative_disclosure_check: bool = True
+    """Compare each release with earlier ones in the ledger (differencing). Required for
+    aggregates."""
 
     @model_validator(mode="after")
-    def _aggregates_need_a_group_floor(self) -> Self:
-        if ReleaseFormat.AGGREGATE in self.formats and self.minimum_group_size is None:
-            raise ValueError("an output contract allowing aggregates must set minimum_group_size")
+    def _aggregates_need_disclosure_controls(self) -> Self:
+        if ReleaseFormat.AGGREGATE in self.formats:
+            if self.minimum_group_size is None:
+                raise ValueError(
+                    "an output contract allowing aggregates must set minimum_group_size"
+                )
+            if self.max_releases_per_grant is None:
+                raise ValueError(
+                    "an output contract allowing aggregates must set max_releases_per_grant"
+                )
+            if not self.cumulative_disclosure_check:
+                raise ValueError(
+                    "an output contract allowing aggregates must keep cumulative_disclosure_check"
+                )
+        if self.permitted_fields & self.deny_fields:
+            raise ValueError("a field cannot be both permitted and denied")
         return self
 
 
@@ -43,7 +64,8 @@ class ReleaseInfo(Contract):
     format: ReleaseFormat
     policy_id: Identifier
     receipt_id: Identifier | None = None
-    """Signed receipts arrive in P2; until then this is absent, never faked."""
+    """The signed receipt recorded for this release (P2). Absent only for a capability that
+    releases nothing protected, such as the capability listing."""
 
 
 class ReleaseEnvelope(Contract):
