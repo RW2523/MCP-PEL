@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap lint format typecheck test test-contracts test-security \
+.PHONY: help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
         secrets-scan check spark-preflight fixtures-summary
 
 UV ?= uv
@@ -36,6 +36,13 @@ secrets-scan:  ## Fail if a tracked or new file contains something that looks li
 	  | xargs -0 $(UV) run detect-secrets-hook --baseline .secrets.baseline
 
 check: lint typecheck test secrets-scan  ## Everything CI runs
+
+test-acceptance:  ## P1 acceptance tests A1-A11: service level, real HTTP, separate process
+	$(UV) run pytest tests/unit/test_gateway_service.py tests/integration
+
+run-dev:  ## Start the test-mode gateway on loopback with synthetic data (Ctrl-C to stop)
+	PEL_MODE=test PEL_ENABLE_TEST_IDENTITY=true PEL_ENABLE_MOCK_ADAPTERS=true \
+	  $(UV) run python -m pel_core.gateway
 
 spark-preflight:  ## Read-only hardware inventory; changes nothing
 	$(UV) run python -m pel_core.preflight

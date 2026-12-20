@@ -1,0 +1,244 @@
+"""The gateway's control loop, independent of any transport.
+
+Every request follows the same order, and the order is the security design:
+
+1. the identity must be resolved and inside its time window;
+2. the capability must be registered and the caller permitted to run it - a
+   hidden capability and a non-existent one are indistinguishable;
+3. only then are the arguments parsed;
+4. the read and the release are each authorized before anything runs;
+5. the private computation runs with the server-resolved tenant;
+6. the release guard re-checks the decision and the output contract;
+7. the outcome is written to the audit log, and only then returned.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+
+from pydantic import JsonValue
+
+from pel_core.audit.log import AuditEvent, AuditSink, identity_fields, new_event_id
+from pel_core.clock import Clock
+from pel_core.errors import PelError
+from pel_core.guard import ReleaseGuard, parse_arguments
+from pel_core.policy import PolicyEngine
+from pel_core.registry import CapabilityRegistry
+from pel_core.registry.builtin import COMPUTE_PRIVATELY, LIST_CAPABILITIES
+from pel_core.runtime.aggregate import AggregateRequest, SyntheticFinanceStore
+from pel_core.schemas import (
+    CapabilityDefinition,
+    Contract,
+    ErrorCode,
+    PolicyDecision,
+    ReasonCode,
+    ReleaseFormat,
+    TrustedContext,
+)
+
+_logger = logging.getLogger("pel.gateway")
+
+Payload = dict[str, JsonValue]
+Arguments = Mapping[str, object] | None
+
+
+class _NoArguments(Contract):
+    """The input model of a capability that takes no arguments."""
+
+
+@dataclass
+class _Trace:
+    """What the audit log will say about one request. Metadata only."""
+
+    capability: str | None = None
+    policy_id: str | None = None
+    release_format: ReleaseFormat | None = None
+    decision_ids: list[str] = field(default_factory=list)
+
+    def note(self, decision: PolicyDecision) -> PolicyDecision:
+        self.decision_ids.append(decision.decision_id)
+        if decision.allowed:
+            self.policy_id = decision.policy_id
+        return decision
+
+
+class GatewayService:
+    def __init__(
+        self,
+        *,
+        registry: CapabilityRegistry,
+        policy: PolicyEngine,
+        store: SyntheticFinanceStore,
+        release_guard: ReleaseGuard,
+        audit: AuditSink,
+        clock: Clock,
+    ) -> None:
+        self._registry = registry
+        self._policy = policy
+        self._store = store
+        self._release_guard = release_guard
+        self._audit = audit
+        self._clock = clock
+        self._handlers: dict[str, Callable[[TrustedContext, Arguments, _Trace], Payload]] = {
+            LIST_CAPABILITIES.name: self._list_capabilities,
+            COMPUTE_PRIVATELY.name: self._compute_privately,
+        }
+
+    # --- discovery ---------------------------------------------------------
+
+    def visible_capabilities(self, ctx: TrustedContext | None) -> tuple[CapabilityDefinition, ...]:
+        """The capabilities this caller may see. Never raises; when in doubt, returns nothing."""
+        try:
+            visible = self._permitted(ctx)
+            self._record("discover", "allowed" if visible else "denied", ctx, _Trace(), None)
+        except Exception as error:
+            _logger.error("discovery failed: %s", type(error).__name__)
+            return ()
+        return visible
+
+    def _permitted(self, ctx: TrustedContext | None) -> tuple[CapabilityDefinition, ...]:
+        if ctx is None or not ctx.is_active(self._clock()):
+            return ()
+        return tuple(
+            definition
+            for definition in self._registry.all()
+            if self._policy.allow_execution(ctx, definition.name).allowed
+        )
+
+    # --- calls -------------------------------------------------------------
+
+    def call(self, ctx: TrustedContext | None, name: object, arguments: Arguments) -> Payload:
+        """Run one capability and return its approved payload.
+
+        Raises:
+            PelError: for every outcome other than an approved release.
+        """
+        trace = _Trace()
+        try:
+            payload = self._dispatch(ctx, name, arguments, trace)
+            # The audit record is part of the release: if it cannot be written, nothing leaves.
+            self._record("call", "allowed", ctx, trace, None)
+        except PelError as error:
+            self._record_quietly("call", "denied", ctx, trace, error)
+            raise
+        except Exception as error:
+            _logger.error("request failed: %s", type(error).__name__)
+            internal = PelError(ErrorCode.INTERNAL_ERROR, ReasonCode.INTERNAL_FAILURE)
+            self._record_quietly("call", "error", ctx, trace, internal)
+            raise internal from None
+        return payload
+
+    def _dispatch(
+        self, ctx: TrustedContext | None, name: object, arguments: Arguments, trace: _Trace
+    ) -> Payload:
+        if ctx is None:
+            raise PelError(ErrorCode.UNAUTHORIZED, ReasonCode.IDENTITY_UNRESOLVED)
+        if not ctx.is_active(self._clock()):
+            raise PelError(ErrorCode.UNAUTHORIZED, ReasonCode.CONTEXT_INACTIVE)
+
+        definition = self._registry.get(name) if isinstance(name, str) else None
+        if definition is None:
+            raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.UNREGISTERED_CAPABILITY)
+        trace.capability = definition.name
+
+        execution = trace.note(self._policy.allow_execution(ctx, definition.name))
+        if not execution.allowed:
+            raise PelError(ErrorCode.POLICY_DENIED, execution.reason)
+
+        handler = self._handlers.get(definition.name)
+        if handler is None:
+            raise PelError(ErrorCode.NOT_INSTALLED, ReasonCode.UNREGISTERED_CAPABILITY)
+        return handler(ctx, arguments, trace)
+
+    # --- capability handlers -----------------------------------------------
+
+    def _list_capabilities(
+        self, ctx: TrustedContext, arguments: Arguments, trace: _Trace
+    ) -> Payload:
+        parse_arguments(_NoArguments, arguments)
+        return {
+            "capabilities": [
+                {
+                    "name": definition.name,
+                    "version": definition.version,
+                    "description": definition.description,
+                }
+                for definition in self._permitted(ctx)
+            ]
+        }
+
+    def _compute_privately(
+        self, ctx: TrustedContext, arguments: Arguments, trace: _Trace
+    ) -> Payload:
+        capability = COMPUTE_PRIVATELY.name
+        request = parse_arguments(AggregateRequest, arguments)
+
+        read = trace.note(
+            self._policy.authorize_read(ctx, capability, request.resource, request.operation)
+        )
+        if not read.allowed:
+            raise PelError(ErrorCode.POLICY_DENIED, read.reason)
+
+        # Authorize the release before running anything: no computation for an output
+        # that could never be released.
+        release = trace.note(
+            self._policy.allow_release(ctx, capability, request.resource, ReleaseFormat.AGGREGATE)
+        )
+        if not release.allowed:
+            raise PelError(ErrorCode.RELEASE_DENIED, release.reason)
+
+        computation = self._store.aggregate(
+            tenant_id=ctx.tenant_id,
+            field=request.parameters.field,
+            department=request.parameters.department,
+        )
+        envelope = self._release_guard.release_aggregate(
+            request=request, computation=computation, decision=release
+        )
+        trace.release_format = envelope.release.format
+        return envelope.model_dump(mode="json")
+
+    # --- audit -------------------------------------------------------------
+
+    def _record(
+        self,
+        action: str,
+        outcome: str,
+        ctx: TrustedContext | None,
+        trace: _Trace,
+        error: PelError | None,
+    ) -> None:
+        self._audit.record(
+            AuditEvent.model_validate(
+                {
+                    "event_id": new_event_id(),
+                    "at": self._clock(),
+                    "action": action,
+                    "outcome": outcome,
+                    **identity_fields(ctx),
+                    "capability": trace.capability,
+                    "error_code": error.code if error else None,
+                    "reason": error.reason if error else None,
+                    "policy_id": trace.policy_id,
+                    "decision_ids": tuple(trace.decision_ids),
+                    "release_format": trace.release_format,
+                }
+            )
+        )
+
+    def _record_quietly(
+        self,
+        action: str,
+        outcome: str,
+        ctx: TrustedContext | None,
+        trace: _Trace,
+        error: PelError,
+    ) -> None:
+        """Audit a denial. The request is already denied, so an audit failure changes nothing
+        for the caller; it is reported to the operator log by type only."""
+        try:
+            self._record(action, outcome, ctx, trace, error)
+        except Exception as failure:
+            _logger.error("audit write failed: %s", type(failure).__name__)
