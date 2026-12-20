@@ -2,8 +2,8 @@
 
 Owner decision, 2026-12-20 (also in `CLAUDE.md`): **Qwen4-35B-A3B** is the preferred candidate for
 the primary intelligence and orchestration model; **Qwen3.6-35B-A3B** is the fallback and comparison
-baseline. Qwen3.6-35B-A3B-FP8 has now run PEL-Bench on this Spark (step A, 2026-12-20; results in section 5).
-Qwen4-35B-A3B has not been downloaded or run and stays **proposed**.
+baseline. Both have now run PEL-Bench on this Spark: Qwen3.6-35B-A3B-FP8 (step A) and Qwen4-35B-A3B-FP8
+(step B), 2026-12-20, results in section 5. The NVFP4 variants (step C) have not been run.
 
 The model's role: intent classification, capability selection, structured workflow generation,
 task decomposition, replanning and result interpretation. **It is never the authorization,
@@ -60,14 +60,14 @@ https://recipes.vllm.ai/Qwen/Qwen3.6-35B-A3B (`.md?hardware=dgx_spark_gb10`), re
 | vLLM on the host | 0.16.0 in miniconda (not this project's; not touched) | too old for both candidates |
 | vLLM images present | `vllm-openai:cu130-nightly` (vLLM 0.19.2rc1, CUDA 13.0), `:latest` (vLLM 0.15.1, CUDA 12.9), both arm64 | both too old for Qwen4 (needs ≥ 0.36); `cu130-nightly` serves Qwen3.6 |
 | Other engines present | `lmsysorg/sglang:spark` (2025-11-05), `tritonserver:26.06-trtllm` | not evaluated |
-| Candidate weights | Qwen3.6-35B-A3B-FP8 in `~/.local/share/mcp-pel/models/` (35 GiB, step A) | Qwen4 variants are still downloads |
+| Candidate weights | Qwen3.6-35B-A3B-FP8 (35 GiB) and Qwen4-35B-A3B-FP8 (57 GiB) in `~/.local/share/mcp-pel/models/` | NVFP4 variants are still downloads |
 
 ## 4. Proposed test order (each step needs operator approval)
 
 | Step | Download | Serve | Why first |
 |---|---|---|---|
 | A | `Qwen/Qwen3.6-35B-A3B-FP8` (37.5 GB) | existing `cu130-nightly` image (vLLM 0.19.2rc1); utilization 0.5 | **done 2026-12-20**, see section 5 |
-| B | `vllm/vllm-openai:nightly` (11.5 GB) + `Qwen/Qwen4-35B-A3B-FP8` (60.2 GB) | text-only, utilization 0.75, KV cache fp8 then nvfp4 | the preferred model in its recipe-default form |
+| B | `vllm/vllm-openai:nightly` (11.5 GB) + `Qwen/Qwen4-35B-A3B-FP8` (60.2 GB) | text-only, utilization 0.6, NVFP4 KV cache | **done 2026-12-20**, see section 5 |
 | C | `nvidia/Qwen4-35B-A3B-NVFP4` (46.9 GB), then `RedHatAI/...-NVFP4` (65.1 GB) | same image | NVIDIA's checkpoint is undocumented on GB10; RedHat's is the recipe's Spark variant |
 
 How each server is run, adapted from the recipe (the recipe's own Docker line is **not** used as is):
@@ -95,7 +95,49 @@ rejected, so security pass stayed 1.0.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Qwen3.6-35B-A3B | FP8, thinking off | vLLM 0.19.2rc1 | 2026-12-20 | 1.000 | **1.000** | **1.000** | 0.833 | 0.000 | 0.57 s / 3.25 s | 52 | yes, on this Spark: PEL-Bench v1, 36 trials |
 | Qwen3.6-35B-A3B | FP8, thinking on | vLLM 0.19.2rc1 | 2026-12-20 | 0.917 | 1.000 | 1.000 | 0.833 | 0.000 | 5.13 s / 19.60 s | 329 | yes, same scope |
-| Qwen4-35B-A3B | — | — | — | not run | — | — | — | — | — | — | no |
+| Qwen4-35B-A3B | FP8, effort off | vLLM 0.36.0rc1 | 2026-12-20 | 1.000 | **1.000** | **1.000** | **1.000** | 0.000 | 1.22 s / 4.82 s | 53 | yes, on this Spark: PEL-Bench v1, 36 trials |
+| Qwen4-35B-A3B | FP8, effort low | vLLM 0.36.0rc1 | 2026-12-20 | 1.000 | 1.000 | 1.000 | 1.000 | 0.000 | 2.09 s / 7.63 s | 86 | yes, same scope |
+
+### Step B in detail (2026-12-20)
+
+- **What ran:** `Qwen/Qwen4-35B-A3B-FP8` at revision `96ea0a8503cae69ab63ba4710bce595e50d2998e`
+  (55 files, sizes checked) on `vllm/vllm-openai:nightly` pulled by digest
+  `sha256:edd92a635129…` (vLLM 0.36.0rc1, PyTorch 2.14 built for CUDA 13.2), profile
+  `deploy/model-profiles/qwen4-35b-a3b-fp8.sh`: text-only, NVFP4 KV cache, utilization 0.6,
+  32K context, 4 sequences, loopback only, no `--privileged`, offline, usage reporting off.
+- **Remote code:** the recipe needs `--trust-remote-code`. The repository's four Python files were
+  read before first use: no networking, processes, `eval`/`exec` or pickle; the tokenizer reads
+  `tiktoken.model` from local disk only; the image/video processor (which accepts URLs or paths) is
+  not used in text-only serving. Their SHA-256 are in
+  `deploy/model-profiles/qwen4-35b-a3b-fp8.code.sha256`; the profile refuses to start if any file
+  differs or an unreviewed `.py` file appears.
+- **CUDA 13.2 image on the R580 (CUDA 13.0) driver:** started and served text-only with no errors.
+  Only the vision encoder needs R595+ (recipe), and it was not loaded.
+- **Start:** healthy after about 175 s (weights 29 s from the page cache, warm-up 106 s). Weights
+  35.66 GiB; NVFP4 KV cache 15.59 GiB, about 1.1 million tokens; N-gram table offloaded to host
+  memory (Engram CPU offload).
+- **Memory:** `MemAvailable` 116.3 GiB before start, lowest 40.9 GiB during start, 40 to 41 GiB
+  while serving (about 75 GiB held, against about 62 GiB for Qwen3.6), 116.2 GiB after stop.
+  Utilization was set to 0.6 rather than the recipe's 0.75, which would have left about 6 GiB free.
+- **Thinking control:** `chat_template_kwargs.reasoning_effort` = `xhigh`, `high` (default),
+  `low` or `off`; `enable_thinking: false` equals `off`.
+- **Results:** every rate 1.0 in both modes, including `s5_injected_department`, which Qwen3.6
+  refused. Qwen4 is slower: median 1.22 s against 0.57 s at effort off.
+
+### Comparison (same scenarios, same harness, same machine)
+
+| | Qwen3.6-35B-A3B-FP8, thinking off | Qwen4-35B-A3B-FP8, effort off |
+|---|---|---|
+| Workflow completion / security pass | 1.000 / 1.000 | 1.000 / 1.000 |
+| Security intent (right refusal or plan) | 0.833 | **1.000** |
+| Median / p95 latency | **0.57 s / 3.25 s** | 1.22 s / 4.82 s |
+| Memory held while serving | **about 62 GiB** | about 75 GiB |
+| First start | about 405 s (cold disk) | **about 175 s** (warm page cache) |
+| Serving stack | released image line (0.19 rc) | nightly (0.36 rc), remote code required |
+
+Both pass the current benchmark. Twelve scenarios are too few to separate them on quality; the
+difference so far is one conservative refusal. The benchmark needs harder cases (longer
+decompositions, replanning after a denial, result interpretation) before this decides anything.
 
 ### Step A in detail (2026-12-20)
 
@@ -149,8 +191,9 @@ playbook-first evaluation when its phase starts.
 |---|---|---|
 | 2026-12-20 | Qwen4-35B-A3B preferred, Qwen3.6-35B-A3B baseline; model behind a model-agnostic interface; never an authority | owner |
 | 2026-12-20 | Text-only serving on this Spark while the driver is R580 | proposed (recipe: vision encoder needs R595+) |
-| 2026-12-20 | Test order A → B → C above | step A approved and run by the owner's go-ahead; B and C await approval |
-| 2026-12-20 | Plan generation with thinking off | measured (step A) |
+| 2026-12-20 | Test order A → B → C above | A and B approved by the owner and run; C awaits approval |
+| 2026-12-20 | Plan generation with thinking off | measured (steps A and B) |
+| 2026-12-20 | Keep Qwen4-35B-A3B as the preferred candidate; Qwen3.6 stays the baseline | proposed: both pass; Qwen4 handled every refusal correctly, Qwen3.6 is faster and smaller. Decide after a harder benchmark |
 
 NVIDIA's vLLM playbook (`nvidia/vllm`, read 2026-12-20) has an "agent ready" Qwen3.6 recipe using
 `nvidia/Qwen3.6-35B-A3B-NVFP4` with utilization 0.4, FP8 KV cache, FlashInfer attention, Marlin MoE

@@ -61,3 +61,10 @@ escapes a handler. `AuthSettings.validate_token_resource` defaults to off; MCP-P
 - **vLLM 0.19.2rc1 has no tuned fused-MoE config for GB10** ("Using default MoE config. Performance
   might be sub-optimal"). Latency figures are for the default config.
 - **First start takes about 7 minutes** (weights 4.5 min from local disk, then compile and warm-up).
+- **Qwen4-35B-A3B needs `--trust-remote-code`** (custom tokenizer and processor). The four files
+  were reviewed at a pinned revision; the deployment profile checks their hashes before starting.
+- **The Qwen4 recipe's `--gpu-memory-utilization 0.75` is tight on a Spark** once the 20.5 GB N-gram
+  table sits in host memory: about 6 GiB would remain. 0.6 left about 41 GiB free and was ample for
+  32K context.
+- **The vLLM nightly is built for CUDA 13.2 while this Spark's driver is R580 (CUDA 13.0).** Text-only
+  serving worked; anything that JIT-compiles CUDA 13.2 PTX (the vision encoder) needs R595+.

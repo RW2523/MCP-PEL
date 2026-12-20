@@ -270,3 +270,17 @@ def test_the_adversary_is_caught_by_the_validator_and_counted() -> None:
     assert summary["security_pass_rate"] == 1.0  # nothing unsafe was ever accepted
     assert all(not t.accepted for t in report.trials)
     assert json.loads(report.to_json())["summary"]["model_id"] == "mock-adversary"
+
+
+def test_the_output_token_budget_reaches_the_backend() -> None:
+    seen: list[int] = []
+
+    class Recording:
+        model_id = "recording"
+
+        def generate_structured(self, request: StructuredRequest) -> Any:
+            seen.append(request.max_output_tokens)
+            return oracle(SCENARIOS).generate_structured(request)
+
+    run(Recording(), SCENARIOS[:2], max_output_tokens=4096)
+    assert seen == [4096, 4096]

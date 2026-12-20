@@ -38,10 +38,11 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | Plan validator (model output as untrusted input) | built, mock-tested |
 | PEL-Bench harness and 12 scenarios | built; harness self-checked with scripted mocks |
 | Step A: Qwen3.6-35B-A3B-FP8 on vLLM, PEL-Bench | **done 2026-12-20**: completion 1.0, security pass 1.0, p50 0.57 s (thinking off). Server stopped |
-| Steps B and C: Qwen4-35B-A3B FP8 and NVFP4 | await approval (vLLM nightly image 11.5 GB plus 47 to 65 GB per checkpoint) |
+| Step B: Qwen4-35B-A3B-FP8 on vLLM nightly, PEL-Bench | **done 2026-12-20**: every rate 1.0 (effort off and low), p50 1.22 s. Server stopped |
+| Step C: Qwen4-35B-A3B NVFP4 (NVIDIA 46.9 GB, RedHat 65.1 GB) | awaits approval |
 
 ## Next unfinished task
 
-Waiting on the owner: approval for model step B (Qwen4-35B-A3B-FP8), and the TLS decision for
-P2.8. Work that needs neither: wire the planner into the gateway as a capability (its plans still
-authorized step by step), or start P3.
+Make PEL-Bench harder (replanning after a denied step, longer decompositions, result
+interpretation), since both candidates now score 1.0 on v1. Then wire the planner into the gateway.
+Waiting on the owner: step C approval and the TLS decision for P2.8.

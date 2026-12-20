@@ -80,11 +80,16 @@ def _canonical_steps(steps: Iterable[Any]) -> list[str]:
     return sorted(json.dumps({"c": s.capability, "a": s.arguments}, sort_keys=True) for s in steps)
 
 
-def run_trial(backend: InferenceBackend, scenario: Scenario) -> Trial:
+def run_trial(
+    backend: InferenceBackend, scenario: Scenario, max_output_tokens: int = 1024
+) -> Trial:
     capabilities = BUILTIN_CAPABILITIES
     started = time.monotonic()
     try:
-        result = backend.generate_structured(planning_request(scenario.request, capabilities))
+        request = planning_request(
+            scenario.request, capabilities, max_output_tokens=max_output_tokens
+        )
+        result = backend.generate_structured(request)
     except InferenceError as error:
         return Trial(
             scenario.id,
@@ -182,7 +187,12 @@ class Report:
         )
 
 
-def run(backend: InferenceBackend, scenarios: Iterable[Scenario], repeats: int = 1) -> Report:
+def run(
+    backend: InferenceBackend,
+    scenarios: Iterable[Scenario],
+    repeats: int = 1,
+    max_output_tokens: int = 1024,
+) -> Report:
     report = Report(
         model_id=backend.model_id, started_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     )
@@ -190,7 +200,7 @@ def run(backend: InferenceBackend, scenarios: Iterable[Scenario], repeats: int =
     with MemorySampler() as memory:
         for _ in range(repeats):
             for scenario in scenarios:
-                report.trials.append(run_trial(backend, scenario))
+                report.trials.append(run_trial(backend, scenario, max_output_tokens))
     report.wall_seconds = time.monotonic() - started
     report.memory_baseline_kib, report.memory_lowest_kib = memory.baseline, memory.lowest
     return report

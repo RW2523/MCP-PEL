@@ -28,6 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--extra-body", default="{}", help="JSON merged into each request")
     parser.add_argument("--scenarios", type=Path, default=Path("bench/scenarios"))
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--max-output-tokens", type=int, default=1024)
     parser.add_argument("--out", type=Path, default=Path("var/bench"))
     args = parser.parse_args(argv)
 
@@ -43,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         backend = OpenAICompatibleBackend(
             base_url=args.base_url, served_model=args.model, extra_body=json.loads(args.extra_body)
         )
-    report = run(backend, scenarios, repeats=args.repeats)
+    report = run(backend, scenarios, repeats=args.repeats, max_output_tokens=args.max_output_tokens)
     args.out.mkdir(parents=True, exist_ok=True)
     safe_name = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in backend.model_id)
     path = args.out / f"{report.started_at.replace(':', '')}-{safe_name}.json"

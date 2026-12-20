@@ -79,3 +79,13 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - vLLM's prefix cache makes repeated planning prompts (same system prompt) fast: median 0.57 s.
 - Guided JSON (`response_format: json_schema`, strict) produced valid proposals in every
   thinking-off trial.
+
+## Step B (2026-12-20)
+
+- When a model needs `--trust-remote-code`, fetch the `.py` files at the pinned revision first, read
+  them, record their SHA-256, and make the start script refuse anything else.
+- Qwen4 thinking is `chat_template_kwargs.reasoning_effort` (`off`, `low`, `high`, `xhigh`), not
+  only `enable_thinking`.
+- A recipe's utilization figure assumes nothing else on the machine. On unified memory, add the
+  host-side parts (Qwen4's N-gram table) before choosing it.
+- Second loads of large checkpoints are fast from the page cache (57 GB in 29 s).
