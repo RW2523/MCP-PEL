@@ -14,7 +14,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P0 Foundation | done |
 | P1 Synthetic vertical slice | done except A12 (manual Mac test, not run) |
 | P2 Identity, policy, ledger, receipts | **in progress** |
-| P3 Registry, lifecycle, jobs, artifacts | **in progress**: P3.1–P3.4 done |
+| P3 Registry, lifecycle, jobs, artifacts | **in progress**: P3.1–P3.5 done |
 | P4–P9 | proposed |
 
 ## P2 slices
@@ -50,12 +50,12 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P3.2 Job tools (`submit_mock_task`, `get_job_status`, `cancel_job`, `get_job_result`) reauthorized per call; in-process worker | **done**, service-tested over HTTP with real tokens (12 tests) |
 | P3.3 Execution grants: reauthorize every attempt (registry + Cedar), sign a short-lived grant bound to job, attempt, capability and request; worker verifies before running | **done**, service-tested (11 tests, 6-point mutation check fully caught) |
 | P3.4 Private artifact store: server-chosen random file names, atomic temp-to-final writes, owner-scoped digest-checked reads, expiry, sweeper | **done**, service-tested (22 tests); no MCP tool yet (artifact access stays denied until P8) |
-| P3.5 Adapter SDK, manifest, lifecycle, `ensure_ready` | next |
-| P3.6 Resource reservations | proposed |
+| P3.5 Adapter SDK contracts, manifest schema (committed, drift-tested), lifecycle state machine, `ensure_ready` with per-app lock and leases, idle stop, bounded back-off, mock adapter, shared contract suite | **done**, mock-tested (90 tests; 6-point mutation check fully caught); lifecycle state in memory until P4 |
+| P3.6 Resource reservations | next |
 | P3.7 Worker isolation baseline (ADR-0010) | proposed |
 
 ## Next unfinished task
 
-P3.5: adapter SDK contracts, manifest JSON Schema, registry states, lifecycle state machine and
-`ensure_ready` with a per-service lock and leases, proven on a mock adapter. P2.8 switches on once
-the two owner steps in `docs/MAC_CONNECT_TAILSCALE.md` are done.
+P3.6: resource reservations (mock numbers), admission and reclaim on crash. Then P3.7 (worker
+isolation baseline, ADR-0010). P2.8 switches on once the two owner steps in
+`docs/MAC_CONNECT_TAILSCALE.md` are done.

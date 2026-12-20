@@ -1,0 +1,41 @@
+# The P3 mock application. Starts nothing; exists to prove the adapter contracts and lifecycle.
+id = "mock-app"
+display_name = "Mock application"
+category = "test"
+version = "0.1.0"
+source = "https://github.com/NVIDIA/dgx-spark-playbooks"
+license = "Apache-2.0"
+support = "mock-tested"
+
+[platform]
+architecture = "aarch64"
+accelerator = "none"
+
+[runtime]
+type = "mock"
+profile = "mock.in-process"
+
+[lifecycle]
+startup_mode = "on_demand"
+startup_timeout_seconds = 10
+idle_timeout_seconds = 60
+max_restarts = 2
+
+[health]
+method = "GET"
+path = "/health"
+
+[[capabilities]]
+name = "submit_mock_task"
+operation = "mock.echo"
+
+[security]
+network_mode = "none"
+allow_user_supplied_commands = false
+allow_custom_nodes = false
+approved_workflows_only = true
+
+[resources]
+memory_gib = 0.0
+peak_memory_gib = 0.0
+measured = false

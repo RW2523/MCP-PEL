@@ -10,7 +10,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P0 | Repository, decisions, schemas, fixtures, CI | **Complete** on the DGX Spark; see verification below |
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
-| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs, P3.2 job tools, P3.3 execution grants and P3.4 artifact store done and service-tested |
+| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs, P3.2 job tools, P3.3 execution grants, P3.4 artifact store and P3.5 adapter lifecycle done and tested |
 | P4 | Ollama and vLLM adapters, hardware smoke tests | Not started — needs decision D6 |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
@@ -138,6 +138,17 @@ ignoring the grant, grant swapped for a newer one), all caught.
 | Gateway role cannot delete records, reassign owners or change digests and expiry | Enforced by grants | same |
 | MCP access to artifacts | **Not offered**: policy denies artifact access until the managed viewer (P8) | — |
 
+## What P3.5 added (adapter SDK and lifecycle)
+
+| Component | State | Evidence |
+|---|---|---|
+| Typed contracts: `AdapterManifest`, `CompatibilityReport`, `HealthStatus`, `RunResult`; manifests in `adapters/manifests/*.toml`; JSON Schema committed at `docs/schemas/adapter-manifest.schema.json` | Implemented; a test fails if the schema drifts | `tests/contract/test_adapter_contract.py` |
+| Manifest safety rules: aarch64 only, user commands and custom nodes impossible, containers pinned by digest, `device-verified` needs measured resources, unknown fields refused | Implemented | same (13 refusal cases) |
+| Lifecycle state machine (every pair tested) and `ensure_ready` with a per-app lock and reference-counted leases | Implemented; 50 concurrent callers start one instance | `tests/unit/test_adapter_lifecycle.py` |
+| Idle stop only with no leases; bounded exponential back-off; `failed` after `max_restarts`; incompatible apps never started; health loss triggers a restart | Implemented | same |
+| Mock adapter and the shared contract suite every adapter must pass | Implemented; mock passes | `tests/contract/test_adapter_contract.py` |
+| Lifecycle state persisted across gateway restarts | **Not yet**: in memory until the first real adapters (P4) | — |
+
 ## Adapter status
 
 Labels: `proposed` · `mock-tested` · `device-verified` · `unsupported` · `deferred`.
@@ -148,7 +159,7 @@ a real data source, so nothing is `device-verified`.
 |---|---|---|---|
 | Private aggregate (synthetic SQL template, in-memory SQLite) | `compute_privately` | P1 | **mock-tested** |
 | Private aggregate (PostgreSQL function, synthetic data) | `compute_privately` | P2 | **service-tested** (real local PostgreSQL; synthetic data; no GPU involved) |
-| Mock application | lifecycle contract | P3 | proposed |
+| Mock application (`adapters/manifests/mock-app.toml`) | lifecycle contract | P3 | **mock-tested** |
 | Ollama | `generate_text`, `generate_embeddings` | P4 | proposed |
 | vLLM serving Qwen3.6-35B-A3B-FP8 (planning model, text-only) | PEL-Bench planning | P4 (early) | **device-verified for PEL-Bench only** (2026-12-20; vLLM 0.19.2rc1; see MODEL_SELECTION.md). Not connected to the gateway |
 | vLLM serving Qwen4-35B-A3B-FP8 (planning model, text-only) | PEL-Bench planning | P4 (early) | **device-verified for PEL-Bench only** (2026-12-20; vLLM 0.36.0rc1 nightly). Not connected to the gateway |

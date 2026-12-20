@@ -1,0 +1,318 @@
+{
+  "$defs": {
+    "CapabilityBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{2,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "operation": {
+          "pattern": "^[a-z][a-z0-9_.]{1,63}$",
+          "title": "Operation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "operation"
+      ],
+      "title": "CapabilityBinding",
+      "type": "object"
+    },
+    "Health": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "const": "GET",
+          "default": "GET",
+          "title": "Method",
+          "type": "string"
+        },
+        "path": {
+          "pattern": "^/[A-Za-z0-9/_.-]{0,127}$",
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "Health",
+      "type": "object"
+    },
+    "Lifecycle": {
+      "additionalProperties": false,
+      "properties": {
+        "idle_timeout_seconds": {
+          "default": 600,
+          "maximum": 86400,
+          "minimum": 10,
+          "title": "Idle Timeout Seconds",
+          "type": "integer"
+        },
+        "max_restarts": {
+          "default": 2,
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Max Restarts",
+          "type": "integer"
+        },
+        "startup_mode": {
+          "default": "on_demand",
+          "enum": [
+            "on_demand",
+            "always"
+          ],
+          "title": "Startup Mode",
+          "type": "string"
+        },
+        "startup_timeout_seconds": {
+          "default": 300,
+          "maximum": 3600,
+          "minimum": 1,
+          "title": "Startup Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "Lifecycle",
+      "type": "object"
+    },
+    "Platform": {
+      "additionalProperties": false,
+      "properties": {
+        "accelerator": {
+          "enum": [
+            "nvidia_gb10",
+            "none"
+          ],
+          "title": "Accelerator",
+          "type": "string"
+        },
+        "architecture": {
+          "const": "aarch64",
+          "title": "Architecture",
+          "type": "string"
+        }
+      },
+      "required": [
+        "architecture",
+        "accelerator"
+      ],
+      "title": "Platform",
+      "type": "object"
+    },
+    "Resources": {
+      "additionalProperties": false,
+      "properties": {
+        "measured": {
+          "title": "Measured",
+          "type": "boolean"
+        },
+        "memory_gib": {
+          "maximum": 128,
+          "minimum": 0,
+          "title": "Memory Gib",
+          "type": "number"
+        },
+        "peak_memory_gib": {
+          "maximum": 128,
+          "minimum": 0,
+          "title": "Peak Memory Gib",
+          "type": "number"
+        }
+      },
+      "required": [
+        "memory_gib",
+        "peak_memory_gib",
+        "measured"
+      ],
+      "title": "Resources",
+      "type": "object"
+    },
+    "Runtime": {
+      "additionalProperties": false,
+      "properties": {
+        "image_digest": {
+          "anyOf": [
+            {
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Digest"
+        },
+        "profile": {
+          "pattern": "^[a-z][a-z0-9_.-]{1,63}$",
+          "title": "Profile",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "mock",
+            "container",
+            "http_service"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "profile"
+      ],
+      "title": "Runtime",
+      "type": "object"
+    },
+    "Security": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_custom_nodes": {
+          "const": false,
+          "default": false,
+          "title": "Allow Custom Nodes",
+          "type": "boolean"
+        },
+        "allow_user_supplied_commands": {
+          "const": false,
+          "default": false,
+          "title": "Allow User Supplied Commands",
+          "type": "boolean"
+        },
+        "approved_workflows_only": {
+          "const": true,
+          "default": true,
+          "title": "Approved Workflows Only",
+          "type": "boolean"
+        },
+        "network_mode": {
+          "enum": [
+            "none",
+            "restricted"
+          ],
+          "title": "Network Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "network_mode"
+      ],
+      "title": "Security",
+      "type": "object"
+    },
+    "SupportLabel": {
+      "enum": [
+        "proposed",
+        "mock-tested",
+        "device-verified",
+        "unsupported",
+        "deferred"
+      ],
+      "title": "SupportLabel",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "capabilities": {
+      "items": {
+        "$ref": "#/$defs/CapabilityBinding"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Capabilities",
+      "type": "array"
+    },
+    "category": {
+      "enum": [
+        "test",
+        "inference",
+        "media",
+        "knowledge",
+        "training",
+        "agent",
+        "system"
+      ],
+      "title": "Category",
+      "type": "string"
+    },
+    "display_name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Display Name",
+      "type": "string"
+    },
+    "health": {
+      "$ref": "#/$defs/Health"
+    },
+    "id": {
+      "pattern": "^[a-z][a-z0-9_-]{1,63}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "license": {
+      "maxLength": 64,
+      "minLength": 2,
+      "title": "License",
+      "type": "string"
+    },
+    "lifecycle": {
+      "$ref": "#/$defs/Lifecycle",
+      "default": {
+        "idle_timeout_seconds": 600,
+        "max_restarts": 2,
+        "startup_mode": "on_demand",
+        "startup_timeout_seconds": 300
+      }
+    },
+    "platform": {
+      "$ref": "#/$defs/Platform"
+    },
+    "resources": {
+      "$ref": "#/$defs/Resources"
+    },
+    "runtime": {
+      "$ref": "#/$defs/Runtime"
+    },
+    "security": {
+      "$ref": "#/$defs/Security"
+    },
+    "source": {
+      "format": "uri",
+      "maxLength": 2083,
+      "minLength": 1,
+      "title": "Source",
+      "type": "string"
+    },
+    "support": {
+      "$ref": "#/$defs/SupportLabel"
+    },
+    "version": {
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "display_name",
+    "category",
+    "version",
+    "source",
+    "license",
+    "support",
+    "platform",
+    "runtime",
+    "health",
+    "capabilities",
+    "security",
+    "resources"
+  ],
+  "title": "AdapterManifest",
+  "type": "object"
+}
