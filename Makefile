@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
-        stack-secrets stack-up stack-stop stack-status \
+        stack-secrets stack-up stack-stop stack-status test-services check-all \
         secrets-scan check spark-preflight fixtures-summary
 
 UV ?= uv
@@ -37,6 +37,11 @@ secrets-scan:  ## Fail if a tracked or new file contains something that looks li
 	  | xargs -0 $(UV) run detect-secrets-hook --baseline .secrets.baseline
 
 check: lint typecheck test secrets-scan  ## Everything CI runs
+
+test-services:  ## P2 tests against the local PostgreSQL and Keycloak (needs make stack-up)
+	$(UV) run pytest -m services tests/services
+
+check-all: check test-services  ## Everything, including the service-backed tests
 
 test-acceptance:  ## P1 acceptance tests A1-A11: service level, real HTTP, separate process
 	$(UV) run pytest tests/unit/test_gateway_service.py tests/integration

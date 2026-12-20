@@ -1,0 +1,255 @@
+"""``pelctl``: operator commands. Run by a person on the Spark, never by the gateway.
+
+Every command that changes state uses the ``pel_migrator`` role (the owner of the schema), which the
+gateway never holds. Nothing here prints a password, a token or a private key.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import secrets
+import sys
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import Engine, text
+
+from pel_core.audit import verify_chain
+from pel_core.audit.postgres import read_chain
+from pel_core.clock import utc_now
+from pel_core.db.engine import make_engine
+from pel_core.receipts import SignedReceipt, generate_key_file, load_public_key, verify_receipt
+from pel_core.settings import Settings
+from pel_core.synthetic import CANARY_MARK, TENANT_A, TENANT_B, generate
+
+DEV_IDENTITIES = "dev-identities.json"
+
+
+def _migrator(settings: Settings) -> Engine:
+    return make_engine(settings, "migrator", pool_size=1)
+
+
+def cmd_generate_receipt_key(settings: Settings, _: argparse.Namespace) -> int:
+    path = settings.receipt_key_file
+    if path.exists():
+        print(f"refusing: {path} already exists; keys are never overwritten", file=sys.stderr)
+        return 1
+    key_id = generate_key_file(path)
+    print(f"created receipt signing key {key_id} at {path} (mode 600); public key beside it")
+    return 0
+
+
+def cmd_load_synthetic(settings: Settings, _: argparse.Namespace) -> int:
+    """Replace the finance table with the synthetic dataset. Refuses if any row is not synthetic."""
+    dataset = generate()
+    engine = _migrator(settings)
+    with engine.begin() as db:
+        foreign = db.execute(
+            text("SELECT count(*) FROM finance.employees WHERE employee_id NOT LIKE :mark"),
+            {"mark": f"{CANARY_MARK}-%"},
+        ).scalar_one()
+        if foreign:
+            print("refusing: the finance table holds rows that are not synthetic", file=sys.stderr)
+            return 1
+        db.execute(text("DELETE FROM finance.employees"))
+        db.execute(
+            text(
+                "INSERT INTO finance.employees (row_key, tenant_id, employee_id, full_name, "
+                "department, salary_usd, hire_year) VALUES (:k, :t, :e, :n, :d, :s, :h)"
+            ),
+            [
+                {
+                    "k": secrets.token_hex(16),
+                    "t": e.tenant_id,
+                    "e": e.employee_id,
+                    "n": e.full_name,
+                    "d": e.department,
+                    "s": e.salary_usd,
+                    "h": e.hire_year,
+                }
+                for e in dataset.employees
+            ],
+        )
+    engine.dispose()
+    print(f"loaded {len(dataset.employees)} synthetic records (digest {dataset.digest()[:16]})")
+    return 0
+
+
+def seed_registry(engine: Engine, identities: dict[str, Any], *, grant_minutes: int = 60) -> None:
+    """Insert the synthetic tenants, users, roles, clients, agent and grants. Idempotent."""
+    issuer = identities["issuer"]
+    subjects = identities["subjects"]
+    agent_subject = identities["clients"]["pel-agent-ext-1"]["subject"]
+    users = [
+        ("user-analyst-a", TENANT_A, subjects["analyst-a"], "human", ["financial_analyst"]),
+        ("user-analyst-b", TENANT_B, subjects["analyst-b"], "human", ["financial_analyst"]),
+        ("user-employee-a", TENANT_A, subjects["employee-a"], "human", ["employee"]),
+        ("user-hr-admin-a", TENANT_A, subjects["hr-admin-a"], "human", ["hr_admin"]),
+        ("svc-agent-ext-1", TENANT_A, agent_subject, "service", ["external_agent"]),
+    ]
+    clients = [
+        ("pel-test-runner", TENANT_A, "device", "device-test-runner", True),
+        ("pel-test-runner-b", TENANT_B, "device", "device-test-runner-b", True),
+        ("pel-device-mac-1", TENANT_A, "device", "device-mac-1", True),
+        ("pel-unenrolled", TENANT_A, "device", "device-unenrolled", False),
+        ("pel-agent-ext-1", TENANT_A, "agent", "agent-host-ext-1", True),
+    ]
+    now = utc_now()
+    with engine.begin() as db:
+        for tenant in (TENANT_A, TENANT_B):
+            db.execute(
+                text("INSERT INTO pel.tenants (id) VALUES (:id) ON CONFLICT DO NOTHING"),
+                {"id": tenant},
+            )
+        for user_id, tenant, subject, kind, roles in users:
+            db.execute(
+                text(
+                    "INSERT INTO pel.users (id, tenant_id, issuer, subject, kind) "
+                    "VALUES (:id, :t, :iss, :sub, :kind) ON CONFLICT (id) DO UPDATE "
+                    "SET issuer = excluded.issuer, subject = excluded.subject"
+                ),
+                {"id": user_id, "t": tenant, "iss": issuer, "sub": subject, "kind": kind},
+            )
+            for role in roles:
+                db.execute(
+                    text(
+                        "INSERT INTO pel.user_roles (user_id, role) VALUES (:u, :r) "
+                        "ON CONFLICT DO NOTHING"
+                    ),
+                    {"u": user_id, "r": role},
+                )
+        for client_id, tenant, kind, device, enrolled in clients:
+            db.execute(
+                text(
+                    "INSERT INTO pel.clients (client_id, tenant_id, kind, device_id, enrolled, "
+                    "recipient_profile) VALUES (:c, :t, :k, :d, :e, 'external_safe') "
+                    "ON CONFLICT (client_id) DO NOTHING"
+                ),
+                {"c": client_id, "t": tenant, "k": kind, "d": device, "e": enrolled},
+            )
+        db.execute(
+            text(
+                "INSERT INTO pel.agents (client_id, agent_id, service_user_id, sponsor_user_id) "
+                "VALUES ('pel-agent-ext-1', 'agent-ext-1', 'svc-agent-ext-1', 'user-employee-a') "
+                "ON CONFLICT DO NOTHING"
+            )
+        )
+        for user_id in ("user-analyst-a", "user-analyst-b"):
+            active = db.execute(
+                text(
+                    "SELECT count(*) FROM pel.grants WHERE user_id = :u AND revoked_at IS NULL "
+                    "AND expires_at > :now"
+                ),
+                {"u": user_id, "now": now},
+            ).scalar_one()
+            if not active:
+                db.execute(
+                    text(
+                        "INSERT INTO pel.grants (id, user_id, purpose, issued_at, expires_at, "
+                        "approved_by) VALUES (:id, :u, 'financial_reporting', :now, :until, "
+                        "'pelctl:synthetic-seed')"
+                    ),
+                    {
+                        "id": f"grant-{secrets.token_hex(8)}",
+                        "u": user_id,
+                        "now": now,
+                        "until": now + timedelta(minutes=grant_minutes),
+                    },
+                )
+
+
+def cmd_seed_dev_registry(settings: Settings, args: argparse.Namespace) -> int:
+    identities = json.loads((settings.secrets_dir / DEV_IDENTITIES).read_text())
+    if identities["issuer"].rstrip("/") != str(settings.issuer_url).rstrip("/"):
+        print("refusing: identities were created for a different issuer", file=sys.stderr)
+        return 1
+    engine = _migrator(settings)
+    seed_registry(engine, identities, grant_minutes=args.grant_minutes)
+    engine.dispose()
+    print("synthetic registry seeded (2 tenants, 5 users, 5 clients, 1 agent, analyst grants)")
+    return 0
+
+
+def revoke_grant(engine: Engine, grant_id: str) -> bool:
+    """Revoke a grant. Waits for in-flight releases under it, and blocks new ones, via the grant's
+    advisory lock (releases hold it shared)."""
+    with engine.begin() as db:
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:g, 2))"), {"g": grant_id})
+        changed = db.execute(
+            text("UPDATE pel.grants SET revoked_at = :now WHERE id = :g AND revoked_at IS NULL"),
+            {"g": grant_id, "now": utc_now()},
+        ).rowcount
+    return bool(changed)
+
+
+def cmd_revoke_grant(settings: Settings, args: argparse.Namespace) -> int:
+    engine = _migrator(settings)
+    changed = revoke_grant(engine, args.grant_id)
+    engine.dispose()
+    print("revoked" if changed else "no active grant with that id")
+    return 0 if changed else 1
+
+
+def cmd_verify_receipt(settings: Settings, args: argparse.Namespace) -> int:
+    engine = make_engine(settings, "app", pool_size=1)
+    with engine.connect() as db:
+        row = db.execute(
+            text(
+                "SELECT receipt_id, key_id, body_canonical, signature FROM pel.release_receipts "
+                "WHERE receipt_id = :r"
+            ),
+            {"r": args.receipt_id},
+        ).first()
+    engine.dispose()
+    if row is None:
+        print("no such receipt", file=sys.stderr)
+        return 1
+    public_path = Path(args.public_key or settings.receipt_key_file.with_suffix(".pub.pem"))
+    public = load_public_key(public_path)
+    from pel_core.receipts import key_id_for
+
+    result = verify_receipt(SignedReceipt(*row), {key_id_for(public): public})
+    print("receipt verifies" if result.ok else f"receipt FAILS: {result.problem}")
+    return 0 if result.ok else 1
+
+
+def cmd_verify_audit(settings: Settings, _: argparse.Namespace) -> int:
+    engine = make_engine(settings, "app", pool_size=1)
+    check = verify_chain(read_chain(engine))
+    engine.dispose()
+    if check.ok:
+        print(f"audit chain intact: {check.rows} records, head {check.head[:16]}")
+        return 0
+    print(f"audit chain BROKEN at record {check.first_bad_seq}", file=sys.stderr)
+    return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="pelctl", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("generate-receipt-key", help="create the owner-only receipt signing key")
+    commands.add_parser("load-synthetic", help="load the synthetic finance dataset")
+    seed = commands.add_parser("seed-dev-registry", help="register synthetic users and clients")
+    seed.add_argument("--grant-minutes", type=int, default=60)
+    revoke = commands.add_parser("revoke-grant", help="revoke a grant now")
+    revoke.add_argument("grant_id")
+    verify = commands.add_parser("verify-receipt", help="verify a stored receipt's signature")
+    verify.add_argument("receipt_id")
+    verify.add_argument("--public-key")
+    commands.add_parser("verify-audit", help="verify the audit hash chain")
+    args = parser.parse_args(argv)
+    handlers = {
+        "generate-receipt-key": cmd_generate_receipt_key,
+        "load-synthetic": cmd_load_synthetic,
+        "seed-dev-registry": cmd_seed_dev_registry,
+        "revoke-grant": cmd_revoke_grant,
+        "verify-receipt": cmd_verify_receipt,
+        "verify-audit": cmd_verify_audit,
+    }
+    return handlers[args.command](Settings(), args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

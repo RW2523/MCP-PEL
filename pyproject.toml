@@ -29,6 +29,9 @@ dev = [
     "ruff==0.17.8",
 ]
 
+[project.scripts]
+pelctl = "pel_core.cli:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -38,11 +41,12 @@ packages = ["src/pel_core"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
+addopts = "-ra --strict-markers --strict-config --import-mode=importlib -m 'not services'"
 xfail_strict = true
 filterwarnings = ["error"]
 markers = [
     "spark: needs the real DGX Spark and operator approval; never runs by default",
+    "services: needs the local PostgreSQL and Keycloak stack (make stack-up); run with make test-services",
 ]
 
 [tool.ruff]
@@ -65,6 +69,7 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]  # assert is how pytest works
+"tests/services/**" = ["S101", "E501"]  # long literal SQL in privilege tests
 
 [tool.mypy]
 python_version = "3.12"

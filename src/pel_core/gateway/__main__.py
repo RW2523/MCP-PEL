@@ -1,7 +1,8 @@
 """Run the test-mode gateway on loopback: ``python -m pel_core.gateway``.
 
-Synthetic data only. In real mode this exits, because P1 has no real identity
-provider or data source to serve.
+Test mode serves the in-memory slice with test identities. Real mode serves the same
+capabilities through Keycloak tokens, the PostgreSQL registry, ledger and audit log, and signed
+receipts, and refuses to start if any of those is missing. The data is synthetic in both.
 """
 
 from __future__ import annotations
@@ -15,8 +16,15 @@ from pathlib import Path
 import uvicorn
 from pydantic import ValidationError
 
-from pel_core.gateway.app import LOOPBACK_HOST, MCP_PATH, build_dev_gateway
+from pel_core.gateway.app import (
+    LOOPBACK_HOST,
+    MCP_PATH,
+    StartupError,
+    build_dev_gateway,
+    build_real_gateway,
+)
 from pel_core.identity.dev import DEV_PRINCIPALS, DEV_SESSION_MINUTES
+from pel_core.policy import PolicyError
 from pel_core.settings import MockOnlyFeatureError, PelMode, Settings
 
 
@@ -35,21 +43,15 @@ def main() -> int:
     except ValidationError as error:
         print(f"invalid settings: {error.errors()[0]['msg']}", file=sys.stderr)
         return 2
-    if settings.mode is not PelMode.TEST:
-        print(
-            "refusing to start: this phase has only a test-mode gateway over synthetic data. "
-            "Real mode needs the identity provider and policy engine from P2.",
-            file=sys.stderr,
-        )
-        return 2
-    try:
-        gateway = build_dev_gateway(settings)
-    except MockOnlyFeatureError as error:
-        print(f"refusing to start: {error}", file=sys.stderr)
-        return 2
-
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(name)s %(message)s")
     logging.getLogger("mcp").setLevel(logging.WARNING)
+    if settings.mode is PelMode.REAL:
+        return _run_real(settings)
+    try:
+        gateway = build_dev_gateway(settings)
+    except (MockOnlyFeatureError, PolicyError) as error:
+        print(f"refusing to start: {error}", file=sys.stderr)
+        return 2
 
     url = f"http://{LOOPBACK_HOST}:{settings.port}{MCP_PATH}"
     tokens = {key: gateway.identity.issue_token(key) for key in DEV_PRINCIPALS}
@@ -72,6 +74,31 @@ def main() -> int:
         )
     finally:
         settings.dev_token_file.unlink(missing_ok=True)
+        gateway.close()
+    return 0
+
+
+def _run_real(settings: Settings) -> int:
+    """Real mode: Keycloak tokens, PostgreSQL registry and ledger, signed receipts."""
+    try:
+        gateway = build_real_gateway(settings)
+    except StartupError as error:
+        print(f"refusing to start: {error}", file=sys.stderr)
+        return 2
+    print(
+        f"MCP-PEL gateway (real mode, synthetic data) on {settings.resource_url}; "
+        f"policy {gateway.policies.version}; receipts signed by {gateway.signer.key_id}",
+        file=sys.stderr,
+    )
+    try:
+        uvicorn.run(
+            gateway.app,
+            host=LOOPBACK_HOST,
+            port=settings.port,
+            log_level="warning",
+            access_log=False,
+        )
+    finally:
         gateway.close()
     return 0
 

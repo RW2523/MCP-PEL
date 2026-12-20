@@ -11,7 +11,8 @@ Realm ``mcp-pel``:
   - ``pel-test-runner``: confidential, password grant, for automated tests with synthetic users
     only. Password grant is deprecated in OAuth 2.1; it is used here because tests cannot click
     through a browser. It is enrolled as a device so the tests exercise the real token path;
-  - ``pel-unenrolled``: same as the test runner but never enrolled in the gateway's registry;
+  - ``pel-test-runner-b``: the same, enrolled as a device of tenant B;
+  - ``pel-unenrolled``: same as the test runner, registered but not enrolled in the gateway;
   - ``pel-no-audience``: issues tokens without the ``mcp-pel`` scope (wrong audience);
   - ``pel-agent-ext-1``: service account (client credentials) for a delegated external agent.
 Realm ``mcp-pel-other``: an unrelated issuer, for wrong-issuer tests.
@@ -38,6 +39,7 @@ OUTPUT = SECRETS_DIR / "dev-identities.json"
 USERS = ("analyst-a", "analyst-b", "employee-a", "hr-admin-a", "analyst-a-unenrolled")
 CONFIDENTIAL_CLIENTS = {
     "pel-test-runner": {"direct": True, "audience": True, "service_account": False},
+    "pel-test-runner-b": {"direct": True, "audience": True, "service_account": False},
     "pel-unenrolled": {"direct": True, "audience": True, "service_account": False},
     "pel-no-audience": {"direct": True, "audience": False, "service_account": False},
     "pel-agent-ext-1": {"direct": False, "audience": True, "service_account": True},
