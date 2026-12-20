@@ -1,5 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
+        stack-secrets stack-up stack-stop stack-status \
         secrets-scan check spark-preflight fixtures-summary
 
 UV ?= uv
@@ -43,6 +44,20 @@ test-acceptance:  ## P1 acceptance tests A1-A11: service level, real HTTP, separ
 run-dev:  ## Start the test-mode gateway on loopback with synthetic data (Ctrl-C to stop)
 	PEL_MODE=test PEL_ENABLE_TEST_IDENTITY=true PEL_ENABLE_MOCK_ADAPTERS=true \
 	  $(UV) run python -m pel_core.gateway
+
+COMPOSE = STACK_UID=$$(id -u) STACK_GID=$$(id -g) docker compose -f deploy/compose.yaml
+
+stack-secrets:  ## Create service passwords outside the repository (never overwrites, prints none)
+	$(UV) run python tools/stack_secrets.py
+
+stack-up: stack-secrets  ## Start PostgreSQL and Keycloak on 127.0.0.1 and wait until healthy
+	$(COMPOSE) up -d --wait --wait-timeout 300
+
+stack-stop:  ## Stop the MCP-PEL services; containers and data are kept
+	$(COMPOSE) stop
+
+stack-status:  ## Show the MCP-PEL services and the addresses they listen on
+	$(COMPOSE) ps --format 'table {{.Name}}\t{{.Status}}\t{{.Ports}}'
 
 spark-preflight:  ## Read-only hardware inventory; changes nothing
 	$(UV) run python -m pel_core.preflight

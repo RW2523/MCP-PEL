@@ -10,10 +10,12 @@ from __future__ import annotations
 import os
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import AnyHttpUrl, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from pel_core.schemas import Identifier
 
 
 class PelMode(StrEnum):
@@ -62,6 +64,27 @@ class Settings(BaseSettings):
     dev_token_file: Path = Path("var/dev-tokens.json")
     """Where the test-mode gateway writes its throwaway tokens. Test mode only."""
 
+    # --- P2: services on this machine. Every address is loopback in this phase. ---
+
+    db_host: Literal["127.0.0.1"] = "127.0.0.1"
+    """PostgreSQL address. Only loopback is accepted until ADR-0003's bind is approved."""
+
+    db_port: Annotated[int, Field(ge=1024, le=65535)] = 54329
+    db_name: Identifier = "mcp_pel"
+
+    secrets_dir: Path = Path.home() / ".config" / "mcp-pel" / "secrets"
+    """Owner-only directory holding service passwords. Never inside the repository."""
+
+    receipt_key_file: Path = Path.home() / ".config" / "mcp-pel" / "keys" / "receipt-ed25519.pem"
+    """Owner-only Ed25519 private key that signs release receipts (decided 2026-12-20)."""
+
+    policy_dir: Path = Path("policies")
+    """Directory of versioned policy files. Loaded and validated at start-up; any error refuses
+    to start."""
+
+    issuer_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:18080/realms/mcp-pel")
+    """The one token issuer the gateway accepts (Keycloak realm)."""
+
     @model_validator(mode="after")
     def _no_unknown_settings(self) -> Self:
         """A ``PEL_*`` variable this class does not define is a mistake, not a no-op.
@@ -94,6 +117,11 @@ class Settings(BaseSettings):
                     + ", ".join(enabled)
                 )
         return self
+
+    @property
+    def resource_url(self) -> str:
+        """This gateway's canonical MCP resource URI: the audience every token must carry."""
+        return f"http://127.0.0.1:{self.port}/mcp"
 
 
 def require_test_mode(settings: Settings, feature: str) -> None:
