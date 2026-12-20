@@ -55,7 +55,7 @@ person or touches real data.
 | Hash-chained, append-only audit log | Implemented | unit and services tests, `pelctl verify-audit` |
 | Real-mode gateway (`PEL_MODE=real`), protected-resource metadata | Implemented; refuses to start if any dependency is missing | `tests/services`, `tests/integration/test_gateway_process.py` |
 | `pelctl` operator CLI | Implemented | used for setup on this Spark |
-| TLS and tailnet bind (P2.8) | **Not done**: needs a certificate decision and bind approval | ADR-0003 |
+| TLS and tailnet bind (P2.8) | Prepared: configurable public addresses (loopback or https `*.ts.net`), host allowlist, Keycloak hostname, path-limited `tailscale serve` script; **not switched on** (owner steps pending) | ADR-0003, `docs/MAC_CONNECT_TAILSCALE.md` |
 
 ## P2 verification
 

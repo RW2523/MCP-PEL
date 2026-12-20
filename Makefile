@@ -54,7 +54,8 @@ run-dev:  ## Start the test-mode gateway on loopback with synthetic data (Ctrl-C
 	PEL_MODE=test PEL_ENABLE_TEST_IDENTITY=true PEL_ENABLE_MOCK_ADAPTERS=true \
 	  $(UV) run python -m pel_core.gateway
 
-COMPOSE = STACK_UID=$$(id -u) STACK_GID=$$(id -g) docker compose -f deploy/compose.yaml
+STACK_ENV = $(wildcard $(HOME)/.config/mcp-pel/stack.env)
+COMPOSE = STACK_UID=$$(id -u) STACK_GID=$$(id -g) docker compose $(if $(STACK_ENV),--env-file $(STACK_ENV)) -f deploy/compose.yaml
 
 stack-secrets:  ## Create service passwords outside the repository (never overwrites, prints none)
 	$(UV) run python tools/stack_secrets.py

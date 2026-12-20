@@ -20,6 +20,7 @@ from typing import Any
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.lowlevel import Server
+from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import AnyHttpUrl
 from sqlalchemy import Engine, text
 from starlette.applications import Starlette
@@ -66,7 +67,24 @@ class StartupError(RuntimeError):
     """A dependency of the real-mode gateway is missing or wrong. The gateway does not start."""
 
 
-def build_asgi_app(server: Server[Any], verifier: TokenVerifier, auth: AuthSettings) -> Starlette:
+def transport_security(public_host: str | None = None) -> TransportSecuritySettings:
+    """Host and Origin allowlist: loopback, plus the one public (Tailscale) name if configured."""
+    hosts = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
+    origins = ["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"]
+    if public_host and not public_host.startswith("127.0.0.1"):
+        hosts.append(public_host)
+        origins.append(f"https://{public_host}")
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True, allowed_hosts=hosts, allowed_origins=origins
+    )
+
+
+def build_asgi_app(
+    server: Server[Any],
+    verifier: TokenVerifier,
+    auth: AuthSettings,
+    public_host: str | None = None,
+) -> Starlette:
     """Streamable HTTP, stateless, whole-response JSON, bearer token required.
 
     Stateless: every request is authenticated and authorized on its own.
@@ -81,6 +99,7 @@ def build_asgi_app(server: Server[Any], verifier: TokenVerifier, auth: AuthSetti
         max_request_body_size=MAX_REQUEST_BODY_BYTES,
         auth=auth,
         token_verifier=verifier,
+        transport_security=transport_security(public_host),
     )
 
 
@@ -200,7 +219,8 @@ def build_real_gateway(
             db.execute(text("SELECT 1 FROM pel.tenants LIMIT 1"))
         _record_policy_version(app_engine, policies)
         issuer = str(settings.issuer_url).rstrip("/")
-        keys = keys or IssuerKeys(issuer)
+        keys_from = str(settings.issuer_keys_url or settings.issuer_url).rstrip("/")
+        keys = keys or IssuerKeys(keys_from)
         if keys.refresh() < 1:
             raise StartupError("the issuer publishes no usable signing key")
     except StartupError:
@@ -232,7 +252,7 @@ def build_real_gateway(
         required_scopes=[GATEWAY_SCOPE],
         validate_token_resource=True,
     )
-    app = build_asgi_app(build_mcp_server(service, resolver), verifier, auth)
+    app = build_asgi_app(build_mcp_server(service, resolver), verifier, auth, settings.public_host)
     return RealGateway(
         app=app,
         service=service,

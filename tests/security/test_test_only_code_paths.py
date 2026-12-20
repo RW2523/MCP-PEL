@@ -142,3 +142,31 @@ def test_the_sdk_resource_check_stays_on_in_real_mode() -> None:
     assert "validate_token_resource=False" not in source
     transport = (SRC / "identity" / "transport.py").read_text()
     assert "resource=self._resource" in transport
+
+
+def test_tailnet_exposure_is_serve_only_and_path_limited() -> None:
+    """P2.8: never Funnel (public internet); forward only the MCP and sign-in paths."""
+    script = (SRC.parents[1] / "deploy" / "tailnet" / "serve.sh").read_text()
+    commands = [line.strip() for line in script.splitlines() if line.strip().startswith('"$TS"')]
+    assert "funnel" not in script.replace("never `tailscale funnel`", "")
+    targets = sorted(
+        line.split()[-1] for line in commands if " serve --bg " in line or line.endswith("\\")
+    )
+    forwarded = {
+        line.split("--set-path=")[1].split()[0] for line in commands if "--set-path=" in line
+    }
+    assert forwarded == {
+        "/mcp",
+        "/.well-known/oauth-protected-resource",
+        "/realms/mcp-pel",
+        "/resources",
+    }
+    for line in commands:
+        assert "0.0.0.0" not in line  # noqa: S104
+    assert targets  # the enable branch exists
+
+
+def test_the_gateway_still_binds_loopback_only() -> None:
+    app = (SRC / "gateway" / "app.py").read_text()
+    assert 'LOOPBACK_HOST = "127.0.0.1"' in app
+    assert "host=LOOPBACK_HOST" in app

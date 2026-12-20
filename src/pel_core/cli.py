@@ -248,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
         "verify-receipt": cmd_verify_receipt,
         "verify-audit": cmd_verify_audit,
     }
-    return handlers[args.command](Settings(), args)
+    return handlers[args.command](Settings.from_operator_file(), args)
 
 
 if __name__ == "__main__":

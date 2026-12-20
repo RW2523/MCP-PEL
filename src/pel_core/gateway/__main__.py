@@ -39,9 +39,12 @@ def _write_private_file(path: Path, content: str) -> None:
 
 def main() -> int:
     try:
-        settings = Settings()
+        settings = Settings.from_operator_file()
     except ValidationError as error:
         print(f"invalid settings: {error.errors()[0]['msg']}", file=sys.stderr)
+        return 2
+    except (OSError, RuntimeError) as error:
+        print(f"invalid settings: {error}", file=sys.stderr)
         return 2
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(name)s %(message)s")
     logging.getLogger("mcp").setLevel(logging.WARNING)

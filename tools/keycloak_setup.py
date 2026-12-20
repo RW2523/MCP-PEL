@@ -29,10 +29,17 @@ from typing import Any
 
 import httpx2
 
+from pel_core.settings import Settings
+
+_SETTINGS = Settings.from_operator_file()
 BASE = "http://127.0.0.1:18080"
+"""Admin API and token endpoint, always over loopback."""
 REALM = "mcp-pel"
 OTHER_REALM = "mcp-pel-other"
-RESOURCE = "http://127.0.0.1:8765/mcp"
+RESOURCE = _SETTINGS.resource_url
+"""The gateway's public resource URI: the audience the mcp-pel scope adds to tokens."""
+PUBLIC_BASE = str(_SETTINGS.issuer_url).rstrip("/").rsplit("/realms/", 1)[0]
+"""Keycloak's public base URL (its hostname setting); tokens carry this issuer."""
 SECRETS_DIR = Path.home() / ".config" / "mcp-pel" / "secrets"
 OUTPUT = SECRETS_DIR / "dev-identities.json"
 
@@ -124,7 +131,16 @@ def _audience_scope(admin: Admin) -> str:
             ],
         },
     )
-    return next(s["id"] for s in admin.get(f"/{REALM}/client-scopes") if s["name"] == "mcp-pel")
+    scope_id = next(s["id"] for s in admin.get(f"/{REALM}/client-scopes") if s["name"] == "mcp-pel")
+    for mapper in admin.get(f"/{REALM}/client-scopes/{scope_id}/protocol-mappers/models"):
+        if mapper["name"] == "mcp-pel-gateway-audience" and (
+            mapper["config"].get("included.custom.audience") != RESOURCE
+        ):
+            mapper["config"]["included.custom.audience"] = RESOURCE
+            admin.put(
+                f"/{REALM}/client-scopes/{scope_id}/protocol-mappers/models/{mapper['id']}", mapper
+            )
+    return str(scope_id)
 
 
 def _client(admin: Admin, realm: str, client_id: str, body: dict[str, Any]) -> str:
@@ -223,8 +239,8 @@ def main() -> int:
         other_subject = _user(admin, OTHER_REALM, "analyst-a", passwords["other:analyst-a"])
 
     record = {
-        "issuer": f"{BASE}/realms/{REALM}",
-        "other_issuer": f"{BASE}/realms/{OTHER_REALM}",
+        "issuer": f"{PUBLIC_BASE}/realms/{REALM}",
+        "other_issuer": f"{PUBLIC_BASE}/realms/{OTHER_REALM}",
         "resource": RESOURCE,
         "token_endpoint": f"{BASE}/realms/{REALM}/protocol/openid-connect/token",
         "other_token_endpoint": f"{BASE}/realms/{OTHER_REALM}/protocol/openid-connect/token",

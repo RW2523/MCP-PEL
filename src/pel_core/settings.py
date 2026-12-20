@@ -16,6 +16,9 @@ from pydantic import AnyHttpUrl, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from pel_core.schemas import Identifier
+from pel_core.secrets import check_owner_only
+
+OPERATOR_FILE = Path.home() / ".config" / "mcp-pel" / "pel.env"
 
 
 class PelMode(StrEnum):
@@ -83,7 +86,38 @@ class Settings(BaseSettings):
     to start."""
 
     issuer_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:18080/realms/mcp-pel")
-    """The one token issuer the gateway accepts (Keycloak realm)."""
+    """The one token issuer the gateway accepts (Keycloak realm), exactly as it appears in `iss`."""
+
+    issuer_keys_url: AnyHttpUrl | None = None
+    """Where to fetch the issuer's signing keys, if not from ``issuer_url`` itself. Loopback only:
+    lets the gateway read Keycloak's keys directly while tokens carry the public issuer."""
+
+    public_url: AnyHttpUrl | None = None
+    """The gateway's address as MCP hosts reach it; unset means ``http://127.0.0.1:<port>``.
+    Loopback (http) or the Spark's Tailscale name
+    (https, certificate from Tailscale; ADR-0003). The bind address stays 127.0.0.1 either way."""
+
+    @model_validator(mode="after")
+    def _addresses_are_loopback_or_tailnet(self) -> Self:
+        for name in ("public_url", "issuer_url"):
+            url = getattr(self, name)
+            if url is None:
+                continue
+            if url.host == "127.0.0.1":
+                if url.scheme != "http":
+                    raise ValueError(f"{name}: loopback addresses use http")
+            elif not (url.scheme == "https" and str(url.host).endswith(".ts.net")):
+                raise ValueError(f"{name}: must be loopback or an https Tailscale (.ts.net) name")
+        public = self.public_url
+        if public is not None:
+            if public.host == "127.0.0.1" and public.port != self.port:
+                raise ValueError("public_url on loopback must use the gateway port")
+            if public.path not in (None, "", "/"):
+                raise ValueError("public_url must not have a path")
+        keys = self.issuer_keys_url
+        if keys is not None and (keys.host != "127.0.0.1" or keys.scheme != "http"):
+            raise ValueError("issuer_keys_url must be a loopback http address")
+        return self
 
     @model_validator(mode="after")
     def _no_unknown_settings(self) -> Self:
@@ -121,7 +155,31 @@ class Settings(BaseSettings):
     @property
     def resource_url(self) -> str:
         """This gateway's canonical MCP resource URI: the audience every token must carry."""
-        return f"http://127.0.0.1:{self.port}/mcp"
+        return str(self.effective_public_url).rstrip("/") + "/mcp"
+
+    @property
+    def effective_public_url(self) -> AnyHttpUrl:
+        return self.public_url or AnyHttpUrl(f"http://127.0.0.1:{self.port}")
+
+    @property
+    def public_host(self) -> str:
+        """The Host header MCP hosts send, e.g. ``spark.example.ts.net`` or ``127.0.0.1:8765``."""
+        url = self.effective_public_url
+        default = 443 if url.scheme == "https" else 80
+        return str(url.host) if url.port in (None, default) else f"{url.host}:{url.port}"
+
+    @classmethod
+    def from_operator_file(cls, path: Path | None = None) -> Settings:
+        """Settings from the environment plus the owner-only operator file, if it exists.
+
+        The file (``~/.config/mcp-pel/pel.env``) holds non-secret addresses such as the tailnet
+        name; unknown keys in it are refused like unknown environment variables.
+        """
+        path = path or OPERATOR_FILE
+        if not path.exists():
+            return cls()
+        check_owner_only(path)
+        return cls(_env_file=path)
 
 
 def require_test_mode(settings: Settings, feature: str) -> None:

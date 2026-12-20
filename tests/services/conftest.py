@@ -30,7 +30,7 @@ pytestmark = pytest.mark.services
 
 @pytest.fixture(scope="session")
 def real_settings() -> Settings:
-    return Settings(policy_dir=POLICY_DIR)
+    return Settings.from_operator_file().model_copy(update={"policy_dir": POLICY_DIR})
 
 
 @pytest.fixture(scope="session")

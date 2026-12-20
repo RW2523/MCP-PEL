@@ -28,7 +28,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P2.5 Disclosure ledger, atomic reserve | done, service-tested (race, differencing, revocation) |
 | P2.6 Receipts and audit chain | done, service-tested |
 | P2.7 Real-mode gateway | done, service-tested in-process and as a process |
-| P2.8 TLS and tailnet bind | **waiting** on the certificate decision and bind approval |
+| P2.8 TLS and tailnet bind | owner chose Tailscale HTTPS; code, scripts and tests done on loopback; **waiting** on two owner steps (enable HTTPS certificates; set Tailscale operator) |
 
 ## Planning model
 
@@ -56,6 +56,5 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 
 ## Next unfinished task
 
-P3.3: short-lived execution grants (Ed25519, bound to job, capability, tenant and expiry) that the
-worker verifies before running anything. Waiting on the owner: step C approval (NVFP4) and the TLS
-decision for P2.8.
+P3.3 execution grants. P2.8 switches on as soon as the two owner steps in
+`docs/MAC_CONNECT_TAILSCALE.md` are done (then run section 2 and test from the Mac).

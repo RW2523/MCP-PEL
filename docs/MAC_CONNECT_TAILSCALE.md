@@ -1,0 +1,41 @@
+# Connecting a Mac over Tailscale HTTPS (P2.8)
+
+Status: **prepared, not yet switched on.** The steps marked *owner* need you; the rest are
+commands for the Spark. This replaces the SSH port-forward in `docs/P1_MAC_TEST.md` once enabled.
+
+## 1. Owner: two one-time steps
+
+1. Tailscale admin console > **DNS**: make sure MagicDNS is on, then enable **HTTPS Certificates**.
+2. On the Spark, in a terminal: `sudo tailscale set --operator=$USER`
+   (lets this user manage `tailscale serve`; it does not change who can reach the Spark).
+
+Recommended: in the tailnet access policy, allow only your Mac to reach the Spark on ports 443
+and 8443.
+
+## 2. Spark: switch to the tailnet name
+
+```bash
+uv run python tools/tailnet_prepare.py   # checks both steps, writes ~/.config/mcp-pel/*.env
+make stack-up                            # Keycloak restarts with its public hostname
+uv run python tools/keycloak_setup.py    # audience follows the new resource URL
+uv run pelctl seed-dev-registry          # registry follows the new issuer
+deploy/tailnet/serve.sh enable           # forwards only /mcp, metadata and sign-in paths
+uv run python -m pel_core.gateway        # real mode
+```
+
+To stop exposing: `deploy/tailnet/serve.sh disable`.
+
+## 3. Mac: add the server to your MCP host
+
+- Server URL: `https://<spark>.<tailnet>.ts.net/mcp`
+- Sign-in: the host discovers Keycloak through
+  `https://<spark>.<tailnet>.ts.net/.well-known/oauth-protected-resource/mcp`.
+  Client ID `pel-device-mac-1` (public client, authorization code with PKCE, redirect to
+  `http://127.0.0.1/*` or `http://localhost/*`). The host must let you enter a pre-registered
+  client ID: dynamic client registration is not enabled.
+- Synthetic test users only (for example `analyst-a`); their passwords are in the owner-only
+  `~/.config/mcp-pel/secrets/dev-identities.json` on the Spark.
+
+## 4. What to check (acceptance test A12)
+
+The table in `docs/P1_MAC_TEST.md` section 4 still applies. Record the host's name and version.

@@ -1,7 +1,7 @@
 # ADR-0003: Private network path and TLS
 
-Status: Accepted by the owner on 2026-12-20 (decision D2: Tailscale with TLS on top). The
-bind to the tailnet interface is a separate operator approval and has not been done.
+Status: Accepted by the owner on 2026-12-20 (decision D2: Tailscale with TLS on top; P2.8:
+Tailscale HTTPS). Prepared and tested on loopback; switching on waits for two owner steps.
 
 ## Context
 
@@ -33,6 +33,33 @@ and firewall changes on this host, which require explicit operator approval.
 certificates are not enabled for this tailnet. TLS therefore needs either that feature switched
 on in the tailnet admin console (an owner action) or a private certificate authority for this
 project, whose key is a new secret. That choice is asked for before the bind, not made silently.
+
+## P2.8 decision: Tailscale HTTPS (owner, 2026-12-20)
+
+TLS comes from Tailscale's own certificates for the Spark's MagicDNS name. Design:
+
+- **Nothing binds beyond loopback.** PostgreSQL, Keycloak and the gateway stay on `127.0.0.1`.
+  `tailscale serve` terminates TLS on the tailnet interface and forwards to loopback. `tailscale
+  funnel` (public internet) is never used; a test enforces it.
+- **Only four paths are forwarded** (`deploy/tailnet/serve.sh`): `/mcp` and
+  `/.well-known/oauth-protected-resource` on port 443 to the gateway, `/realms/mcp-pel` and
+  `/resources` on port 8443 to Keycloak. Keycloak's admin console and other realms are not.
+- **Addresses are settings, restricted by validation**: `PEL_PUBLIC_URL` (https `*.ts.net` or
+  loopback), `PEL_ISSUER_URL` (same rule), `PEL_ISSUER_KEYS_URL` (loopback only, so the gateway reads
+  Keycloak's keys directly). They live in the owner-only `~/.config/mcp-pel/pel.env`; Keycloak's
+  public hostname in `~/.config/mcp-pel/stack.env`. Both are written by `tools/tailnet_prepare.py`,
+  which first checks the two prerequisites below.
+- **Host header allowlist**: loopback plus exactly the configured tailnet name; nothing else.
+- **Tokens**: Keycloak's hostname becomes `https://<spark>.ts.net:8443`, so `iss` changes; the
+  audience becomes `https://<spark>.ts.net/mcp`. `keycloak_setup.py` updates the audience mapper
+  and `pelctl seed-dev-registry` updates the registry's issuer.
+- **Who may connect** is the tailnet access policy's decision (owner). Being on the tailnet still
+  grants nothing without a valid token, an enrolled client and a policy permit.
+
+Owner prerequisites (not done yet): enable *HTTPS Certificates* in the Tailscale admin console
+(DNS page), and once run `sudo tailscale set --operator=$USER` so the project user can manage
+`tailscale serve`. Recommended: restrict the tailnet policy so only the enrolled Mac reaches the
+Spark on ports 443 and 8443.
 
 ## Consequences
 

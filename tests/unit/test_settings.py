@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -92,3 +94,70 @@ def test_mock_only_guard_blocks_real_mode(clean_env: pytest.MonkeyPatch) -> None
 def test_mock_only_guard_passes_in_test_mode(clean_env: pytest.MonkeyPatch) -> None:
     clean_env.setenv("PEL_MODE", "test")
     require_test_mode(Settings(), "mock adapter")
+
+
+# --- P2.8: public addresses ------------------------------------------------------------
+
+
+def test_default_public_address_is_loopback_on_the_gateway_port(
+    clean_env: pytest.MonkeyPatch,
+) -> None:
+    settings = Settings(port=9123)
+    assert settings.resource_url == "http://127.0.0.1:9123/mcp"
+    assert settings.public_host == "127.0.0.1:9123"
+
+
+def test_a_tailscale_name_is_accepted_with_https(clean_env: pytest.MonkeyPatch) -> None:
+    settings = Settings.model_validate(
+        {
+            "public_url": "https://spark.tail0000.ts.net",
+            "issuer_url": "https://spark.tail0000.ts.net:8443/realms/mcp-pel",
+            "issuer_keys_url": "http://127.0.0.1:18080/realms/mcp-pel",
+        }
+    )
+    assert settings.resource_url == "https://spark.tail0000.ts.net/mcp"
+    assert settings.public_host == "spark.tail0000.ts.net"
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"public_url": "http://spark.tail0000.ts.net"},  # no TLS off loopback
+        {"public_url": "https://mcp.example.com"},  # not a Tailscale name
+        {"public_url": "https://spark.tail0000.ts.net.evil.com"},
+        {"public_url": "https://10.0.0.5"},
+        {"public_url": "http://127.0.0.1:9999"},  # loopback, wrong port
+        {"public_url": "https://127.0.0.1:8765"},
+        {"public_url": "https://spark.tail0000.ts.net/prefix"},
+        {"issuer_url": "https://login.example.com/realms/x"},
+        {"issuer_keys_url": "http://keys.example.com/realms/x"},
+        {"issuer_keys_url": "https://127.0.0.1:18080/realms/x"},
+    ],
+)
+def test_public_addresses_must_be_loopback_or_tailnet(
+    clean_env: pytest.MonkeyPatch, fields: dict[str, str]
+) -> None:
+    with pytest.raises(ValidationError):
+        Settings.model_validate(fields)
+
+
+def test_operator_file_must_be_owner_only_and_known_keys_only(
+    clean_env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from pel_core.secrets import SecretFileError
+
+    path = tmp_path / "pel.env"
+    path.write_text(
+        "PEL_PUBLIC_URL=https://spark.tail0000.ts.net\n"
+        "PEL_ISSUER_URL=https://spark.tail0000.ts.net:8443/realms/mcp-pel\n"
+    )
+    path.chmod(0o600)
+    assert Settings.from_operator_file(path).public_host == "spark.tail0000.ts.net"
+    assert Settings.from_operator_file(tmp_path / "missing.env").public_url is None
+    path.chmod(0o640)
+    with pytest.raises(SecretFileError):
+        Settings.from_operator_file(path)
+    path.chmod(0o600)
+    path.write_text("PEL_NOT_A_SETTING=1\n")
+    with pytest.raises(ValidationError):
+        Settings.from_operator_file(path)

@@ -6,9 +6,13 @@ Each entry: what happens, where it was seen, what to do. Newest first within a s
 
 - **`nvidia-smi` reports GPU memory as `N/A`.** DGX Spark has unified memory. Use OS available memory
   and measured peaks for scheduling (seen 2026-12-20).
-- **Tailscale HTTPS certificates are not enabled on this tailnet** (`CertDomains` is empty). TLS on
-  the tailnet needs either that feature turned on in the admin console (owner action) or a private
-  CA for this project. The Tailscale playbook does not cover this. Open; needed before P2.8.
+- **Tailscale HTTPS certificates are not enabled on this tailnet** (`CertDomains` is empty, checked
+  again 2026-12-20). The owner chose Tailscale HTTPS for P2.8; enabling it is an admin-console step.
+  `tools/tailnet_prepare.py` refuses until it is done.
+- **`tailscale serve` needs the Tailscale operator set** for a non-root user
+  (`sudo tailscale set --operator=$USER`, owner).
+- **Claude Code's safety check also refuses commands containing `${VAR:-default}`** text (seen in a
+  Compose edit). Edit such files with the editor tool.
 - **`NVIDIA/OpenShell` redirects to `ai-openshell/openshell`.** Use the new location; re-check
   before P7.
 - **Claude Code's safety check refuses commands whose text contains removals it cannot parse**

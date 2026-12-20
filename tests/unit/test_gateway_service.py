@@ -537,3 +537,15 @@ def test_the_private_query_runs_exactly_once_per_allowed_call(
     with pytest.raises(PelError):
         service.call(context_for("analyst"), "compute_privately", args("export_rows"))
     assert store.queries == 1
+
+
+def test_transport_security_allows_loopback_and_only_the_configured_public_name() -> None:
+    from pel_core.gateway.app import transport_security
+
+    local = transport_security(None)
+    assert local.allowed_hosts == ["127.0.0.1:*", "localhost:*", "[::1]:*"]
+    tailnet = transport_security("spark.tail0000.ts.net")
+    assert tailnet.allowed_hosts[-1] == "spark.tail0000.ts.net"
+    assert tailnet.allowed_origins[-1] == "https://spark.tail0000.ts.net"
+    assert "*" not in tailnet.allowed_hosts
+    assert transport_security("127.0.0.1:8765").allowed_hosts == local.allowed_hosts
