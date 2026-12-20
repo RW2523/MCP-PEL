@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from mcp.server.auth.provider import TokenVerifier
@@ -48,6 +49,7 @@ from pel_core.registry.jobs import JOB_CAPABILITIES
 from pel_core.resources import ResourceLedger
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
+from pel_core.sandbox.runner import SandboxRunner
 from pel_core.schemas._base import stable_json
 from pel_core.settings import PelMode, Settings, require_test_mode
 from pel_core.synthetic import generate
@@ -164,6 +166,8 @@ class RealGateway:
     owners: RegistryIdentityResolver
     policy_engine: CedarPolicyEngine
     clock: Clock = utc_now
+    work_dir: Path = field(default_factory=lambda: Path.home() / ".local/share/mcp-pel/work")
+    """Owner-only parent of per-job sandbox work directories (P3.7)."""
     _worker_stop: threading.Event = field(default_factory=threading.Event)
     _worker_thread: list[threading.Thread] = field(default_factory=list)
 
@@ -183,6 +187,7 @@ class RealGateway:
             verifier=GrantVerifier({issuer.key_id: issuer.public_key}, self.clock),
             heartbeat_every=1.0,
             resources=ResourceLedger(self.app_engine, self.clock),
+            sandbox=SandboxRunner(self.work_dir, memory_mib=1024, cpu_seconds=60),
         )
 
         def loop() -> None:

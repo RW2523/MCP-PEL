@@ -16,3 +16,4 @@ the implementer.
 | [0007](0007-receipts-and-audit.md) | Signed receipts and audit log | Accepted for P2 |
 | [0008](0008-error-contract.md) | Error contract | Accepted (P0) |
 | [0009](0009-gateway-request-pipeline.md) | Gateway request pipeline and enforcement order | Accepted (P1) |
+| [0010](0010-worker-isolation-baseline.md) | Worker isolation baseline | Accepted (P3.7) |

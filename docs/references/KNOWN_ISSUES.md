@@ -72,3 +72,12 @@ escapes a handler. `AuthSettings.validate_token_resource` defaults to off; MCP-P
   32K context.
 - **The vLLM nightly is built for CUDA 13.2 while this Spark's driver is R580 (CUDA 13.0).** Text-only
   serving worked; anything that JIT-compiles CUDA 13.2 PTX (the vision encoder) needs R595+.
+
+## Sandboxing (2026-12-20)
+
+- **Unprivileged user namespaces are blocked** (`kernel.apparmor_restrict_unprivileged_userns=1`):
+  `unshare -U` and bubblewrap fail. The executor uses Landlock (ABI 7), seccomp and rlimits instead
+  (ADR-0010). Do not relax the sysctl to make bubblewrap work: it is a system-wide change.
+- **Landlock does not cover connecting to UNIX socket files**; the seccomp `socket()` ban does. The
+  project user is in the `docker` group, so without it a job could reach the Docker socket.
+- **`RLIMIT_NPROC` counts all of a user's processes**, so it cannot cap one executor's forks.

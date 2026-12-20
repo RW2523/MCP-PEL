@@ -61,7 +61,7 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 | Repeated-query reconstruction | Ledger: budget per grant, tenant-wide differencing, atomic reserve under locks | P2 | Implemented, service-tested (heuristic, not differential privacy) |
 | Tampered receipt or audit record | Ed25519 receipts, hash-chained append-only audit | P2 | Implemented, service-tested |
 | Cross-user job or artifact access | Policy check per call, then owner, tenant and agent scoping; another person's job answers like a missing one | P3 | Jobs and artifact store: implemented, service-tested; no MCP artifact access yet |
-| Worker compromise | Per-attempt signed execution grants (done, P3.3); restricted containers and no outbound network by default (P3.7) | P3 | Partly implemented |
+| Worker compromise | Per-attempt signed execution grants; executor confined by Landlock, seccomp and rlimits: no network, no sockets, no program execution, no secrets readable (ADR-0010) | P3 | Implemented, tested on this Spark; cgroup caps planned |
 | Backend reached directly | Backends bound to loopback or private networks only | P4 | Planned |
 | Prompt injection through content | Deterministic checks independent of any model | P5 | Planned |
 | Permission growth during a workflow | Authorization at every step; child grants intersect parent | P6 | Planned |

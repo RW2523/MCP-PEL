@@ -86,6 +86,12 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     for path in sorted(SRC.rglob("*.py")):
         source = path.read_text()
         name = path.relative_to(SRC).as_posix()
+        if name == "sandbox/executor.py":
+            # The test-only sandbox probe imports socket and subprocess to prove both fail inside
+            # the sandbox. Those imports must stay inside _probe, which only --probe enables.
+            probe = source[source.index("def _probe(") : source.index("\ndef _job(")]
+            source = source.replace(probe, "")
+            assert "--probe" in source
         for needle in banned:
             assert needle not in source, f"{needle!r} in {name}"
         if "import httpx" in source:
@@ -96,7 +102,12 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     model_client = (SRC / "inference" / "openai_compat.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{2,5})/v1$" in model_client
     assert "follow_redirects=False" in model_client
-    assert process_users == ["preflight.py"]
+    # preflight: read-only inventory commands. sandbox/runner: starts our own executor module with
+    # a fixed argument list, an empty environment and a new session.
+    assert process_users == ["preflight.py", "sandbox/runner.py"]
+    runner = (SRC / "sandbox" / "runner.py").read_text()
+    assert '"-m", "pel_core.sandbox.executor"' in runner
+    assert "shell=True" not in runner
     jwks = (SRC / "identity" / "jwks.py").read_text()
     assert "follow_redirects=False" in jwks
     assert '"/protocol/openid-connect/certs"' in jwks

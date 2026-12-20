@@ -103,3 +103,14 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   return stale results. Dedupe keyless requests only against unfinished jobs, under a lock.
 - Service tests that share one database must not depend on previous runs: give each test its own
   values or keys.
+
+## P3.6–P3.7 (2026-12-20)
+
+- On unified memory, admit with two checks: your own reservation accounting and the live
+  `MemAvailable`, which sees workloads outside the project.
+- When a job cannot get resources, give the claim back without spending an attempt (fenced defer).
+- Landlock with no `EXECUTE` right still lets Python import C extensions (they are mapped, not
+  executed) while blocking every `execve`.
+- Confine the executor *before* it reads any input; import everything it needs first.
+- A probe capability that reports what the sandbox blocks makes sandbox tests concrete; keep it
+  behind a flag the production runner never sets, and test that.

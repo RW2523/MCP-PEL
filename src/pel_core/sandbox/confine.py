@@ -1,0 +1,224 @@
+"""Unprivileged process confinement for job executors (P3.7, ADR-0010).
+
+This Spark's AppArmor policy forbids unprivileged user namespaces, so ``unshare`` and bubblewrap
+cannot be used (checked 2026-12-20). Three kernel mechanisms need no privilege at all:
+
+- **Landlock** (ABI 7 here): file access limited to an allowlist (read-only runtime, one
+  read-write work directory), all TCP bind and connect denied, abstract UNIX sockets and signals
+  to processes outside the sandbox blocked.
+- **seccomp**: ``socket()`` fails, so no network and no connection to UNIX socket files such as
+  the Docker socket (which Landlock alone would not stop); ``io_uring``, ``ptrace``, ``bpf``,
+  ``perf_event_open``, cross-process memory access, keyrings, mounts, namespaces and kernel
+  modules fail too.
+- **rlimits**: address space, CPU time, file size, open files; no core dumps.
+
+``confine`` is one-way and applies to the calling process and everything it starts. Linux aarch64
+only (the platform every manifest requires); anywhere else it refuses rather than run unconfined.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import platform
+import resource
+from collections.abc import Iterable
+from pathlib import Path
+
+_libc = ctypes.CDLL(None, use_errno=True)
+
+# --- syscall numbers (aarch64, generic table) --------------------------------------------------
+SYS_LANDLOCK_CREATE_RULESET = 444
+SYS_LANDLOCK_ADD_RULE = 445
+SYS_LANDLOCK_RESTRICT_SELF = 446
+
+_DENIED_SYSCALLS_AARCH64 = {
+    "socket": 198,
+    "ptrace": 117,
+    "bpf": 280,
+    "perf_event_open": 241,
+    "process_vm_readv": 270,
+    "process_vm_writev": 271,
+    "add_key": 217,
+    "request_key": 218,
+    "keyctl": 219,
+    "userfaultfd": 282,
+    "mount": 40,
+    "umount2": 39,
+    "pivot_root": 41,
+    "unshare": 97,
+    "setns": 268,
+    "kexec_load": 104,
+    "init_module": 105,
+    "delete_module": 106,
+    "finit_module": 273,
+    "swapon": 224,
+    "reboot": 142,
+    "personality": 92,
+    "io_uring_setup": 425,
+    "io_uring_enter": 426,
+    "io_uring_register": 427,
+}
+AUDIT_ARCH_AARCH64 = 0xC00000B7
+
+# --- Landlock access rights -----------------------------------------------------------------
+FS_EXECUTE = 1 << 0
+FS_WRITE_FILE = 1 << 1
+FS_READ_FILE = 1 << 2
+FS_READ_DIR = 1 << 3
+FS_REMOVE_DIR = 1 << 4
+FS_REMOVE_FILE = 1 << 5
+FS_MAKE_CHAR = 1 << 6
+FS_MAKE_DIR = 1 << 7
+FS_MAKE_REG = 1 << 8
+FS_MAKE_SOCK = 1 << 9
+FS_MAKE_FIFO = 1 << 10
+FS_MAKE_BLOCK = 1 << 11
+FS_MAKE_SYM = 1 << 12
+FS_REFER = 1 << 13
+FS_TRUNCATE = 1 << 14
+FS_IOCTL_DEV = 1 << 15
+FS_ALL = (1 << 16) - 1
+FS_READ_ONLY = FS_READ_FILE | FS_READ_DIR
+"""No FS_EXECUTE anywhere: the executor can import Python (C extensions are mapped, not
+executed) but cannot run any program."""
+FS_READ_WRITE = (
+    FS_READ_ONLY
+    | FS_WRITE_FILE
+    | FS_REMOVE_DIR
+    | FS_REMOVE_FILE
+    | FS_MAKE_DIR
+    | FS_MAKE_REG
+    | FS_TRUNCATE
+)
+NET_BIND_TCP = 1 << 0
+NET_CONNECT_TCP = 1 << 1
+SCOPE_ABSTRACT_UNIX_SOCKET = 1 << 0
+SCOPE_SIGNAL = 1 << 1
+RULE_PATH_BENEATH = 1
+MINIMUM_ABI = 6
+
+
+class ConfinementError(RuntimeError):
+    """Confinement could not be applied. The caller must not run the workload."""
+
+
+class _RulesetAttr(ctypes.Structure):
+    _fields_ = [
+        ("handled_access_fs", ctypes.c_uint64),
+        ("handled_access_net", ctypes.c_uint64),
+        ("scoped", ctypes.c_uint64),
+    ]
+
+
+class _PathBeneathAttr(ctypes.Structure):
+    _pack_ = 1
+    _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
+
+
+class _SockFilter(ctypes.Structure):
+    _fields_ = [
+        ("code", ctypes.c_uint16),
+        ("jt", ctypes.c_uint8),
+        ("jf", ctypes.c_uint8),
+        ("k", ctypes.c_uint32),
+    ]
+
+
+class _SockFprog(ctypes.Structure):
+    _fields_ = [("len", ctypes.c_uint16), ("filter", ctypes.POINTER(_SockFilter))]
+
+
+def _check(result: int, what: str) -> int:
+    if result < 0:
+        raise ConfinementError(f"{what} failed: errno {ctypes.get_errno()}")
+    return result
+
+
+def landlock_abi() -> int:
+    return int(_libc.syscall(SYS_LANDLOCK_CREATE_RULESET, None, 0, 1))
+
+
+def _no_new_privileges() -> None:
+    _check(_libc.prctl(38, 1, 0, 0, 0), "PR_SET_NO_NEW_PRIVS")
+
+
+def _apply_landlock(read_only: Iterable[Path], read_write: Iterable[Path]) -> None:
+    abi = landlock_abi()
+    if abi < MINIMUM_ABI:
+        raise ConfinementError(f"Landlock ABI {abi} is below the required {MINIMUM_ABI}")
+    attr = _RulesetAttr(
+        handled_access_fs=FS_ALL,
+        handled_access_net=NET_BIND_TCP | NET_CONNECT_TCP,
+        scoped=SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL,
+    )
+    ruleset = _check(
+        _libc.syscall(SYS_LANDLOCK_CREATE_RULESET, ctypes.byref(attr), ctypes.sizeof(attr), 0),
+        "landlock_create_ruleset",
+    )
+    try:
+        rules = [(p, FS_READ_ONLY) for p in read_only] + [(p, FS_READ_WRITE) for p in read_write]
+        for path, access in rules:
+            if not path.exists():
+                continue
+            fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
+            try:
+                allowed = (
+                    access
+                    if path.is_dir()
+                    else access & (FS_READ_FILE | FS_WRITE_FILE | FS_TRUNCATE)
+                )
+                beneath = _PathBeneathAttr(allowed_access=allowed, parent_fd=fd)
+                _check(
+                    _libc.syscall(
+                        SYS_LANDLOCK_ADD_RULE, ruleset, RULE_PATH_BENEATH, ctypes.byref(beneath), 0
+                    ),
+                    f"landlock_add_rule({path})",
+                )
+            finally:
+                os.close(fd)
+        _check(_libc.syscall(SYS_LANDLOCK_RESTRICT_SELF, ruleset, 0), "landlock_restrict_self")
+    finally:
+        os.close(ruleset)
+
+
+def _apply_seccomp() -> None:
+    denied = sorted(set(_DENIED_SYSCALLS_AARCH64.values()))
+    count = len(denied)
+    program = [
+        _SockFilter(0x20, 0, 0, 4),  # ld arch
+        _SockFilter(0x15, 1, 0, AUDIT_ARCH_AARCH64),  # jeq arch -> skip kill
+        _SockFilter(0x06, 0, 0, 0x80000000),  # ret KILL_PROCESS
+        _SockFilter(0x20, 0, 0, 0),  # ld nr
+    ]
+    for index, number in enumerate(denied):
+        program.append(_SockFilter(0x15, count - index, 0, number))  # jeq nr -> ret errno
+    program.append(_SockFilter(0x06, 0, 0, 0x7FFF0000))  # ret ALLOW
+    program.append(_SockFilter(0x06, 0, 0, 0x00050000 | 1))  # ret ERRNO(EPERM)
+    array = (_SockFilter * len(program))(*program)
+    fprog = _SockFprog(len(program), array)
+    _check(_libc.prctl(22, 2, ctypes.byref(fprog), 0, 0), "PR_SET_SECCOMP")
+
+
+def _apply_rlimits(memory_mib: int, cpu_seconds: int) -> None:
+    limits = {
+        resource.RLIMIT_AS: memory_mib * 1024 * 1024,
+        resource.RLIMIT_CPU: cpu_seconds,
+        resource.RLIMIT_FSIZE: 64 * 1024 * 1024,
+        resource.RLIMIT_NOFILE: 64,
+        resource.RLIMIT_CORE: 0,
+    }
+    for name, value in limits.items():
+        resource.setrlimit(name, (value, value))
+
+
+def confine(
+    *, read_only: Iterable[Path], read_write: Iterable[Path], memory_mib: int, cpu_seconds: int
+) -> None:
+    """Confine the current process for good. Raises ConfinementError if any layer fails."""
+    if platform.system() != "Linux" or platform.machine() != "aarch64":
+        raise ConfinementError("confinement is implemented for Linux aarch64 only")
+    _no_new_privileges()
+    _apply_rlimits(memory_mib, cpu_seconds)
+    _apply_landlock(list(read_only), list(read_write))
+    _apply_seccomp()

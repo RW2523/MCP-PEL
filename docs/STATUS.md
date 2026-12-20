@@ -10,7 +10,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P0 | Repository, decisions, schemas, fixtures, CI | **Complete** on the DGX Spark; see verification below |
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
-| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs, P3.2 job tools, P3.3 execution grants, P3.4 artifact store, P3.5 adapter lifecycle and P3.6 reservations done and tested |
+| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **Complete** (P3.1–P3.7). Exit gate G03 (on mock), G08, adapter half of G09: met, see below |
 | P4 | Ollama and vLLM adapters, hardware smoke tests | Not started — needs decision D6 |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
@@ -158,6 +158,27 @@ ignoring the grant, grant swapped for a newer one), all caught.
 | Lifecycle reserves an application's peak memory before starting it and releases it on stop or failure | Implemented | same |
 | Workers reserve per job attempt; with no memory the job returns to the queue without spending an attempt | Implemented | same |
 | Figures | Mock (`mock_long_task` 64 MiB, the mock app's manifest); real figures come from measurement (P4) | — |
+
+## What P3.7 added (worker isolation, ADR-0010)
+
+| Component | State | Evidence |
+|---|---|---|
+| Separate executor process per job attempt (empty environment, new session, owner-only work directory removed afterwards) | Implemented; the real-mode gateway always uses it | `tests/unit/test_sandbox.py` |
+| Confinement before any input is read: Landlock (read-only runtime, read-write work directory, no execute right, all TCP denied, abstract sockets and signals scoped), seccomp (`socket()` and dangerous syscalls fail), rlimits | Implemented; **tested on this Spark** (Landlock ABI 7) | same: TCP, the Docker socket, reading a file outside, writing outside, starting a program and over-allocating all blocked; writing the work directory allowed |
+| The executor verifies the grant itself; the test-only probe capability exists only with `--probe`, never set by the gateway | Implemented | same |
+| Timeout and cancellation kill the process group | Implemented | same (no executor left running) |
+| Known limits | No cgroup caps on process count or shared CPU (planned with container profiles, P4/P9); aarch64 only | ADR-0010 |
+
+Mutation check: 7 breakages (seccomp off, Landlock off, execute allowed, no memory limit, executor
+skipping the grant, environment passed through, no timeout kill), all caught.
+
+## P3 exit gate
+
+| Goal (blueprint) | Evidence | Verdict |
+|---|---|---|
+| G03 approved application lifecycle: cold start, readiness, idempotent concurrent start, stop, idle unload, recovery | `test_adapter_lifecycle.py`: 50 concurrent `ensure_ready` start one instance; idle stop only without leases; health loss restarts; bounded back-off to `failed`; incompatible never starts; reservations before start | **Met on the mock adapter** (real applications: P4) |
+| G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
+| G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
 
 ## Adapter status
 

@@ -1,7 +1,7 @@
 # MCP-PEL — phase-by-phase build and test plan
 
 Written 2026-12-20 from `docs/IMPLEMENTATION_BLUEPRINT.md` v1.0 and `CLAUDE.md`.
-**P0 is complete. P1 is complete except the manual Mac test (A12). P2 is in progress (decisions D2–D4 made 2026-12-20). P3–P9 are proposed.** Current state of every phase and adapter is in `docs/STATUS.md`.
+**P0 is complete. P1 is complete except the manual Mac test (A12). P2 is done except P2.8 (prepared, waiting on owner steps). P3 is complete. P4–P9 are proposed.** Current state of every phase and adapter is in `docs/STATUS.md`.
 
 ## 1. What we are building
 

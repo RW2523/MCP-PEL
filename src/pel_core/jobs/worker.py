@@ -19,6 +19,7 @@ from pel_core.jobs.grants import GrantIssuer, GrantVerifier
 from pel_core.jobs.states import JobState
 from pel_core.jobs.store import Job, PostgresJobStore, StaleLease
 from pel_core.resources import Reservation, ResourceLedger
+from pel_core.sandbox.runner import SandboxFailed, SandboxRunner
 
 _logger = logging.getLogger("pel.jobs")
 
@@ -46,6 +47,8 @@ class Worker:
     resources: ResourceLedger | None = None
     memory_mib: Mapping[str, int] = field(default_factory=lambda: dict(JOB_MEMORY_MIB))
     resource_wait: timedelta = timedelta(seconds=5)
+    sandbox: SandboxRunner | None = None
+    """When set, handlers run in the isolated executor (P3.7) instead of in this process."""
 
     def run_once(self) -> Job | None:
         job = self.store.claim(self.worker_id, list(self.handlers), self.lease)
@@ -110,8 +113,20 @@ class Worker:
         thread = threading.Thread(target=beat, daemon=True)
         thread.start()
         try:
-            result = self.handlers[job.capability](job, cancel.is_set)
+            if self.sandbox is not None:
+                if grant is None:  # verified above; keeps the type checker honest
+                    raise RuntimeError("missing grant")
+                result: Mapping[str, Any] = self.sandbox.run(
+                    job, grant, self.issuer.public_key, cancel.is_set
+                )
+            else:
+                result = self.handlers[job.capability](job, cancel.is_set)
             outcome, payload, error = JobState.SUCCEEDED, dict(result), None
+        except SandboxFailed as failure:
+            if failure.code == "canceled" and cancel.is_set() and not lost.is_set():
+                outcome, payload, error = JobState.CANCELED, None, "canceled"
+            else:
+                outcome, payload, error = JobState.FAILED, None, failure.code
         except Canceled:
             # Only a requested cancellation ends as canceled; a handler that stops on its own
             # has failed.

@@ -14,7 +14,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P0 Foundation | done |
 | P1 Synthetic vertical slice | done except A12 (manual Mac test, not run) |
 | P2 Identity, policy, ledger, receipts | **in progress** |
-| P3 Registry, lifecycle, jobs, artifacts | **in progress**: P3.1–P3.6 done |
+| P3 Registry, lifecycle, jobs, artifacts | **done** (P3.1–P3.7); exit gate met on mock and local services, see `docs/STATUS.md` |
 | P4–P9 | proposed |
 
 ## P2 slices
@@ -52,10 +52,11 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P3.4 Private artifact store: server-chosen random file names, atomic temp-to-final writes, owner-scoped digest-checked reads, expiry, sweeper | **done**, service-tested (22 tests); no MCP tool yet (artifact access stays denied until P8) |
 | P3.5 Adapter SDK contracts, manifest schema (committed, drift-tested), lifecycle state machine, `ensure_ready` with per-app lock and leases, idle stop, bounded back-off, mock adapter, shared contract suite | **done**, mock-tested (90 tests; 6-point mutation check fully caught); lifecycle state in memory until P4 |
 | P3.6 Resource reservations: accounting against total memory minus headroom plus a live `MemAvailable` check, one advisory lock, expiry reclaim, renewal; lifecycle reserves an app's peak before start; jobs reserve per attempt and wait without spending attempts | **done**, service-tested (10 tests; mock numbers) |
-| P3.7 Worker isolation baseline (ADR-0010) | next |
+| P3.7 Worker isolation (ADR-0010): separate executor process confined by Landlock (files, TCP, signals), seccomp (no sockets, no io_uring/ptrace/bpf/mounts) and rlimits; no program execution; empty environment; timeout and cancel kill the process group | **done**, device-tested on this Spark (7 tests; 7-point mutation check fully caught) |
 
 ## Next unfinished task
 
-P3.6: resource reservations (mock numbers), admission and reclaim on crash. Then P3.7 (worker
-isolation baseline, ADR-0010). P2.8 switches on once the two owner steps in
-`docs/MAC_CONNECT_TAILSCALE.md` are done.
+P4: real inference adapters (Ollama first, then vLLM, which already ran for PEL-Bench), with
+lifecycle state persisted in PostgreSQL, measured resource profiles, and a container profile per
+application. Needs decision D6 (Ollama ownership and model allowlist) before starting Ollama.
+P2.8 switches on once the two owner steps in `docs/MAC_CONNECT_TAILSCALE.md` are done.
