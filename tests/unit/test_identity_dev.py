@@ -28,7 +28,7 @@ def test_refuses_to_load_when_not_enabled(clean_env: pytest.MonkeyPatch, clock: 
 
 
 def test_token_resolves_to_the_server_held_identity(provider: DevIdentityProvider) -> None:
-    context = provider.resolve(provider.issue_token("analyst"))
+    context = provider.resolve_token(provider.issue_token("analyst"))
     assert context is not None
     assert context.user_id == "user-analyst-1"
     assert context.tenant_id == TENANT_A
@@ -38,8 +38,8 @@ def test_token_resolves_to_the_server_held_identity(provider: DevIdentityProvide
 
 
 def test_principals_cover_both_tenants_and_a_delegated_agent(provider: DevIdentityProvider) -> None:
-    other = provider.resolve(provider.issue_token("analyst_tenant_b"))
-    agent = provider.resolve(provider.issue_token("external_agent"))
+    other = provider.resolve_token(provider.issue_token("analyst_tenant_b"))
+    agent = provider.resolve_token(provider.issue_token("external_agent"))
     assert other is not None
     assert agent is not None
     assert other.tenant_id == TENANT_B
@@ -51,7 +51,7 @@ def test_principals_cover_both_tenants_and_a_delegated_agent(provider: DevIdenti
 @pytest.mark.parametrize("token", ["", "wrong", "analyst", "Bearer x", "\x00", "x" * 5000])
 def test_unknown_tokens_resolve_to_nothing(provider: DevIdentityProvider, token: str) -> None:
     provider.issue_token("analyst")
-    assert provider.resolve(token) is None
+    assert provider.resolve_token(token) is None
     assert asyncio.run(provider.verify_token(token)) is None
 
 
@@ -71,8 +71,8 @@ def test_tokens_are_random_and_not_stored_in_clear(provider: DevIdentityProvider
 
 
 def test_each_token_is_its_own_session(provider: DevIdentityProvider) -> None:
-    one = provider.resolve(provider.issue_token("analyst"))
-    two = provider.resolve(provider.issue_token("analyst"))
+    one = provider.resolve_token(provider.issue_token("analyst"))
+    two = provider.resolve_token(provider.issue_token("analyst"))
     assert one is not None
     assert two is not None
     assert one.session_id != two.session_id
@@ -94,7 +94,7 @@ def test_expired_session_still_resolves_but_is_inactive(
     """Resolution reports the identity; every policy check then rejects it as inactive."""
     token = provider.issue_token("analyst")
     clock.advance(hours=2)
-    context = provider.resolve(token)
+    context = provider.resolve_token(token)
     assert context is not None
     assert context.is_active(clock()) is False
 

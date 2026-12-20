@@ -4,21 +4,20 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Callable
 from typing import Any
 
 import pytest
+from tests.conftest import make_service
 
 from pel_core.audit import AuditEvent, AuditLog
 from pel_core.errors import PelError
 from pel_core.gateway.app import DevGateway
 from pel_core.gateway.service import GatewayService
-from pel_core.guard import MAX_ARGUMENT_BYTES, ReleaseGuard
-from pel_core.identity.dev import DEV_POLICY_VERSION, DEV_PRINCIPALS
-from pel_core.policy import PermitRule, StaticPolicyEngine
-from pel_core.policy.demo import DEMO_RULES, FINANCIAL_REPORTING_V1
-from pel_core.registry import CapabilityRegistry
-from pel_core.registry.builtin import BUILTIN_CAPABILITIES
+from pel_core.guard import MAX_ARGUMENT_BYTES
+from pel_core.identity.dev import DEV_PRINCIPALS
+from pel_core.policy import PolicyDocument, PolicySet
 from pel_core.runtime.aggregate import PrivateAggregate, SyntheticFinanceStore
 from pel_core.schemas import ErrorCode, ReasonCode, TrustedContext
 from pel_core.settings import Settings
@@ -71,9 +70,10 @@ def test_a1_analyst_gets_the_average_and_nothing_else(
         "release": {
             "format": "aggregate",
             "policy_id": "financial_reporting_v1",
-            "receipt_id": None,
+            "receipt_id": payload["release"]["receipt_id"],
         },
     }
+    assert re.fullmatch(r"rcpt-[0-9a-f]{32}", payload["release"]["receipt_id"])
 
 
 @pytest.mark.parametrize("department", ["engineering", "sales", "finance"])
@@ -315,14 +315,7 @@ class _SlowStore(SyntheticFinanceStore):
 
 
 def _service(clock: Any, store: Any, audit: Any) -> GatewayService:
-    return GatewayService(
-        registry=CapabilityRegistry(BUILTIN_CAPABILITIES),
-        policy=StaticPolicyEngine(DEMO_RULES, policy_version=DEV_POLICY_VERSION, clock=clock),
-        store=store,
-        release_guard=ReleaseGuard(clock),
-        audit=audit,
-        clock=clock,
-    )
+    return make_service(clock, store, audit)
 
 
 def test_release_is_rechecked_after_the_computation(
@@ -383,6 +376,7 @@ def test_audit_events_have_no_field_for_arguments_or_results() -> None:
     assert set(AuditEvent.model_fields) == {
         "event_id", "at", "action", "outcome", "user_id", "tenant_id", "client_id", "session_id",
         "capability", "error_code", "reason", "policy_id", "decision_ids", "release_format",
+        "receipt_id",
     }  # fmt: skip
 
 
@@ -482,39 +476,45 @@ class _CountingStore(SyntheticFinanceStore):
         return super().aggregate(**kwargs)
 
 
-def _rule(**overrides: Any) -> PermitRule:
-    fields: dict[str, Any] = {**FINANCIAL_REPORTING_V1.model_dump(), **overrides}
-    return PermitRule.model_validate(fields)
+def _variant(policies: PolicySet, **overrides: Any) -> PolicySet:
+    original = policies.by_id("financial_reporting_v1")
+    fields: dict[str, Any] = {**original.model_dump(), **overrides}
+    return PolicySet((PolicyDocument.model_validate(fields, strict=False),))
 
 
 @pytest.mark.parametrize(
     ("overrides", "expected"),
     [
         # May run the tool, but no rule lets it read this resource.
-        ({"resources": frozenset(), "output_contract": None}, ErrorCode.POLICY_DENIED),
-        ({"resources": frozenset({"hr_db"})}, ErrorCode.POLICY_DENIED),
-        ({"operations": frozenset({"count"})}, ErrorCode.POLICY_DENIED),
+        (
+            {
+                "checks": {"allow_execution"},
+                "resources": set(),
+                "operations": set(),
+                "disclosure": None,
+            },
+            ErrorCode.POLICY_DENIED,
+        ),
+        ({"resources": {"hr_db"}}, ErrorCode.POLICY_DENIED),
+        ({"operations": {"count"}}, ErrorCode.POLICY_DENIED),
         # May read, but nothing may be released.
-        ({"output_contract": None}, ErrorCode.RELEASE_DENIED),
+        (
+            {"checks": {"allow_execution", "authorize_read"}, "disclosure": None},
+            ErrorCode.RELEASE_DENIED,
+        ),
     ],
 )
 def test_permission_to_run_is_not_permission_to_read_or_release(
     open_store: OpenStore,
     clock: Any,
     context_for: ContextFor,
+    policies: PolicySet,
     overrides: dict[str, Any],
     expected: ErrorCode,
 ) -> None:
     store = open_store(_CountingStore)
     assert isinstance(store, _CountingStore)
-    service = GatewayService(
-        registry=CapabilityRegistry(BUILTIN_CAPABILITIES),
-        policy=StaticPolicyEngine((_rule(**overrides),), policy_version="p", clock=clock),
-        store=store,
-        release_guard=ReleaseGuard(clock),
-        audit=AuditLog(),
-        clock=clock,
-    )
+    service = make_service(clock, store, policies=_variant(policies, **overrides))
     ctx = context_for("analyst")
     assert [d.name for d in service.visible_capabilities(ctx)] == ["compute_privately"]
     with pytest.raises(PelError) as caught:

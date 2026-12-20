@@ -123,7 +123,7 @@ def test_a1_authorized_aggregate_over_http(
         "release": {
             "format": "aggregate",
             "policy_id": "financial_reporting_v1",
-            "receipt_id": None,
+            "receipt_id": result.structured_content["release"]["receipt_id"],
         },
     }
     assert len(result.content) == 1

@@ -125,6 +125,7 @@ def _aggregate_contract() -> OutputContract:
         formats=frozenset({ReleaseFormat.AGGREGATE}),
         permitted_fields=frozenset({"department", "average_salary_usd"}),
         minimum_group_size=10,
+        max_releases_per_grant=20,
     )
 
 
@@ -240,6 +241,21 @@ def test_aggregate_output_requires_a_group_floor() -> None:
         OutputContract(formats=frozenset({ReleaseFormat.AGGREGATE}))
     with pytest.raises(ValidationError):
         OutputContract(formats=frozenset({ReleaseFormat.AGGREGATE}), minimum_group_size=0)
+    with pytest.raises(ValidationError):
+        OutputContract(formats=frozenset({ReleaseFormat.AGGREGATE}), minimum_group_size=10)
+    with pytest.raises(ValidationError):
+        OutputContract(
+            formats=frozenset({ReleaseFormat.AGGREGATE}),
+            minimum_group_size=10,
+            max_releases_per_grant=5,
+            cumulative_disclosure_check=False,
+        )
+    with pytest.raises(ValidationError):
+        OutputContract(
+            formats=frozenset({ReleaseFormat.SUMMARY}),
+            permitted_fields=frozenset({"value"}),
+            deny_fields=frozenset({"value"}),
+        )
 
 
 def test_output_contract_needs_at_least_one_format() -> None:

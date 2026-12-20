@@ -6,11 +6,20 @@ import os
 import re
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from pel_core.audit import AuditLog
 from pel_core.gateway.app import DevGateway, build_dev_gateway
+from pel_core.gateway.service import GatewayService
+from pel_core.guard import ReleaseGuard
+from pel_core.ledger import MemoryReleaseCommitter
+from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
+from pel_core.receipts import ReceiptSigner
+from pel_core.registry import CapabilityRegistry
+from pel_core.registry.builtin import BUILTIN_CAPABILITIES
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.schemas import RecipientProfile, TrustedContext
 from pel_core.settings import PelMode, Settings
@@ -71,9 +80,48 @@ def clock(now: datetime) -> FakeClock:
     return FakeClock(now)
 
 
+REPO = Path(__file__).resolve().parents[1]
+POLICY_DIR = REPO / "policies"
+
+
+@pytest.fixture(scope="session")
+def policies() -> PolicySet:
+    return load_policy_set(POLICY_DIR)
+
+
 @pytest.fixture
 def test_settings(clean_env: pytest.MonkeyPatch) -> Settings:
-    return Settings(mode=PelMode.TEST, enable_test_identity=True, enable_mock_adapters=True)
+    return Settings(
+        mode=PelMode.TEST,
+        enable_test_identity=True,
+        enable_mock_adapters=True,
+        policy_dir=POLICY_DIR,
+    )
+
+
+def make_service(
+    clock: Any,
+    store: Any,
+    audit: Any = None,
+    *,
+    policies: PolicySet | None = None,
+    committer: Any = None,
+) -> GatewayService:
+    """A gateway service wired like the test-mode gateway, with replaceable parts."""
+    policies = policies or load_policy_set(POLICY_DIR)
+    audit = audit if audit is not None else AuditLog()
+    if committer is None:
+        committer = MemoryReleaseCommitter(ReceiptSigner.ephemeral(), audit, clock)
+    return GatewayService(
+        registry=CapabilityRegistry(BUILTIN_CAPABILITIES),
+        policy=CedarPolicyEngine(policies, clock=clock),
+        store=store,
+        release_guard=ReleaseGuard(clock),
+        committer=committer,
+        audit=audit,
+        clock=clock,
+        policy_hash=policies.hash,
+    )
 
 
 @pytest.fixture(scope="session")
@@ -112,7 +160,7 @@ def context_for(gateway: DevGateway) -> Callable[[str], TrustedContext]:
     """Resolve a synthetic principal the way a request would: through a fresh token."""
 
     def resolve(principal_key: str) -> TrustedContext:
-        context = gateway.identity.resolve(gateway.identity.issue_token(principal_key))
+        context = gateway.identity.resolve_token(gateway.identity.issue_token(principal_key))
         assert context is not None
         return context
 

@@ -13,8 +13,7 @@ import pytest
 
 from pel_core.errors import PelError
 from pel_core.guard import MAX_ARGUMENT_BYTES, ReleaseGuard, parse_arguments
-from pel_core.policy import StaticPolicyEngine
-from pel_core.policy.demo import DEMO_RULES
+from pel_core.policy import CedarPolicyEngine, PolicySet
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, COMPUTE_PRIVATELY, LIST_CAPABILITIES
 from pel_core.runtime.aggregate import AggregateRequest, PrivateAggregate, SyntheticFinanceStore
@@ -53,12 +52,12 @@ def analyst(context_fields: dict[str, Any]) -> TrustedContext:
 
 
 @pytest.fixture
-def engine(clock: Any) -> StaticPolicyEngine:
-    return StaticPolicyEngine(DEMO_RULES, policy_version="policy-v1", clock=clock)
+def engine(clock: Any, policies: PolicySet) -> CedarPolicyEngine:
+    return CedarPolicyEngine(policies, clock=clock)
 
 
 @pytest.fixture
-def release_decision(engine: StaticPolicyEngine, analyst: TrustedContext) -> PolicyDecision:
+def release_decision(engine: CedarPolicyEngine, analyst: TrustedContext) -> PolicyDecision:
     return engine.allow_release(analyst, CAP, "finance_db", ReleaseFormat.AGGREGATE)
 
 
@@ -287,7 +286,7 @@ def test_cohort_exactly_at_the_floor_is_released(
 
 
 def test_a_non_release_decision_cannot_release(
-    clock: Any, engine: StaticPolicyEngine, analyst: TrustedContext
+    clock: Any, engine: CedarPolicyEngine, analyst: TrustedContext
 ) -> None:
     computation = PrivateAggregate(cohort_size=12, total=1200)
     for decision in (
@@ -327,6 +326,7 @@ def test_output_fields_outside_the_contract_are_denied(
         formats=frozenset({ReleaseFormat.AGGREGATE}),
         permitted_fields=frozenset({"value"}),
         minimum_group_size=10,
+        max_releases_per_grant=50,
     )
     error = release_error(
         ReleaseGuard(clock),
@@ -360,6 +360,7 @@ def test_a_stricter_floor_in_the_contract_is_honoured(
         formats=frozenset({ReleaseFormat.AGGREGATE}),
         permitted_fields=frozenset({"department", "field", "operation", "value"}),
         minimum_group_size=20,
+        max_releases_per_grant=50,
     )
     error = release_error(
         ReleaseGuard(clock),

@@ -79,26 +79,47 @@ def test_the_bind_address_is_a_constant_not_a_setting() -> None:
         assert "0.0.0.0" not in source  # noqa: S104
 
 
-def test_core_never_imports_a_network_client_or_runs_a_process() -> None:
-    """The gateway serves requests; nothing in it may call out or shell out (preflight aside)."""
-    banned = ("import httpx", "import requests", "import urllib", "import socket", "os.system")
-    process_users = []
+def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
+    """One outbound HTTP client in the core: the issuer's key set, at a URL fixed at start-up."""
+    banned = ("import requests", "import urllib", "import socket", "os.system", "import aiohttp")
+    http_users, process_users = [], []
     for path in sorted(SRC.rglob("*.py")):
         source = path.read_text()
+        name = path.relative_to(SRC).as_posix()
         for needle in banned:
-            assert needle not in source, f"{needle!r} in {path.relative_to(SRC)}"
+            assert needle not in source, f"{needle!r} in {name}"
+        if "import httpx" in source:
+            http_users.append(name)
         if "import subprocess" in source:
-            process_users.append(path.relative_to(SRC).as_posix())
+            process_users.append(name)
+    assert http_users == ["identity/jwks.py"]
     assert process_users == ["preflight.py"]
+    jwks = (SRC / "identity" / "jwks.py").read_text()
+    assert "follow_redirects=False" in jwks
+    assert '"/protocol/openid-connect/certs"' in jwks
 
 
-def test_there_is_exactly_one_sql_statement_that_reads_data() -> None:
-    selects = []
+def test_protected_data_is_read_only_by_the_registered_aggregate() -> None:
+    """Only the two finance stores and the migration that defines the function touch the data."""
+    readers = sorted(
+        path.relative_to(SRC).as_posix()
+        for path in SRC.rglob("*.py")
+        if any(
+            marker in path.read_text()
+            for marker in ("finance.employees", "FROM employees", "salary_cohort")
+        )
+    )
+    assert readers == [
+        "db/migrations/versions/0001_initial.py",
+        "runtime/aggregate.py",
+        "runtime/postgres_finance.py",
+    ]
+
+
+def test_no_sql_is_built_from_strings_at_runtime() -> None:
+    """Every SQL statement is a constant with bound parameters; none is formatted."""
     for path in sorted(SRC.rglob("*.py")):
-        selects += [
-            (path.relative_to(SRC).as_posix(), line.strip())
-            for line in path.read_text().splitlines()
-            if "SELECT" in line.upper() and '"' in line and not line.strip().startswith("#")
-        ]
-    assert [name for name, _ in selects] == ["runtime/aggregate.py"]
-    assert "COUNT(salary_usd), COALESCE(SUM(salary_usd), 0)" in selects[0][1]
+        source = path.read_text()
+        for needle in ('text(f"', "text(f'", 'execute(f"', "execute(f'", ".format(", "% ("):
+            if needle in source and "migrations" not in path.parts:
+                raise AssertionError(f"{needle!r} in {path.relative_to(SRC)}")

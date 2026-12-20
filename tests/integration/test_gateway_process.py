@@ -39,6 +39,7 @@ def base_env(tmp_path: Path, port: int, **overrides: str) -> dict[str, str]:
     env = {key: value for key, value in os.environ.items() if not key.upper().startswith("PEL_")}
     env["PEL_PORT"] = str(port)
     env["PEL_DEV_TOKEN_FILE"] = str(tmp_path / "run" / "dev-tokens.json")
+    env["PEL_POLICY_DIR"] = str(Path(__file__).resolve().parents[2] / "policies")
     env.update(overrides)
     return env
 
@@ -147,7 +148,7 @@ def test_a11_allow_and_deny_against_a_separate_server_process(
     assert content["release"] == {
         "format": "aggregate",
         "policy_id": "financial_reporting_v1",
-        "receipt_id": None,
+        "receipt_id": content["release"]["receipt_id"],
     }
 
     def code(token_of: str, name: str, arguments: Any) -> str:
