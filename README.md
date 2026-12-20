@@ -9,8 +9,9 @@ in phases. It has not been security reviewed and must not be used with real priv
 
 ## Status
 
-**Phase P0 complete: foundation only.** There is no server yet. What exists is the typed
-contracts, fail-closed settings, a synthetic dataset, a read-only hardware preflight, and tests.
+**Phase P1 complete except the manual Mac test.** There is a working MCP server, but it is a
+test-mode slice: it serves one aggregate over an invented dataset, with a stand-in for identity,
+on the loopback address only. An authorized analyst gets one number; everything else is denied.
 See [docs/STATUS.md](docs/STATUS.md) for exactly what is and is not verified, and
 [docs/PHASE_PLAN.md](docs/PHASE_PLAN.md) for what comes next.
 
@@ -29,9 +30,22 @@ Other targets (`make help` lists them all):
 |---|---|
 | `make test` | All tests that need no services or hardware |
 | `make test-contracts` | Contract tests for the shared schemas |
-| `make test-security` | Repository-hygiene tests and the secret scan |
+| `make test-security` | Security tests and the secret scan |
+| `make test-acceptance` | The P1 allow/deny acceptance tests, including real HTTP and a separate process |
+| `make run-dev` | Start the test-mode gateway on `127.0.0.1:8765` with synthetic data |
 | `make spark-preflight` | Read-only inventory of the machine; changes nothing |
 | `make fixtures-summary` | Cohort sizes and digest of the synthetic dataset |
+
+## Try the P1 slice
+
+```bash
+make run-dev
+```
+
+The gateway prints its address and the path of an owner-only file holding throwaway tokens for
+the synthetic principals. Point an MCP client at `http://127.0.0.1:8765/mcp` with the header
+`Authorization: Bearer <token>`. To reach it from a Mac, see
+[docs/P1_MAC_TEST.md](docs/P1_MAC_TEST.md). It refuses to start in real mode.
 
 ## Layout
 
@@ -39,9 +53,16 @@ Other targets (`make help` lists them all):
 src/pel_core/
   settings.py     process settings; test shortcuts cannot load in real mode
   schemas/        typed contracts: identity context, policy decision, release, errors, capability
+  identity/       resolves a credential to a server-held identity (test-mode stand-in in P1)
+  policy/         default-deny decisions behind five separate checks
+  registry/       the closed set of capabilities and their schemas
+  runtime/        the one private computation: a fixed aggregate over synthetic data (mock)
+  guard/          input guard and release guard
+  audit/          metadata-only decision log
+  gateway/        control loop, MCP server, HTTP app, test-mode entry point
   synthetic/      invented finance dataset with canary markers, for tests and demos
   preflight.py    read-only hardware and software inventory
-tests/            unit, contract and security tests
+tests/            unit, contract, integration (real HTTP) and security tests
 docs/             blueprint, phase plan, status matrix, ADRs
 ```
 

@@ -25,6 +25,14 @@ It proves that this server recorded this decision about this digest at this time
 record has not been altered. It does not prove the computation was correct, that the policy was
 right, or that the recipient did not copy or forward the result.
 
+## As built in P1
+
+`AuditEvent` records who asked for which registered capability, the outcome, the error and reason
+codes, the policy and decision IDs and the release format. It has no field for arguments, results
+or tokens, and a requested tool name that is not registered is not stored. Events go to a bounded
+in-memory buffer and to the `pel.audit` logger as JSON lines. They are not durable, not chained
+and not signed; `receipt_id` in a release is always `null` until P2.
+
 ## Consequences
 
 Where the signing key lives and who can read it is an operator decision at the start of P2.

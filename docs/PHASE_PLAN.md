@@ -1,7 +1,7 @@
 # MCP-PEL — phase-by-phase build and test plan
 
 Written 2026-12-20 from `docs/IMPLEMENTATION_BLUEPRINT.md` v1.0 and `CLAUDE.md`.
-**P0 is complete; P1–P9 are proposed.** Current state of every phase and adapter is in `docs/STATUS.md`.
+**P0 is complete. P1 is complete except the manual Mac test (A12). P2–P9 are proposed.** Current state of every phase and adapter is in `docs/STATUS.md`.
 
 ## 1. What we are building
 
@@ -114,7 +114,7 @@ mcp-pel/
     audit/        metadata-only decision log                    [P1]
     gateway/      MCP server: tools/list, tools/call, safe errors [P1]
   examples/synthetic_data/   description of the dataset, no data files
-  policies/                  financial_reporting_v1 (synthetic)  [P1]
+  policies/                  policy files  [P2, after decision D3; P1 rules are in src/pel_core/policy/demo.py]
   tests/{unit,contract,security}    integration added in P2
   docs/{IMPLEMENTATION_BLUEPRINT.md,PHASE_PLAN.md,STATUS.md,ADR/}
   .github/workflows/ci.yml

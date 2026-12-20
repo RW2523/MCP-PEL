@@ -21,6 +21,13 @@ an error can disclose exactly what the release guard exists to protect. Callers 
 - Detail for operators goes to the audit log as metadata, tied to a request ID, never to the
   caller.
 
+## As built in P1
+
+Codes in use: `UNAUTHORIZED`, `POLICY_DENIED`, `INVALID_SCHEMA`, `RELEASE_DENIED`,
+`INTERNAL_ERROR`. `PelError` carries a code and an internal reason code and has no message
+parameter. A missing or invalid credential is answered at the HTTP layer with 401 and a `Bearer`
+challenge (ADR-0009). The order in which the codes can occur is fixed by ADR-0009.
+
 ## Consequences
 
 Debugging from the client side is deliberately harder. Operators debug from the audit log.

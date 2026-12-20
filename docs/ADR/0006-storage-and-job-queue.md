@@ -20,6 +20,13 @@ Spark; nothing else is either (no Redis, no queue).
 - P1 only: the synthetic dataset is held in an in-memory SQLite database created at start-up,
   because P1 has no persistent state. This is test mode only.
 
+## As built in P1 (test mode only)
+
+`SyntheticFinanceStore` loads the synthetic dataset into an in-memory SQLite database, switches it
+to `query_only`, and exposes one method that runs one constant SQL statement with two bound
+values. It refuses to load unless `PEL_MODE=test` and `PEL_ENABLE_MOCK_ADAPTERS=true`. Nothing is
+written to disk.
+
 ## Consequences
 
 One database is a single point of failure for the control plane; backup and restore drills are

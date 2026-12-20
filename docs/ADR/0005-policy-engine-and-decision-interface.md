@@ -33,6 +33,16 @@ cost of another network hop and service on the security path.
 
 For P1 the engine is a small explicit allow-table behind the same interface, test mode only.
 
+## As built in P1 (test mode only)
+
+`StaticPolicyEngine` evaluates a tuple of `PermitRule` objects (`pel_core/policy/demo.py`) behind
+the `PolicyEngine` protocol. A rule lists roles, capabilities, recipient profiles, an optional
+purpose, resources, operations and an output contract; there are no deny rules and no wildcards.
+Every check first rejects an identity outside its time window. An allow decision expires after 30
+seconds or when the grant expires, whichever is sooner. `authorize_effect` and
+`allow_artifact_access` always deny. The rules live in code, not in a `policies/` directory,
+because loading policy from files is part of decision D3.
+
 ## Consequences
 
 The engine can be swapped without touching callers, because callers only see `PolicyDecision`.

@@ -28,6 +28,16 @@ OAuth-compatible flow with audience-bound tokens.
 - Device and client enrolment, grants (purpose, scope, window, recipient) and revocation live in
   the server's own registry, checked on every call and again at release.
 
+## As built in P1 (test mode only)
+
+`pel_core.identity.dev.DevIdentityProvider` stands in for the identity provider. It holds five
+fixed synthetic principals, issues a random token per process start, keeps only SHA-256 digests,
+and maps a presented token to a `TrustedContext` that the server builds. It refuses to load unless
+`PEL_MODE=test` and `PEL_ENABLE_TEST_IDENTITY=true`, and it checks the mode itself rather than
+trusting `Settings` alone. The tokens are opaque, not audience-bound and not device-bound, so this
+is not an authentication system; it exists to prove that the gateway takes identity from the
+credential and from nowhere else. `device_enrolled` is a field of the synthetic principal.
+
 ## Consequences
 
 An identity provider is one more service to run, pin and back up. Pulling its image needs operator
