@@ -10,7 +10,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P0 | Repository, decisions, schemas, fixtures, CI | **Complete** on the DGX Spark; see verification below |
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
-| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs, P3.2 job tools and P3.3 execution grants done and service-tested |
+| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs, P3.2 job tools, P3.3 execution grants and P3.4 artifact store done and service-tested |
 | P4 | Ollama and vLLM adapters, hardware smoke tests | Not started — needs decision D6 |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
@@ -126,6 +126,17 @@ request returned an old, finished job (seen as a canceled job from an earlier te
 
 Mutation check: 6 breakages (attempt binding, policy recheck, owner recheck, expiry, worker
 ignoring the grant, grant swapped for a newer one), all caught.
+
+## What P3.4 added (private artifact store)
+
+| Component | State | Evidence |
+|---|---|---|
+| Artifact files in `~/.local/share/mcp-pel/artifacts/` (700; files 600), names of 24 random bytes chosen by the server; the handle is a separate random id | Implemented; migration `0003` | `tests/services/test_p3_artifacts.py` (22 tests) |
+| Atomic writes (temporary file, fsync, rename, then the record); a failed record removes the file | Implemented | same, including a concurrent reader that never saw a partial 4 MiB artifact |
+| Reads owner-scoped (tenant, user, agent), unexpired, undeleted, digest checked; hostile handles read as nothing | Implemented | same |
+| Sweeper for expired artifacts, files without a record and stale temporary files (10-minute grace for writes in progress) | Implemented | same |
+| Gateway role cannot delete records, reassign owners or change digests and expiry | Enforced by grants | same |
+| MCP access to artifacts | **Not offered**: policy denies artifact access until the managed viewer (P8) | — |
 
 ## Adapter status
 

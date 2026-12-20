@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     receipt_key_file: Path = Path.home() / ".config" / "mcp-pel" / "keys" / "receipt-ed25519.pem"
     """Owner-only Ed25519 private key that signs release receipts (decided 2026-12-20)."""
 
+    artifact_dir: Path = Path.home() / ".local" / "share" / "mcp-pel" / "artifacts"
+    """Owner-only directory for private artifacts (P3.4). Never inside the repository."""
+
     policy_dir: Path = Path("policies")
     """Directory of versioned policy files. Loaded and validated at start-up; any error refuses
     to start."""
