@@ -384,3 +384,26 @@ def test_release_envelope_matches_the_published_output_schema(
     )
     assert release_decision.expires_at is not None
     assert release_decision.expires_at - release_decision.decided_at == timedelta(seconds=30)
+
+
+def test_a_denied_field_is_never_released(clock: Any, release_decision: PolicyDecision) -> None:
+    """deny_fields wins even if the field is also produced; permitted and denied cannot overlap,
+    so the guard is tested with a contract built without validation."""
+    contract = OutputContract.model_construct(
+        formats=frozenset({ReleaseFormat.AGGREGATE}),
+        permitted_fields=frozenset({"department", "field", "operation", "value"}),
+        deny_fields=frozenset({"value"}),
+        minimum_group_size=10,
+        max_releases_per_grant=50,
+        cumulative_disclosure_check=True,
+    )
+    decision = PolicyDecision.model_construct(
+        **{**dict(release_decision), "output_contract": contract}
+    )
+    error = release_error(
+        ReleaseGuard(clock),
+        request=request(),
+        computation=PrivateAggregate(cohort_size=12, total=1200),
+        decision=decision,
+    )
+    assert error.reason is ReasonCode.OUTPUT_NOT_IN_CONTRACT

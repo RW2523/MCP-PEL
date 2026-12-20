@@ -73,7 +73,7 @@ class ReleaseGuard:
             "operation": request.operation,
             "value": value,
         }
-        if not set(result) <= contract.permitted_fields:
+        if not set(result) <= contract.permitted_fields or set(result) & contract.deny_fields:
             raise _deny(ReasonCode.OUTPUT_NOT_IN_CONTRACT)
         if decision.policy_id is None:
             raise _deny(ReasonCode.RELEASE_NOT_AUTHORIZED)
