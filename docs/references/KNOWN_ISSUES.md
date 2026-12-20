@@ -50,3 +50,14 @@ escapes a handler. `AuthSettings.validate_token_resource` defaults to off; MCP-P
   `nvidia/Qwen4-35B-A3B-NVFP4`.** NVIDIA's card documents GB300 only. Both are untested here.
 - **The recipe's Docker line uses `--privileged` and publishes the port on all interfaces.** MCP-PEL
   runs it without `--privileged` and on `127.0.0.1` only.
+- **The image tagged `vllm/vllm-openai:latest` on this Spark is vLLM 0.15.1** (built 2026-02-04), too
+  old for Qwen3.6 (needs ≥ 0.17). Use images by digest after checking their version.
+- **vLLM cannot print `serve --help` without a GPU attached** ("Failed to infer device type").
+  Check flags by searching `vllm/engine/arg_utils.py` inside the image instead.
+- **Qwen3.6's `generation_config.json` sets temperature 1.0, top-k 20, top-p 0.95** as vLLM defaults.
+  The planner always sends `temperature: 0`.
+- **With thinking on, Qwen3.6 can spend the whole output budget reasoning** and return no content
+  (`finish_reason: length`, seen at 1,024 tokens). Plan with thinking off.
+- **vLLM 0.19.2rc1 has no tuned fused-MoE config for GB10** ("Using default MoE config. Performance
+  might be sub-optimal"). Latency figures are for the default config.
+- **First start takes about 7 minutes** (weights 4.5 min from local disk, then compile and warm-up).

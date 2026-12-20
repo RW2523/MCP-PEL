@@ -35,5 +35,6 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | Ollama | binary installed, service stopped; about 109 GB of models in `~/.ollama` | not started by this project | not tested (P4, D6) |
 | Any GPU workload | — | none run by this project | not tested |
 | vLLM (host, miniconda) | 0.16.0 | present, not this project's | not used |
-| vLLM images | `cu130-nightly` (2026-04-23), `latest` (2026-02-04), arm64 | present | too old for Qwen4 (needs ≥ 0.36 nightly) |
+| vLLM images | `cu130-nightly` = vLLM 0.19.2rc1 / CUDA 13.0; `latest` = vLLM 0.15.1 / CUDA 12.9; arm64 | versions read inside the images | `cu130-nightly` ran Qwen3.6 on the GB10 (verified 2026-12-20); both too old for Qwen4 |
 | Qwen4-35B-A3B vision encoder | — | recipe: needs driver R595+ (CUDA 13.2) | **unsupported on this driver**; text-only |
+| Qwen3.6-35B-A3B-FP8 on vLLM 0.19.2rc1 | revision `c653bba4` | served on the GB10, utilization 0.5: 33.4 GiB weights, 24.0 GiB KV cache, about 62 GiB held in total | **verified 2026-12-20** (PEL-Bench) |

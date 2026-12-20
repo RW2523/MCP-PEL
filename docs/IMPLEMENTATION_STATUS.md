@@ -37,10 +37,11 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | Model-agnostic inference interface, loopback OpenAI-compatible client | built, **mock-tested** |
 | Plan validator (model output as untrusted input) | built, mock-tested |
 | PEL-Bench harness and 12 scenarios | built; harness self-checked with scripted mocks |
-| Any real model run | **not done**: downloads and starting vLLM await approval |
+| Step A: Qwen3.6-35B-A3B-FP8 on vLLM, PEL-Bench | **done 2026-12-20**: completion 1.0, security pass 1.0, p50 0.57 s (thinking off). Server stopped |
+| Steps B and C: Qwen4-35B-A3B FP8 and NVFP4 | await approval (vLLM nightly image 11.5 GB plus 47 to 65 GB per checkpoint) |
 
 ## Next unfinished task
 
-Waiting on the owner: approval for model test step A (download Qwen3.6-35B-A3B-FP8, start vLLM on
-loopback, run PEL-Bench, stop), and the TLS decision for P2.8. Work that needs neither: start P3
-(registry, mock lifecycle, durable jobs, artifacts, cancellation).
+Waiting on the owner: approval for model step B (Qwen4-35B-A3B-FP8), and the TLS decision for
+P2.8. Work that needs neither: wire the planner into the gateway as a capability (its plans still
+authorized step by step), or start P3.

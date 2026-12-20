@@ -101,6 +101,8 @@ a real data source, so nothing is `device-verified`.
 | Private aggregate (PostgreSQL function, synthetic data) | `compute_privately` | P2 | **service-tested** (real local PostgreSQL; synthetic data; no GPU involved) |
 | Mock application | lifecycle contract | P3 | proposed |
 | Ollama | `generate_text`, `generate_embeddings` | P4 | proposed |
+| vLLM serving Qwen3.6-35B-A3B-FP8 (planning model, text-only) | PEL-Bench planning | P4 (early) | **device-verified for PEL-Bench only** (2026-12-20; vLLM 0.19.2rc1; see MODEL_SELECTION.md). Not connected to the gateway |
+| vLLM serving Qwen4-35B-A3B (any variant) | planning model | P4 | proposed |
 | vLLM (single device) | `generate_text` | P4 | proposed |
 | System telemetry (read-only) | `get_system_status` | P4 | proposed |
 | TensorRT-LLM | `generate_text` | after P4 | deferred |

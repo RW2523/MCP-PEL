@@ -116,6 +116,8 @@ tailnet; see `KNOWN_ISSUES.md`.
 Official references: https://github.com/vllm-project/vllm (Apache-2.0), recipes
 https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B and https://recipes.vllm.ai/Qwen/Qwen3.6-35B-A3B; NVIDIA
 playbooks `nvidia/vllm` and `nvidia/playbook-vllm` (not read yet; read before P4 provisioning).
-Facts, findings and the proposed test order are in `MODEL_SELECTION.md`. Integration: through
-`OpenAICompatibleBackend` (loopback only, guided JSON, no caller credentials). Status: mock-tested
-client only; no server started.
+Playbook `nvidia/vllm` read 2026-12-20 (its Qwen3.6 section; its Docker lines bind all interfaces
+and its cleanup removes images, so neither is used as is). Deployment profile:
+`deploy/model-profiles/qwen36-35b-a3b-fp8.sh` (start, stop, status). Health: `GET /health`. API: OpenAI
+chat completions with `response_format: json_schema`. Integration through `OpenAICompatibleBackend`.
+Status: **device-verified for PEL-Bench** with Qwen3.6-35B-A3B-FP8 (see `MODEL_SELECTION.md`).

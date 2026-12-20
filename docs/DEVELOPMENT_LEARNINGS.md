@@ -67,3 +67,15 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - Treat model output exactly like caller input: parse into a closed model, check against the
   caller's visible capabilities, then authorize each step again. A scripted adversary backend is a
   cheap way to prove the validator, and a scripted oracle proves the scoring.
+
+## Serving the planner on the Spark (2026-12-20, step A)
+
+- Read a vLLM image's real version with
+  `docker run --rm --network none --entrypoint python3 <image> -c "import vllm; print(vllm.__version__)"`;
+  tags like `latest` on a shared machine can be months old.
+- Serve with `--rm` so `docker stop` also removes the container; no separate removal is needed.
+- Utilization 0.5 on GB10 held about 62 GiB of the 128 GiB unified memory for a 37.5 GB FP8
+  model, leaving ample room for PostgreSQL, Keycloak and the gateway.
+- vLLM's prefix cache makes repeated planning prompts (same system prompt) fast: median 0.57 s.
+- Guided JSON (`response_format: json_schema`, strict) produced valid proposals in every
+  thinking-off trial.
