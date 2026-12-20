@@ -29,12 +29,18 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P2.7 Real-mode gateway | done, service-tested in-process and as a process |
 | P2.8 TLS and tailnet bind | **waiting** on the certificate decision and bind approval |
 
-## Planning model (queued 2026-12-20)
+## Planning model
 
-Qwen4-35B-A3B preferred, Qwen3.6-35B-A3B baseline: **proposed**. Research in
-`docs/references/MODEL_SELECTION.md`. Nothing downloaded or started.
+| Part | State |
+|---|---|
+| Research and GB10 compatibility findings | done (`docs/references/MODEL_SELECTION.md`) |
+| Model-agnostic inference interface, loopback OpenAI-compatible client | built, **mock-tested** |
+| Plan validator (model output as untrusted input) | built, mock-tested |
+| PEL-Bench harness and 12 scenarios | built; harness self-checked with scripted mocks |
+| Any real model run | **not done**: downloads and starting vLLM await approval |
 
 ## Next unfinished task
 
-Model work that needs no download: the model-agnostic inference interface (with a mock backend),
-the PEL-Bench harness and its first workflow set. Then P2.8 once decided, then P3.
+Waiting on the owner: approval for model test step A (download Qwen3.6-35B-A3B-FP8, start vLLM on
+loopback, run PEL-Bench, stop), and the TLS decision for P2.8. Work that needs neither: start P3
+(registry, mock lifecycle, durable jobs, artifacts, cancellation).

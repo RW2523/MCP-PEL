@@ -12,7 +12,7 @@ the phase in progress. Nothing here was taken from a vendor page without checkin
 | OS | DGX OS 7.2.3, Ubuntu 24.04.4, kernel 6.17.0-1026-nvidia | `/etc/os-release`, `uname -r` |
 | CPU | 20 cores | `nproc` |
 | Memory | 127.6 GB total, about 121 GB available at idle; 16 GB swap | `/proc/meminfo` |
-| GPU | GB10, driver 580.159.03 | `nvidia-smi` |
+| GPU | GB10, compute capability 12.1 (SM121), driver 580.159.03 | `nvidia-smi --query-gpu=driver_version,compute_cap` |
 | GPU memory reporting | `N/A` (unified memory) | `nvidia-smi --query-gpu=memory.total` |
 | CUDA | 13.0 (12.8 also present) | toolkit paths |
 | Containers | Docker 29.2.1, Compose v5.0.2, NVIDIA Container Toolkit 1.19.1, nvidia runtime | `docker version`, `nvidia-ctk --version` |
@@ -34,3 +34,6 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | Keycloak image | 26.8.3 (digest pinned) | arm64 variant pulled and running here | verified |
 | Ollama | binary installed, service stopped; about 109 GB of models in `~/.ollama` | not started by this project | not tested (P4, D6) |
 | Any GPU workload | — | none run by this project | not tested |
+| vLLM (host, miniconda) | 0.16.0 | present, not this project's | not used |
+| vLLM images | `cu130-nightly` (2026-04-23), `latest` (2026-02-04), arm64 | present | too old for Qwen4 (needs ≥ 0.36 nightly) |
+| Qwen4-35B-A3B vision encoder | — | recipe: needs driver R595+ (CUDA 13.2) | **unsupported on this driver**; text-only |

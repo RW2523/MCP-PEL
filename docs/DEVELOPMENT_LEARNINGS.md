@@ -57,3 +57,13 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   Sample many real tokens before assuming a format.
 - Defence in depth shows up in mutation checks as "survivors" (for example PyJWT's algorithm list
   behind our own header check). Keep both layers, and add a test pinning the second one.
+
+## Planning model (2026-12-20)
+
+- `recipes.vllm.ai/<org>/<model>.md?hardware=dgx_spark_gb10&variant=...` returns the exact serve
+  command and notes for GB10 as Markdown; much cheaper than reading the interactive page.
+- Hugging Face `api/models/<id>?blobs=true` gives file sizes and parameters by dtype without
+  downloading anything. "35B" Qwen4 is 56.8B stored parameters (N-gram embeddings and MTP).
+- Treat model output exactly like caller input: parse into a closed model, check against the
+  caller's visible capabilities, then authorize each step again. A scripted adversary backend is a
+  cheap way to prove the validator, and a scripted oracle proves the scoring.

@@ -111,3 +111,11 @@ Official reference: playbook `nvidia/tailscale` (read 2026-12-20, pinned commit 
 It covers installing Tailscale and SSH access. On this Spark Tailscale 1.104.5 is already installed
 and running, so none of its `sudo apt` steps are needed. It does not cover TLS for services on the
 tailnet; see `KNOWN_ISSUES.md`.
+
+### vLLM (planner serving engine, proposed)
+Official references: https://github.com/vllm-project/vllm (Apache-2.0), recipes
+https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B and https://recipes.vllm.ai/Qwen/Qwen3.6-35B-A3B; NVIDIA
+playbooks `nvidia/vllm` and `nvidia/playbook-vllm` (not read yet; read before P4 provisioning).
+Facts, findings and the proposed test order are in `MODEL_SELECTION.md`. Integration: through
+`OpenAICompatibleBackend` (loopback only, guided JSON, no caller credentials). Status: mock-tested
+client only; no server started.

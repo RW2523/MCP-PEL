@@ -40,3 +40,13 @@ Each entry: what happens, where it was seen, what to do. Newest first within a s
 Details and the matching controls are in ADR-0002. In short: the SDK does not validate tool
 arguments, does not block calls to unlisted tools, and logs the message of an exception that
 escapes a handler. `AuthSettings.validate_token_resource` defaults to off; MCP-PEL sets it on.
+
+## Models
+
+- **Qwen4-35B-A3B's vision encoder needs driver R595+ (CUDA 13.2)** per the vLLM recipe; this Spark
+  runs R580 (CUDA 13.0). Serve text-only. Upgrading the driver is a privileged change affecting
+  other workloads and needs the owner's approval.
+- **The vLLM recipe's Spark NVFP4 variant is `RedHatAI/Qwen4-35B-A3B-NVFP4`, not
+  `nvidia/Qwen4-35B-A3B-NVFP4`.** NVIDIA's card documents GB300 only. Both are untested here.
+- **The recipe's Docker line uses `--privileged` and publishes the port on all interfaces.** MCP-PEL
+  runs it without `--privileged` and on `127.0.0.1` only.

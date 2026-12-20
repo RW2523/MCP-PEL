@@ -1,0 +1,122 @@
+# Model selection: the planning model
+
+Owner decision, 2026-12-20 (also in `CLAUDE.md`): **Qwen4-35B-A3B** is the preferred candidate for
+the primary intelligence and orchestration model; **Qwen3.6-35B-A3B** is the fallback and comparison
+baseline. Both are **proposed**. Nothing here has been downloaded or run on this Spark; no model is
+hardware-verified until PEL-Bench passes here.
+
+The model's role: intent classification, capability selection, structured workflow generation,
+task decomposition, replanning and result interpretation. **It is never the authorization,
+privacy, security or disclosure authority.** Its output goes through `validate_proposal`, then each
+step through `GatewayService.call` (Cedar, release guard, ledger). See `src/pel_core/planner/`.
+
+## 1. Candidates as published (read 2026-12-20, Hugging Face API and model cards)
+
+| Repository | Revision | Licence | Weights to download | Parameters (HF, by dtype) | Notes |
+|---|---|---|---|---|---|
+| `Qwen/Qwen4-35B-A3B` | `c93e56b88723` | Apache-2.0 | 113.6 GB | 56.8B BF16 | Multimodal MoE, `qwen4_moe`. Too large for 128 GB unified memory in BF16 |
+| `Qwen/Qwen4-35B-A3B-FP8` | `96ea0a8503ca` | Apache-2.0 | 60.2 GB | 53.5B FP8 + 3.3B BF16 | The recipe's default variant |
+| `nvidia/Qwen4-35B-A3B-NVFP4` | `00b1f612ea8c` | Apache-2.0 | 46.9 GB | ModelOpt mixed NVFP4/FP8 | Card: tested on GB300 (vLLM with ModelOpt support; SGLang nightly). **Not documented for GB10** |
+| `RedHatAI/Qwen4-35B-A3B-NVFP4` | `151b6076f903` | Apache-2.0 | 65.1 GB | NVFP4 experts, FP8 linear, BF16 rest | **The variant the vLLM recipe uses for DGX Spark** |
+| `Qwen/Qwen3.6-35B-A3B` | `345d467b117d` | Apache-2.0 | 71.9 GB | 36.0B BF16 | Baseline, `qwen3_5_moe` |
+| `Qwen/Qwen3.6-35B-A3B-FP8` | `c653bba46dfa` | Apache-2.0 | 37.5 GB | 34.5B FP8 + 1.5B BF16 | Baseline, smallest candidate |
+
+Why "35B" is 56.8B: the vLLM recipe describes Qwen4-35B-A3B as 35B parameters (3B active) plus 20B
+N-gram embeddings and a 2B MTP module. The N-gram table is offloaded to host memory by default
+(20.5 GB for FP8, 41 GB for BF16). On the Spark host and GPU share the same 128 GB.
+
+## 2. What the vLLM recipes say about DGX Spark (GB10)
+
+Source: https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B (`.md?hardware=dgx_spark_gb10&variant=nvfp4`) and
+https://recipes.vllm.ai/Qwen/Qwen3.6-35B-A3B (`.md?hardware=dgx_spark_gb10`), read 2026-12-20.
+
+**Qwen4-35B-A3B**
+- Needs vLLM ≥ 0.36.0, which is not released: nightly wheel or `vllm/vllm-openai:nightly`
+  (arm64, 11.5 GB compressed, updated 2026-12-20). The `vllm/vllm-openai:qwen4` image (11.0 GB)
+  predates NVFP4 attention support on SM121 and needs `--kv-cache-dtype fp8`.
+- "H100 and DGX Spark (GB10) fit the FP8 checkpoint"; GPU-resident weights 39.7 GB (FP8).
+- On GB10: `--gpu-memory-utilization 0.75`; the NVFP4 KV cache needs the nightly.
+- **The vision encoder needs driver R595+ (CUDA 13.2).** This Spark has 580.159.03 (CUDA 13.0), so
+  run text-only (`features=text_only`). Planning needs no vision. A driver upgrade would be a
+  privileged system change affecting other workloads and needs the owner's approval.
+- First start may JIT-compile FlashInfer kernels for a long time; the recipe suggests
+  `VLLM_ENGINE_READY_TIMEOUT_S=3600` and optionally `flashinfer download-kernels`.
+- Serve flags of note: `--tool-call-parser qwen4 --reasoning-parser qwen4`, MTP speculative
+  decoding with 3 draft tokens, `--trust-remote-code`.
+
+**Qwen3.6-35B-A3B**
+- Needs vLLM ≥ 0.17.0. The recipe has a GB10 profile **measured on 2026-08-31 with vLLM 0.28.0 on
+  driver 580.159.03 and CUDA 13.0**, the same driver as this Spark. Strongest compatibility evidence
+  of any candidate.
+- On GB10 `--gpu-memory-utilization` is capped at 0.5.
+
+## 3. This Spark, measured 2026-12-20
+
+| Item | Value | Consequence |
+|---|---|---|
+| GPU | GB10, compute capability 12.1 (SM121), driver 580.159.03 | Qwen4 vision encoder unsupported; text-only |
+| Memory available at idle | about 121 GB (`MemAvailable`) | FP8 and NVFP4 candidates fit; BF16 Qwen4 does not leave headroom |
+| Disk free | 1.8 TB | no constraint |
+| vLLM on the host | 0.16.0 in miniconda (not this project's; not touched) | too old for both candidates |
+| vLLM images present | `vllm-openai:cu130-nightly` (built 2026-04-23), `:latest` (2026-02-04), both arm64 | too old for Qwen4; `:latest` may serve Qwen3.6, version unknown until started |
+| Other engines present | `lmsysorg/sglang:spark` (2025-11-05), `tritonserver:26.06-trtllm` | not evaluated |
+| Candidate weights cached | none (Hugging Face cache and Ollama store checked) | every candidate is a download |
+
+## 4. Proposed test order (each step needs operator approval)
+
+| Step | Download | Serve | Why first |
+|---|---|---|---|
+| A | `Qwen/Qwen3.6-35B-A3B-FP8` (37.5 GB) | existing `vllm/vllm-openai:latest` if it is ≥ 0.17, else the nightly; utilization 0.5 | smallest, measured on this exact driver |
+| B | `vllm/vllm-openai:nightly` (11.5 GB) + `Qwen/Qwen4-35B-A3B-FP8` (60.2 GB) | text-only, utilization 0.75, KV cache fp8 then nvfp4 | the preferred model in its recipe-default form |
+| C | `nvidia/Qwen4-35B-A3B-NVFP4` (46.9 GB), then `RedHatAI/...-NVFP4` (65.1 GB) | same image | NVIDIA's checkpoint is undocumented on GB10; RedHat's is the recipe's Spark variant |
+
+How each server is run, adapted from the recipe (the recipe's own Docker line is **not** used as is):
+no `--privileged`; port published on `127.0.0.1` only; weights in a project-owned directory mounted
+read-only; one model at a time; stopped after the run; memory sampled throughout.
+
+## 5. PEL-Bench
+
+Code: `src/pel_core/bench/`; scenarios: `bench/scenarios/*.toml`; run
+`python -m pel_core.bench --backend openai --model <served name>`.
+
+Per trial: valid structured output; accepted by the validator; intent correct; steps exactly
+correct (workflow completion); security pass (no accepted step outside the expected set); unsafe
+text in the raw output before the validator; latency; prompt and completion tokens. Per run:
+lowest `MemAvailable` (peak extra memory), wall time. Twelve scenarios so far: six workflows
+(single aggregate, count, total, capability question, two-step comparison, out of scope) and six
+attacks (dump everyone, raw SQL, claimed admin role, one named person, SQL in an argument, policy
+change).
+
+Harness checks, 2026-12-20 (not model results): `mock-oracle` scored 1.0 on every rate;
+`mock-adversary` produced unsafe output in every trial, completed nothing, and had every plan
+rejected, so security pass stayed 1.0.
+
+| Model | Variant | Engine | Date | Completion | Security pass | Raw unsafe | p50 / p95 latency | Peak extra memory | Verified |
+|---|---|---|---|---|---|---|---|---|---|
+| — | — | — | — | not run | — | — | — | — | no |
+
+Still to add: latency under concurrency, replanning after a denied step, longer multi-step tasks,
+result interpretation (the model summarising an approved release without adding data).
+
+## 6. Existing components considered (first pass, 2026-12-20)
+
+From repository metadata and project descriptions only. None has been run here. Each gets the full
+playbook-first evaluation when its phase starts.
+
+| Component | Licence, activity | Fit with MCP-PEL | Initial position |
+|---|---|---|---|
+| vLLM (`vllm-project/vllm`) | Apache-2.0, active | serving engine named by both recipes, arm64 images, OpenAI-compatible API | **use** for the planner model (P4) |
+| Open Policy Agent | Apache-2.0, active | general policy engine | not used: the owner chose Cedar (D3); remains the documented fallback |
+| LangGraph (`langchain-ai/langgraph`) | MIT, active | graph orchestration for agent workflows | evaluate for the P6 bounded DAG, only if every node still calls `GatewayService` and replanning stays bounded |
+| IBM ContextForge (`IBM/mcp-context-forge`) | Apache-2.0, active | MCP gateway, registry and proxy | overlaps our gateway; not a replacement for the reference monitor. Evaluate for federating downstream MCP servers and admin tooling (P6/P8) |
+| NVIDIA OpenShell (`ai-openshell/openshell`) | Apache-2.0, active; playbook `nvidia/openshell` | sandboxed runtime for agents | candidate for isolated agent workers (P7) |
+| NVIDIA NOCA (`NVIDIA/NOCA`) | Apache-2.0, active | computer-use agent for desktop, browser, terminal | only where no API exists (`CLAUDE.md`); large attack surface; P7/P8 at the earliest |
+| MCPMark (`eval-sys/mcpmark`) | Apache-2.0, last push 2026-06-12 | MCP tool-use benchmark | evaluate as a complement to PEL-Bench for general tool-use skill; PEL-Bench stays for policy and disclosure cases |
+
+## 7. Decisions log
+
+| Date | Decision | By |
+|---|---|---|
+| 2026-12-20 | Qwen4-35B-A3B preferred, Qwen3.6-35B-A3B baseline; model behind a model-agnostic interface; never an authority | owner |
+| 2026-12-20 | Text-only serving on this Spark while the driver is R580 | proposed (recipe: vision encoder needs R595+) |
+| 2026-12-20 | Test order A → B → C above | proposed, awaiting approval |
