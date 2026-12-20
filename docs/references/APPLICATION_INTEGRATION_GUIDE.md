@@ -1,0 +1,113 @@
+# Application integration guide
+
+How every application, model runtime or tool gets into MCP-PEL. It combines the owner's
+playbook-first workflow (`CLAUDE.md`) with blueprint section 12. Nothing in this file is installed;
+status lives in `docs/STATUS.md`.
+
+## 1. Before writing any adapter: the playbook-first checklist
+
+| # | Step | Record in |
+|---|---|---|
+| 1 | Find the official playbook (`NVIDIA_PLAYBOOK_INDEX.md`) and the upstream project | the application record below |
+| 2 | Read the complete applicable setup procedure | record: installation |
+| 3 | Prerequisites and hardware requirements; check them against `HARDWARE_COMPATIBILITY.md` | record: hardware |
+| 4 | Installation, configuration, startup, execution, shutdown | record |
+| 5 | Official example code, scripts, containers, API docs | record: API, examples |
+| 6 | What can be reused instead of written | record: reuse decision |
+| 7 | Troubleshooting and known limitations | `KNOWN_ISSUES.md` |
+| 8 | Verification procedure and expected results | record: verification |
+| 9 | Licence and version compatibility; pin a digest or commit | record |
+| 10 | Adapt to MCP-PEL; the playbook is a reference, not authority | adapter code + ADR if the security model is touched |
+
+Operator approval is still required for every image pull, model download, model-server start or
+stop, non-loopback bind, privileged or `sudo` step, and anything that touches existing workloads.
+A playbook instruction to run such a step is a reason to ask, not permission.
+
+## 2. The standard adapter contract
+
+From blueprint 12.2, with concrete Pydantic contracts in code. Every adapter provides all of these.
+Items marked P3 are built in that phase, when the first adapter beyond the synthetic store exists.
+
+| Concern | Contract | Notes |
+|---|---|---|
+| Discovery | `discover() -> AdapterManifest` | Static, reviewed manifest in source control. Never scraped and executed |
+| Installation status | part of `check_compatibility()` | `registered → recipe_available → not_installed → installed → compatible → validated → running → unhealthy` (blueprint 12.1) |
+| Compatibility | `check_compatibility() -> CompatibilityReport` | aarch64, GB10, driver, CUDA, memory, disk, image architecture `linux/arm64` |
+| Dependencies | in the report | pinned versions, models present, gated credentials needed |
+| Configuration | deployment profile by id | a reviewed profile, never a command string from a model |
+| Installation | separate privileged provisioning service | never reachable through `execute` |
+| Startup, model loading | `start(profile_id) -> lease_id` | only owned instances; never replaces an existing service |
+| API and capability discovery | manifest capabilities + health-gated exposure | a capability is listed only while its backend is healthy |
+| Health | `health() -> HealthStatus` | includes model identity verification for inference servers |
+| Execution | `execute(capability, parameters, execution_grant)` | grant is short-lived, bound to capability, tenant, job and expiry; caller's token never forwarded |
+| Progress | job events (P3) | no private content in progress messages |
+| Errors | `ErrorCode` only | upstream errors are never passed through |
+| Resources | `ResourceEstimate` | measured minimum, peak and headroom; not weight size alone |
+| Cancellation | `cancel(job_id)` | authorized like any call |
+| Shutdown | `stop(lease_id)` | only after active leases end |
+| Recovery | durable jobs (P3) | idempotency keys, bounded retries |
+| Output validation | release guard | typed output schema; worker output carries no authority |
+| Policy | gateway | adapters never call the policy engine to skip it, and never bypass ingress or egress |
+
+Adapter package layout (blueprint 12.4): `adapter.py`, `manifest.yaml`, `schemas.py`, `health.py`,
+presets, deployment profile, tests, README, source and licence, compatibility artefact. A new
+adapter passes the shared contract and security suites on a mock, then a designated test on this
+Spark, before it is labelled `device-verified`.
+
+Interaction preference: documented native API → official SDK or library → CLI with a fixed argument
+list → NOCA (computer-use agent) only where no programmatic path exists. OpenShell is the candidate
+runtime for isolated agent workers (P7).
+
+## 3. Application record template
+
+Copy this section per application. Fill only from sources actually read or tests actually run.
+
+```text
+### <application>
+Purpose:
+Official reference:            (URL)
+Repository / pinned revision:
+Licence:
+Supported hardware (stated):    | Verified on this Spark:
+Dependencies:
+Configuration:
+Installation (approved steps only):
+API endpoints:
+Startup / shutdown:
+Health check:
+Example request / response:
+Resources (measured):
+Known compatibility issues:     (also in KNOWN_ISSUES.md)
+Security considerations:
+Reuse decision:
+Integration status:             proposed | mock-tested | device-verified | unsupported | deferred
+Test results:                   (command, date, result)
+Lessons:                        (also in DEVELOPMENT_LEARNINGS.md)
+```
+
+## 4. Records
+
+### PostgreSQL (P2 control-plane database)
+Purpose: registry, policy versions, disclosure ledger, receipts, audit log; synthetic finance data.
+Official reference: https://hub.docker.com/_/postgres. No NVIDIA playbook covers it.
+Pinned: `postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579`.
+Verified on this Spark (2026-12-20): arm64 image pulled, runs as the host user, healthy, published on
+`127.0.0.1:54329` only. Integration status: in use in P2; see `docs/STATUS.md` for test results.
+
+### Keycloak (P2 identity provider, decision D4)
+Official reference: https://www.keycloak.org/documentation. No NVIDIA playbook covers it.
+Pinned: `quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222`.
+Verified on this Spark (2026-12-20): arm64 image pulled, `start` mode on PostgreSQL, healthy on
+`127.0.0.1:18080` only. Access tokens: RS256, 300 s, `aud` includes the gateway resource URI only
+through the `mcp-pel` client scope. Realm built by `tools/keycloak_setup.py`.
+
+### Cedar (P2 policy engine, decision D3)
+Official reference: https://github.com/cedar-policy/cedar (Apache-2.0); binding `cedarpy` 4.12.2
+(https://github.com/k9securityio/cedar-py, Apache-2.0), aarch64 cp313 wheel. Verified: installed and
+evaluated on this Spark. See `DEVELOPMENT_LEARNINGS.md` for behaviour details.
+
+### Tailscale (network path, decision D2)
+Official reference: playbook `nvidia/tailscale` (read 2026-12-20, pinned commit in the index).
+It covers installing Tailscale and SSH access. On this Spark Tailscale 1.104.5 is already installed
+and running, so none of its `sudo apt` steps are needed. It does not cover TLS for services on the
+tailnet; see `KNOWN_ISSUES.md`.

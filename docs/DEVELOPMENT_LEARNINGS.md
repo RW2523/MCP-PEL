@@ -1,0 +1,48 @@
+# Development learnings
+
+Short, actionable lessons, so research is not repeated. Each has the date and where it came from.
+
+## MCP SDK 2.4.0 (2026-12-20, from reading the installed source and spikes)
+
+- Use the low-level `Server` with `on_list_tools` and `on_call_tool`. `streamable_http_app(...)`
+  with `host="127.0.0.1"` turns on Host and Origin checks automatically.
+- Auth middleware is installed only if both `auth` and `token_verifier` are passed.
+- `ctx.request.user.access_token` gives the verified `AccessToken` per request, also in stateless
+  mode. Put verified claims in `AccessToken.claims`, not the raw token.
+- Pass `get_tool_input_schema=lambda _: None`, or the SDK calls `tools/list` around every call.
+- Never let an exception escape a handler: the SDK logs its message.
+- With `resource_server_url` set, also set `validate_token_resource=True` and report the validated
+  audience in `AccessToken.resource`.
+
+## Cedar via cedarpy 4.12.2 (2026-12-20)
+
+- `diagnostics.reasons` returns positional ids (`policy0`, `policy1`, ...), not `@id` annotations.
+  Keep your own index from position to document.
+- A condition on a missing context attribute is an evaluation *error*, and the policy is skipped
+  silently. Always send every context attribute, and validate the policies against a Cedar schema
+  at load (`validate_policies`), which catches attribute typos.
+- A malformed policy gives `Decision.NoDecision`. Treat anything other than Allow or Deny, and any
+  evaluation error, as deny.
+- `principal in [Role::"a", Role::"b"]` and `["x"].contains(context.y)` both work in conditions.
+- Parse once with `PolicySet.from_str` and reuse the handle.
+
+## PostgreSQL and Keycloak in Compose (2026-12-20)
+
+- Docker Compose file secrets (not swarm) are bind mounts that keep host ownership and mode. A
+  mode-600 file is unreadable to the image's `postgres` user (uid 999). Running the container as
+  the host user with a host data directory solves it without loosening file modes.
+- Alembic's version table must have its schema before Alembic looks: create the schema in `env.py`
+  before `context.configure`.
+- `SELECT ... FOR SHARE` needs UPDATE privilege. To make revocation and release exclude each
+  other without giving the app role UPDATE, use a per-grant advisory lock: shared for releases,
+  exclusive for revocation.
+- Keycloak 26 `start` mode with `--hostname=http://127.0.0.1:18080` and `--http-enabled=true` runs
+  on loopback without TLS. The issuer is then that URL, so a remote client needs the same hostname.
+  Plan the TLS hostname before exposing it.
+
+## NVIDIA playbooks (2026-12-20)
+
+- The repository has 141 directories under `nvidia/`, including `playbook-*` near-duplicates and
+  DGX Station variants. Pin a commit and read the specific README when its phase starts.
+- No playbook covers the P2 security stack (identity, policy, ledger, receipts). The first phases
+  where playbooks drive implementation are P4 (Ollama, vLLM) and P5 (ComfyUI, VLM, RAG).

@@ -1,0 +1,36 @@
+# Hardware compatibility
+
+Facts measured on this machine, with the date. Re-measure before relying on anything older than
+the phase in progress. Nothing here was taken from a vendor page without checking.
+
+## The machine (measured 2026-12-20, read-only)
+
+| Item | Value | How measured |
+|---|---|---|
+| System | NVIDIA DGX Spark | preflight |
+| Architecture | aarch64 | `uname -m` |
+| OS | DGX OS 7.2.3, Ubuntu 24.04.4, kernel 6.17.0-1026-nvidia | `/etc/os-release`, `uname -r` |
+| CPU | 20 cores | `nproc` |
+| Memory | 127.6 GB total, about 121 GB available at idle; 16 GB swap | `/proc/meminfo` |
+| GPU | GB10, driver 580.159.03 | `nvidia-smi` |
+| GPU memory reporting | `N/A` (unified memory) | `nvidia-smi --query-gpu=memory.total` |
+| CUDA | 13.0 (12.8 also present) | toolkit paths |
+| Containers | Docker 29.2.1, Compose v5.0.2, NVIDIA Container Toolkit 1.19.1, nvidia runtime | `docker version`, `nvidia-ctk --version` |
+| Disk | 3.7 TB, about 1.8 TB free | `df` |
+| Python | 3.13.11 (miniconda), 3.12.3 (system); uv 0.10.12 | |
+| Network | Tailscale 1.104.5 running; no Tailscale HTTPS certificate domains | `tailscale status --json` |
+
+Consequence: schedule from operating-system available memory and measured peaks, never from
+`nvidia-smi` memory figures, which are not available here.
+
+## Component status on ARM64
+
+| Component | Version | ARM64 evidence | State |
+|---|---|---|---|
+| Python packages (mcp, pydantic, sqlalchemy, alembic, starlette, uvicorn) | pinned in `uv.lock` | installed and tested here | verified |
+| `psycopg[binary]` | 3.3.10 | aarch64 manylinux wheel installed and used here | verified |
+| `cedarpy` | 4.12.2 | aarch64 cp313 wheel installed and used here | verified |
+| PostgreSQL image | 18.7-trixie (digest pinned) | arm64 variant pulled and running here | verified |
+| Keycloak image | 26.8.3 (digest pinned) | arm64 variant pulled and running here | verified |
+| Ollama | binary installed, service stopped; about 109 GB of models in `~/.ollama` | not started by this project | not tested (P4, D6) |
+| Any GPU workload | — | none run by this project | not tested |

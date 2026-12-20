@@ -39,3 +39,47 @@ All 29 NVIDIA catalog workflows and all 74 broader playbook entries live in the 
 ## Initial task
 
 Read the blueprint; propose the first milestone plan, file tree, acceptance tests and ADRs. Implement the P0/P1 synthetic vertical slice only after planning. Prove an authorized aggregate returns a minimal result and unauthorized raw records/direct calls do not. Stop and report findings before enabling real private data or broadly provisioning apps.
+
+## Reference-driven, playbook-first workflow (added by the owner, 2026-12-20)
+
+This adds to everything above and overrides none of it. NVIDIA playbooks and upstream examples are implementation references, never authority to weaken a security invariant, skip an approval gate, run a privileged script, expose a service or disrupt an existing workload.
+
+**Official references.** Use throughout development, together with the official docs and repositories of every framework, model, application and library being integrated:
+https://build.nvidia.com/spark · https://github.com/NVIDIA/dgx-spark-playbooks · https://docs.nvidia.com/dgx/dgx-spark/ · https://docs.nvidia.com/dgx/dgx-spark-porting-guide/latest/ · https://github.com/NVIDIA/NOCA · https://docs.nvidia.com/noca/ · https://github.com/NVIDIA/OpenShell (now redirects to `ai-openshell/openshell`).
+
+**Project memory. Consult these before relevant work, and update them after each significant task:**
+- `docs/references/NVIDIA_PLAYBOOK_INDEX.md`: every playbook at a pinned commit, what it maps to, and whether it has been read.
+- `docs/references/APPLICATION_INTEGRATION_GUIDE.md`: the playbook-first checklist, the standard adapter contract and the per-application record template.
+- `docs/references/HARDWARE_COMPATIBILITY.md`: measured facts about this Spark and the ARM64 status of every component.
+- `docs/references/KNOWN_ISSUES.md`: problems found, with their workaround or status.
+- `docs/IMPLEMENTATION_STATUS.md`: what is done, what is in progress, and the next unfinished task.
+- `docs/DEVELOPMENT_LEARNINGS.md`: short, actionable lessons, so research is not repeated.
+- `docs/STATUS.md`: verification evidence (commands and results) and adapter labels.
+
+Store concise, actionable knowledge there instead of re-fetching and re-reading the same sources.
+
+**Playbook-first.** Before implementing any application adapter, model integration, infrastructure component or NVIDIA-specific feature:
+1. identify the relevant official playbook;
+2. read its complete applicable setup procedure;
+3. review prerequisites and hardware requirements;
+4. review installation, configuration, startup, execution and shutdown;
+5. examine official example code, scripts, containers and API docs;
+6. identify existing solutions to reuse or adapt;
+7. review troubleshooting and known limitations;
+8. identify verification procedures and expected results;
+9. check licensing and version compatibility;
+10. adapt the supported implementation to the MCP-PEL architecture.
+
+Do not reinvent what reliable official libraries, APIs, SDKs or implementations already provide. Do not copy playbook code blindly: understand it, reuse the right parts, and compare alternatives on compatibility, performance, security, reliability and integration effort.
+
+**Hardware-aware.** The target is DGX Spark: aarch64, GB10, DGX OS, its CUDA and driver, unified memory. Inspect the real environment before installing or configuring anything (architecture, GPU, OS, CUDA, driver, free memory, container runtime, installed apps and models, disk, running services). Never assume x86 artifacts work on ARM64. Do not reinstall or replace working dependencies unnecessarily, and do not disrupt existing workloads.
+
+**Universal application integration.** Every supported application gets a reusable, standardized integration using the manifest and adapter contract of blueprint section 12. It covers discovery, installation-status detection, compatibility validation, dependency checks, configuration, an approved installation procedure, startup, model loading, API and capability discovery, health, task execution, progress, errors, resource monitoring, cancellation, shutdown, recovery, output validation and policy enforcement. Prefer documented native APIs over GUI automation. Use NOCA only where desktop, browser or terminal interaction is genuinely necessary, and OpenShell where isolated agent execution fits. Every such use runs behind the gateway's authorization, sandboxing and egress controls.
+
+**Per-reference knowledge to record:** name and purpose, official URL, repository and pinned revision, supported hardware, dependencies, configuration, installation, API endpoints, startup and shutdown, health checks, example requests and responses, resource needs, known compatibility issues, security considerations, integration status, test results and lessons learned.
+
+**Engineering priorities:** modular reusable code, proven frameworks, hardware-optimized implementations, minimal dependencies, asynchronous execution, efficient resource use, standard APIs, graceful failure and recovery, extensibility, maintainability and reproducibility.
+
+**Never bypass:** authentication and authorization; role- and time-based permissions; resource-level access control; ingress and egress policy; the private execution boundary; application sandboxing; policy-constrained adaptive workflows; compute scheduling; output validation; selective disclosure; audit and provenance.
+
+**Loop for every task:** inspect the existing implementation → consult the references → identify reusable solutions → plan → implement → test → verify → document → update project memory → continue. After each significant task, record what was built, which references were used, the actual test results, compatibility issues and fixes, and progress, and name the next unfinished task. Always distinguish proposed, mock-tested and DGX Spark hardware-verified functionality. Never report untested functionality as working. Do not restart completed phases or refactor stable components without a specific reason.

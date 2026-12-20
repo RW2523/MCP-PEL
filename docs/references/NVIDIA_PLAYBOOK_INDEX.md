@@ -1,0 +1,163 @@
+# NVIDIA DGX Spark playbook index
+
+Source: https://github.com/NVIDIA/dgx-spark-playbooks (Apache-2.0), directory `nvidia/`, pinned at
+commit `c2de3cef48dad40df22556dec43e08798bcd731e` (listed 2026-12-20 with the GitHub API). 141 directories.
+
+How to read this table:
+
+- **Spark** directories are the original names. **`playbook-` prefix** directories mostly repeat a
+  Spark name (both `tailscale` and `playbook-tailscale` exist, with READMEs of 11,209 and 11,501
+  bytes). Which one is canonical has not been established; read both before relying on one.
+  **Station** directories target DGX Station, not Spark. Do not assume they apply here.
+- **Maps to** is this project's plan, not NVIDIA's claim. Nothing here is installed or supported by
+  MCP-PEL until `docs/STATUS.md` says `device-verified`.
+- **Read** means the README was read in full and its facts were copied into
+  `APPLICATION_INTEGRATION_GUIDE.md` or `KNOWN_ISSUES.md`. Read each playbook when its phase starts,
+  not before.
+
+The blueprint (sections 19 and 20) holds an earlier inventory of 29 catalog workflows and 74 playbook
+entries; this index supersedes it for names and paths.
+
+| Directory | Target | Maps to (MCP-PEL plan) | Read |
+|---|---|---|---|
+| `playbook-aec-proposal` | playbook- prefix | unmapped | not read |
+| `playbook-ai-hub` | playbook- prefix | unmapped | not read |
+| `station-ai-skills` | Station | unmapped | not read |
+| `playbook-brev` | playbook- prefix | unmapped | not read |
+| `station-brev` | Station | unmapped | not read |
+| `cli-coding-agent` | Spark | P7 candidate | not read |
+| `playbook-cli-coding-agent` | playbook- prefix | P7 candidate | not read |
+| `comfy-ui` | Spark | P5 — `generate_image` via approved templates | not read |
+| `playbook-comfyui` | playbook- prefix | P5 — `generate_image` via approved templates | not read |
+| `station-comfyui` | Station | P5 — `generate_image` via approved templates | not read |
+| `playbook-connect-multiple-sparks` | playbook- prefix | unmapped | not read |
+| `connect-three-sparks` | Spark | multi-node only | not read |
+| `playbook-connect-three-sparks` | playbook- prefix | multi-node only | not read |
+| `connect-to-your-spark` | Spark | P1/P2 — remote access reference | not read |
+| `playbook-connect-to-your-spark` | playbook- prefix | P1/P2 — remote access reference | not read |
+| `connect-two-sparks` | Spark | multi-node only | not read |
+| `playbook-connect-two-sparks` | playbook- prefix | multi-node only | not read |
+| `playbook-connect-two-stations` | playbook- prefix | unmapped | not read |
+| `station-connect-two-stations` | Station | unmapped | not read |
+| `cuda-x-data-science` | Spark | candidate analytics capability | not read |
+| `playbook-cuda-x-data-science` | playbook- prefix | candidate analytics capability | not read |
+| `playbook-cupynumeric` | playbook- prefix | unmapped | not read |
+| `cutile-kernels` | Spark | unmapped | not read |
+| `playbook-cutile-kernels` | playbook- prefix | unmapped | not read |
+| `dgx-dashboard` | Spark | P4 — `get_system_status` reference | not read |
+| `playbook-dgx-dashboard` | playbook- prefix | P4 — `get_system_status` reference | not read |
+| `playbook-dgx-station-ai-skills` | playbook- prefix | unmapped | not read |
+| `playbook-fine-tuning` | playbook- prefix | P7 candidate | not read |
+| `flux-finetuning` | Spark | P7 candidate | not read |
+| `playbook-flux-finetuning` | playbook- prefix | P7 candidate | not read |
+| `playbook-gr00t` | playbook- prefix | unmapped | not read |
+| `station-gr00t` | Station | unmapped | not read |
+| `playbook-healthcare-agent` | playbook- prefix | unmapped | not read |
+| `station-healthcare-agent` | Station | unmapped | not read |
+| `hermes-agent` | Spark | P7 candidate (agent) | not read |
+| `playbook-hermes-agent` | playbook- prefix | P7 candidate (agent) | not read |
+| `playbook-hpc-sdk` | playbook- prefix | unmapped | not read |
+| `isaac` | Spark | unmapped | not read |
+| `playbook-isaac` | playbook- prefix | unmapped | not read |
+| `jax` | Spark | unmapped | not read |
+| `playbook-jax` | playbook- prefix | unmapped | not read |
+| `playbook-kernel-dev-ft` | playbook- prefix | unmapped | not read |
+| `station-kernel-dev-ft` | Station | unmapped | not read |
+| `live-vlm-webui` | Spark | P5 — `analyze_image` reference | not read |
+| `playbook-live-vlm-webui` | playbook- prefix | P5 — `analyze_image` reference | not read |
+| `playbook-living-home` | playbook- prefix | unmapped | not read |
+| `llama-cpp` | Spark | candidate CPU/GPU inference backend | not read |
+| `playbook-llama-cpp` | playbook- prefix | candidate CPU/GPU inference backend | not read |
+| `llama-factory` | Spark | P7 candidate | not read |
+| `playbook-llama-factory` | playbook- prefix | P7 candidate | not read |
+| `playbook-llms` | playbook- prefix | unmapped | not read |
+| `lm-studio` | Spark | desktop app; inventory only | not read |
+| `playbook-lm-studio` | playbook- prefix | desktop app; inventory only | not read |
+| `playbook-local-coding-agent` | playbook- prefix | P7 candidate | not read |
+| `station-local-coding-agent` | Station | P7 candidate | not read |
+| `playbook-mig` | playbook- prefix | unmapped | not read |
+| `station-mig` | Station | unmapped | not read |
+| `multi-agent-chatbot` | Spark | P6/P7 reference | not read |
+| `playbook-multi-agent-chatbot` | playbook- prefix | P6/P7 reference | not read |
+| `playbook-multi-gpu` | playbook- prefix | unmapped | not read |
+| `multi-modal-inference` | Spark | P5 — local VLM reference | not read |
+| `playbook-multi-modal-inference` | playbook- prefix | P5 — local VLM reference | not read |
+| `multi-sparks-through-switch` | Spark | unmapped | not read |
+| `playbook-multi-sparks-through-switch` | playbook- prefix | unmapped | not read |
+| `playbook-nanochat` | playbook- prefix | unmapped | not read |
+| `station-nanochat` | Station | unmapped | not read |
+| `nccl` | Spark | multi-node only | not read |
+| `playbook-nccl` | playbook- prefix | multi-node only | not read |
+| `nemo-fine-tune` | Spark | P7 candidate | not read |
+| `playbook-nemo-fine-tune` | playbook- prefix | P7 candidate | not read |
+| `nemoclaw` | Spark | P7 candidate (agent) | not read |
+| `playbook-nemoclaw` | playbook- prefix | P7 candidate (agent) | not read |
+| `station-nemoclaw` | Station | P7 candidate (agent) | not read |
+| `nemoclaw-applications` | Spark | unmapped | not read |
+| `playbook-nemoclaw-applications` | playbook- prefix | unmapped | not read |
+| `nemotron` | Spark | unmapped | not read |
+| `playbook-nemotron` | playbook- prefix | unmapped | not read |
+| `nim-llm` | Spark | candidate inference backend; NGC credentials needed | not read |
+| `playbook-nim-llm` | playbook- prefix | candidate inference backend; NGC credentials needed | not read |
+| `playbook-nvfp4-pretraining` | playbook- prefix | unmapped | not read |
+| `station-nvfp4-pretraining` | Station | unmapped | not read |
+| `nvfp4-quantization` | Spark | P7 — `quantize_model` | not read |
+| `playbook-nvfp4-quantization` | playbook- prefix | P7 — `quantize_model` | not read |
+| `station-nvfp4-quantization` | Station | P7 — `quantize_model` | not read |
+| `ollama` | Spark | P4 — `generate_text`, `generate_embeddings` (first inference adapter; D6) | not read |
+| `open-webui` | Spark | inventory only (a chat UI; MCP-PEL is not a chat UI) | not read |
+| `playbook-open-webui` | playbook- prefix | inventory only (a chat UI; MCP-PEL is not a chat UI) | not read |
+| `openclaw` | Spark | P7 candidate (agent) | not read |
+| `playbook-openclaw` | playbook- prefix | P7 candidate (agent) | not read |
+| `openshell` | Spark | P7 — isolated agent worker (`submit_code_task`) | not read |
+| `playbook-openshell` | playbook- prefix | P7 — isolated agent worker (`submit_code_task`) | not read |
+| `station-openshell` | Station | P7 — isolated agent worker (`submit_code_task`) | not read |
+| `playbook-pair` | playbook- prefix | unmapped | not read |
+| `playbook-portfolio-optimization` | playbook- prefix | unmapped | not read |
+| `portfolio-optimization` | Spark | unmapped | not read |
+| `playbook-pytorch-fine-tune` | playbook- prefix | P7 candidate | not read |
+| `pytorch-fine-tune` | Spark | P7 candidate | not read |
+| `playbook-rag-ai-workbench` | playbook- prefix | P5 — `search_documents` reference | not read |
+| `rag-ai-workbench` | Spark | P5 — `search_documents` reference | not read |
+| `reachy-photo-booth` | Spark | unmapped | not read |
+| `station-rec-sys` | Station | unmapped | not read |
+| `register-to-brev` | Spark | unmapped | not read |
+| `playbook-sglang` | playbook- prefix | candidate inference backend (unscheduled) | not read |
+| `sglang` | Spark | candidate inference backend (unscheduled) | not read |
+| `playbook-sglang-inference` | playbook- prefix | candidate inference backend (unscheduled) | not read |
+| `station-sglang-inference` | Station | candidate inference backend (unscheduled) | not read |
+| `playbook-single-cell` | playbook- prefix | unmapped | not read |
+| `single-cell` | Spark | unmapped | not read |
+| `playbook-spark-reachy-photo-booth` | playbook- prefix | unmapped | not read |
+| `spark-reachy-photo-booth` | Spark | unmapped | not read |
+| `playbook-speculative-decoding` | playbook- prefix | P6 benchmark candidate | not read |
+| `speculative-decoding` | Spark | P6 benchmark candidate | not read |
+| `playbook-tailscale` | playbook- prefix | P2.8 — network path (D2). **Read 2026-12-20**: covers install and SSH access only; nothing on TLS for services | read |
+| `tailscale` | Spark | P2.8 — network path (D2). **Read 2026-12-20**: covers install and SSH access only; nothing on TLS for services | read |
+| `playbook-test` | playbook- prefix | unmapped | not read |
+| `playbook-test-spark` | playbook- prefix | unmapped | not read |
+| `playbook-test-station` | playbook- prefix | unmapped | not read |
+| `playbook-token-server-woa-for-station` | playbook- prefix | unmapped | not read |
+| `playbook-topic-modeling` | playbook- prefix | unmapped | not read |
+| `station-topic-modeling` | Station | unmapped | not read |
+| `playbook-trt-llm` | playbook- prefix | after P4 — TensorRT-LLM (deferred) | not read |
+| `trt-llm` | Spark | after P4 — TensorRT-LLM (deferred) | not read |
+| `playbook-txt2kg` | playbook- prefix | P7 — `build_knowledge_graph` | not read |
+| `station-txt2kg` | Station | P7 — `build_knowledge_graph` | not read |
+| `txt2kg` | Spark | P7 — `build_knowledge_graph` | not read |
+| `playbook-unsloth` | playbook- prefix | P7 — `submit_training_job` | not read |
+| `unsloth` | Spark | P7 — `submit_training_job` | not read |
+| `playbook-vibe-coding` | playbook- prefix | unmapped | not read |
+| `vibe-coding` | Spark | unmapped | not read |
+| `playbook-video-gen-guide` | playbook- prefix | P5 or later — `generate_video` (D7) | not read |
+| `playbook-video-producer` | playbook- prefix | unmapped | not read |
+| `playbook-visual-gen-ai` | playbook- prefix | P5 candidate | not read |
+| `playbook-vllm` | playbook- prefix | P4 — `generate_text` (single device) | not read |
+| `station-vllm` | Station | P4 — `generate_text` (single device) | not read |
+| `vllm` | Spark | P4 — `generate_text` (single device) | not read |
+| `playbook-vllm-cluster` | playbook- prefix | later — multi-node; needs a second Spark | not read |
+| `playbook-vlm-finetuning` | playbook- prefix | P7 candidate | not read |
+| `playbook-vscode` | playbook- prefix | inventory only | not read |
+| `vscode` | Spark | inventory only | not read |
+| `playbook-vss` | playbook- prefix | P5+ — video search and summarization | not read |
+| `vss` | Spark | P5+ — video search and summarization | not read |
