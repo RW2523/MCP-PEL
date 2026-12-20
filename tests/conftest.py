@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import os
+import re
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
-from pel_core.schemas import RecipientProfile
+from pel_core.gateway.app import DevGateway, build_dev_gateway
+from pel_core.runtime.aggregate import SyntheticFinanceStore
+from pel_core.schemas import RecipientProfile, TrustedContext
+from pel_core.settings import PelMode, Settings
+from pel_core.synthetic import CANARY_MARK, SyntheticDataset, generate
 
 
 @pytest.fixture
@@ -42,3 +48,89 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     for name in [key for key in os.environ if key.upper().startswith("PEL_")]:
         monkeypatch.delenv(name)
     return monkeypatch
+
+
+# --- P1 gateway fixtures -----------------------------------------------------
+
+
+class FakeClock:
+    """A clock the test moves by hand."""
+
+    def __init__(self, start: datetime) -> None:
+        self.now = start
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, **delta: float) -> None:
+        self.now += timedelta(**delta)
+
+
+@pytest.fixture
+def clock(now: datetime) -> FakeClock:
+    return FakeClock(now)
+
+
+@pytest.fixture
+def test_settings(clean_env: pytest.MonkeyPatch) -> Settings:
+    return Settings(mode=PelMode.TEST, enable_test_identity=True, enable_mock_adapters=True)
+
+
+@pytest.fixture(scope="session")
+def dataset() -> SyntheticDataset:
+    return generate()
+
+
+@pytest.fixture
+def gateway(test_settings: Settings, clock: FakeClock) -> Iterator[DevGateway]:
+    built = build_dev_gateway(test_settings, clock)
+    yield built
+    built.close()
+
+
+@pytest.fixture
+def open_store(
+    test_settings: Settings, dataset: SyntheticDataset
+) -> Iterator[Callable[..., SyntheticFinanceStore]]:
+    """Build a store (or a subclass of it) that is closed when the test ends."""
+    opened: list[SyntheticFinanceStore] = []
+
+    def build(
+        cls: type[SyntheticFinanceStore] = SyntheticFinanceStore, *extra: Any
+    ) -> SyntheticFinanceStore:
+        store = cls(test_settings, dataset, *extra)
+        opened.append(store)
+        return store
+
+    yield build
+    for store in opened:
+        store.close()
+
+
+@pytest.fixture
+def context_for(gateway: DevGateway) -> Callable[[str], TrustedContext]:
+    """Resolve a synthetic principal the way a request would: through a fresh token."""
+
+    def resolve(principal_key: str) -> TrustedContext:
+        context = gateway.identity.resolve(gateway.identity.issue_token(principal_key))
+        assert context is not None
+        return context
+
+    return resolve
+
+
+def find_leaks(text: str, dataset: SyntheticDataset) -> list[str]:
+    """Everything in ``text`` that identifies an individual synthetic record."""
+    leaks: list[str] = []
+    if CANARY_MARK.lower() in text.lower():
+        leaks.append("canary marker")
+    numbers = {int(token) for token in re.findall(r"(?<![\w.])\d+(?![\w.])", text)}
+    leaks.extend(
+        f"individual salary {value}" for value in sorted(numbers & dataset.individual_salaries())
+    )
+    return leaks
+
+
+@pytest.fixture
+def leaks_in(dataset: SyntheticDataset) -> Callable[[str], list[str]]:
+    return lambda text: find_leaks(text, dataset)
