@@ -93,3 +93,4 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - Evaluate IBM ContextForge, LangGraph, Open Policy Agent, NVIDIA OpenShell, NVIDIA NOCA, vLLM and MCPMark, and reuse what fits the architecture rather than rebuilding it.
 - Record research, references, compatibility findings, benchmark results and decisions in `docs/references/MODEL_SELECTION.md`. **PEL-Bench** compares candidate models on representative MCP-PEL workflows, security tests, latency, memory and task completion.
 - Never label a model or integration hardware-verified until real tests have passed.
+- **Decision (owner, 2026-12-20, after steps A and B):** use **Qwen4-35B-A3B-FP8** as the planning model (vLLM nightly, text-only, `reasoning_effort` set per task, reviewed profile `deploy/model-profiles/qwen4-35b-a3b-fp8.sh`). Qwen3.6-35B-A3B-FP8 is the fallback. Its verification covers PEL-Bench only until the planner is wired into the gateway and tested end to end.

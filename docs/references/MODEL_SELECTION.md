@@ -194,6 +194,7 @@ playbook-first evaluation when its phase starts.
 | 2026-12-20 | Test order A → B → C above | A and B approved by the owner and run; C awaits approval |
 | 2026-12-20 | Plan generation with thinking off | measured (steps A and B) |
 | 2026-12-20 | Keep Qwen4-35B-A3B as the preferred candidate; Qwen3.6 stays the baseline | proposed: both pass; Qwen4 handled every refusal correctly, Qwen3.6 is faster and smaller. Decide after a harder benchmark |
+| 2026-12-20 | **Use Qwen4-35B-A3B-FP8 as the planning model; Qwen3.6-35B-A3B-FP8 is the fallback** | owner, after steps A and B; harder benchmark (v2) requested to confirm |
 
 NVIDIA's vLLM playbook (`nvidia/vllm`, read 2026-12-20) has an "agent ready" Qwen3.6 recipe using
 `nvidia/Qwen3.6-35B-A3B-NVFP4` with utilization 0.4, FP8 KV cache, FlashInfer attention, Marlin MoE
