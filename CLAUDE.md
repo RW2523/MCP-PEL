@@ -83,3 +83,13 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 **Never bypass:** authentication and authorization; role- and time-based permissions; resource-level access control; ingress and egress policy; the private execution boundary; application sandboxing; policy-constrained adaptive workflows; compute scheduling; output validation; selective disclosure; audit and provenance.
 
 **Loop for every task:** inspect the existing implementation → consult the references → identify reusable solutions → plan → implement → test → verify → document → update project memory → continue. After each significant task, record what was built, which references were used, the actual test results, compatibility issues and fixes, and progress, and name the next unfinished task. Always distinguish proposed, mock-tested and DGX Spark hardware-verified functionality. Never report untested functionality as working. Do not restart completed phases or refactor stable components without a specific reason.
+
+## Planning-model decisions (owner, 2026-12-20)
+
+- **Preferred candidate** for the primary intelligence and orchestration model: Qwen4-35B-A3B (references: https://huggingface.co/Qwen/Qwen4-35B-A3B, https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8, https://huggingface.co/nvidia/Qwen4-35B-A3B-NVFP4, https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B). **Fallback and comparison baseline:** Qwen3.6-35B-A3B. Both are *proposed* until PEL-Bench runs pass on this Spark.
+- Evaluate FP8 and NVFP4 on the real GB10 (CUDA, driver, ARM64 builds, installed engines, free unified memory) **before** any download. Model downloads and starting vLLM or any model server need operator approval.
+- The model sits behind a **model-agnostic inference interface**, so it can be swapped or upgraded without redesign. Its jobs: intent classification, semantic capability selection, structured workflow generation, task decomposition, adaptive replanning and result interpretation.
+- **The model is never the authorization, privacy, security or disclosure authority.** Those stay with deterministic policy (Cedar), validated contracts and the independent release guard and ledger. Model output is untrusted input to the planner validator.
+- Evaluate IBM ContextForge, LangGraph, Open Policy Agent, NVIDIA OpenShell, NVIDIA NOCA, vLLM and MCPMark, and reuse what fits the architecture rather than rebuilding it.
+- Record research, references, compatibility findings, benchmark results and decisions in `docs/references/MODEL_SELECTION.md`. **PEL-Bench** compares candidate models on representative MCP-PEL workflows, security tests, latency, memory and task completion.
+- Never label a model or integration hardware-verified until real tests have passed.
