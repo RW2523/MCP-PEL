@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
-        stack-secrets stack-up stack-stop stack-status test-services check-all \
+        stack-secrets stack-up stack-stop stack-status test-services check-all bench-check \
         secrets-scan check spark-preflight fixtures-summary
 
 UV ?= uv
@@ -42,6 +42,10 @@ test-services:  ## P2 tests against the local PostgreSQL and Keycloak (needs mak
 	$(UV) run pytest -m services tests/services
 
 check-all: check test-services  ## Everything, including the service-backed tests
+
+bench-check:  ## PEL-Bench harness self-check with scripted mocks (no model)
+	$(UV) run python -m pel_core.bench --backend mock-oracle --repeats 1
+	$(UV) run python -m pel_core.bench --backend mock-adversary --repeats 1
 
 test-acceptance:  ## P1 acceptance tests A1-A11: service level, real HTTP, separate process
 	$(UV) run pytest tests/unit/test_gateway_service.py tests/integration
