@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from pel_core.settings import Settings
+
 REPO = Path(__file__).resolve().parents[2]
 
 FORBIDDEN_SUFFIXES = (
@@ -23,7 +25,8 @@ REQUIRED_IGNORE_PATTERNS = (
     "*.safetensors", "*.gguf", "*.sqlite", ".venv/",
 )  # fmt: skip
 
-PLACEHOLDER_VALUES = {"real", "true", "false"}
+PLACEHOLDER_VALUES = {"real", "true", "false", "8765", "var/dev-tokens.json"}
+"""Every value allowed in .env.example: switches, the default loopback port, a relative path."""
 
 
 def _pyproject() -> dict[str, object]:
@@ -72,6 +75,8 @@ def test_env_example_holds_placeholders_only_and_defaults_to_real_mode() -> None
     assert values["PEL_ENABLE_TEST_IDENTITY"] == "false"
     assert values["PEL_ENABLE_MOCK_ADAPTERS"] == "false"
     assert set(values.values()) <= PLACEHOLDER_VALUES
+    known = {f"PEL_{name}".upper() for name in Settings.model_fields}
+    assert set(values) <= known
 
 
 def test_every_direct_dependency_is_pinned_exactly() -> None:

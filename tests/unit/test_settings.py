@@ -45,11 +45,30 @@ def test_shortcut_without_a_mode_is_refused(clean_env: pytest.MonkeyPatch, flag:
         Settings()
 
 
-def test_mistyped_mode_variable_does_not_enable_test_mode(
-    clean_env: pytest.MonkeyPatch,
+@pytest.mark.parametrize("name", ["PEL_MOED", "PEL_HOST", "PEL_BIND", "pel_enable_everything"])
+def test_unknown_or_mistyped_variable_refuses_to_start(
+    clean_env: pytest.MonkeyPatch, name: str
 ) -> None:
-    clean_env.setenv("PEL_MOED", "test")
-    assert Settings().mode is PelMode.REAL
+    clean_env.setenv(name, "test")
+    with pytest.raises(ValidationError, match="unknown settings"):
+        Settings()
+    with pytest.raises(ValidationError, match="unknown settings"):
+        Settings(mode=PelMode.TEST)
+
+
+def test_gateway_settings_have_safe_defaults(clean_env: pytest.MonkeyPatch) -> None:
+    settings = Settings()
+    assert settings.port == 8765
+    assert not settings.dev_token_file.is_absolute()
+    assert settings.dev_token_file.parts[0] == "var"
+    assert "host" not in Settings.model_fields
+
+
+@pytest.mark.parametrize("port", ["0", "80", "1023", "65536", "-1", "http"])
+def test_privileged_or_invalid_ports_are_rejected(clean_env: pytest.MonkeyPatch, port: str) -> None:
+    clean_env.setenv("PEL_PORT", port)
+    with pytest.raises(ValidationError):
+        Settings()
 
 
 @pytest.mark.parametrize("value", ["prod", "TEST ", "", "1"])

@@ -40,6 +40,13 @@ class ReasonCode(StrEnum):
     DEVICE_NOT_ENROLLED = "device_not_enrolled"
     APPROVAL_NEEDED = "approval_needed"
     GUARD_UNAVAILABLE = "guard_unavailable"
+    IDENTITY_UNRESOLVED = "identity_unresolved"
+    UNREGISTERED_CAPABILITY = "unregistered_capability"
+    INVALID_INPUT = "invalid_input"
+    RELEASE_NOT_AUTHORIZED = "release_not_authorized"
+    OUTPUT_NOT_IN_CONTRACT = "output_not_in_contract"
+    GROUP_TOO_SMALL = "group_too_small"
+    INTERNAL_FAILURE = "internal_failure"
 
 
 class Obligation(StrEnum):

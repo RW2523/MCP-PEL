@@ -7,10 +7,12 @@ variable removes shortcuts instead of enabling them.
 
 from __future__ import annotations
 
+import os
 from enum import StrEnum
-from typing import Self
+from pathlib import Path
+from typing import Annotated, Self
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -53,6 +55,27 @@ class Settings(BaseSettings):
 
     strict_local: bool = True
     """No external model or network fallback. Turning this off is a policy decision."""
+
+    port: Annotated[int, Field(ge=1024, le=65535)] = 8765
+    """Loopback port for the gateway. The bind address is not configurable in this phase."""
+
+    dev_token_file: Path = Path("var/dev-tokens.json")
+    """Where the test-mode gateway writes its throwaway tokens. Test mode only."""
+
+    @model_validator(mode="after")
+    def _no_unknown_settings(self) -> Self:
+        """A ``PEL_*`` variable this class does not define is a mistake, not a no-op.
+
+        Silently ignoring ``PEL_HOST`` or a misspelt flag would let an operator
+        believe a setting took effect when it did not.
+        """
+        known = {f"PEL_{name}".upper() for name in type(self).model_fields}
+        unknown = sorted(
+            key for key in os.environ if key.upper().startswith("PEL_") and key.upper() not in known
+        )
+        if unknown:
+            raise ValueError("refusing to start: unknown settings: " + ", ".join(unknown))
+        return self
 
     @model_validator(mode="after")
     def _no_test_shortcuts_in_real_mode(self) -> Self:
