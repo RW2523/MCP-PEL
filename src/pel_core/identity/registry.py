@@ -7,6 +7,7 @@ which the gateway's database role can read but not change.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any
 
@@ -51,6 +52,7 @@ _GRANT = text(
 )
 
 VERIFIED_CLAIMS_KEY = "pel_verified"
+_logger = logging.getLogger("pel.identity")
 
 
 class RegistryIdentityResolver:
@@ -69,7 +71,10 @@ class RegistryIdentityResolver:
         """The identity for a verified token, or None if the registry does not admit it."""
         try:
             return self._resolve(token)
-        except ValidationError:
+        except ValidationError as error:
+            # Fail closed, but say which field so an operator can see why. No values are logged.
+            fields = sorted({str(e["loc"][0]) for e in error.errors() if e.get("loc")})
+            _logger.warning("identity refused: invalid context fields %s", fields)
             return None
 
     def _resolve(self, token: VerifiedToken) -> TrustedContext | None:

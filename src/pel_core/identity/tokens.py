@@ -17,6 +17,7 @@ expiry is testable and agrees with every other time check in the gateway.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
@@ -31,6 +32,16 @@ MAX_LIFETIME = timedelta(minutes=15)
 LEEWAY = timedelta(seconds=5)
 GATEWAY_SCOPE = "mcp-pel"
 _FORBIDDEN_HEADERS = frozenset({"jku", "jwk", "x5u", "x5c", "crit"})
+
+
+def opaque_session_id(issuer: str, session: str) -> str:
+    """A stable, identifier-safe stand-in for the issuer's session id.
+
+    Keycloak session ids are base64url and may start with ``-`` or ``_``; they are also the
+    issuer's internal handle. Neither belongs in audit records or receipts.
+    """
+    digest = hashlib.sha256(f"{issuer}|{session}".encode()).hexdigest()
+    return f"sess-{digest[:32]}"
 
 
 class SigningKeys(Protocol):
@@ -137,12 +148,12 @@ class JwtVerifier:
         for name in ("sub", "azp", "jti"):
             if not isinstance(claims[name], str) or not claims[name]:
                 return None
-        session = claims.get("sid") or claims["jti"]
+        session = str(claims.get("sid") or claims["jti"])
         return VerifiedToken(
             issuer=claims["iss"],
             subject=claims["sub"],
             client_id=claims["azp"],
-            session_id=str(session),
+            session_id=opaque_session_id(claims["iss"], session),
             token_id=claims["jti"],
             scopes=scopes,
             issued_at=issued,
