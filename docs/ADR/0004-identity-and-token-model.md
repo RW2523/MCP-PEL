@@ -1,0 +1,34 @@
+# ADR-0004: Identity provider and token model
+
+Status: Proposed — owner decision D4, needed before P2. The test-mode rule below is accepted and
+enforced in P0.
+
+## Context
+
+Identity must be resolved by the server from verified credentials: user, tenant, roles, device,
+client, agent delegation, purpose, recipient and time window. Nothing a caller or a model says
+about who they are is authoritative. The pinned MCP revision's authorization rules require an
+OAuth-compatible flow with audience-bound tokens.
+
+## Accepted now
+
+- `TrustedContext` is the only representation of identity inside the system. Only
+  `pel_core.identity` constructs it.
+- A test identity exists for P1 only. It is enabled by `PEL_ENABLE_TEST_IDENTITY` and the process
+  refuses to start if that is set while `PEL_MODE` is `real` (the default). Covered by tests.
+
+## Proposed for P2
+
+- Keycloak in a pinned arm64 container as the identity provider, unless the owner already runs an
+  OAuth 2.1 provider to reuse.
+- Short-lived access tokens validated for issuer, audience/resource, expiry, signature and
+  registered client on every request. No tokens in query strings or logs.
+- The caller's token is never forwarded to a backend. Workers receive a separate short-lived
+  execution grant bound to one job.
+- Device and client enrolment, grants (purpose, scope, window, recipient) and revocation live in
+  the server's own registry, checked on every call and again at release.
+
+## Consequences
+
+An identity provider is one more service to run, pin and back up. Pulling its image needs operator
+approval.

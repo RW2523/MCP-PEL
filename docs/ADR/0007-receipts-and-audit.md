@@ -1,0 +1,30 @@
+# ADR-0007: Signed receipts and audit log
+
+Status: Proposed — P2
+
+## Context
+
+Each release should leave a verifiable record of what was decided and a digest of what was sent.
+
+## Proposed decision
+
+- Receipts are signed with Ed25519 using the `cryptography` library (already present
+  transitively at 51.0.1). No custom cryptography.
+- The signed bytes are a standard canonical JSON form (RFC 8785). The simpler `stable_json`
+  helper in `pel_core.schemas` is for internal digests of our own schemas and fixtures only.
+- Every receipt carries a key ID so keys can rotate; old receipts verify against the key that
+  signed them. The private key is read from a secret mount, never from settings, the database or
+  the repository.
+- The audit log stores metadata only (who, what action, which resource ID, decision, time) and is
+  hash-chained so an edited or removed row is detectable.
+- `pelctl verify-receipt` checks a receipt offline.
+
+## What a receipt does and does not prove
+
+It proves that this server recorded this decision about this digest at this time, and that the
+record has not been altered. It does not prove the computation was correct, that the policy was
+right, or that the recipient did not copy or forward the result.
+
+## Consequences
+
+Where the signing key lives and who can read it is an operator decision at the start of P2.

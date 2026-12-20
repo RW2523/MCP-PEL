@@ -1,0 +1,74 @@
+# Threat model
+
+Status: skeleton written in P0. Each phase fills in the controls it implements and the tests that
+prove them. The authoritative source for requirements is blueprint section 16.
+
+## What is being protected
+
+Private data on the Spark and everything derived from it: records, prompts, intermediate values,
+embeddings, model checkpoints, generated artifacts, and the fact that particular items exist.
+
+## Trusted computing base
+
+These are assumed correct. If one is compromised, the guarantees below do not hold.
+
+- DGX OS, kernel, GPU driver and the container runtime
+- The MCP-PEL gateway, policy engine, release guard and audit service
+- The identity provider and the server's own identity and grant registry
+- PostgreSQL and the storage it uses
+- Signing-key storage
+- Operators with administrative access to the Spark
+
+## Not trusted
+
+- The MCP host and whatever model it uses. Assume every byte sent to an unmanaged host may be
+  forwarded to a cloud service, stored and shown to others.
+- Tool arguments, prompt text and any claim a caller makes about identity, role, purpose or
+  destination.
+- Plans or tool names produced by a model.
+- Documents, images, retrieved text and tool output. They may contain instructions; they are data.
+- Application and worker output, including any claim a worker makes about its own permissions.
+
+## Attacker capabilities considered
+
+- A valid but under-privileged user or agent probing for more than their grant.
+- A caller with an expired, revoked, replayed or wrong-audience credential.
+- A caller issuing many related queries to reconstruct individual records.
+- Content inside private documents or media that tries to redirect a model.
+- A compromised or buggy worker application.
+- A network observer on the path between the Mac and the Spark.
+
+## Threats and controls
+
+| Threat | Control | Phase | State |
+|---|---|---|---|
+| Test shortcut active in production | Default mode is `real`; process refuses to start with a test flag in real mode | P0 | Implemented, tested |
+| Unknown or injected fields reach a decision | All contracts reject unknown fields and do not coerce types | P0 | Implemented, tested |
+| Errors disclose internals or data | Closed error codes with fixed messages; no free-text field | P0 | Implemented, tested |
+| Open-ended tool input | Capability schemas must forbid unknown properties at every level | P0 | Implemented, tested |
+| Secrets or private files committed | `.gitignore`, repository test, secret scan | P0 | Implemented, tested |
+| Unauthorized call or discovery | Default-deny policy at discovery and call | P1 | Planned |
+| Caller-supplied identity | Server-resolved `TrustedContext` only | P1/P2 | Planned |
+| Raw record export | Registered operations and release guard | P1 | Planned |
+| Small-cohort aggregate | Minimum group size | P1 | Planned |
+| Credential theft, replay, stale grants | Short-lived audience-bound tokens, revocation, recheck at release | P2 | Planned |
+| Repeated-query reconstruction | Cumulative disclosure ledger, overlap checks, atomic reserve | P2 | Planned |
+| Tampered receipt or audit record | Signed receipts, hash-chained audit | P2 | Planned |
+| Cross-user job or artifact access | Owner and tenant checks on every read | P3 | Planned |
+| Worker compromise | Restricted containers, per-job grants, no outbound network by default | P3 | Planned |
+| Backend reached directly | Backends bound to loopback or private networks only | P4 | Planned |
+| Prompt injection through content | Deterministic checks independent of any model | P5 | Planned |
+| Permission growth during a workflow | Authorization at every step; child grants intersect parent | P6 | Planned |
+| Memory exhaustion | Measured reservations and admission control | P4/P6 | Planned |
+
+## Limits that will remain
+
+- Data already released cannot be recalled. Revocation stops future access only.
+- A person who is shown data can copy it.
+- Free-form model output cannot be proven free of leakage. High-assurance releases use fixed,
+  typed forms.
+- Minimum group sizes and query budgets are heuristics. They are not differential privacy.
+- Local execution is not computation on encrypted data. Data is plaintext in memory on the Spark.
+- Timing and hardware side channels are out of scope.
+- A compromised kernel, driver, administrator or trusted component defeats these controls.
+- Passing a finite test suite is evidence, not proof, of the absence of leaks.
