@@ -308,6 +308,10 @@ def test_real_mode_end_to_end(
     assert [t["name"] for t in listing["result"]["tools"]] == [
         "list_capabilities",
         "compute_privately",
+        "submit_mock_task",
+        "get_job_status",
+        "cancel_job",
+        "get_job_result",
     ]
 
     result = live_real.call(analyst, "compute_privately", args())

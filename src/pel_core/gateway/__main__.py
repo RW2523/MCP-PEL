@@ -85,6 +85,7 @@ def _run_real(settings: Settings) -> int:
     except StartupError as error:
         print(f"refusing to start: {error}", file=sys.stderr)
         return 2
+    gateway.start_worker()
     print(
         f"MCP-PEL gateway (real mode, synthetic data) on {settings.resource_url}; "
         f"policy {gateway.policies.version}; receipts signed by {gateway.signer.key_id}",

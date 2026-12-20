@@ -99,3 +99,7 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - A database CHECK tying `state` to `lease_owner` catches state bugs the code might miss.
 - Inject the clock into the store and pass times as parameters; then lease expiry, back-off and
   deadlines are testable without sleeping.
+- An implicit idempotency key equal to the request digest dedupes forever; repeat requests then
+  return stale results. Dedupe keyless requests only against unfinished jobs, under a lock.
+- Service tests that share one database must not depend on previous runs: give each test its own
+  values or keys.

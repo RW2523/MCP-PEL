@@ -169,6 +169,7 @@ class LiveReal:
 def live_real(real_settings: Settings) -> Iterator[LiveReal]:
     """The real-mode gateway on its configured port (tokens carry that audience)."""
     gateway = build_real_gateway(real_settings)
+    gateway.start_worker(poll_seconds=0.05)
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind((LOOPBACK_HOST, real_settings.port))

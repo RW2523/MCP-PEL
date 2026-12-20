@@ -24,6 +24,7 @@ from pydantic import JsonValue
 from pel_core.audit.log import AuditEvent, AuditSink, identity_fields, new_event_id
 from pel_core.clock import Clock
 from pel_core.errors import PelError
+from pel_core.gateway.job_tools import JobTools
 from pel_core.guard import ReleaseGuard, parse_arguments
 from pel_core.ledger import Disclosure, ReleaseCommitter
 from pel_core.policy import PolicyEngine
@@ -68,6 +69,15 @@ class _Trace:
         return decision
 
 
+def _job_handler(
+    method: Callable[[TrustedContext, Arguments], Payload],
+) -> Callable[[TrustedContext, Arguments, _Trace], Payload]:
+    def handle(ctx: TrustedContext, arguments: Arguments, trace: _Trace) -> Payload:
+        return method(ctx, arguments)
+
+    return handle
+
+
 class GatewayService:
     def __init__(
         self,
@@ -80,6 +90,7 @@ class GatewayService:
         audit: AuditSink,
         clock: Clock,
         policy_hash: str,
+        job_tools: JobTools | None = None,
     ) -> None:
         self._registry = registry
         self._policy = policy
@@ -93,6 +104,9 @@ class GatewayService:
             LIST_CAPABILITIES.name: self._list_capabilities,
             COMPUTE_PRIVATELY.name: self._compute_privately,
         }
+        if job_tools is not None:
+            for name in ("submit_mock_task", "get_job_status", "cancel_job", "get_job_result"):
+                self._handlers[name] = _job_handler(getattr(job_tools, name))
 
     # --- discovery ---------------------------------------------------------
 

@@ -14,7 +14,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P0 Foundation | done |
 | P1 Synthetic vertical slice | done except A12 (manual Mac test, not run) |
 | P2 Identity, policy, ledger, receipts | **in progress** |
-| P3 Registry, lifecycle, jobs, artifacts | **in progress**: P3.1 done |
+| P3 Registry, lifecycle, jobs, artifacts | **in progress**: P3.1 and P3.2 done |
 | P4–P9 | proposed |
 
 ## P2 slices
@@ -47,8 +47,8 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | Slice | State |
 |---|---|
 | P3.1 Durable jobs: state machine, PostgreSQL store with leases and fencing, reconciliation, cancellation, outbox, worker | **done**, service-tested (21 tests, mutation-checked) |
-| P3.2 Job tools reauthorized per call | next |
-| P3.3 Execution grants | proposed |
+| P3.2 Job tools (`submit_mock_task`, `get_job_status`, `cancel_job`, `get_job_result`) reauthorized per call; in-process worker | **done**, service-tested over HTTP with real tokens (12 tests) |
+| P3.3 Execution grants | next |
 | P3.4 Private artifact store | proposed |
 | P3.5 Adapter SDK, manifest, lifecycle, `ensure_ready` | proposed |
 | P3.6 Resource reservations | proposed |
@@ -56,5 +56,6 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 
 ## Next unfinished task
 
-P3.2: `get_job_status`, `cancel_job` and `get_job_result` as MCP tools, each reauthorized on every
-call. Waiting on the owner: step C approval (NVFP4) and the TLS decision for P2.8.
+P3.3: short-lived execution grants (Ed25519, bound to job, capability, tenant and expiry) that the
+worker verifies before running anything. Waiting on the owner: step C approval (NVFP4) and the TLS
+decision for P2.8.

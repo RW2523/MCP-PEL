@@ -60,7 +60,7 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 | Credential theft, replay, stale grants | 5-minute audience-bound tokens; grant, client and user revocation checked per request and inside the release transaction | P2 | Implemented, service-tested; tokens not yet device-bound |
 | Repeated-query reconstruction | Ledger: budget per grant, tenant-wide differencing, atomic reserve under locks | P2 | Implemented, service-tested (heuristic, not differential privacy) |
 | Tampered receipt or audit record | Ed25519 receipts, hash-chained append-only audit | P2 | Implemented, service-tested |
-| Cross-user job or artifact access | Owner and tenant checks on every read | P3 | Planned |
+| Cross-user job or artifact access | Policy check per call, then owner, tenant and agent scoping; another person's job answers like a missing one | P3 | Jobs: implemented, service-tested. Artifacts: planned (P3.4) |
 | Worker compromise | Restricted containers, per-job grants, no outbound network by default | P3 | Planned |
 | Backend reached directly | Backends bound to loopback or private networks only | P4 | Planned |
 | Prompt injection through content | Deterministic checks independent of any model | P5 | Planned |

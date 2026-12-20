@@ -12,7 +12,9 @@ release steps, so the test path and the real path cannot drift apart in what the
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import logging
+import threading
+from dataclasses import dataclass, field
 from typing import Any
 
 from mcp.server.auth.provider import TokenVerifier
@@ -26,6 +28,7 @@ from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.clock import Clock, utc_now
 from pel_core.db.engine import make_engine
+from pel_core.gateway.job_tools import MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
 from pel_core.gateway.service import GatewayService
 from pel_core.guard import ReleaseGuard
@@ -34,11 +37,13 @@ from pel_core.identity.jwks import IssuerKeys
 from pel_core.identity.registry import RegistryIdentityResolver
 from pel_core.identity.tokens import GATEWAY_SCOPE, JwtVerifier
 from pel_core.identity.transport import RegistryTokenVerifier
+from pel_core.jobs import PostgresJobStore, Worker, mock_long_task
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES
+from pel_core.registry.jobs import JOB_CAPABILITIES
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
 from pel_core.schemas._base import stable_json
@@ -50,6 +55,8 @@ LOOPBACK_HOST = "127.0.0.1"
 
 MCP_PATH = "/mcp"
 MAX_REQUEST_BODY_BYTES = 64 * 1024
+
+_logger = logging.getLogger("pel.gateway")
 
 _NO_ISSUER = AnyHttpUrl("http://issuer.invalid")
 """Test mode has no authorization server; the SDK still requires an issuer URL."""
@@ -133,8 +140,34 @@ class RealGateway:
     query_engine: Engine
     policies: PolicySet
     signer: ReceiptSigner
+    jobs: PostgresJobStore
+    _worker_stop: threading.Event = field(default_factory=threading.Event)
+    _worker_thread: list[threading.Thread] = field(default_factory=list)
+
+    def start_worker(self, worker_id: str = "gateway-worker-1", poll_seconds: float = 0.2) -> None:
+        """Run the mock-task worker in a background thread (P3: in-process; P3.7 isolates it)."""
+        worker = Worker(
+            self.jobs, worker_id, {MOCK_CAPABILITY: mock_long_task}, heartbeat_every=1.0
+        )
+
+        def loop() -> None:
+            while not self._worker_stop.is_set():
+                try:
+                    self.jobs.reconcile()
+                    if worker.run_once() is None:
+                        self._worker_stop.wait(poll_seconds)
+                except Exception as error:
+                    _logger.warning("worker loop error: %s", type(error).__name__)
+                    self._worker_stop.wait(poll_seconds)
+
+        thread = threading.Thread(target=loop, name=worker_id, daemon=True)
+        thread.start()
+        self._worker_thread.append(thread)
 
     def close(self) -> None:
+        self._worker_stop.set()
+        for thread in self._worker_thread:
+            thread.join(timeout=10)
         self.app_engine.dispose()
         self.query_engine.dispose()
 
@@ -181,8 +214,9 @@ def build_real_gateway(
         resolver,
         settings.resource_url,
     )
+    job_store = PostgresJobStore(app_engine, clock)
     service = GatewayService(
-        registry=CapabilityRegistry(BUILTIN_CAPABILITIES),
+        registry=CapabilityRegistry((*BUILTIN_CAPABILITIES, *JOB_CAPABILITIES)),
         policy=engine,
         store=PostgresFinanceStore(query_engine),
         release_guard=ReleaseGuard(clock),
@@ -190,6 +224,7 @@ def build_real_gateway(
         audit=PostgresAuditLog(app_engine),
         clock=clock,
         policy_hash=policies.hash,
+        job_tools=JobTools(job_store),
     )
     auth = AuthSettings(
         issuer_url=AnyHttpUrl(issuer),
@@ -205,4 +240,5 @@ def build_real_gateway(
         query_engine=query_engine,
         policies=policies,
         signer=signer,
+        jobs=job_store,
     )

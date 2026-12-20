@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Connection, Engine, and_, insert, or_, select, update
+from sqlalchemy import Connection, Engine, and_, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from pel_core.clock import Clock
@@ -148,14 +148,19 @@ class PostgresJobStore:
         timeout: timedelta = timedelta(minutes=10),
         max_attempts: int = 3,
     ) -> Job:
-        """Create a queued job, or return the existing one for the same key and request.
+        """Create a queued job, or return an existing one.
+
+        With an ``idempotency_key``, the same key always returns the same job (and a different
+        request under that key is a conflict). Without one, an identical request returns the job
+        only while that job is still unfinished, which absorbs client retries without turning a
+        legitimate repeat tomorrow into yesterday's result.
 
         Jobs with side effects get exactly one attempt: they are never retried automatically.
         """
         digest = request_digest(capability, arguments)
-        key = idempotency_key or digest
         now = self._clock()
         job_id = f"job-{secrets.token_hex(16)}"
+        key = idempotency_key or f"auto-{digest[:32]}-{job_id[4:20]}"
         statement = (
             pg_insert(jobs)
             .values(
@@ -182,6 +187,14 @@ class PostgresJobStore:
             .returning(*_SELECTED)
         )
         with self._engine.begin() as db:
+            if idempotency_key is None:
+                # Serialize identical keyless submits from one principal, then reuse an
+                # unfinished identical job if there is one.
+                scope = f"{ctx.tenant_id}|{ctx.user_id}|{ctx.agent_id}|{digest}"
+                db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(scope, 4))))
+                in_flight = self._in_flight(db, ctx, digest)
+                if in_flight is not None:
+                    return in_flight
             row = db.execute(statement).mappings().first()
             if row is not None:
                 self._event(db, job_id, None, JobState.QUEUED, "submitted")
@@ -200,6 +213,23 @@ class PostgresJobStore:
         if existing["request_digest"] != digest:
             raise JobConflict(key)
         return _job(existing)
+
+    def _in_flight(self, db: Connection, ctx: TrustedContext, digest: str) -> Job | None:
+        """An unfinished identical job for this principal, if any."""
+        statement = (
+            select(*_SELECTED)
+            .where(
+                jobs.c.tenant_id == ctx.tenant_id,
+                jobs.c.user_id == ctx.user_id,
+                jobs.c.agent_id.is_not_distinct_from(ctx.agent_id),
+                jobs.c.request_digest == digest,
+                jobs.c.state.not_in([s.value for s in TERMINAL]),
+            )
+            .order_by(jobs.c.created_at.desc())
+            .limit(1)
+        )
+        row = db.execute(statement).mappings().first()
+        return None if row is None else _job(row)
 
     # --- reads -----------------------------------------------------------------
 

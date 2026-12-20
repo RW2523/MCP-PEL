@@ -1,0 +1,86 @@
+"""Job capabilities (P3.2). Exposed only when the gateway has a job store (real mode)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pel_core.jobs.states import JobState
+from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
+
+JOB_ID_SCHEMA: dict[str, Any] = {"type": "string", "pattern": "^job-[0-9a-f]{32}$"}
+STATE_SCHEMA: dict[str, Any] = {"type": "string", "enum": [s.value for s in JobState]}
+
+
+def _closed(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": required,
+        "properties": properties,
+    }
+
+
+_JOB_REF = _closed({"job_id": JOB_ID_SCHEMA}, ["job_id"])
+_STATUS = _closed(
+    {"job_id": JOB_ID_SCHEMA, "state": STATE_SCHEMA, "attempts": {"type": "integer"}},
+    ["job_id", "state", "attempts"],
+)
+
+SUBMIT_MOCK_TASK = CapabilityDefinition(
+    name="submit_mock_task",
+    version="0.1.0",
+    description=(
+        "Start a test job that waits for a while and then returns a number. Touches no data. "
+        "Returns a job id to poll with get_job_status."
+    ),
+    input_schema=_closed(
+        {
+            "duration_ms": {"type": "integer", "minimum": 1, "maximum": 60000},
+            "value": {"type": "integer", "minimum": 0, "maximum": 1000000},
+            "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$"},
+        },
+        ["duration_ms", "value"],
+    ),
+    output_schema=_STATUS,
+    side_effect=SideEffectClass.NONE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+
+GET_JOB_STATUS = CapabilityDefinition(
+    name="get_job_status",
+    version="0.1.0",
+    description="The state of one of your jobs.",
+    input_schema=_JOB_REF,
+    output_schema=_STATUS,
+    side_effect=SideEffectClass.NONE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+
+CANCEL_JOB = CapabilityDefinition(
+    name="cancel_job",
+    version="0.1.0",
+    description="Cancel one of your jobs. Queued jobs stop at once; running jobs are asked to.",
+    input_schema=_JOB_REF,
+    output_schema=_STATUS,
+    side_effect=SideEffectClass.NONE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+
+GET_JOB_RESULT = CapabilityDefinition(
+    name="get_job_result",
+    version="0.1.0",
+    description="The result of one of your finished jobs.",
+    input_schema=_JOB_REF,
+    output_schema=_closed(
+        {
+            "job_id": JOB_ID_SCHEMA,
+            "state": {"type": "string", "enum": [JobState.SUCCEEDED.value]},
+            "result": _closed({"value": {"type": "integer"}}, ["value"]),
+        },
+        ["job_id", "state", "result"],
+    ),
+    side_effect=SideEffectClass.NONE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+
+JOB_CAPABILITIES = (SUBMIT_MOCK_TASK, GET_JOB_STATUS, CANCEL_JOB, GET_JOB_RESULT)

@@ -10,7 +10,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P0 | Repository, decisions, schemas, fixtures, CI | **Complete** on the DGX Spark; see verification below |
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
-| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs done and service-tested |
+| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs and P3.2 job tools done and service-tested |
 | P4 | Ollama and vLLM adapters, hardware smoke tests | Not started — needs decision D6 |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
@@ -103,6 +103,18 @@ Mutation check (throwaway script): 6 deliberate breakages of the job controls; 5
 pins that second layer and all 6 are caught. Bugs found by the tests: `backoff()` overflowed for
 large attempt numbers; a handler stopping without a cancel request was reported as canceled (now
 failed).
+
+## What P3.2 added (job tools)
+
+| Component | State | Evidence |
+|---|---|---|
+| MCP tools `submit_mock_task`, `get_job_status`, `cancel_job`, `get_job_result` (real mode only) | Implemented; each call goes through identity, the Cedar check for the tool (`policies/mock_jobs_v1.toml`), then an owner-scoped lookup | `tests/services/test_p3_job_tools.py` (12 tests, real Keycloak tokens over HTTP) |
+| Another person's job | Byte-identical answer to a job id that does not exist, for status, cancel and result | same |
+| In-process worker in the real-mode gateway (reconcile plus mock tasks) | Implemented; isolation is P3.7 | same |
+| Idempotency rule revised | Explicit key: always the same job. No key: the same job only while an identical one is unfinished; concurrent identical submits serialized by an advisory lock | `tests/services/test_p3_jobs.py` |
+
+Found while testing: with the request digest as a permanent implicit key, a repeat of an identical
+request returned an old, finished job (seen as a canceled job from an earlier test run).
 
 ## Adapter status
 

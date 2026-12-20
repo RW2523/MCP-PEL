@@ -117,11 +117,36 @@ def test_duplicate_submit_returns_the_same_job(store: PostgresJobStore) -> None:
         submit(store, idempotency_key=k, arguments={"duration_ms": 50, "value": 8})
 
 
-def test_without_a_key_the_request_itself_is_the_key(store: PostgresJobStore) -> None:
+def test_without_a_key_only_unfinished_identical_jobs_are_reused(store: PostgresJobStore) -> None:
     arguments = {"duration_ms": 50, "value": secrets.randbelow(10**6)}
     a = store.submit(ctx(), CAP, arguments, side_effect="none")
     b = store.submit(ctx(), CAP, arguments, side_effect="none")
-    assert a.id == b.id
+    assert a.id == b.id  # a client retry while the job is queued
+    running = store.claim("worker-1", [CAP], timedelta(seconds=5))
+    assert running is not None
+    store.finish(running, "worker-1", JobState.SUCCEEDED, result={"value": 1})
+    c = store.submit(ctx(), CAP, arguments, side_effect="none")
+    assert c.id != a.id  # a repeat after completion is a new job
+    assert store.submit(ctx("user-employee-a"), CAP, arguments, side_effect="none").id != c.id
+
+
+def test_concurrent_identical_keyless_submits_make_one_job(store: PostgresJobStore) -> None:
+    arguments = {"duration_ms": 50, "value": secrets.randbelow(10**6)}
+    ids: list[str] = []
+    lock = threading.Lock()
+
+    def go() -> None:
+        job = store.submit(ctx(), CAP, arguments, side_effect="none")
+        with lock:
+            ids.append(job.id)
+
+    threads = [threading.Thread(target=go) for _ in range(10)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+    assert len(ids) == 10
+    assert len(set(ids)) == 1
 
 
 def test_another_principal_cannot_see_or_cancel_a_job(store: PostgresJobStore) -> None:

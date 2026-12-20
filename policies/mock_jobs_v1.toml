@@ -1,0 +1,9 @@
+id = "mock_jobs_v1"
+version = 1
+effect = "permit"
+description = """People may run, inspect, cancel and read their own test jobs. The jobs touch no data. \
+Ownership is checked separately on every call."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["submit_mock_task", "get_job_status", "cancel_job", "get_job_result"]
+recipient_profiles = ["external_safe"]
