@@ -45,6 +45,7 @@ from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES
 from pel_core.registry.jobs import JOB_CAPABILITIES
+from pel_core.resources import ResourceLedger
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
 from pel_core.schemas._base import stable_json
@@ -181,6 +182,7 @@ class RealGateway:
             issuer=issuer,
             verifier=GrantVerifier({issuer.key_id: issuer.public_key}, self.clock),
             heartbeat_every=1.0,
+            resources=ResourceLedger(self.app_engine, self.clock),
         )
 
         def loop() -> None:

@@ -14,7 +14,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P0 Foundation | done |
 | P1 Synthetic vertical slice | done except A12 (manual Mac test, not run) |
 | P2 Identity, policy, ledger, receipts | **in progress** |
-| P3 Registry, lifecycle, jobs, artifacts | **in progress**: P3.1–P3.5 done |
+| P3 Registry, lifecycle, jobs, artifacts | **in progress**: P3.1–P3.6 done |
 | P4–P9 | proposed |
 
 ## P2 slices
@@ -51,8 +51,8 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P3.3 Execution grants: reauthorize every attempt (registry + Cedar), sign a short-lived grant bound to job, attempt, capability and request; worker verifies before running | **done**, service-tested (11 tests, 6-point mutation check fully caught) |
 | P3.4 Private artifact store: server-chosen random file names, atomic temp-to-final writes, owner-scoped digest-checked reads, expiry, sweeper | **done**, service-tested (22 tests); no MCP tool yet (artifact access stays denied until P8) |
 | P3.5 Adapter SDK contracts, manifest schema (committed, drift-tested), lifecycle state machine, `ensure_ready` with per-app lock and leases, idle stop, bounded back-off, mock adapter, shared contract suite | **done**, mock-tested (90 tests; 6-point mutation check fully caught); lifecycle state in memory until P4 |
-| P3.6 Resource reservations | next |
-| P3.7 Worker isolation baseline (ADR-0010) | proposed |
+| P3.6 Resource reservations: accounting against total memory minus headroom plus a live `MemAvailable` check, one advisory lock, expiry reclaim, renewal; lifecycle reserves an app's peak before start; jobs reserve per attempt and wait without spending attempts | **done**, service-tested (10 tests; mock numbers) |
+| P3.7 Worker isolation baseline (ADR-0010) | next |
 
 ## Next unfinished task
 

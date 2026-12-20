@@ -342,6 +342,29 @@ class PostgresJobStore:
                 error_code=error_code,
             )
 
+    def defer(self, job: Job, worker_id: str, delay: timedelta, reason: str) -> Job:
+        """Give a claimed job back (for example, no memory available) without spending an
+        attempt. Fenced like ``finish``."""
+        with self._engine.begin() as db:
+            current = self._locked(db, job.id)
+            if (
+                current is None
+                or current.lease_owner != worker_id
+                or current.attempts != job.attempts
+            ):
+                raise StaleLease(job.id)
+            return self._move(
+                db,
+                current,
+                JobState.RETRY_WAIT,
+                reason,
+                fence=(worker_id, job.attempts),
+                lease_owner=None,
+                lease_expires_at=None,
+                attempts=max(current.attempts - 1, 0),
+                not_before=self._clock() + delay,
+            )
+
     # --- control -----------------------------------------------------------------
 
     def request_cancel(self, ctx: TrustedContext, job_id: str) -> Job | None:

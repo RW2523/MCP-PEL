@@ -65,7 +65,7 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 | Backend reached directly | Backends bound to loopback or private networks only | P4 | Planned |
 | Prompt injection through content | Deterministic checks independent of any model | P5 | Planned |
 | Permission growth during a workflow | Authorization at every step; child grants intersect parent | P6 | Planned |
-| Memory exhaustion | Measured reservations and admission control | P4/P6 | Planned |
+| Memory exhaustion | Reservations with accounting plus live `MemAvailable` check, expiry reclaim | P3/P4 | Implemented with mock figures; real measurements in P4 |
 
 ## Limits that will remain
 

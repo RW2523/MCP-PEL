@@ -22,6 +22,10 @@ from types import MappingProxyType
 
 from pel_core.adapters.base import ApplicationAdapter
 from pel_core.clock import Clock
+from pel_core.resources import Reservation, ResourceLedger
+
+APP_RESERVATION = timedelta(minutes=10)
+"""Reservation lifetime for a running application; renewed while it runs."""
 
 
 class AppState(StrEnum):
@@ -81,11 +85,18 @@ class _App:
     not_before: datetime | None = None
     starts: int = 0
     history: list[tuple[AppState, AppState]] = field(default_factory=list)
+    reservation: Reservation | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class LifecycleManager:
-    def __init__(self, adapters: Mapping[str, ApplicationAdapter], clock: Clock) -> None:
+    def __init__(
+        self,
+        adapters: Mapping[str, ApplicationAdapter],
+        clock: Clock,
+        resources: ResourceLedger | None = None,
+    ) -> None:
+        self._resources = resources
         self._apps = {app_id: _App(adapter) for app_id, adapter in adapters.items()}
         for app_id, app in self._apps.items():
             if app.adapter.manifest().id != app_id:
@@ -145,6 +156,11 @@ class LifecycleManager:
             if not report.compatible:
                 self._move(app, AppState.INCOMPATIBLE)
                 raise NotReady("incompatible")
+        if self._resources is not None and app.reservation is None:
+            need = max(1, int(manifest.resources.peak_memory_gib * 1024))
+            app.reservation = self._resources.reserve("app", manifest.id, need, APP_RESERVATION)
+            if app.reservation is None:
+                raise NotReady("insufficient_resources")
         self._move(app, AppState.STARTING)
         app.starts += 1
         try:
@@ -161,6 +177,7 @@ class LifecycleManager:
         if app.failures > manifest.lifecycle.max_restarts:
             self._move(app, AppState.FAILED)
             self._stop_quietly(app)
+            self._release(app)
             raise NotReady("failed")
         self._move(app, AppState.UNHEALTHY)
         app.not_before = now + self._backoff(app.failures)
@@ -190,7 +207,22 @@ class LifecycleManager:
                     stopped.append(app_id)
                 except Exception:
                     self._move(app, AppState.FAILED)
+                self._release(app)
         return stopped
+
+    def _release(self, app: _App) -> None:
+        if self._resources is not None and app.reservation is not None:
+            self._resources.release(app.reservation, "app_stopped")
+            app.reservation = None
+
+    def renew_reservations(self) -> None:
+        """Keep running applications' reservations alive (call periodically)."""
+        if self._resources is None:
+            return
+        for app in self._apps.values():
+            with app.lock:
+                if app.reservation is not None:
+                    self._resources.renew(app.reservation, APP_RESERVATION)
 
     @staticmethod
     def _stop_quietly(app: _App) -> None:

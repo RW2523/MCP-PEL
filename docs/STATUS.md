@@ -10,7 +10,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P0 | Repository, decisions, schemas, fixtures, CI | **Complete** on the DGX Spark; see verification below |
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
-| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs, P3.2 job tools, P3.3 execution grants, P3.4 artifact store and P3.5 adapter lifecycle done and tested |
+| P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **In progress**: P3.1 durable jobs, P3.2 job tools, P3.3 execution grants, P3.4 artifact store, P3.5 adapter lifecycle and P3.6 reservations done and tested |
 | P4 | Ollama and vLLM adapters, hardware smoke tests | Not started — needs decision D6 |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
@@ -148,6 +148,16 @@ ignoring the grant, grant swapped for a newer one), all caught.
 | Idle stop only with no leases; bounded exponential back-off; `failed` after `max_restarts`; incompatible apps never started; health loss triggers a restart | Implemented | same |
 | Mock adapter and the shared contract suite every adapter must pass | Implemented; mock passes | `tests/contract/test_adapter_contract.py` |
 | Lifecycle state persisted across gateway restarts | **Not yet**: in memory until the first real adapters (P4) | — |
+
+## What P3.6 added (resource reservations)
+
+| Component | State | Evidence |
+|---|---|---|
+| Reservation ledger (migration `0004`): admission needs both accounting (active reservations + request within total memory minus 16 GiB headroom) and the live `MemAvailable` check; serialized by one advisory lock | Implemented | `tests/services/test_p3_resources.py` (20 concurrent requests: exactly the 5 that fit were granted) |
+| Expiry reclaims a crashed holder's memory; renewal keeps a live one | Implemented | same |
+| Lifecycle reserves an application's peak memory before starting it and releases it on stop or failure | Implemented | same |
+| Workers reserve per job attempt; with no memory the job returns to the queue without spending an attempt | Implemented | same |
+| Figures | Mock (`mock_long_task` 64 MiB, the mock app's manifest); real figures come from measurement (P4) | — |
 
 ## Adapter status
 

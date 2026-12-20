@@ -11,15 +11,19 @@ import logging
 import threading
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
 from pel_core.jobs.grants import GrantIssuer, GrantVerifier
 from pel_core.jobs.states import JobState
 from pel_core.jobs.store import Job, PostgresJobStore, StaleLease
+from pel_core.resources import Reservation, ResourceLedger
 
 _logger = logging.getLogger("pel.jobs")
+
+JOB_MEMORY_MIB = {"mock_long_task": 64}
+"""Memory each job capability reserves (estimates until measured on this Spark)."""
 
 Handler = Callable[[Job, Callable[[], bool]], Mapping[str, Any]]
 
@@ -39,11 +43,41 @@ class Worker:
     verifier: GrantVerifier
     lease: timedelta = timedelta(seconds=10)
     heartbeat_every: float = 2.0
+    resources: ResourceLedger | None = None
+    memory_mib: Mapping[str, int] = field(default_factory=lambda: dict(JOB_MEMORY_MIB))
+    resource_wait: timedelta = timedelta(seconds=5)
 
     def run_once(self) -> Job | None:
         job = self.store.claim(self.worker_id, list(self.handlers), self.lease)
         if job is None:
             return None
+        reservation = None
+        if self.resources is not None:
+            need = self.memory_mib.get(job.capability)
+            if need is None:
+                return self._refuse(job, "no_resource_profile")
+            reservation = self.resources.reserve("job", job.id, need, self.lease * 2)
+            if reservation is None:
+                # Not enough memory now: back to the queue, attempt not spent.
+                try:
+                    return self.store.defer(
+                        job, self.worker_id, self.resource_wait, "waiting_for_resources"
+                    )
+                except StaleLease:
+                    return None
+        try:
+            return self._run_reserved(job, reservation)
+        finally:
+            if reservation is not None and self.resources is not None:
+                self.resources.release(reservation)
+
+    def _refuse(self, job: Job, error_code: str) -> Job | None:
+        try:
+            return self.store.finish(job, self.worker_id, JobState.FAILED, error_code=error_code)
+        except StaleLease:
+            return None
+
+    def _run_reserved(self, job: Job, reservation: Reservation | None) -> Job | None:
         grant = self.issuer.issue(job, self.lease)
         if not self.verifier.verify(grant, job):
             # Reauthorization failed (owner, device, grant or policy changed): never retried.
@@ -62,6 +96,8 @@ class Worker:
                 try:
                     if self.store.heartbeat(job, self.worker_id, self.lease):
                         cancel.set()
+                    if reservation is not None and self.resources is not None:
+                        self.resources.renew(reservation, self.lease * 2)
                 except StaleLease:
                     lost.set()
                     cancel.set()
