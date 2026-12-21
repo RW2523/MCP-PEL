@@ -109,10 +109,17 @@ escapes a handler. `AuthSettings.validate_token_resource` defaults to off; MCP-P
 
 ## Lifecycle state and retention (P4.3, 2026-12-20)
 
-- **One gateway controls the applications at a time.** A second gateway starting on the same
-  Spark would stop the first one's applications during recovery. Run one gateway.
+- ~~One gateway controls the applications at a time (not enforced)~~: enforced since the
+  2026-12-21 audit by a database lock; a second gateway with inference refuses to start.
 - **The request digest stays after a purge.** It is a SHA-256 of the request; a very short or
   guessable prompt could be confirmed by hashing guesses. Only `pel_app` and the owner role can
   read it.
 - **Recovery reloads the model.** It stops a leftover container rather than adopting it, so the
   first call after a crash pays the cold start (about 95 s).
+
+## From the 2026-12-21 audit (deferred items)
+
+See `docs/AUDIT_2026-12-21.md`, table "Deferred": vLLM profile hardening (P4.4), planner safety
+gaps (P4.5), sandbox process caps (P6), per-field budget lock (before a second field), attempt
+reuse on defer (P6), append-only by grants only (P9), JWKS periodic refresh (P9), unused manifest
+fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).

@@ -58,6 +58,8 @@ def _probe(job: Job, should_cancel: Any) -> dict[str, Any]:
     attempt("run_program", lambda: subprocess.run(["/usr/bin/id"], check=True, capture_output=True))
     attempt("allocate", lambda: bytearray(int(job.request.get("allocate_mib", 1)) * 1024 * 1024))
     outcome["environment"] = sorted(os.environ)
+    if job.request.get("pad_bytes"):
+        outcome["pad"] = "x" * int(job.request["pad_bytes"])
     if job.request.get("sleep_seconds"):
         import time
 

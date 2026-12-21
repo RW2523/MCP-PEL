@@ -42,7 +42,7 @@ jobs = Table(
 job_events = Table(
     "job_events",
     metadata,
-    Column("seq", Integer, primary_key=True),
+    Column("seq", BigInteger, primary_key=True),
     Column("job_id", Text, nullable=False),
     Column("at", DateTime(timezone=True), nullable=False),
     Column("from_state", Text),
@@ -60,7 +60,7 @@ artifacts = Table(
     Column("agent_id", Text),
     Column("job_id", Text),
     Column("media_type", Text, nullable=False),
-    Column("size_bytes", Integer, nullable=False),
+    Column("size_bytes", BigInteger, nullable=False),
     Column("sha256", String(64), nullable=False),
     Column("storage_name", String(48), nullable=False),
     Column("label", Text, nullable=False),

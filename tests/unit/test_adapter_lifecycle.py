@@ -128,3 +128,92 @@ def test_unknown_applications_and_mismatched_ids(clock: Any) -> None:
         lifecycle.ensure_ready("comfyui", "a")
     with pytest.raises(ValueError, match="different id"):
         LifecycleManager({"other-name": MockAdapter()}, clock)
+
+
+# --- audit fixes (2026-12-21) -------------------------------------------------------------
+
+
+class FakeLedger:
+    """Records reservations; ``renew`` fails when told to (the reservation lapsed)."""
+
+    def __init__(self) -> None:
+        self.renew_ok = True
+        self.reserved: list[str] = []
+        self.released: list[str] = []
+
+    def reserve(self, kind: str, holder_id: str, memory_mib: int, ttl: Any) -> Any:
+        from pel_core.resources import Reservation
+
+        reservation = Reservation(
+            f"rsv-{len(self.reserved):032x}", kind, holder_id, memory_mib, ttl
+        )
+        self.reserved.append(reservation.id)
+        return reservation
+
+    def renew(self, reservation: Any, ttl: Any) -> bool:
+        return self.renew_ok
+
+    def release(self, reservation: Any, reason: str = "released") -> None:
+        self.released.append(reservation.id)
+
+
+def sized_manager(clock: Any) -> tuple[LifecycleManager, MockAdapter, FakeLedger]:
+    from pel_core.adapters.manifests import load_manifest
+    from pel_core.adapters.mock import MANIFEST
+
+    manifest = load_manifest(MANIFEST)
+    resources = manifest.resources.model_copy(update={"memory_gib": 1.0, "peak_memory_gib": 1.0})
+    adapter = MockAdapter(manifest=manifest.model_copy(update={"resources": resources}))
+    ledger = FakeLedger()
+    return (
+        LifecycleManager({"mock-app": adapter}, clock, ledger),  # type: ignore[arg-type]
+        adapter,
+        ledger,
+    )
+
+
+def test_an_unhealthy_instance_nobody_holds_is_stopped_and_its_memory_released(
+    clock: Any,
+) -> None:
+    lifecycle, adapter, ledger = sized_manager(clock)
+    lifecycle.release(lifecycle.ensure_ready("mock-app", "h"))
+    adapter.healthy = False
+    adapter._fail_starts = 2  # the restart attempt fails
+    with pytest.raises(NotReady):
+        lifecycle.ensure_ready("mock-app", "h")
+    assert lifecycle.state("mock-app") is AppState.UNHEALTHY
+    assert lifecycle.reap_idle() == ["mock-app"]  # no idle wait for an unhealthy instance
+    assert lifecycle.state("mock-app") is AppState.STOPPED
+    assert ledger.released == ledger.reserved
+
+
+def test_a_lapsed_reservation_is_taken_again(clock: Any) -> None:
+    lifecycle, _, ledger = sized_manager(clock)
+    lifecycle.release(lifecycle.ensure_ready("mock-app", "h"))
+    ledger.renew_ok = False
+    lifecycle.renew_reservations()
+    assert len(ledger.reserved) == 2
+
+
+def test_a_failed_state_write_never_wedges_the_lifecycle(clock: Any) -> None:
+    from pel_core.adapters.state_store import StoredApp
+
+    class FlakyStore:
+        def __init__(self) -> None:
+            self.fail_on = AppState.READY
+
+        def load(self, app_id: str) -> StoredApp | None:
+            return None
+
+        def record(self, app_id: str, from_state: Any, to_state: AppState, **_: Any) -> None:
+            if to_state is self.fail_on:
+                self.fail_on = None  # type: ignore[assignment]
+                raise RuntimeError("database unavailable")
+
+    adapter = MockAdapter()
+    lifecycle = LifecycleManager({"mock-app": adapter}, clock, state_store=FlakyStore())
+    with pytest.raises(RuntimeError):
+        lifecycle.ensure_ready("mock-app", "h")
+    assert lifecycle.state("mock-app") is AppState.READY  # memory matches the running instance
+    lifecycle.release(lifecycle.ensure_ready("mock-app", "h"))  # no IllegalAppTransition
+    assert adapter.start_calls == 1

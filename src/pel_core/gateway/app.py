@@ -66,7 +66,7 @@ LOOPBACK_HOST = "127.0.0.1"
 """The gateway binds to loopback only until the tailnet bind is approved (ADR-0003)."""
 
 MCP_PATH = "/mcp"
-MAX_REQUEST_BODY_BYTES = 64 * 1024
+MAX_REQUEST_BODY_BYTES = 128 * 1024
 
 _logger = logging.getLogger("pel.gateway")
 
@@ -177,6 +177,7 @@ class RealGateway:
     work_dir: Path = field(default_factory=lambda: Path.home() / ".local/share/mcp-pel/work")
     """Owner-only parent of per-job sandbox work directories (P3.7)."""
     lifecycle: LifecycleManager | None = None
+    app_state: PostgresAppStateStore | None = None
     """Applications behind adapter-backed capabilities (P4.2); None when inference is off."""
     housekeeping_seconds: float = 30.0
     job_retention: timedelta = timedelta(hours=24)
@@ -218,10 +219,18 @@ class RealGateway:
                 self.lifecycle.reap_idle()
                 self.lifecycle.renew_reservations()
 
-        def loop() -> None:
+        def housekeeping_loop() -> None:
+            # Separate from the job loop, so a long job never delays reservation renewal.
             while not self._worker_stop.is_set():
                 try:
                     housekeeping()
+                except Exception as error:
+                    _logger.warning("housekeeping error: %s", type(error).__name__)
+                self._worker_stop.wait(1.0)
+
+        def loop() -> None:
+            while not self._worker_stop.is_set():
+                try:
                     self.jobs.reconcile()
                     if worker.run_once() is None:
                         self._worker_stop.wait(poll_seconds)
@@ -229,9 +238,10 @@ class RealGateway:
                     _logger.warning("worker loop error: %s", type(error).__name__)
                     self._worker_stop.wait(poll_seconds)
 
-        thread = threading.Thread(target=loop, name=worker_id, daemon=True)
-        thread.start()
-        self._worker_thread.append(thread)
+        for target, name in ((loop, worker_id), (housekeeping_loop, f"{worker_id}-housekeeping")):
+            thread = threading.Thread(target=target, name=name, daemon=True)
+            thread.start()
+            self._worker_thread.append(thread)
 
     def close(self) -> None:
         self._worker_stop.set()
@@ -239,6 +249,8 @@ class RealGateway:
             thread.join(timeout=10)
         if self.lifecycle is not None:
             self.lifecycle.stop_all()
+        if self.app_state is not None:
+            self.app_state.release_control()
         self.app_engine.dispose()
         self.query_engine.dispose()
 
@@ -292,15 +304,29 @@ def build_real_gateway(
     )
     job_store = PostgresJobStore(app_engine, clock)
     lifecycle = None
+    app_state = None
     capabilities: tuple[CapabilityDefinition, ...] = (*BUILTIN_CAPABILITIES, *JOB_CAPABILITIES)
     if settings.enable_local_inference or adapters is not None:
+        app_state = PostgresAppStateStore(app_engine, clock)
         lifecycle = LifecycleManager(
             adapters if adapters is not None else {"ollama": OllamaAdapter()},
             clock,
             ResourceLedger(app_engine, clock),
-            PostgresAppStateStore(app_engine, clock),
+            app_state,
         )
-        recovered = lifecycle.recover()
+        try:
+            if not app_state.claim_control():
+                raise StartupError("another gateway controls the applications on this Spark")
+            recovered = lifecycle.recover()
+        except StartupError:
+            app_engine.dispose()
+            query_engine.dispose()
+            raise
+        except Exception as error:
+            app_state.release_control()
+            app_engine.dispose()
+            query_engine.dispose()
+            raise StartupError(f"cannot recover applications: {type(error).__name__}") from None
         if recovered:
             _logger.warning("stopped applications left running: %s", ", ".join(recovered))
         capabilities = (*capabilities, *INFERENCE_CAPABILITIES)
@@ -334,5 +360,6 @@ def build_real_gateway(
         policy_engine=engine,
         clock=clock,
         lifecycle=lifecycle,
+        app_state=app_state,
         job_retention=timedelta(hours=settings.job_payload_retention_hours),
     )

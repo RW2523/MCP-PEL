@@ -234,12 +234,25 @@ _STILL_VALID = text(
     """
     SELECT 1
     FROM pel.grants AS g
-    JOIN pel.users AS u ON u.id = g.user_id AND u.active
-    JOIN pel.clients AS c ON c.client_id = :client_id AND c.revoked_at IS NULL AND c.enrolled
+    JOIN pel.users AS u ON u.id = g.user_id AND u.active AND u.tenant_id = :tenant_id
+    JOIN pel.tenants AS t ON t.id = u.tenant_id AND t.active
+    JOIN pel.clients AS c ON c.client_id = :client_id AND c.tenant_id = :tenant_id
+        AND c.revoked_at IS NULL AND c.enrolled
     WHERE g.id = :grant_id AND g.user_id = :user_id AND g.revoked_at IS NULL
+      AND (g.client_id IS NULL OR g.client_id = :client_id)
       AND g.issued_at <= :now AND g.expires_at > :now
+      AND (
+          CAST(:agent_id AS text) IS NULL
+          OR EXISTS (
+              SELECT 1 FROM pel.agents AS a
+              WHERE a.agent_id = CAST(:agent_id AS text) AND a.client_id = :client_id
+                AND a.active
+          )
+      )
     """
 )
+"""Re-checked inside the release transaction: the grant, its user, tenant, device binding and
+(for an agent) the agent must all still be valid now."""
 _BUDGET = text(
     "SELECT count(*) FROM pel.disclosure_events "
     "WHERE grant_id = :grant_id AND user_id = :user_id AND resource_id = :resource"
@@ -275,6 +288,8 @@ class _PostgresTx:
                 "grant_id": ctx.grant_id,
                 "user_id": ctx.user_id,
                 "client_id": ctx.client_id,
+                "tenant_id": ctx.tenant_id,
+                "agent_id": ctx.agent_id,
                 "now": now,
             },
         ).first()

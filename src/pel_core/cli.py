@@ -21,6 +21,7 @@ from pel_core.audit.postgres import read_chain
 from pel_core.clock import utc_now
 from pel_core.db.engine import make_engine
 from pel_core.receipts import SignedReceipt, generate_key_file, load_public_key, verify_receipt
+from pel_core.secrets import check_owner_only
 from pel_core.settings import Settings
 from pel_core.synthetic import CANARY_MARK, TENANT_A, TENANT_B, generate
 
@@ -161,7 +162,9 @@ def seed_registry(engine: Engine, identities: dict[str, Any], *, grant_minutes: 
 
 
 def cmd_seed_dev_registry(settings: Settings, args: argparse.Namespace) -> int:
-    identities = json.loads((settings.secrets_dir / DEV_IDENTITIES).read_text())
+    identity_file = settings.secrets_dir / DEV_IDENTITIES
+    check_owner_only(identity_file)
+    identities = json.loads(identity_file.read_text())
     if identities["issuer"].rstrip("/") != str(settings.issuer_url).rstrip("/"):
         print("refusing: identities were created for a different issuer", file=sys.stderr)
         return 1

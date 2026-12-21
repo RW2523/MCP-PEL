@@ -90,7 +90,12 @@ def build_mcp_server(service: GatewayService, resolver: IdentityResolver) -> Ser
     async def on_list_tools(
         ctx: ServerRequestContext[Any], params: types.PaginatedRequestParams | None
     ) -> types.ListToolsResult:
-        context = await anyio.to_thread.run_sync(resolve, ctx)
+        try:
+            context = await anyio.to_thread.run_sync(resolve, ctx)
+        except Exception as error:
+            # Fail closed: an identity lookup that errors shows nothing.
+            _logger.error("identity lookup failed: %s", type(error).__name__)
+            context = None
         visible = await anyio.to_thread.run_sync(service.visible_capabilities, context)
         return types.ListToolsResult(tools=[_to_tool(definition) for definition in visible])
 

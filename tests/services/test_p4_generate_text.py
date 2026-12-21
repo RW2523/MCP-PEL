@@ -228,3 +228,59 @@ def test_one_start_reserved_memory_released_on_close_and_prompt_kept_out_of_audi
             )
         ).scalar_one()
     assert still == 0
+
+
+def test_long_prompts_up_to_the_advertised_limit_are_accepted(
+    live_inference: LiveReal, tokens: Tokens, fake: FakeOllama
+) -> None:
+    """Audit fix: a general 2 KB argument cap used to reject prompts far below 16,000."""
+    token = tokens.password("pel-test-runner", "analyst-a")
+    for prompt in ("a" * 16_000, "\u00e9\u4e2d" * 8_000):
+        out = live_inference.call(token, "generate_text", {"prompt": prompt})
+        assert out.get("isError") is not True, out
+        assert fake.chats[-1]["messages"][0]["content"] == prompt
+
+
+def test_revoking_the_grant_stops_a_generation_in_flight(
+    live_inference: LiveReal,
+    tokens: Tokens,
+    fake: FakeOllama,
+    migrator: Engine,
+    app_engine: Engine,
+) -> None:
+    from pel_core.cli import revoke_grant
+    from tests.services.conftest import new_grant
+
+    grant = new_grant(migrator, "user-analyst-a")
+    token = tokens.password("pel-test-runner", "analyst-a")
+    try:
+        fake.hold.clear()
+        job_id = live_inference.call(token, "generate_text", {"prompt": PROMPT, "wait_seconds": 0})[
+            "structuredContent"
+        ]["job_id"]
+        deadline = time.monotonic() + 10
+        while not fake.chats:
+            assert time.monotonic() < deadline
+            time.sleep(0.05)
+        assert revoke_grant(migrator, grant)
+        time.sleep(7)  # the worker re-checks authorization every 5 s
+        fake.hold.set()
+        deadline = time.monotonic() + 20
+        while True:
+            state = live_inference.call(token, "get_job_status", {"job_id": job_id})[
+                "structuredContent"
+            ]["state"]
+            if state in {"failed", "succeeded", "canceled"}:
+                break
+            assert time.monotonic() < deadline
+            time.sleep(0.1)
+        assert state == "failed"
+        with app_engine.connect() as db:
+            row = db.execute(
+                text("SELECT error_code, result FROM pel.jobs WHERE id = :j"), {"j": job_id}
+            ).one()
+        assert row.error_code == "not_authorized"
+        assert row.result is None  # the generated text is discarded
+    finally:
+        fake.hold.set()
+        new_grant(migrator, "user-analyst-a")

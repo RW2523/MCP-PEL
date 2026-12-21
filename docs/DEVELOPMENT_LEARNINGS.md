@@ -132,3 +132,18 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   to see.
 - An opt-in device test is not enough cover for a control: add a default-suite test too, or a
   mutation check will miss it.
+
+## Audit (2026-12-21)
+
+- A general guard placed before a specific one silently caps it: `generate_text` advertised
+  16,000 characters but a 2 KB argument cap ran first. Test every advertised limit at its edge,
+  not just "too big is refused".
+- Revocation must reach running work: check per attempt *and* periodically during it, fail closed
+  when the check itself errors, and discard results produced after authorization ended.
+- Update state in memory before writing it out, so a failed write never leaves a process unable
+  to leave a state.
+- A Docker bridge with `enable_ip_masquerade=false` keeps published loopback ports and
+  container-to-container traffic but removes the internet route; `internal: true` would also
+  remove the published ports.
+- Independent readers find what the author's tests do not; give them the code, not the author's
+  conclusions.

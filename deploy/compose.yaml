@@ -102,3 +102,7 @@ services:
 networks:
   backend:
     name: mcp-pel-backend
+    # No outbound route: neither service needs the internet. Published loopback ports still
+    # work (inbound), and the two services still reach each other on this bridge.
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"

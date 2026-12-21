@@ -18,6 +18,7 @@ import pytest
 from mcp import Client
 from mcp.shared.exceptions import MCPError
 
+from pel_core.gateway.app import MAX_REQUEST_BODY_BYTES
 from pel_core.identity.dev import DEV_PRINCIPALS
 from pel_core.registry.builtin import COMPUTE_PRIVATELY
 from pel_core.schemas.errors import SAFE_MESSAGES, ErrorCode
@@ -321,7 +322,7 @@ def test_requests_for_another_host_or_origin_are_refused(live: LiveGateway) -> N
 
 def test_oversized_and_malformed_bodies_are_refused(live: LiveGateway) -> None:
     token = live.token("analyst")
-    assert live.post(b"x" * 70_000, token=token).status_code == 413
+    assert live.post(b"x" * (MAX_REQUEST_BODY_BYTES + 1), token=token).status_code == 413
     assert live.post("{not json", token=token).status_code == 400
     oversized_arguments = call_body("compute_privately", {**args(), "pad": "x" * 4000})
     reply = live.post(oversized_arguments, token=token).json()

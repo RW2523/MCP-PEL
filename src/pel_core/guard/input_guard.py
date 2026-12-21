@@ -23,9 +23,14 @@ def _reject() -> PelError:
 
 
 def parse_arguments[ModelT: Contract](
-    model: type[ModelT], arguments: Mapping[str, object] | None
+    model: type[ModelT],
+    arguments: Mapping[str, object] | None,
+    *,
+    max_bytes: int = MAX_ARGUMENT_BYTES,
 ) -> ModelT:
-    """Parse ``arguments`` into ``model`` or raise INVALID_SCHEMA."""
+    """Parse ``arguments`` into ``model`` or raise INVALID_SCHEMA. ``max_bytes`` bounds the
+    JSON encoding (non-ASCII escaped, so up to 6 bytes a character); capabilities that take
+    free text raise it to cover their own schema's limits."""
     raw = {} if arguments is None else arguments
     if not isinstance(raw, Mapping):
         raise _reject()
@@ -33,7 +38,7 @@ def parse_arguments[ModelT: Contract](
         encoded = json.dumps(raw, allow_nan=False)
     except (TypeError, ValueError):
         raise _reject() from None
-    if len(encoded.encode("utf-8")) > MAX_ARGUMENT_BYTES:
+    if len(encoded.encode("utf-8")) > max_bytes:
         raise _reject()
     try:
         return model.model_validate(dict(raw))

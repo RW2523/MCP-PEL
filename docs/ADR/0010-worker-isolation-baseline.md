@@ -55,6 +55,11 @@ tests of the job store.
 - **Linux aarch64 only.** Anywhere else, confinement refuses and the job does not run.
 - Kernel vulnerabilities are out of scope (THREAT_MODEL.md).
 
+## Amendment (audit, 2026-12-21)
+
+The runner drains the child's output while it runs (output over the 64 KiB pipe buffer used to
+block the child until the timeout). Still open: no process-count cap or cgroup (deferred to P6).
+
 ## Consequences
 
 Every new job capability needs a handler registered in the executor and must work with no network

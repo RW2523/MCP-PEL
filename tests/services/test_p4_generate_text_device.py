@@ -75,7 +75,10 @@ def test_a_new_gateway_stops_the_container_a_crashed_one_left(
     assert crashed.lifecycle is not None
     crashed.lifecycle.release(crashed.lifecycle.ensure_ready("ollama", "device-test"))
     assert running()
-    # The gateway process dies here: no close(), so nothing stops the container.
+    # The gateway process dies here: no close(), so nothing stops the container. Its database
+    # sessions end with the process, which releases the one-controller lock.
+    assert crashed.app_state is not None
+    crashed.app_state.release_control()
     crashed.app_engine.dispose()
     crashed.query_engine.dispose()
 

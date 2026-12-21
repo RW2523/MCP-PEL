@@ -1,9 +1,9 @@
 """Metadata-only decision log.
 
 An audit event says who asked for what and how it was decided. It has no field
-that could hold arguments, results, prompts or tokens. In P1 events go to an
-in-memory buffer and to the ``pel.audit`` logger as JSON lines; P2 makes the
-log durable and tamper-evident (ADR-0007).
+that could hold arguments, results, prompts or tokens. This in-memory log serves test
+mode (events also go to the ``pel.audit`` logger as JSON lines); real mode uses the
+durable, hash-chained ``PostgresAuditLog`` (ADR-0007).
 """
 
 from __future__ import annotations

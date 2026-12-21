@@ -51,7 +51,7 @@ SUBMIT_MOCK_TASK = CapabilityDefinition(
         ["duration_ms", "value"],
     ),
     output_schema=_STATUS,
-    side_effect=SideEffectClass.NONE,
+    side_effect=SideEffectClass.PRIVATE_WRITE,
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
 
@@ -71,7 +71,7 @@ CANCEL_JOB = CapabilityDefinition(
     description="Cancel one of your jobs. Queued jobs stop at once; running jobs are asked to.",
     input_schema=_JOB_REF,
     output_schema=_STATUS,
-    side_effect=SideEffectClass.NONE,
+    side_effect=SideEffectClass.PRIVATE_WRITE,
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
 
@@ -119,7 +119,7 @@ GENERATE_TEXT = CapabilityDefinition(
         },
         ["job_id", "state", "attempts"],
     ),
-    side_effect=SideEffectClass.NONE,
+    side_effect=SideEffectClass.PRIVATE_WRITE,
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
 """Registered only when local inference is enabled (P4.2)."""

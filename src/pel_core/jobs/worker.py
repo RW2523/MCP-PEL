@@ -72,6 +72,9 @@ class Worker:
     resource_wait: timedelta = timedelta(seconds=5)
     sandbox: SandboxRunner | None = None
     """When set, handlers run in the isolated executor (P3.7) instead of in this process."""
+    reauthorize_every: float = 5.0
+    """While a job runs, its owner and policy are re-checked this often (seconds). Revocation,
+    expiry or a policy change stops the job and discards its result."""
     granted_handlers: Mapping[str, GrantedHandler] = field(default_factory=dict)
     """Adapter-backed handlers. They run in this process (they only call loopback adapters
     through typed operations) and receive the verified grant."""
@@ -119,10 +122,26 @@ class Worker:
         cancel = threading.Event()
         lost = threading.Event()
         stop = threading.Event()
+        revoked = threading.Event()
+        last_check = [time.monotonic()]
+
+        def still_authorized() -> bool:
+            if time.monotonic() - last_check[0] < self.reauthorize_every:
+                return True
+            last_check[0] = time.monotonic()
+            try:
+                return self.verifier.verify(self.issuer.issue(job, self.lease), job)
+            except Exception as error:
+                # Fail closed: an authorization check that cannot run stops the job.
+                _logger.warning("reauthorization failed: %s", type(error).__name__)
+                return False
 
         def beat() -> None:
             while not stop.wait(self.heartbeat_every):
                 try:
+                    if not still_authorized():
+                        revoked.set()
+                        cancel.set()
                     if self.store.heartbeat(job, self.worker_id, self.lease):
                         cancel.set()
                     if reservation is not None and self.resources is not None:
@@ -175,6 +194,10 @@ class Worker:
         finally:
             stop.set()
             thread.join(timeout=5)
+        if revoked.is_set():
+            # Authorization ended while it ran: whatever it produced is discarded.
+            deferred = None
+            outcome, payload, error = JobState.FAILED, None, "not_authorized"
         if lost.is_set():
             return None  # someone else owns it now; reporting would be refused anyway
         try:

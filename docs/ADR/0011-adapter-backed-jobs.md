@@ -36,6 +36,19 @@ single call.
 7. **Off by default.** `PEL_ENABLE_LOCAL_INFERENCE=true` registers the capability. When it is
    off, the tool is neither listed nor callable.
 
+## Amendment (audit, 2026-12-21)
+
+- **Revocation reaches running work.** While any job runs, the worker re-checks its owner and
+  policy every 5 s (`reauthorize_every`). A failed or erroring check stops the job, which ends
+  `not_authorized` with its result discarded. Cancellation of a generation takes effect at the
+  next token.
+- **One controller.** The gateway that manages applications holds a PostgreSQL session advisory
+  lock for its lifetime; a second one refuses to start. A crashed process's session ends, which
+  releases the lock.
+- **Housekeeping runs in its own thread**, so a long job never delays reservation renewal; a
+  lapsed reservation is taken again.
+- Job-creating tools are `private_write`, not read-only.
+
 ## Consequences
 
 - The caller's prompt and the generated text are stored in the job row in PostgreSQL on the

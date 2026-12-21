@@ -1,4 +1,4 @@
-"""Run the test-mode gateway on loopback: ``python -m pel_core.gateway``.
+"""Run the gateway on loopback: ``python -m pel_core.gateway`` (test or real mode).
 
 Test mode serves the in-memory slice with test identities. Real mode serves the same
 capabilities through Keycloak tokens, the PostgreSQL registry, ledger and audit log, and signed

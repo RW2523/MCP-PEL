@@ -13,6 +13,7 @@ their memory. One gateway process controls the applications at a time.
 
 from __future__ import annotations
 
+import logging
 import secrets
 import threading
 from collections.abc import Mapping
@@ -29,6 +30,7 @@ from pel_core.resources import Reservation, ResourceLedger
 if TYPE_CHECKING:
     from pel_core.adapters.state_store import AppStateStore
 
+_logger = logging.getLogger("pel.lifecycle")
 APP_RESERVATION = timedelta(minutes=10)
 """Reservation lifetime for a running application; renewed while it runs."""
 
@@ -139,9 +141,12 @@ class LifecycleManager:
 
     def _move(self, app: _App, target: AppState, reason: str | None = None) -> None:
         check_app_transition(app.state, target)
-        self._persist(app, app.state, target, reason or f"to_{target.value}")
-        app.history.append((app.state, target))
+        source = app.state
+        # Memory first: if the write below fails, this process still knows the truth about the
+        # instance (a failed write must never leave it in a state it cannot leave).
+        app.history.append((source, target))
         app.state = target
+        self._persist(app, source, target, reason or f"to_{target.value}")
 
     def _persist(self, app: _App, source: AppState | None, target: AppState, reason: str) -> None:
         if self._store is None:
@@ -257,11 +262,12 @@ class LifecycleManager:
         now = self._clock()
         for app_id, app in self._apps.items():
             with app.lock:
-                if app.state is not AppState.READY or app.leases:
+                if app.leases or app.state not in (AppState.READY, AppState.UNHEALTHY):
                     continue
                 idle = timedelta(seconds=app.adapter.manifest().lifecycle.idle_timeout_seconds)
-                if app.last_used is not None and now - app.last_used < idle:
-                    continue
+                recent = app.last_used is not None and now - app.last_used < idle
+                if app.state is AppState.READY and recent:
+                    continue  # an unhealthy instance nobody holds is stopped at once
                 self._move(app, AppState.STOPPING)
                 try:
                     app.adapter.stop()
@@ -299,10 +305,18 @@ class LifecycleManager:
         """Keep running applications' reservations alive (call periodically)."""
         if self._resources is None:
             return
-        for app in self._apps.values():
+        for app_id, app in self._apps.items():
             with app.lock:
-                if app.reservation is not None:
-                    self._resources.renew(app.reservation, APP_RESERVATION)
+                if app.reservation is None or self._resources.renew(
+                    app.reservation, APP_RESERVATION
+                ):
+                    continue
+                # The reservation lapsed while the application kept running: account for it
+                # again so admission does not over-commit memory.
+                need = max(1, int(app.adapter.manifest().resources.peak_memory_gib * 1024))
+                app.reservation = self._resources.reserve("app", app_id, need, APP_RESERVATION)
+                if app.reservation is None:
+                    _logger.warning("could not re-reserve memory for %s", app_id)
 
     @staticmethod
     def _stop_quietly(app: _App) -> None:

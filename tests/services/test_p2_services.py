@@ -636,3 +636,62 @@ def test_real_mode_process_starts_serves_and_stops(
     assert "real mode" in text_log
     assert "pv-" in text_log
     assert find_leaks(text_log, generate()) == []
+
+
+@pytest.mark.parametrize("change", ["grant_bound_to_another_device", "tenant_deactivated"])
+def test_registry_changes_during_the_computation_block_the_release(
+    change: str,
+    tokens: Tokens,
+    resolve: Any,
+    migrator: Engine,
+    app_engine: Engine,
+    query_engine: Engine,
+) -> None:
+    """Audit fix: the release re-check covers the grant's device binding and the tenant."""
+    from pel_core.receipts import ReceiptSigner
+
+    grant = new_grant(migrator, "user-analyst-a")
+    ctx = resolve(tokens.password("pel-test-runner", "analyst-a"))
+    inner = PostgresFinanceStore(query_engine)
+    statements = {
+        "grant_bound_to_another_device": (
+            "UPDATE pel.grants SET client_id = 'pel-unenrolled' WHERE id = :g",
+            "UPDATE pel.grants SET client_id = NULL WHERE id = :g",
+        ),
+        "tenant_deactivated": (
+            "UPDATE pel.tenants SET active = false WHERE id = 'tenant-synth-a'",
+            "UPDATE pel.tenants SET active = true WHERE id = 'tenant-synth-a'",
+        ),
+    }
+    apply, restore = statements[change]
+
+    class ChangingStore:
+        adapter_id = inner.adapter_id
+
+        def aggregate(self, **kwargs: Any) -> Any:
+            result = inner.aggregate(**kwargs)
+            with migrator.begin() as db:
+                db.execute(text(apply), {"g": grant})
+            return result
+
+    service = _service(
+        app_engine,
+        query_engine,
+        load_policy_set(POLICY_DIR),
+        ReceiptSigner.ephemeral(),
+        ChangingStore(),
+    )
+    try:
+        with pytest.raises(PelError) as caught:
+            service.call(ctx, "compute_privately", args())
+        assert caught.value.reason is ReasonCode.GRANT_NO_LONGER_VALID
+        with migrator.connect() as db:
+            released = db.execute(
+                text("SELECT count(*) FROM pel.disclosure_events WHERE grant_id = :g"),
+                {"g": grant},
+            ).scalar_one()
+        assert released == 0
+    finally:
+        with migrator.begin() as db:
+            db.execute(text(restore), {"g": grant})
+        new_grant(migrator, "user-analyst-a")

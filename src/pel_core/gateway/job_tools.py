@@ -44,6 +44,10 @@ class MockTaskRequest(Contract):
     idempotency_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")] | None = None
 
 
+GENERATE_TEXT_ARGUMENT_BYTES = 100_000
+"""16,000 characters escaped at up to 6 bytes each, plus the other fields."""
+
+
 class GenerateTextRequest(Contract):
     prompt: Annotated[str, Field(min_length=1, max_length=16_000)]
     max_tokens: Annotated[int, Field(ge=1, le=2048)] = 512
@@ -91,7 +95,9 @@ class JobTools:
 
     def generate_text(self, ctx: TrustedContext, arguments: Any) -> Payload:
         """Queue a generation job, then wait briefly for it. The model is fixed server-side."""
-        request = parse_arguments(GenerateTextRequest, arguments)
+        request = parse_arguments(
+            GenerateTextRequest, arguments, max_bytes=GENERATE_TEXT_ARGUMENT_BYTES
+        )
         try:
             job = self.store.submit(
                 ctx,

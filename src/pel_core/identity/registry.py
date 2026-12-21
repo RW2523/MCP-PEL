@@ -68,6 +68,7 @@ _GRANT_BY_ID = text(
     SELECT id, purpose, expires_at
     FROM pel.grants
     WHERE id = :grant_id AND user_id = :user_id
+      AND (client_id IS NULL OR client_id = :client_id)
       AND revoked_at IS NULL AND issued_at <= :now AND expires_at > :now
     """
 )
@@ -189,7 +190,7 @@ class RegistryIdentityResolver:
                     "sponsor_roles": sponsor_roles,
                 }
             query, grant_params = (
-                (_GRANT_BY_ID, {"grant_id": grant_id})
+                (_GRANT_BY_ID, {"grant_id": grant_id, "client_id": client_id})
                 if grant_id is not None
                 else (_GRANT, {"client_id": client_id})
             )

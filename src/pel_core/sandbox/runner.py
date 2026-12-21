@@ -16,6 +16,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -118,6 +119,21 @@ class SandboxRunner:
             process.stdin.close()
         except BrokenPipeError:
             pass
+        # Drain stdout while the child runs: a child writing more than the pipe buffer
+        # (64 KiB) would otherwise block until the timeout. Bytes past the limit are read and
+        # dropped so the child never blocks.
+        received: list[bytes] = []
+        total = [0]
+        stdout = process.stdout
+
+        def drain() -> None:
+            while chunk := stdout.read(65536):
+                if total[0] <= MAX_OUTPUT_BYTES:
+                    received.append(chunk)
+                total[0] += len(chunk)
+
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
         deadline = time.monotonic() + self.timeout_seconds
         while process.poll() is None:
             if should_cancel():
@@ -127,8 +143,9 @@ class SandboxRunner:
                 os.killpg(process.pid, signal.SIGKILL)
                 raise SandboxFailed("timeout")
             time.sleep(0.02)
-        output = process.stdout.read(MAX_OUTPUT_BYTES + 1)
-        if len(output) > MAX_OUTPUT_BYTES:
+        reader.join(timeout=5)
+        output = b"".join(received)
+        if total[0] > MAX_OUTPUT_BYTES or reader.is_alive():
             raise SandboxFailed("output_too_large")
         try:
             document = json.loads(output)

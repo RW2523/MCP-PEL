@@ -189,7 +189,7 @@ class PostgresJobStore:
                 created_at=now,
                 updated_at=now,
             )
-            .on_conflict_do_nothing(index_elements=["tenant_id", "user_id", "idempotency_key"])
+            .on_conflict_do_nothing(constraint="jobs_owner_idempotency_key_key")
             .returning(*_SELECTED)
         )
         with self._engine.begin() as db:
@@ -210,6 +210,7 @@ class PostgresJobStore:
                     select(*_SELECTED).where(
                         jobs.c.tenant_id == ctx.tenant_id,
                         jobs.c.user_id == ctx.user_id,
+                        jobs.c.agent_id.is_not_distinct_from(ctx.agent_id),
                         jobs.c.idempotency_key == key,
                     )
                 )

@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from sqlalchemy import Engine, insert, select
+from sqlalchemy import Connection, Engine, insert, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from pel_core.adapters.lifecycle import AppState
@@ -42,10 +42,32 @@ class AppStateStore(Protocol):
     ) -> None: ...
 
 
+_CONTROLLER_LOCK = text("SELECT pg_try_advisory_lock(hashtextextended('mcp-pel/controller', 6))")
+
+
 class PostgresAppStateStore:
     def __init__(self, engine: Engine, clock: Clock) -> None:
         self._engine = engine
         self._clock = clock
+        self._control: Connection | None = None
+
+    def claim_control(self) -> bool:
+        """Become the one gateway that controls applications. Held by a database session for
+        this process's lifetime; a crashed process's session ends and releases it."""
+        if self._control is not None:
+            return True
+        connection = self._engine.connect()
+        if connection.execute(_CONTROLLER_LOCK).scalar_one():
+            connection.commit()
+            self._control = connection
+            return True
+        connection.close()
+        return False
+
+    def release_control(self) -> None:
+        if self._control is not None:
+            self._control.close()  # ends the session, which releases the lock
+            self._control = None
 
     def load(self, app_id: str) -> StoredApp | None:
         with self._engine.connect() as db:

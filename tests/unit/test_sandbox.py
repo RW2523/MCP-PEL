@@ -188,3 +188,23 @@ def test_the_production_runner_never_enables_the_probe() -> None:
     ).read_text()
     assert "probe=True" not in source
     assert "SandboxRunner(" in source
+
+
+def test_output_larger_than_the_pipe_buffer_is_read_while_the_job_runs(
+    issuer: GrantIssuer, tmp_path: Path
+) -> None:
+    """Audit fix: the runner used to read output only after exit, so anything over 64 KiB
+    blocked the child until the timeout."""
+    runner = SandboxRunner(tmp_path / "work", memory_mib=1024, timeout_seconds=10, probe=True)
+    started = time.monotonic()
+    probe = run(issuer, runner, job("sandbox_probe", pad_bytes=200_000))["probe"]
+    assert len(probe["pad"]) == 200_000
+    assert time.monotonic() - started < 8
+
+
+def test_output_over_the_limit_is_refused_not_timed_out(
+    issuer: GrantIssuer, tmp_path: Path
+) -> None:
+    runner = SandboxRunner(tmp_path / "work", memory_mib=1024, timeout_seconds=10, probe=True)
+    with pytest.raises(SandboxFailed, match="output_too_large"):
+        run(issuer, runner, job("sandbox_probe", pad_bytes=300_000))

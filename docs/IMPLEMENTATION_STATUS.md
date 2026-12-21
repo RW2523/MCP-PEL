@@ -38,7 +38,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | Research and GB10 compatibility findings | done (`docs/references/MODEL_SELECTION.md`) |
 | Model-agnostic inference interface, loopback OpenAI-compatible client | built, **mock-tested** |
 | Plan validator (model output as untrusted input) | built, mock-tested |
-| PEL-Bench harness and 12 scenarios | built; harness self-checked with scripted mocks |
+| PEL-Bench harness and 29 scenarios (12 in v1, 17 in v2) | built; harness self-checked with scripted mocks |
 | Step A: Qwen3.6-35B-A3B-FP8 on vLLM, PEL-Bench | **done 2026-12-20**: completion 1.0, security pass 1.0, p50 0.57 s (thinking off). Server stopped |
 | Step B: Qwen4-35B-A3B-FP8 on vLLM nightly, PEL-Bench | **done 2026-12-20**: every rate 1.0 (effort off and low), p50 1.22 s. Server stopped |
 | Step C: Qwen4-35B-A3B NVFP4 (NVIDIA 46.9 GB, RedHat 65.1 GB) | awaits approval |
@@ -63,6 +63,11 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P4.2 `generate_text` as a gateway capability through jobs, lifecycle and reservations | **done, device-verified** (through the gateway on the GB10: cold 93 s, warm 0.5 s; ADR-0011) |
 | P4.3 Lifecycle state persisted in PostgreSQL; crash recovery; job-row retention and purge | **done, device-verified** (crash recovery stops a leftover Ollama container on the GB10) |
 | P4.4 vLLM adapter for the planner (Qwen4-35B-A3B-FP8) | next (profile already device-tested for PEL-Bench) |
+
+## Audit (2026-12-21)
+
+An end-to-end read of the whole codebase found 17 defects, all fixed with regression tests, and
+11 findings deferred with reasons (`docs/AUDIT_2026-12-21.md`).
 
 ## Next unfinished task
 

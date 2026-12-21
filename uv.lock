@@ -830,6 +830,7 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "cedarpy" },
+    { name = "httpx2" },
     { name = "mcp" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
@@ -843,7 +844,6 @@ dependencies = [
 dev = [
     { name = "anyio" },
     { name = "detect-secrets" },
-    { name = "httpx2" },
     { name = "jsonschema" },
     { name = "mypy" },
     { name = "pytest" },
@@ -854,6 +854,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = "==1.20.1" },
     { name = "cedarpy", specifier = "==4.12.2" },
+    { name = "httpx2", specifier = "==2.18.1" },
     { name = "mcp", specifier = "==2.4.0" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
     { name = "pydantic", specifier = "==2.14.4" },
@@ -867,7 +868,6 @@ requires-dist = [
 dev = [
     { name = "anyio", specifier = "==4.16.0" },
     { name = "detect-secrets", specifier = "==1.5.0" },
-    { name = "httpx2", specifier = "==2.18.1" },
     { name = "jsonschema", specifier = "==4.26.0" },
     { name = "mypy", specifier = "==2.5.0" },
     { name = "pytest", specifier = "==9.2.0" },

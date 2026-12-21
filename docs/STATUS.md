@@ -180,6 +180,21 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
 
+## End-to-end audit fixes (2026-12-21)
+
+Full record: `docs/AUDIT_2026-12-21.md`. 17 defects fixed, each with a regression test; 11 findings
+deferred with a reason and a target phase.
+
+| Item | Evidence |
+|---|---|
+| Revocation, device rebinding and expiry now stop work already running (every 5 s; result discarded) | service tests, sandboxed job and generation in flight |
+| Idempotency keys scoped to the acting agent (migration 0006, applied, rolled back, re-applied) | service test |
+| Release re-check covers the grant's device binding, tenant and agent | service tests (2 cases, mid-computation) |
+| Cross-tenant job isolation over HTTP; wrong-tenant device refused with 401 | service test |
+| Backend containers have no outbound route: PostgreSQL container `</dev/tcp/1.1.1.1/443` **open before, blocked after**; Keycloak still reaches PostgreSQL; loopback ports still answer | manual check after recreating the two containers |
+| One gateway controls applications (database lock) | service test |
+| `generate_text` accepts its full 16,000-character prompt | service and offline tests |
+
 ## What P4.3 added (saved app state, crash recovery, job retention)
 
 | Item | Evidence (2026-12-20) |

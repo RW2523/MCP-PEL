@@ -313,3 +313,48 @@ def test_the_happy_path_still_runs(
     assert done is not None
     assert (done.state, done.result) == (JobState.SUCCEEDED, {"value": 77})
     assert calls == [done.id]
+
+
+def test_a_reauthorization_that_errors_mid_job_stops_it(
+    store: PostgresJobStore, app_engine: Engine, clock: ShiftClock
+) -> None:
+    """Audit fix: the in-flight re-check fails closed. An error while re-checking (here, the
+    registry becomes unreachable) ends the job as not_authorized and discards any result."""
+    real = issuer_for(app_engine, clock)
+
+    class BreaksAfterTheFirstGrant:
+        key_id = real.key_id
+        public_key = real.public_key
+        issued = 0
+
+        def issue(self, job: Job, lease: timedelta) -> Any:
+            self.issued += 1
+            if self.issued > 1:
+                raise RuntimeError("registry unavailable")
+            return real.issue(job, lease)
+
+    store.submit(
+        owner(),
+        CAP,
+        {"duration_ms": 3000, "value": 13},
+        side_effect="none",
+        idempotency_key=f"g-{secrets.token_hex(8)}",
+    )
+    issuer = BreaksAfterTheFirstGrant()
+    worker = Worker(
+        store,
+        "worker-g",
+        {CAP: mock_long_task},
+        issuer=issuer,  # type: ignore[arg-type]
+        verifier=GrantVerifier({real.key_id: real.public_key}, clock),
+        heartbeat_every=0.05,
+        reauthorize_every=0.2,
+    )
+    done = worker.run_once()
+    assert done is not None
+    assert (done.state, done.error_code, done.result) == (
+        JobState.FAILED,
+        "not_authorized",
+        None,
+    )
+    assert issuer.issued >= 2
