@@ -353,7 +353,12 @@ def main() -> int:
                 )
             }
         )
-        demo.say(f"- MCP-PEL's listeners right now: {', '.join(ours)} (loopback only)")
+        # Checked, not asserted (R29): every listener on these ports must be on 127.0.0.1.
+        exposed = [address for address in ours if not address.startswith("127.0.0.1:")]
+        verdict = "all on loopback" if not exposed else f"NOT LOOPBACK: {', '.join(exposed)}"
+        demo.say(f"- MCP-PEL's listeners right now: {', '.join(ours)} ({verdict})")
+        if exposed:
+            raise SystemExit("a listener is not on loopback; stopping the demonstration")
         out = demo.call(analyst, "get_job_result", {"job_id": "job-" + "0" * 32})
         demo.say(f"- Another person's or a missing job: `{out['structuredContent'].get('code')}`")
 

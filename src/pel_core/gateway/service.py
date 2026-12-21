@@ -434,9 +434,13 @@ class GatewayService:
         Metadata only, like every other audit event."""
         trace = _Trace()
         trace.capability = capability
-        error = (
-            PelError(error_code, ReasonCode.NO_MATCHING_POLICY) if error_code is not None else None
+        # A denial is a policy outcome; anything else is a failed step, not a policy answer (R26).
+        reason = (
+            ReasonCode.NO_MATCHING_POLICY
+            if error_code is ErrorCode.POLICY_DENIED
+            else ReasonCode.STEP_FAILED
         )
+        error = PelError(error_code, reason) if error_code is not None else None
         self._record("call", outcome, ctx, trace, error)
 
     def _record_quietly(

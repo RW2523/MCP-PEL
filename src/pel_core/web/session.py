@@ -29,6 +29,7 @@ from typing import Any, Protocol
 from urllib.parse import urlencode
 
 import httpx2
+import jwt
 
 from pel_core.identity.tokens import JwtVerifier, VerifiedToken
 from pel_core.schemas import TrustedContext
@@ -160,7 +161,33 @@ class SessionStore:
         if pending is None or self.monotonic() - pending.created > STATE_TTL_SECONDS:
             return None
         tokens = self.oidc.exchange(code, pending.verifier)
-        return None if tokens is None else self.open_session(tokens)
+        if tokens is None or not self._id_token_matches(tokens, pending.nonce):
+            return None
+        return self.open_session(tokens)
+
+    def _id_token_matches(self, tokens: dict[str, Any], nonce: str) -> bool:
+        """The ID token answers this sign-in (R22: the nonce was sent but never checked).
+
+        It came straight from the token endpoint over the loopback back channel to MCP-PEL's own
+        Keycloak, so, as OpenID Connect Core 3.1.3.7 allows, its signature is not re-checked
+        here; its nonce, audience and subject are. The session itself rests on the access token,
+        which ``open_session`` verifies fully."""
+        id_token, access = tokens.get("id_token"), tokens.get("access_token")
+        if not isinstance(id_token, str) or not isinstance(access, str):
+            return False
+        try:
+            claims = jwt.decode(id_token, options={"verify_signature": False})
+            subject = jwt.decode(access, options={"verify_signature": False}).get("sub")
+        except jwt.PyJWTError:
+            return False
+        audience = claims.get("aud")
+        audiences = audience if isinstance(audience, list) else [audience]
+        return (
+            isinstance(claims.get("nonce"), str)
+            and hmac.compare_digest(claims["nonce"], nonce)
+            and self.oidc.client_id in audiences
+            and claims.get("sub") == subject
+        )
 
     def open_session(self, tokens: dict[str, Any]) -> Session | None:
         """A session for tokens just obtained from the token endpoint, if they identify someone

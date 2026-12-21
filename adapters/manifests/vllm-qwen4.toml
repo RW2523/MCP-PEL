@@ -27,8 +27,13 @@ max_restarts = 2
 method = "GET"
 path = "/health"
 
+# The MCP tools this application serves (R16: registered tool names; a test keeps them so).
 [[capabilities]]
-name = "plan_request"
+name = "ask"
+operation = "llm.structured"
+
+[[capabilities]]
+name = "run_agent"
 operation = "llm.structured"
 
 [security]

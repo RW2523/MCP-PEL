@@ -285,8 +285,8 @@ ASK = CapabilityDefinition(
 
 _AGENT_LABELS = ["L0", "L1", "L2", "L3", "L4"]
 AGENT_STOPPED = ["finished", "turn_limit", "time_limit", "denial_limit", "not_releasable"]
-
 """How an agent job ended (P7)."""
+
 AGENT_RESULT: dict[str, Any] = _closed(
     {
         "profile": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$"},

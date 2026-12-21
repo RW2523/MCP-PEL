@@ -1,4 +1,4 @@
-"""The capabilities this gateway can expose in P1, authored and pinned here.
+"""The built-in capabilities (list, aggregate, yes/no comparison), authored and pinned here.
 
 The published JSON Schemas are written by hand so they stay flat and readable
 for MCP hosts. A test asserts that they accept exactly what the typed input

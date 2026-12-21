@@ -192,6 +192,12 @@ def test_finished_job_payloads_are_erased_after_retention(
     expired = live_real.call(token, "get_job_result", {"job_id": done})
     assert expired["isError"] is True
     assert expired["structuredContent"]["code"] == "RESULT_EXPIRED"
+    with app_engine.connect() as db:  # R26: audited as an unavailable result, not a denial
+        reason = db.execute(text(
+            "SELECT body_canonical::jsonb ->> 'reason' FROM pel.audit_events "
+            "WHERE body_canonical::jsonb ->> 'capability' = 'get_job_result' "
+            "ORDER BY seq DESC LIMIT 1")).scalar_one()  # fmt: skip
+    assert reason == "result_unavailable"
     assert wait_state(live_real, token, done, {"succeeded"}) == "succeeded"
     with app_engine.connect() as db:
         rows = {

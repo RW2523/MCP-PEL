@@ -27,12 +27,26 @@ max_restarts = 2
 method = "GET"
 path = "/api/version"
 
+# The MCP tools this application serves, and the operation each one uses (R16: these are now
+# registered tool names; a test keeps them so).
 [[capabilities]]
 name = "generate_text"
 operation = "ollama.chat"
 
 [[capabilities]]
-name = "generate_embeddings"
+name = "analyze_image"
+operation = "ollama.chat"
+
+[[capabilities]]
+name = "answer_from_documents"
+operation = "ollama.chat"
+
+[[capabilities]]
+name = "index_document"
+operation = "ollama.embed"
+
+[[capabilities]]
+name = "search_documents"
 operation = "ollama.embed"
 
 [security]

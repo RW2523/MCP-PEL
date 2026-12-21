@@ -16,10 +16,11 @@ import base64
 import secrets
 import shutil
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from pel_core.gateway.app import build_real_gateway
 from pel_core.jobs import PostgresJobStore
@@ -139,3 +140,20 @@ def test_every_write_capability_is_covered_by_the_write_permit() -> None:
     writes |= {"run_workflow", "run_agent"}  # built from templates and profiles at start-up
     assert writes & executable <= writable, sorted((writes & executable) - writable)
     assert writable <= writes, sorted(writable - writes)  # and nothing read-only is called a write
+
+
+def test_a_release_audit_row_carries_its_events_own_time(
+    live_real: LiveReal, tokens: Tokens, app_engine: Engine
+) -> None:
+    """Stabilization R27: the release path stored the committer's clock in the row's ``at``
+    while the chained, signed body held the event's own time."""
+    analyst = tokens.password("pel-test-runner", "analyst-a")
+    released = live_real.call(analyst, "compute_privately", {
+        "resource": "finance_db", "operation": "count",
+        "parameters": {"field": "salary_usd", "department": "engineering"}})  # fmt: skip
+    receipt = released["structuredContent"]["release"]["receipt_id"]
+    with app_engine.connect() as db:
+        row = db.execute(text(
+            "SELECT at, body_canonical::jsonb ->> 'at' AS body_at FROM pel.audit_events "
+            "WHERE body_canonical::jsonb ->> 'receipt_id' = :r"), {"r": receipt}).one()  # fmt: skip
+    assert row.at == datetime.fromisoformat(row.body_at.replace("Z", "+00:00"))

@@ -10,7 +10,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-from tests.unit.test_agent_runner import GRANT, Sandbox, act, agent_job, build
+from tests.unit.test_agent_runner import Sandbox, act, agent_job, build
+from tests.unit.test_workflow_engine import GRANT
 
 
 class TimedSandbox(Sandbox):

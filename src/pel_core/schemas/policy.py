@@ -53,6 +53,10 @@ class ReasonCode(StrEnum):
     QUOTA_EXCEEDED = "quota_exceeded"
     APPROVAL_PENDING = "approval_pending"
     APPROVAL_DENIED = "approval_denied"
+    STEP_FAILED = "step_failed"
+    """A workflow or agent step's application failed or was unavailable (not a denial)."""
+    RESULT_UNAVAILABLE = "result_unavailable"
+    """A job result asked for before it exists or after it was erased (not a denial)."""
 
 
 class Obligation(StrEnum):

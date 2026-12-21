@@ -232,6 +232,7 @@ class RealGateway:
     work_dir: Path = field(default_factory=lambda: Path.home() / ".local/share/mcp-pel/work")
     """Owner-only parent of per-job sandbox work directories (P3.7)."""
     lifecycle: LifecycleManager | None = None
+    """Applications behind adapter-backed capabilities (P4.2); None when inference is off."""
     app_state: PostgresAppStateStore | None = None
     artifacts: ArtifactStore | None = None
     documents: DocumentRegistry | None = None
@@ -240,7 +241,7 @@ class RealGateway:
     agents: Mapping[str, AgentProfile] = field(default_factory=dict)
     sandbox: AgentSandbox | None = None
     viewer: Viewer | None = None
-    """Applications behind adapter-backed capabilities (P4.2); None when inference is off."""
+    """The managed viewer (P8), mounted at /viewer when ``PEL_ENABLE_VIEWER`` is on."""
     housekeeping_seconds: float = 30.0
     job_retention: timedelta = timedelta(hours=24)
     worker_count: int = 2

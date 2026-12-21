@@ -85,6 +85,7 @@ class _Tx(Protocol):
         receipt: Any,
         now: datetime,
         audit_row: tuple[str, str, str, str],
+        audit_at: datetime | None = None,
     ) -> None: ...
 
 
@@ -161,6 +162,7 @@ def _commit(
         receipt,
         now,
         (event.event_id, event_canonical, audit_head, chain_hash(audit_head, event_canonical)),
+        audit_at=event.at,
     )
     return released, event
 
@@ -229,6 +231,7 @@ class MemoryReleaseCommitter:
                 receipt: Any,
                 now: datetime,
                 audit_row: tuple[str, str, str, str],
+                audit_at: datetime | None = None,
             ) -> None:
                 staged.append((disclosure, now, receipt, audit_row[3]))
 
@@ -349,6 +352,7 @@ class _PostgresTx:
         receipt: Any,
         now: datetime,
         audit_row: tuple[str, str, str, str],
+        audit_at: datetime | None = None,
     ) -> None:
         ctx = disclosure.ctx
         self.db.execute(
@@ -384,7 +388,14 @@ class _PostgresTx:
         event_id, body, prev_hash, hash_ = audit_row
         self.db.execute(
             INSERT_AUDIT,
-            {"event_id": event_id, "at": now, "body": body, "prev_hash": prev_hash, "hash": hash_},
+            # The row's time is the event's own, the one inside the chained body (R27).
+            {
+                "event_id": event_id,
+                "at": audit_at or now,
+                "body": body,
+                "prev_hash": prev_hash,
+                "hash": hash_,
+            },
         )
 
 

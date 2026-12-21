@@ -72,6 +72,11 @@ def live_images(real_settings: Settings, tmp_path: Path) -> Iterator[LiveReal]:
     )
     monkey = pytest.MonkeyPatch()
     monkey.setattr("pel_core.adapters.comfyui.CHECKPOINT_BYTES", 0)
+    # The checkpoint is checked by SHA-256 too (R21): this stand-in is the empty file's digest.
+    monkey.setattr(
+        "pel_core.adapters.comfyui.CHECKPOINT_SHA256",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",  # pragma: allowlist secret
+    )
     try:
         yield from serve(
             build_real_gateway(real_settings, adapters={"comfyui": adapter}), real_settings

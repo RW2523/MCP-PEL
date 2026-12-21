@@ -453,11 +453,11 @@ class JobTools:
         if job is None:
             raise _not_yours()
         if job.purged_at is not None:
-            raise PelError(ErrorCode.RESULT_EXPIRED, ReasonCode.NO_MATCHING_POLICY)
+            raise PelError(ErrorCode.RESULT_EXPIRED, ReasonCode.RESULT_UNAVAILABLE)
         if job.state is not JobState.SUCCEEDED or job.result is None:
             raise PelError(
                 _UNFINISHED_RESULT.get(job.state, ErrorCode.INTERNAL_ERROR),
-                ReasonCode.NO_MATCHING_POLICY,
+                ReasonCode.RESULT_UNAVAILABLE,
             )
         return {
             "job_id": job.id,

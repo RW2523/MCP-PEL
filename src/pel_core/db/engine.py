@@ -3,6 +3,8 @@
 ``app``      the gateway's control plane: registry reads, ledger, receipts, audit.
 ``query``    may only execute the registered aggregate function.
 ``migrator`` schema migrations and synthetic fixture loading; never used by the gateway.
+``console``  the operator console (admin authority, P8): job metadata by column, app state,
+             reservations, audit; writes approval decisions and its own audit events only.
 """
 
 from __future__ import annotations

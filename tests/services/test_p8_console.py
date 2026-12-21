@@ -340,10 +340,10 @@ def test_the_audit_view_reads_only_new_rows_between_full_checks(
     server: ConsoleServer, identities: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Stabilization R24: the view used to read and verify the whole chain on every request."""
+    from pel_core.audit.postgres import read_chain as real
     from pel_core.console import app as console_app
 
     reads: list[int | None] = []
-    real = console_app.read_chain
 
     def spy(engine: Any, after_seq: int | None = None) -> Any:
         reads.append(after_seq)

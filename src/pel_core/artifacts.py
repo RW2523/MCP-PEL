@@ -13,8 +13,8 @@ artifact, its digest, label and expiry. Rules:
 - **Cleanup is explicit.** ``sweep`` removes expired artifacts, files without a record, and stale
   temporary files.
 
-This store grants nothing by itself: callers decide whether a read is permitted (policy denies
-artifact access in this phase; the managed viewer arrives in P8).
+This store grants nothing by itself: callers decide whether a read is permitted. Raw content is
+served only by the managed viewer, to its signed-in owner (P8, ``allow_artifact_access``).
 """
 
 from __future__ import annotations

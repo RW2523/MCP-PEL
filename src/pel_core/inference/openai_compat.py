@@ -1,8 +1,9 @@
 """An OpenAI-compatible chat endpoint (vLLM, SGLang, llama.cpp server, Ollama) on loopback.
 
-Status: mock-tested only. No model server has been started for MCP-PEL; starting one needs
-operator approval (CLAUDE.md). The base URL must be ``http://127.0.0.1:<port>/v1``: the planning
-model is a private backend, never a remote service, and strict-local mode has no fallback.
+Used by PEL-Bench against a model server the operator has started (Qwen4 and Qwen3.6 were run
+this way on this Spark, 2026-12-20). The gateway's planner reaches vLLM through the leased
+``VllmAdapter`` instead. The base URL must be ``http://127.0.0.1:<port>/v1``: the planning model
+is a private backend, never a remote service, and strict-local mode has no fallback.
 """
 
 from __future__ import annotations
