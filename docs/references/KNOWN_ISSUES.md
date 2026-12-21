@@ -244,3 +244,10 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   console processes would not share sessions.
 - **psql does not substitute variables inside `DO $$ … $$`**; `tools/stack_roles.py` generates
   the statement and runs it with `\gexec`.
+- **Fixed 2026-12-21 (Mac test): Keycloak advertised an `http://` token endpoint over the
+  tailnet.** With `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true`, Keycloak derived the token and keys
+  endpoints from each request, and `tailscale serve` forwards plain http. So Claude Code on the
+  Mac refused the token request ("Refusing to send credentials to non-https token endpoint").
+  `tools/tailnet_prepare.py` now writes `false`: every advertised endpoint is the https tailnet
+  name. MCP-PEL itself reaches Keycloak over loopback by fixed addresses and never reads its
+  discovery document.

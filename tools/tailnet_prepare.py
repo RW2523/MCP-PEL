@@ -71,7 +71,12 @@ def main() -> int:
     )
     _write(
         CONFIG / "stack.env",
-        f"KC_HOSTNAME=https://{name}:8443\nKC_HOSTNAME_BACKCHANNEL_DYNAMIC=true\n",
+        # Static back channel: every endpoint Keycloak advertises is the https tailnet name.
+        # Dynamic made it derive the token and keys endpoints from each request, and Tailscale
+        # serve forwards plain http, so MCP hosts were told an http token endpoint and (rightly)
+        # refused it (found in the Mac test, 2026-12-21). MCP-PEL itself never reads Keycloak's
+        # discovery: it reaches the token and keys endpoints over loopback by fixed addresses.
+        f"KC_HOSTNAME=https://{name}:8443\nKC_HOSTNAME_BACKCHANNEL_DYNAMIC=false\n",
     )
     print(f"prepared for https://{name}/mcp (issuer https://{name}:8443/realms/mcp-pel)")
     print(
