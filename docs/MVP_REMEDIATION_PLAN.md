@@ -96,6 +96,7 @@ Owner's list first (R01-R10), then the other findings.
 | R55 | Second read: two submits with one key at once could refuse the repeat at the job limit | Low | Fixed: same-key submits serialized; `test_stabilization_jobs.py` (fails 3/3 on the old code) |
 | R56 | Second read: dead code in template type checks, agent docstring, an empty-cohort lookup in the baselines | Low | Fixed |
 | R57 | Found on the GB10 after R53: the kernel kills the child at the memory cap, and the bootstrap reported exit 1 instead of 137 | Low | Fixed: a killed child is reported as 128 + signal; `test_stabilization_sandbox_output.py`; OpenShell device tests 9/9 |
+| R58 | Container image scan (Trivy, owner-approved): no fix exists yet for the critical findings in the planner and ComfyUI images; the Qwen3.6 fallback image has 80 fixable criticals and the Python sandbox image 37 fixable highs; PostgreSQL's 2 criticals are not reachable here | Medium | **Open**: refreshing pins needs image pulls (owner approval) and device re-tests; see `docs/IMAGE_SCAN.md` |
 | R36 | The cap of three yes/no answers per group counts per grant, not per tenant: two people, or a new grant, each get three more (blueprint 24: limits per policy unit, across identities) | Medium | **Fixed (owner chose per tenant)**: `_PREDICATES` counts by tenant; ADR-0016 amended; `test_p63_predicates.py::test_a_new_grant_does_not_reset_the_yes_no_cap` (fails on the old code) |
 | R37 | No encryption at rest on this Spark: the root filesystem (PostgreSQL data, artifacts, secrets, weights) is plain ext4; only backups are encrypted | High for sensitive data; none for synthetic | **Owner action** before any sensitive data: an encrypted volume for `~/.local/share/mcp-pel`, `~/.config/mcp-pel` and the database |
 
@@ -109,7 +110,7 @@ Owner's list first (R01-R10), then the other findings.
 | R33 | Alert an administrator on severe violations | **Partly done**: the console overview shows 24-hour releases and refusals by reason (`test_p8_console.py`); no push alert |
 | R34 | Local users on the Spark can call loopback model apps directly | **Documented assumption** (LIMITATIONS, THREAT_MODEL): run on a Spark whose local accounts are trusted. Only vLLM supports an API key, so a partial key was not added |
 | R35 | Console screens for applications, benchmarks and settings, and a workflow explorer | Read-only views built if time allows; otherwise recorded as missing |
-| R41 | Dependency vulnerability scan and container image scan | Owner approval for an outside service or a scanner download |
+| R41 | Dependency and container image scans | **Done**: OSV (dependencies, clean) and Trivy (images, findings in R58) |
 | R42 | Independent security review | Outside reviewer |
 | R43 | Baselines B4, B5 | Strict-local forbids external models; owner decision |
 

@@ -21,7 +21,7 @@ fixed) and grant issuance (`pelctl` only, R47). Encryption at rest (R37) is an o
 | Level | Verdict | Why |
 |---|---|---|
 | Working local MVP (on the Spark, synthetic data) | **Accepted, with the limits in section 6** | All tests pass; every tool works on the GB10; controls verified |
-| Open-source preview release | **Not yet** | No real MCP host tested (blocked on Tailscale); container images not scanned (download not approved; dependencies are clean); not published (owner decision) |
+| Open-source preview release | **Published by the owner** (github.com/RW2523/MCP-PEL, public, 2026-12-21) | Still to do: the real MCP host test (blocked on Tailscale) and the image pin refreshes (R58) |
 | Production use with sensitive data | **No** | No independent security review; no encryption at rest on this Spark (R37); statistical disclosure limits (section 6) |
 
 ## 2. Requirements traceability
@@ -126,8 +126,9 @@ Open, needing the owner:
 
 - **R30** Mac host and Tailscale HTTPS: not tested (section 11).
 - **R37** No encryption at rest on this Spark (plain ext4); only backups are encrypted.
-- **R41** Container images not scanned (Trivy download not approved). Python and npm
-  dependencies: OSV clean.
+- **R58** Container images scanned (Trivy, `docs/IMAGE_SCAN.md`). There are no fixes yet for
+  the planner and ComfyUI images' criticals. The Qwen3.6 fallback and the Python sandbox images
+  need newer pins (an image pull, owner approval). Dependencies: OSV clean.
 - **R42** Independent security review: not done.
 - **R35** Console screens for applications, benchmarks and settings, and a workflow explorer: not
   built. Device enrolment has no screen.
@@ -171,7 +172,7 @@ Each request item, with its evidence (the ten families are mapped in
 | No formal differential privacy claimed | **Stated** | LIMITATIONS, THREAT_MODEL |
 
 Unresolved items that block sensitive use: R37 (encryption at rest), R42 (independent review),
-and the container image scan (R41).
+and the image pin refreshes (R58).
 
 ## 8. Hardware validation (this GB10)
 
@@ -209,8 +210,11 @@ Final runs on this Spark, 2026-12-21, at the commit that carries this report:
 Also: `tools/vuln_scan.py` (OSV, owner-approved): 132 pinned packages, 0 advisories, with a
 known-vulnerable control returning 18. `pelctl verify-audit`: 24,388 records intact.
 
-Not run: a container image scan (not approved), a real MCP host (R30), extended load and soak
-tests beyond the throughput and concurrency tests above.
+Container images: scanned with Trivy 0.77.0 (owner-approved). Findings and assessment are in
+`docs/IMAGE_SCAN.md` (R58).
+
+Not run: a real MCP host (R30), and extended load and soak tests beyond the throughput and
+concurrency tests above.
 
 ## 10. Performance
 
@@ -267,8 +271,8 @@ Until then, G01 and S30 stay **blocked**.
 1. Tailscale steps (section 11), then the Mac test.
 2. Before any sensitive data: an encrypted volume (R37), an independent review (R42), and a copy
    of the backup key off the Spark.
-3. Optionally, approve a container image scan (Trivy download).
-4. Approve or decline publishing the repository. Nothing has been pushed.
+3. Approve image pulls to refresh the Qwen3.6 and Python sandbox pins (R58).
+4. Publishing: done by the owner (public repository).
 5. Approve the stable MVP baseline. Only then do the extended phases start
    ([EXTENDED_ROADMAP.md](EXTENDED_ROADMAP.md)).
 
