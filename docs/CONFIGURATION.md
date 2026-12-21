@@ -1,0 +1,58 @@
+# Configuration
+
+Every setting is a `PEL_*` environment variable, or a line in the owner-only operator file
+`~/.config/mcp-pel/pel.env` (read by `Settings.from_operator_file`; refused if anyone but the
+owner can read it). [`.env.example`](../.env.example) lists every setting with its default, and a
+test keeps the two equal.
+
+## Rules the gateway enforces at start-up
+
+It refuses to start, with one line on stderr and exit status 2, when:
+
+- a `PEL_*` variable it does not know is set (a misspelt setting is a mistake, not a no-op);
+- a test-only shortcut (`PEL_ENABLE_TEST_IDENTITY`, `PEL_ENABLE_MOCK_ADAPTERS`) is on in real mode;
+- `PEL_STRICT_LOCAL=false` (there is no external fallback to turn on);
+- an address is neither `http://127.0.0.1:<port>` nor an `https://…ts.net` Tailscale name;
+- the database host is not 127.0.0.1;
+- the policy files, workflow templates or agent profiles do not validate;
+- the receipt key file is readable by anyone but the owner;
+- an enabled feature's backing service is not there (Qdrant, the OpenShell gateway, the issuer's
+  signing keys).
+
+The bind address is always 127.0.0.1 and is not a setting.
+
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `PEL_MODE` | `real` | `real`, or `test` for the synthetic in-memory gateway (`make run-dev`) |
+| `PEL_STRICT_LOCAL` | `true` | No external model or network fallback; `false` is refused |
+| `PEL_PORT` | 8765 | Gateway port on 127.0.0.1 |
+| `PEL_CONSOLE_PORT` | 8766 | Operator console port on 127.0.0.1 |
+| `PEL_PUBLIC_URL` | unset | The gateway's tailnet URL once P2.8 is on |
+| `PEL_ISSUER_URL` | `http://127.0.0.1:18080/realms/mcp-pel` | Keycloak realm (token issuer) |
+| `PEL_ISSUER_KEYS_URL` | unset | Where to fetch signing keys if not the issuer URL (loopback) |
+| `PEL_DB_HOST`, `PEL_DB_PORT`, `PEL_DB_NAME` | 127.0.0.1, 54329, `mcp_pel` | PostgreSQL |
+| `PEL_QDRANT_PORT` | 6333 | Qdrant on 127.0.0.1 |
+| `PEL_SECRETS_DIR` | `~/.config/mcp-pel/secrets` | Owner-only service passwords and keys |
+| `PEL_RECEIPT_KEY_FILE` | `~/.config/mcp-pel/keys/receipt-ed25519.pem` | Receipt signing key |
+| `PEL_ARTIFACT_DIR` | `~/.local/share/mcp-pel/artifacts` | Private artifact store |
+| `PEL_POLICY_DIR`, `PEL_WORKFLOW_DIR`, `PEL_AGENT_DIR` | `policies`, `workflows`, `agents` | Reviewed policies, templates, agent profiles |
+| `PEL_ENABLE_LOCAL_INFERENCE` | false | Ollama tools and the Qwen4 planner (`ask`); starts model containers on demand |
+| `PEL_ENABLE_DOCUMENTS` | false | Document tools over Qdrant (needs local inference) |
+| `PEL_ENABLE_IMAGE_GENERATION` | false | `generate_image` through ComfyUI (needs local inference) |
+| `PEL_ENABLE_AGENTS` | false | `run_agent` (needs the planner and the OpenShell gateway) |
+| `PEL_ENABLE_VIEWER` | false | The managed viewer at `/viewer` |
+| `PEL_JOB_LIMIT_PER_USER`, `PEL_JOB_LIMIT_PER_TENANT` | 8, 32 | Unfinished jobs allowed at once |
+| `PEL_WORKER_COUNT` | 2 | Job workers in the gateway |
+| `PEL_JOB_PAYLOAD_RETENTION_HOURS` | 24 | Job requests and results are erased after this |
+| `PEL_ENABLE_TEST_IDENTITY`, `PEL_ENABLE_MOCK_ADAPTERS`, `PEL_DEV_TOKEN_FILE` | off | Test mode only |
+
+## What is configured elsewhere, and reviewed
+
+- **Who may do what**: `policies/*.toml` (compiled to Cedar at start-up; ADR-0005, ADR-0019).
+- **Which models and images run**: `deploy/model-profiles/*.sh` and their lock files, pinned by
+  digest and SHA-256, and `adapters/manifests/*.toml`.
+- **People, devices, grants**: MCP-PEL's registry tables (`pelctl seed-dev-registry` for the
+  synthetic set; `pelctl revoke-grant` to revoke). Keycloak holds sign-in only.
+- **Network exposure**: `deploy/tailnet/serve.sh` (Tailscale `serve` only).

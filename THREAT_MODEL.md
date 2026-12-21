@@ -1,6 +1,6 @@
 # Threat model
 
-Status: updated through P9 (2026-12-21). Each control names its phase; the tests that prove the
+Status: updated through stabilization (2026-12-21). Each control names its phase; the tests that prove the
 controls are mapped in [docs/SECURITY_TESTS.md](docs/SECURITY_TESTS.md). The authoritative source
 for requirements is blueprint section 16.
 
@@ -56,7 +56,7 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 | Open-ended tool input | Capability schemas must forbid unknown properties at every level | P0 | Implemented, tested |
 | Secrets or private files committed | `.gitignore`, repository test, secret scan | P0 | Implemented, tested |
 | Unauthorized call or discovery | Default-deny policy at discovery and at every call; a hidden tool answers exactly like a missing one | P1 | Implemented, tested (test-mode policy) |
-| Caller-supplied identity | Server-resolved `TrustedContext` only; identity fields in arguments are rejected | P1/P2 | Implemented, tested with a test-mode identity; real identity planned |
+| Caller-supplied identity | Server-resolved `TrustedContext` only; identity fields in arguments are rejected | P1/P2 | Implemented, tested (test-mode identity in P1; Keycloak and the registry since P2) |
 | Raw record export | Closed operation list, one constant SQL statement, release guard | P1 | Implemented, tested |
 | Small-cohort aggregate | Minimum group size of 10, checked before the value is derived | P1 | Implemented, tested |
 | Injection through tool arguments | Size limit, closed non-coercing input model, values bound not interpolated | P1 | Implemented, tested |
@@ -68,8 +68,8 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 | Credential theft, replay, stale grants | 5-minute audience-bound tokens; grant, client and user revocation checked per request and inside the release transaction | P2 | Implemented, service-tested; tokens not yet device-bound |
 | Repeated-query reconstruction | Ledger: budget per grant, tenant-wide differencing, atomic reserve under locks | P2 | Implemented, service-tested (heuristic, not differential privacy) |
 | Tampered receipt or audit record | Ed25519 receipts, hash-chained append-only audit | P2 | Implemented, service-tested |
-| Cross-user job or artifact access | Policy check per call, then owner, tenant and agent scoping; another person's job answers like a missing one | P3 | Jobs and artifact store: implemented, service-tested; no MCP artifact access yet |
-| Worker compromise | Per-attempt signed execution grants; executor confined by Landlock, seccomp and rlimits: no network, no sockets, no program execution, no secrets readable (ADR-0010) | P3 | Implemented, tested on this Spark; cgroup caps planned |
+| Cross-user job or artifact access | Policy check per call, then owner, tenant and agent scoping; another person's job answers like a missing one | P3, P5.1, P8 | Implemented, service-tested; MCP artifact tools since P5.1, raw content only in the managed viewer since P8 |
+| Worker compromise | Per-attempt signed execution grants; executor confined by Landlock, seccomp and rlimits: no network, no sockets, no program execution, no secrets readable (ADR-0010) | P3, P6.2 | Implemented, tested on this Spark; per-job systemd scope caps (tasks, memory) since P6.2 where user scopes are available |
 | Backend reached directly | Every model app and service listens on 127.0.0.1 only; app containers sit on networks with no outbound route and a dead DNS resolver; adapters accept only loopback URLs and never follow redirects | P4, P7 | Implemented, device-verified |
 | Prompt injection through content | Untrusted text reaches models only as quoted data; plans and actions are validated against closed schemas and the caller's permissions; numbers in answers must trace to released values; citations must match retrieved passages; labels L3+ are never shown to a model | P4–P7 | Implemented, tested (planted instructions in documents, images, tool results) |
 | Permission growth during a workflow | Authorization at every step; a child grant per adapter step; denial is final; fallbacks see no more data than their primary; labels follow the data | P6, P7 | Implemented, service- and device-tested |
@@ -81,6 +81,10 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 | Raw content reaching a model | Raw artifact bytes only through the managed viewer to a signed-in person (managed_viewer profile), never through an MCP host | P8 | Implemented, service-tested |
 | Errors revealing internals during an outage | Any unhandled error becomes a fixed 503; logs carry the error type only | P9 | Implemented, device drill |
 | Loss or tampering of state | AES-256-GCM encrypted backups; a restore drill verifies the audit chain, receipts and files | P9 | Implemented, drill passed on this Spark |
+| Write without write authority | Every tool that creates, changes or deletes private state needs its own effect permit, checked at discovery, call and every job attempt (ADR-0019) | Stabilization R05 | Implemented, service-tested |
+| A result outside its contract | Every tool result is validated against its declared output schema before it leaves; a mismatch is withheld | Stabilization R06 | Implemented, tested |
+| A withdrawn signing key still accepted | Keys refresh once a minute even when known | Stabilization (D8) | Implemented, tested |
+| Unreviewed model files or checkpoints | Configuration and tokenizer hashes (vLLM), checkpoint SHA-256 (ComfyUI), manifest digests (Ollama) checked before start | P4–P5, R03, R21 | Implemented, tested; Qwen3.6 not run since hardening |
 
 ## Limits that will remain
 
@@ -88,7 +92,12 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 - A person who is shown data can copy it.
 - Free-form model output cannot be proven free of leakage. High-assurance releases use fixed,
   typed forms.
-- Minimum group sizes and query budgets are heuristics. They are not differential privacy.
+- Minimum group sizes, budgets, differencing checks and yes/no caps are heuristics. They are not
+  differential privacy: no noise is added and no privacy-loss bound is claimed. They do not stop
+  several people pooling their releases, background knowledge, or changes in the data over time
+  (details in docs/LIMITATIONS.md).
+- Other local accounts on the Spark are trusted: the model apps on 127.0.0.1 have no
+  authentication of their own.
 - Local execution is not computation on encrypted data. Data is plaintext in memory on the Spark.
 - Timing and hardware side channels are out of scope.
 - A session ended only in Keycloak leaves an issued access token valid until it expires (at most

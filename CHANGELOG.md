@@ -1,0 +1,57 @@
+# Changelog
+
+No release has been published. Everything below is local work on the reference DGX Spark,
+synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
+
+## Unreleased: stabilization (2026-12-21)
+
+Fixes from a line-by-line audit of the whole repository; each has a regression test that fails
+on the old code. Tracked in [docs/MVP_REMEDIATION_PLAN.md](docs/MVP_REMEDIATION_PLAN.md).
+
+### Security
+- Writes need their own permit (`authorize_effect`), checked at discovery, at every call and at
+  every job attempt (ADR-0019, R05).
+- Every tool result is validated against its declared output schema before it leaves (R06).
+- `PEL_STRICT_LOCAL=false` refuses to start; the OpenShell client is loopback-only (R11).
+- The Qwen3.6 fallback profile hardened like the planner's (R03); its label corrected (R04).
+- The ComfyUI checkpoint is verified by SHA-256 (R21); the sign-in nonce is checked (R22).
+- A withdrawn Keycloak signing key stops being accepted within a minute (earlier audit D8).
+
+### Reliability
+- Cancelling a job that waits for memory ends it at once (R01); fencing tokens never repeat
+  (R02); fair claiming counts starts, not heartbeats (R12).
+- Failed and incompatible applications recover without a gateway restart (R17).
+- A workflow fallback that is itself unavailable fails cleanly (R13); agents keep to their time
+  budget within a turn (R18).
+- Console and viewer work runs off the event loop the viewer shares with MCP (R23); the console's
+  audit view verifies incrementally (R24) and the console exits cleanly on start-up errors (R25).
+
+### Correctness and honesty
+- `ask` output capped (R06); `get_job_result` declares workflow and document results (R20).
+- MCP annotations: deletes and cancel are destructive (R07); playground agent simulations use the
+  sponsor's roles (R08); `compare_privately` is L1 everywhere (R14); workflow lists type-checked
+  (R15); manifests name real tools and match their profiles (R16).
+- PEL-Bench never scores a failed model call as a security pass and now covers yes/no planning
+  (R19). Audit reasons and times corrected (R26, R27). Direct dependencies declared (R09).
+- New guides: architecture, configuration, MCP client, tool reference (generated), troubleshooting,
+  backup and recovery, contributing. Console overview shows 24-hour releases and refusals (R33).
+
+## P0–P9 (2026-12-20 to 2026-12-21)
+
+- **P0–P1**: repository, schemas, synthetic data, CI; MCP gateway on loopback with an allowed
+  aggregate and denials (A1–A11).
+- **P2**: Keycloak identity, Cedar policy, release contracts, cumulative ledger, Ed25519
+  receipts, hash-chained audit; Tailscale HTTPS prepared (not switched on).
+- **P3**: durable jobs, execution grants, private artifacts, adapter contract and lifecycle,
+  memory reservations, sandboxed executor.
+- **P4**: MCP-PEL's own Ollama, `generate_text`, saved app state, the hardened Qwen4-35B-A3B-FP8
+  planner on vLLM, `ask` (device-verified).
+- **P5**: managed artifacts, `analyze_image`, document search with citations on Qdrant,
+  `generate_image` on ComfyUI (device-verified).
+- **P6**: bounded workflows, scheduling and admission, PCAD and digest-bound approvals,
+  PEL-Bench baselines.
+- **P7**: agent workers with OpenShell 0.1.12 sandboxes (device-verified); training and
+  quantization skipped by the owner.
+- **P8**: operator console (admin authority only), managed viewer, React UI, browser tests.
+- **P9**: security-family test map, SBOM and licences, encrypted backup and restore drill,
+  failure drills, install guide, limitations, release demonstration.

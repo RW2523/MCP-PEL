@@ -1,0 +1,78 @@
+# Architecture
+
+MCP-PEL is a modular monolith (ADR-0001): one Python package, `pel_core`, run as two processes
+with different authority, plus backing services and model applications that each run in their own
+locked-down container. Everything listens on 127.0.0.1 of the DGX Spark. The specification is
+[IMPLEMENTATION_BLUEPRINT.md](IMPLEMENTATION_BLUEPRINT.md); decisions are in [ADR/](ADR/README.md).
+
+## Processes and authority
+
+| Process | Port | Authority | Database role |
+|---|---|---|---|
+| Gateway (`python -m pel_core.gateway`) | 8765 | Data authority: MCP tools, jobs, releases, the managed viewer at `/viewer` | `pel_app` (control plane), `pel_query` (aggregate function only) |
+| Operator console (`python -m pel_core.console`) | 8766 | Admin authority only: status, job metadata, approvals, audit, policy playground | `pel_console` (no data, no payloads) |
+| `pelctl` (run by a person) | — | Operator commands: keys, registry seeding, revocation, approvals | `pel_migrator` |
+
+The two authorities never share a process, a database role or a Keycloak client, and the policy
+loader refuses any policy that mixes them (ADR-0018).
+
+## Backing services and applications
+
+| Component | Port | Runs as | Notes |
+|---|---|---|---|
+| PostgreSQL 18.7 | 54329 | container, compose `mcp-pel` | registry, jobs, ledger, receipts, audit, approvals, app state |
+| Keycloak 26.8.3 | 18080 | container | sign-in only; MCP-PEL's registry decides who is who |
+| Qdrant 1.20.4 | 6333 | container, read-only, API key | document vectors, filtered by tenant and allowed documents |
+| Ollama 0.40.25 | 11435 | container, started on demand | Qwen4 chat and vision, embeddings |
+| vLLM (Qwen4-35B-A3B-FP8) | 8000 | container, on demand | the planner; text only |
+| ComfyUI 0.28.2 | 8188 | container, on demand | one reviewed image template |
+| OpenShell 0.1.12 gateway | 17670 (mTLS) | user service | one sandbox per agent computation, no network |
+
+Every MCP-PEL container: pinned image, no outbound route (`mcp-pel-noegress`), dead DNS resolver,
+non-root, read-only root filesystem, all capabilities dropped, process and memory caps.
+
+## One tool call, in order (ADR-0009)
+
+1. **Transport**: Streamable HTTP on loopback; Host and Origin checked; the bearer token is
+   verified (RS256, issuer, audience, scope, lifetime of at most 15 minutes).
+2. **Identity**: the registry resolves the person, tenant, roles, device, grant, purpose and any
+   agent delegation now. Caller-supplied identity is refused.
+3. **Discovery**: only tools whose execution (and, for writes, effect) policy allows.
+4. **Execution policy** (Cedar), then **effect policy** for writes (ADR-0019).
+5. **Input guard**: size limit, closed typed model, no coercion.
+6. **Read and release policy** before any computation: no work for an output that could never
+   be released.
+7. **Compute**: a fixed function (aggregate), or a job for an application.
+8. **Release guard and ledger**: group floor, budget, differencing, yes/no caps, written with
+   the receipt and the audit event in one transaction.
+9. **Output check**: the payload must match the tool's declared schema, or it is withheld.
+10. **Audit**: metadata only, hash-chained; if it cannot be written, nothing is released.
+
+## Jobs and applications
+
+- **Durable jobs** in PostgreSQL with leases, fencing, retries, cancellation, deadlines, fair
+  claiming and admission limits. Every attempt needs a signed execution grant, issued after
+  re-checking the owner, execution and write policy; running jobs are re-checked every 5 s.
+- **Lifecycle** per application: start on demand, health with identity checks (the reviewed
+  model, digest or checkpoint), leases, idle stop, memory reservations against the Spark's
+  measured unified memory, eviction of idle apps, crash recovery that never adopts leftovers.
+- **Planner** (`ask`): Qwen4 proposes a typed plan; deterministic code validates it and runs each
+  step through the same gateway checks. The model is never an authority.
+- **Workflows**: reviewed templates (bounded graphs) with per-node authorization, labels that
+  follow the data, and fallbacks that never see more than their primary.
+- **Agents**: reviewed profiles, a turn and time budget, tools called as the owner, and code run
+  in an OpenShell sandbox.
+
+## Data that never leaves
+
+Raw records, prompts, embeddings, intermediate values, model artifacts and file contents stay on
+the Spark. MCP hosts get released aggregates, yes/no answers, cited excerpts of documents the
+person may read, and handles. File contents reach only their owner, in the managed viewer.
+
+## Package layout
+
+`gateway` (MCP server, tool handlers), `identity`, `policy`, `guard`, `ledger`, `receipts`,
+`audit`, `jobs`, `adapters` (lifecycle and application adapters), `sandbox`, `inference`,
+`planner`, `workflows`, `agents`, `registry` (capability definitions), `schemas`, `db`
+(migrations), `console`, `viewer`, `web` (sign-in, sessions, fail-closed wrapper), `media`,
+`vector`, `bench` (PEL-Bench and baselines), `runtime` (the aggregate), `synthetic`.

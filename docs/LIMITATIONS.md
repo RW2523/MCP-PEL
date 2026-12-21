@@ -1,4 +1,4 @@
-# Known limitations (P9, 2026-12-21)
+# Known limitations (updated after stabilization, 2026-12-21)
 
 What MCP-PEL does not do, or does not yet prove. The threat model's own limits are in
 [THREAT_MODEL.md](../THREAT_MODEL.md); open test cases are in
@@ -17,8 +17,19 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 
 ## By design
 
-- **Disclosure control is heuristic.** Minimum group sizes, budgets, differencing checks and
-  per-cohort caps reduce re-identification; they are not differential privacy.
+- **Disclosure control is statistical and heuristic, not differential privacy.** MCP-PEL adds
+  no noise and gives no privacy-loss bound (epsilon). What it does: a minimum group of 10 people
+  before any aggregate, a release budget per grant, a tenant-wide differencing check, a cap of
+  three yes/no answers per cohort, and a cumulative ledger written in the same transaction as
+  each release. What these do not stop:
+  - an exact average of 10 people still tells each of them something about the others;
+  - several people, grants or tenants pooling what they were each allowed;
+  - background knowledge the asker already has (for example, all but one salary in a group);
+  - changes in the data over time (the ledger compares releases, not data versions);
+  - timing, error codes and refusal patterns as signals (refusals are uniform, not proven
+    silent).
+  The baselines in `docs/BENCHMARKS.md` measure these controls on a fixed attack set; passing them
+  is evidence, not proof.
 - **Free-form model text cannot be proven leak-free.** MCP-PEL checks that numbers trace to
   released values and citations to retrieved passages, but text can still paraphrase.
   High-assurance answers use fixed forms (aggregates, yes/no).
@@ -28,6 +39,15 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   compute.
 - **One gateway per Spark.** A second gateway would contest the applications.
 - **Sessions live in memory.** Restarting the console or the gateway signs everyone out.
+- **Other local accounts on the Spark are trusted.** Model apps listen on 127.0.0.1 without their
+  own authentication (Ollama, vLLM, ComfyUI), so a process run by another account on the Spark
+  could call them directly and bypass MCP-PEL. Nothing reaches them from the network: they bind
+  to loopback, and Tailscale serves only `/mcp` and Keycloak's sign-in paths. Run MCP-PEL on a
+  Spark whose local accounts you trust (R34).
+- **A failed application is retried once every 10 minutes**, and an incompatible one rechecked
+  once a minute (R17); between retries it answers "failed" or "incompatible".
+- **Severe violations are audited, not alerted.** There is no push alert to an administrator yet;
+  refusals and failures are in the audit log and the console's audit view (R33).
 
 ## Measured limits on this Spark
 
@@ -43,7 +63,8 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 
 - **OpenShell is pinned to 0.1.12**, because 0.1.13 has no Docker driver. Move up once upstream
   publishes it again, after re-running the device tests.
-- **The Qwen3.6 fallback profile is not hardened.** Harden it before any use.
+- **The Qwen3.6 fallback profile was hardened in stabilization (R03) but not yet started on the
+  device**, so the fallback stays "proposed" until a smoke test runs it.
 - **cedarpy's licence is not stated in its metadata.** Verify it upstream before a release.
-- **`get_job_result` declares only some result shapes.** A strict client may reject a workflow or
-  document result.
+- ~~`get_job_result` declares only some result shapes~~: fixed in stabilization (R20); every
+  result is now also validated against its declared schema before it leaves (R06).

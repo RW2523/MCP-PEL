@@ -1,0 +1,29 @@
+"""docs/TOOL_REFERENCE.md is generated from the code and matches it (stabilization R10/R50)."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+EVERY_TOOL = {
+    "list_capabilities", "compute_privately", "compare_privately", "submit_mock_task",
+    "get_job_status", "cancel_job", "get_job_result", "store_artifact", "list_artifacts",
+    "delete_artifact", "generate_text", "analyze_image", "ask", "index_document",
+    "search_documents", "answer_from_documents", "list_documents", "delete_document",
+    "generate_image", "run_workflow", "list_workflows", "run_agent", "list_agents",
+}  # fmt: skip
+
+
+def test_the_tool_reference_matches_the_code() -> None:
+    spec = importlib.util.spec_from_file_location(
+        "tool_reference", ROOT / "tools/tool_reference.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    text = module.render()
+    assert (ROOT / "docs/TOOL_REFERENCE.md").read_text(encoding="utf-8") == text
+    listed = {line.split("`")[1] for line in text.splitlines() if line.startswith("### `")}
+    assert listed == EVERY_TOOL

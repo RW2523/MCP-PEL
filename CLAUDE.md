@@ -113,3 +113,19 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - Release gates and their evidence: `docs/RELEASE_GATES.md`; security tests by family: `docs/SECURITY_TESTS.md`. Update both when adding a control or test.
 - `tools/backup.py backup|drill` (AES-256-GCM, owner-only key) and `tools/sbom.py --check` belong in any release checklist. Failure drills: `tests/services/test_p9_drills.py` (device, opt-in; they restart MCP-PEL's own services only).
 - Every HTTP app is wrapped in `pel_core.web.failclosed.FailClosed`: an unhandled error is a fixed 503 and logs its type only. Keep new apps behind it.
+
+## Stabilization notes (2026-12-21)
+
+- The owner asked to finish and stabilize the original MVP before any extended requirement
+  (Kubernetes, extended orchestration, real-time vision, more NVIDIA integrations): those stay
+  on the future roadmap until the owner approves them after `docs/MVP_ACCEPTANCE_REPORT.md`.
+- Tracked work: `docs/MVP_REMEDIATION_PLAN.md` (R01–R36). Every fix has a regression test that
+  fails on the old code; keep that rule.
+- Writes need their own effect permit (`policies/private_writes_v1.toml`, ADR-0019). A new write
+  tool must be added there; `tests/services/test_stabilization_writes.py` fails otherwise.
+- Every tool result is validated against its declared output schema before it leaves
+  (`GatewayService._check_output`). Change a result shape and its schema together.
+- Generated documents: `docs/TOOL_REFERENCE.md` (`tools/tool_reference.py`), SBOM and licences
+  (`tools/sbom.py`). `make docs` checks both; regenerate after changing tools, policies,
+  workflows, agent profiles, profiles or locks.
+- `make typecheck` covers `tests/` and `tools/` too; run plain `uv run mypy`, not `mypy src`.

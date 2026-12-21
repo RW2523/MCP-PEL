@@ -192,6 +192,21 @@ class Console:
                 "SELECT state, count(*) AS n FROM pel.jobs WHERE tenant_id = :t "
                 "AND created_at > now() - interval '24 hours' GROUP BY state ORDER BY state"
             ), {"t": ctx.tenant_id}).all()  # fmt: skip
+            # Refusals, errors and releases in this tenant over the last 24 hours (blueprint 22
+            # overview; R33): what an operator needs to notice trouble, counts only, no payloads.
+            outcomes = db.execute(text(
+                "SELECT body_canonical::jsonb ->> 'outcome' AS outcome, "
+                "coalesce(body_canonical::jsonb ->> 'reason', '-') AS reason, count(*) AS n "
+                "FROM pel.audit_events WHERE at > now() - interval '24 hours' "
+                "AND (body_canonical::jsonb ->> 'tenant_id') = :t "
+                "AND (body_canonical::jsonb ->> 'outcome') IN ('denied', 'error') "
+                "GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 20"
+            ), {"t": ctx.tenant_id}).all()  # fmt: skip
+            releases = db.execute(text(
+                "SELECT count(*) FROM pel.audit_events WHERE at > now() - interval '24 hours' "
+                "AND (body_canonical::jsonb ->> 'tenant_id') = :t "
+                "AND (body_canonical::jsonb ->> 'receipt_id') IS NOT NULL"
+            ), {"t": ctx.tenant_id}).scalar_one()  # fmt: skip
         return _json({
             "measured_at": self.clock().isoformat(),
             "host_memory": host_memory(),
@@ -202,6 +217,10 @@ class Console:
             "reservations": [{"kind": r.holder_kind, "count": r.n, "memory_mib": int(r.mib)}
                              for r in reserved],
             "jobs_last_24h": {j.state: j.n for j in jobs},
+            "releases_last_24h": int(releases),
+            "refusals_last_24h": [
+                {"outcome": o.outcome, "reason": o.reason, "count": o.n} for o in outcomes
+            ],
         })  # fmt: skip
 
     def jobs(self, request: Request, ctx: TrustedContext) -> Response:

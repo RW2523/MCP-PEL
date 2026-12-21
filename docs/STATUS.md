@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiting on decisions. This file records what exists and what has actually been run.
+Last updated 2026-12-21 (stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) waits on the owner's two Tailscale steps, and the Mac test (A12) has not been run. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
 ## Phases
@@ -18,7 +18,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P8 | Operator console, approvals, managed viewer | **Done**: separate console process (admin authority only), managed viewer in the gateway, React UI, browser tests per role (ADR-0018) |
 | P9 | Hardening, Spark verification, release | **Done as far as this project can take it**: security families mapped and gaps tested, SBOM and licences, encrypted backup drill, failure drills, guides, release demonstration; open gates in `docs/RELEASE_GATES.md` |
 
-## What exists after P1
+## What exists after P1 (history; later phases changed several rows, as marked)
 
 Everything below runs in test mode over synthetic data only. Nothing here authenticates a real
 person or touches real data.
@@ -38,8 +38,8 @@ person or touches real data.
 | Gateway control loop (`pel_core.gateway.service`), order fixed by ADR-0009 | Implemented | `tests/unit/test_gateway_service.py` |
 | MCP server over Streamable HTTP on `127.0.0.1` (`pel_core.gateway`) | Implemented; tested through the SDK client on protocol `2026-07-28` and `2025-11-25`, and as a separate process | `tests/integration/` |
 | Repository hygiene, secret scan, test-only code-path checks | Implemented, tested | `tests/security/` |
-| Connection from a Mac | **Not run** | `docs/P1_MAC_TEST.md` |
-| Real identity, real policy engine, TLS, durable storage, receipts, disclosure ledger | **Not implemented** | P2 |
+| Connection from a Mac | **Not run** (still open: waits on Tailscale, R30) | `docs/P1_MAC_TEST.md`, `docs/MAC_CONNECT_TAILSCALE.md` |
+| Real identity, real policy engine, TLS, durable storage, receipts, disclosure ledger | Not in P1; **added in P2** (next section). TLS is the Tailscale HTTPS of P2.8 | P2 |
 
 ## What P2 added (real mode; synthetic data)
 
@@ -94,7 +94,7 @@ The gateway now derives an opaque `sess-…` id from the issuer's session id.
 | Component | State | Evidence |
 |---|---|---|
 | Job state machine (`pel_core.jobs.states`), every transition pair tested | Implemented | `tests/unit/test_job_states.py` (67 tests) |
-| PostgreSQL job store: idempotency per tenant + user + key, `SKIP LOCKED` claims, leases fenced by attempt number, back-off, deadlines, owner-scoped reads, outbox (`pel.job_events`) | Implemented; migration `0002` | `tests/services/test_p3_jobs.py` (21 tests, three stable runs) |
+| PostgreSQL job store: idempotency per tenant + user + key, `SKIP LOCKED` claims, leases fenced by attempt number, back-off, deadlines, owner-scoped reads, outbox (`pel.job_events`) | Implemented; migration `0002` | `tests/services/test_p3_jobs.py` (21 tests then, three stable runs; 22 now) |
 | Worker with heartbeat and cooperative cancellation; mock capability `mock_long_task` | Implemented | same |
 | Gateway role cannot delete jobs or edit job history | Enforced by grants | same |
 
@@ -136,7 +136,7 @@ ignoring the grant, grant swapped for a newer one), all caught.
 | Reads owner-scoped (tenant, user, agent), unexpired, undeleted, digest checked; hostile handles read as nothing | Implemented | same |
 | Sweeper for expired artifacts, files without a record and stale temporary files (10-minute grace for writes in progress) | Implemented | same |
 | Gateway role cannot delete records, reassign owners or change digests and expiry | Enforced by grants | same |
-| MCP access to artifacts | **Not offered**: policy denies artifact access until the managed viewer (P8) | — |
+| MCP access to artifacts | Not offered in P3.4; **added later**: store, list and delete over MCP in P5.1, raw content through the managed viewer in P8 | `tests/services/test_p5_artifact_tools.py`, `tests/services/test_p8_viewer.py` |
 
 ## What P3.5 added (adapter SDK and lifecycle)
 
@@ -147,7 +147,7 @@ ignoring the grant, grant swapped for a newer one), all caught.
 | Lifecycle state machine (every pair tested) and `ensure_ready` with a per-app lock and reference-counted leases | Implemented; 50 concurrent callers start one instance | `tests/unit/test_adapter_lifecycle.py` |
 | Idle stop only with no leases; bounded exponential back-off; `failed` after `max_restarts`; incompatible apps never started; health loss triggers a restart | Implemented | same |
 | Mock adapter and the shared contract suite every adapter must pass | Implemented; mock passes | `tests/contract/test_adapter_contract.py` |
-| Lifecycle state persisted across gateway restarts | **Not yet**: in memory until the first real adapters (P4) | — |
+| Lifecycle state persisted across gateway restarts | Not in P3.5; **added in P4.3** (saved state, crash recovery) | `tests/services/test_p4_state_and_retention.py` |
 
 ## What P3.6 added (resource reservations)
 
@@ -200,7 +200,7 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | `pel_console` database role (migrations 0010, 0011) | Created on this Spark (`tools/stack_roles.py`); 11 forbidden operations refused | `tests/services/test_p8_console.py::test_the_console_role_holds_no_data_authority` |
 | Keycloak clients `pel-console`, `pel-viewer` (code + PKCE S256) and their test clients; `operator-a` | Created; each token carries only its own audience and scope | token claims checked; service tests |
 | Policy loader rules: operator role and console actions apart from data; artifact access only `view_artifact` for the managed viewer | Enforced at load (fail closed) | `tests/unit/test_console_policies.py` (12) |
-| Operator console process (status, jobs, approvals, audit, playground) | service-tested (17) | `tests/services/test_p8_console.py` |
+| Operator console process (status, jobs, approvals, audit, playground) | service-tested (19 cases after stabilization R08, R24) | `tests/services/test_p8_console.py` |
 | Managed viewer in the gateway (`PEL_ENABLE_VIEWER`) | service-tested (8) | `tests/services/test_p8_viewer.py` |
 | React/TypeScript console and viewer (`console/`) | built (233 KB of assets, no inline script or style) | `make console-build` |
 | Browser tests per role, real Keycloak sign-in | **10/10 passed**; 2 deliberate breakages caught | `make test-browser` |

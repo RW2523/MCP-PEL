@@ -157,3 +157,16 @@ def test_a_release_audit_row_carries_its_events_own_time(
             "SELECT at, body_canonical::jsonb ->> 'at' AS body_at FROM pel.audit_events "
             "WHERE body_canonical::jsonb ->> 'receipt_id' = :r"), {"r": receipt}).one()  # fmt: skip
     assert row.at == datetime.fromisoformat(row.body_at.replace("Z", "+00:00"))
+
+
+def test_health_and_readiness_answer_with_one_word(live_real: LiveReal) -> None:
+    """Stabilization R32 (blueprint 11): minimal health and readiness, no detail, no token."""
+    import httpx2
+
+    base = live_real.url.rsplit("/mcp", 1)[0]
+    with httpx2.Client(timeout=10) as http:
+        health = http.get(f"{base}/healthz")
+        ready = http.get(f"{base}/readyz")
+    assert (health.status_code, health.json()) == (200, {"status": "ok"})
+    assert (ready.status_code, ready.json()) == (200, {"ready": True})
+    assert health.headers["cache-control"] == "no-store"

@@ -2,6 +2,7 @@
 
     uv run python tools/backup.py backup         # one .pelbak in ~/.local/share/mcp-pel/backups
     uv run python tools/backup.py drill <file>   # restore into a scratch database, then check
+    uv run python tools/backup.py round-trip     # a new backup, then the drill on it (release)
 
 A backup is one file (mode 600): the PostgreSQL dump of ``mcp_pel`` (custom format, taken inside
 MCP-PEL's own container) and the private artifact folder, with a manifest of SHA-256s, the schema
@@ -247,6 +248,9 @@ def main() -> int:
     if len(sys.argv) >= 2 and sys.argv[1] == "backup":
         backup(settings)
         return 0
+    if len(sys.argv) >= 2 and sys.argv[1] == "round-trip":
+        made = backup(settings)
+        return drill(settings, made, [settings.receipt_key_file.with_suffix(".pub.pem")])
     if len(sys.argv) >= 3 and sys.argv[1] == "drill":
         # The operator's receipt key, plus any retired public keys given after the file.
         keys = [settings.receipt_key_file.with_suffix(".pub.pem"), *map(Path, sys.argv[3:])]

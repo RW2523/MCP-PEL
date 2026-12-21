@@ -360,3 +360,23 @@ def test_the_audit_view_reads_only_new_rows_between_full_checks(
     assert reads[0] is None  # the first view checks everything
     assert reads[1] is not None  # the next one only what was added since
     assert len(second["events"]) <= 100
+
+
+def test_the_status_counts_releases_and_refusals_for_the_operators_tenant(
+    server: ConsoleServer, identities: dict[str, Any], migrator: Engine
+) -> None:
+    """Stabilization R33: the overview shows recent releases and refusals (blueprint 22),
+    counts only, for the operator's own tenant."""
+    operator = Browser(server, identities, "operator-a")
+    body = operator.http.get("/api/v1/status").json()
+    assert isinstance(body["releases_last_24h"], int)
+    with migrator.connect() as db:
+        denied = db.execute(text(
+            "SELECT count(*) FROM pel.audit_events WHERE at > now() - interval '24 hours' "
+            "AND (body_canonical::jsonb ->> 'tenant_id') = 'tenant-synth-a' "
+            "AND (body_canonical::jsonb ->> 'outcome') IN ('denied', 'error')")).scalar_one()  # fmt: skip
+    shown = sum(r["count"] for r in body["refusals_last_24h"])
+    assert shown <= denied  # top 20 groups at most
+    assert denied == 0 or shown > 0
+    for row in body["refusals_last_24h"]:
+        assert set(row) == {"outcome", "reason", "count"}  # no user, payload or capability text

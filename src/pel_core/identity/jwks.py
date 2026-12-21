@@ -58,6 +58,11 @@ class IssuerKeys:
             self._last_refresh = self._monotonic()
         return len(keys)
 
+    def usable(self) -> bool:
+        """At least one signing key is held (readiness; makes no network call)."""
+        with self._lock:
+            return bool(self._keys)
+
     def signing_key(self, kid: str) -> RSAPublicKey | None:
         with self._lock:
             key = self._keys.get(kid)

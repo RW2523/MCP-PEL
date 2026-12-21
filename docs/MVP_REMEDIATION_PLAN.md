@@ -59,7 +59,7 @@ Owner's list first (R01-R10), then the other findings.
 | R07 | MCP annotations: deletes not destructive, reads not read-only | Low | Fixed: `destructive` on capabilities (delete_artifact, delete_document, cancel_job); hints derived from it; `tests/unit/test_stabilization_annotations.py` (3 fail on the old code) |
 | R08 | Policy playground: agent simulations always denied (no sponsor roles) | Low | Fixed: simulations take `sponsor_roles` (required with an agent); console page updated; `test_p8_console.py::test_agent_simulations_use_the_sponsors_roles` (fails on the old code); browser tests 10/10 |
 | R09 | `cryptography` and `pyjwt` imported directly but not declared | Low | Fixed: anyio, cryptography, jsonschema, pyjwt declared at their locked versions (lock updated offline, nothing downloaded); `tests/unit/test_declared_dependencies.py` (fails on the old pyproject) |
-| R10 | Stale docs: STATUS header and old "not implemented" rows, Makefile help, test counts, a cited test file that does not exist | Low | Open |
+| R10 | Stale docs: STATUS header and old "not implemented" rows, Makefile help, test counts, a cited test file that does not exist | Low | Fixed: STATUS header and superseded rows, Makefile help, compose header, a non-existent test reference, LIMITATIONS, THREAT_MODEL, SECURITY_TESTS, README; new architecture, configuration, client, tool reference (generated, drift-tested), troubleshooting, backup, contributing and changelog documents. Test counts in the docs were right (they count parametrized cases) |
 | R11 | `strict_local` setting is never read | Medium (claim) | Fixed: `false` refuses to start; OpenShell endpoint now loopback-checked; `tests/unit/test_strict_local.py` (7 of 14 failed before) |
 | R12 | Fair claiming counts heartbeats (`updated_at`), not starts | Low | Fixed: starts counted from `job_events` (index in 0012); regression test uses fresh users |
 | R13 | Workflow fallback raising `Unavailable` escapes the handler (engine.py) | Medium | Fixed: an unavailable fallback fails the run as `workflow_step_failed`; `tests/unit/test_stabilization_workflows.py` |
@@ -79,6 +79,7 @@ Owner's list first (R01-R10), then the other findings.
 | R27 | Audit row time can differ from the signed event time | Low | Fixed: the release audit row stores the event's own time; `test_stabilization_writes.py::test_a_release_audit_row_carries_its_events_own_time` (fails on the old code) |
 | R28 | Stale docstrings (openai_compat, db roles, migration 0002, builtin "P1", artifacts "P8") | Low | Fixed: inference client, database roles, built-ins, agent result, artifact store and gateway field docstrings corrected (migration docstrings left as history) |
 | R29 | `tools/demo.py` prints "(loopback only)" as fixed text | Low | Fixed: the demo checks each listener address and stops if one is not loopback |
+| R36 | The cap of three yes/no answers per group counts per grant, not per tenant: two people, or a new grant, each get three more (blueprint 24: limits per policy unit, across identities) | Medium | **Owner decision**: tenant-wide cap (stricter), or keep per grant and document |
 
 ## C. Work that needs the owner or new scope
 
@@ -86,9 +87,9 @@ Owner's list first (R01-R10), then the other findings.
 |---|---|---|
 | R30 | Mac MCP host test over Tailscale HTTPS | Owner's Tailscale steps and a real Mac |
 | R31 | Device enrollment, grant and revocation management in the console | Admin-authority feature; built in this phase if time allows, kept separate from data authority (ADR-0018) |
-| R32 | `/healthz` and `/readyz` | Small; built in this phase |
-| R33 | Alert an administrator on severe violations | Built in this phase as an audit-backed console alert list |
-| R34 | Local users on the Spark can call loopback model apps directly | Documented assumption (single-owner Spark); vLLM API key added where the server supports it |
+| R32 | `/healthz` and `/readyz` | **Done**: minimal, unauthenticated, loopback only (`test_stabilization_writes.py::test_health_and_readiness_answer_with_one_word`) |
+| R33 | Alert an administrator on severe violations | **Partly done**: the console overview shows 24-hour releases and refusals by reason (`test_p8_console.py`); no push alert |
+| R34 | Local users on the Spark can call loopback model apps directly | **Documented assumption** (LIMITATIONS, THREAT_MODEL): run on a Spark whose local accounts are trusted. Only vLLM supports an API key, so a partial key was not added |
 | R35 | Console screens for applications, benchmarks and settings, and a workflow explorer | Read-only views built if time allows; otherwise recorded as missing |
 | R41 | Dependency vulnerability scan and container image scan | Owner approval for an outside service or a scanner download |
 | R42 | Independent security review | Outside reviewer |

@@ -222,3 +222,15 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - A textual "who imports httpx" check also sees type-only imports; export the type from the
   module that really makes the requests.
 - Build the UI without inline scripts or styles, so the CSP never needs `unsafe-inline`.
+
+## Stabilization (2026-12-21)
+
+- A command chain ending in `| tail` hides a failing exit status; use `set -o pipefail` before
+  any check that gates a commit.
+- Tests that shift a clock forward leave rows dated in the future (job events) that later runs
+  still see: give such tests fresh users or names.
+- The MCP SDK's low-level server does not validate tool results against `outputSchema`: the
+  gateway does it itself now. A schema nobody checks drifts (R20 showed it).
+- Starlette runs plain (non-async) endpoints in a thread pool; an `async def` handler that calls
+  the database blocks the whole loop, and the viewer shares the gateway's loop.
+- Counting test functions understates parametrized suites; count with `pytest --collect-only`.

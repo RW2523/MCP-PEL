@@ -31,9 +31,13 @@ Around them:
 
 ## Status
 
-Phases P0 to P8 are built and tested; P9 (hardening and release) is in progress. Every component
-is labelled by what was actually verified on this Spark:
+Phases P0 to P9 are built and tested on the reference Spark, and a stabilization pass has fixed
+the findings of a full code audit. It is a working **local MVP over synthetic data**, not yet an
+open-source release and not ready for sensitive data: a real Mac host has not been tested, an
+independent security review has not been done, and the open items are listed in the acceptance
+report. Every component is labelled by what was actually verified on this Spark:
 
+- [docs/MVP_ACCEPTANCE_REPORT.md](docs/MVP_ACCEPTANCE_REPORT.md): what is done, verified, open;
 - [docs/STATUS.md](docs/STATUS.md): evidence and adapter labels;
 - [docs/SECURITY_TESTS.md](docs/SECURITY_TESTS.md): the security tests against the blueprint's
   ten families;
@@ -43,7 +47,12 @@ is labelled by what was actually verified on this Spark:
 ## Install
 
 [docs/INSTALL.md](docs/INSTALL.md) covers the Spark and the Mac.
-[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) lists what has been run.
+[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) lists what has been run. Also:
+[architecture](docs/ARCHITECTURE.md), [configuration](docs/CONFIGURATION.md),
+[connecting an MCP host](docs/MCP_CLIENT_GUIDE.md), [tool reference](docs/TOOL_REFERENCE.md),
+[troubleshooting](docs/TROUBLESHOOTING.md), [backup and recovery](docs/BACKUP_AND_RECOVERY.md),
+[limitations](docs/LIMITATIONS.md), [threat model](THREAT_MODEL.md),
+[contributing](CONTRIBUTING.md), [changelog](CHANGELOG.md).
 
 ```bash
 make bootstrap && make check      # environment, lint, types, offline tests, secret scan

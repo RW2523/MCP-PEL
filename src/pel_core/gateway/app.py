@@ -28,7 +28,9 @@ from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import AnyHttpUrl
 from sqlalchemy import Engine, text
 from starlette.applications import Starlette
-from starlette.routing import Mount
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Mount, Route
 
 from pel_core.adapters import ApplicationAdapter, LifecycleManager
 from pel_core.adapters.comfyui import ComfyUIAdapter
@@ -167,6 +169,29 @@ def build_asgi_app(
     )
     app.add_middleware(FailClosed)  # outermost of the app's own: no unhandled error leaks detail
     return app
+
+
+def health_routes(engine: Engine, keys: IssuerKeys) -> list[Route]:
+    """``/healthz`` (the process answers) and ``/readyz`` (the database and the issuer's keys are
+    usable), blueprint section 11. No authentication and no detail beyond one word: they are
+    for a supervisor on the Spark, and Tailscale does not forward them (R32)."""
+
+    def healthz(request: Request) -> Response:
+        return JSONResponse({"status": "ok"}, headers={"cache-control": "no-store"})
+
+    def readyz(request: Request) -> Response:
+        try:
+            with engine.connect() as db:
+                db.execute(text("SELECT 1"))
+            ready = keys.usable()
+        except Exception:
+            ready = False
+        return JSONResponse(
+            {"ready": ready}, status_code=200 if ready else 503,
+            headers={"cache-control": "no-store"},
+        )  # fmt: skip
+
+    return [Route("/healthz", healthz), Route("/readyz", readyz)]
 
 
 @dataclass(frozen=True)
@@ -590,6 +615,7 @@ def build_real_gateway(
             raise StartupError(f"cannot enable the viewer: {type(error).__name__}") from None
         hosts = [f"127.0.0.1:{settings.port}", "127.0.0.1", "localhost"]
         app.router.routes.append(Mount("/viewer", app=viewer.app(hosts)))
+    app.router.routes.extend(health_routes(app_engine, keys))
     return RealGateway(
         app=app,
         service=service,

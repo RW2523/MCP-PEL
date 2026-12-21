@@ -122,11 +122,29 @@ request. Shown in `services/test_p9_drills.py::test_keycloak_down_means_no_new_t
 
 See `docs/COMPATIBILITY.md` for what has and has not been run against a real MCP host.
 
+## Added in stabilization (2026-12-21)
+
+| Family | Test | What it proves |
+|---|---|---|
+| 2 Policy | `tests/services/test_stabilization_writes.py` | Writes need their own permit at discovery, call and job grant; without it writes are hidden and refused while reads still work |
+| 3 Data | `tests/unit/test_stabilization_outputs.py` | A result off its declared schema is withheld; `ask` lists capped; every job result shape declared |
+| 1 Identity | `tests/unit/test_tokens.py::test_a_withdrawn_key_stops_being_accepted_within_a_minute`, `tests/unit/test_stabilization_signin.py` | Withdrawn signing keys expire; a sign-in needs an ID token with its own nonce, audience and subject |
+| 4 Adversarial | `tests/unit/test_strict_local.py`, `tests/unit/test_profile_hardening.py`, `tests/unit/test_stabilization_comfyui.py` | No non-loopback client; every container locked down; same-size impostor checkpoint refused |
+| 6 Workflow | `tests/unit/test_stabilization_workflows.py`, `tests/unit/test_stabilization_agents.py` | Fallback failures, labels for yes/no answers, list types, agent time budget |
+| 7 Runtime | `tests/services/test_stabilization_jobs.py`, `tests/unit/test_adapter_lifecycle.py`, `tests/unit/test_stabilization_event_loop.py` | Cancel during a memory wait, no reused fencing token, fair claiming, app recovery, no event-loop stalls |
+| 8 Storage and audit | `tests/services/test_stabilization_writes.py::test_a_release_audit_row_carries_its_events_own_time`, `tests/unit/test_receipts_ledger.py::test_a_chain_can_be_verified_in_parts` | Audit row times match their signed bodies; incremental chain checks agree with a full pass |
+| 9 User experience | `tests/services/test_p8_console.py` (sponsor roles, audit view, status counts) | Agent simulations match the gateway; overview counts only |
+| 10 Compatibility | `tests/unit/test_stabilization_annotations.py`, `tests/unit/test_tool_reference.py` | Honest MCP hints; the tool reference matches the code |
+
 ## Open (partly covered), most important first
 
-1. **Several people under one policy unit:** the ledger is tenant-wide and atomic, but no test has
-   two different people in one tenant pursue complementary or differencing queries together. The
-   synthetic registry has only one analyst per tenant.
+1. **Several people under one policy unit (finding R36, owner decision pending):** differencing is
+   checked tenant-wide, but the cap of three yes/no answers per group is counted **per grant**
+   (`_PREDICATES` in `ledger/committer.py`). Two analysts in one tenant, or one analyst with a new
+   grant, can each ask three more about the same group. Today only analysts hold
+   `compare_privately`, and they may also read the exact aggregate, so nothing new leaks; it
+   matters as soon as a role gets yes/no answers without the value. The synthetic registry has
+   one analyst per tenant, so no test covers pooling yet.
 2. **Budget after a retried job:** aggregates aren't jobs, so no retry path exists for them
    today; a test is needed when one appears.
 3. **Embeddings:** tenant isolation is tested; no test asserts that vectors never appear in

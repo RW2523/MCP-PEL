@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := help
 .PHONY: console-install console-build console-run test-browser openshell-verify openshell-start openshell-stop help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
         stack-secrets stack-up stack-stop stack-status test-services check-all bench-check spark-smoke \
+        docs release-check measure \
         secrets-scan check spark-preflight fixtures-summary
 
 UV ?= uv
@@ -25,7 +26,7 @@ typecheck:  ## Strict static typing
 test:  ## All tests that need no services or hardware
 	$(UV) run pytest
 
-test-contracts:  ## Contract tests for shared schemas (adapter suite arrives in P3)
+test-contracts:  ## Contract tests: shared schemas and the adapter contract suite
 	$(UV) run pytest tests/contract
 
 test-security:  ## Security and repository-hygiene tests, then the secret scan
@@ -38,13 +39,24 @@ secrets-scan:  ## Fail if a tracked or new file contains something that looks li
 
 check: lint typecheck test secrets-scan  ## Everything CI runs
 
-test-services:  ## P2 tests against the local PostgreSQL and Keycloak (needs make stack-up)
+test-services:  ## Tests against the local PostgreSQL, Keycloak and Qdrant (needs make stack-up)
 	$(UV) run pytest -m services tests/services
 
 check-all: check test-services  ## Everything, including the service-backed tests
 
-spark-smoke:  ## Device tests on this DGX Spark (needs make stack-up; starts MCP-PEL's Ollama, then stops it)
+spark-smoke:  ## Device tests on this DGX Spark (needs make stack-up; starts and stops MCP-PEL's own Ollama, vLLM and ComfyUI, uses OpenShell, restarts its own PostgreSQL and Keycloak in drills)
 	$(UV) run pytest -m spark tests/spark tests/services -v -s
+
+docs:  ## Generated documents match the code: tool reference, SBOM and licence report
+	$(UV) run python tools/tool_reference.py --check
+	$(UV) run python tools/sbom.py --check
+
+release-check: docs  ## Release evidence on this Spark: docs, OpenShell install, encrypted backup and restore drill
+	$(UV) run python tools/openshell_setup.py verify
+	$(UV) run python tools/backup.py round-trip
+
+measure:  ## Control-plane measurements on this Spark (needs make stack-up; no models)
+	$(UV) run python tools/measure.py var/measure.json
 
 bench-check:  ## PEL-Bench harness self-check with scripted mocks (no model)
 	$(UV) run python -m pel_core.bench --backend mock-oracle --repeats 1
@@ -63,7 +75,7 @@ COMPOSE = STACK_UID=$$(id -u) STACK_GID=$$(id -g) docker compose $(if $(STACK_EN
 stack-secrets:  ## Create service passwords outside the repository (never overwrites, prints none)
 	$(UV) run python tools/stack_secrets.py
 
-stack-up: stack-secrets  ## Start PostgreSQL and Keycloak on 127.0.0.1 and wait until healthy
+stack-up: stack-secrets  ## Start PostgreSQL, Keycloak and Qdrant on 127.0.0.1 and wait until healthy
 	$(COMPOSE) up -d --wait --wait-timeout 300
 
 stack-stop:  ## Stop the MCP-PEL services; containers and data are kept

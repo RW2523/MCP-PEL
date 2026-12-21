@@ -21,6 +21,8 @@ type Status = {
   applications: { app_id: string; state: string; failures: number; updated_at: string | null }[];
   reservations: { kind: string; count: number; memory_mib: number }[];
   jobs_last_24h: Record<string, number>;
+  releases_last_24h: number;
+  refusals_last_24h: { outcome: string; reason: string; count: number }[];
 };
 type Job = {
   job_id: string;
@@ -119,6 +121,15 @@ function StatusView() {
           <li key={state}>{state}: {n}</li>
         ))}
       </ul>
+      <h2>Releases and refusals in the last 24 hours</h2>
+      <p>Releases with a signed receipt: {data.releases_last_24h}</p>
+      {data.refusals_last_24h.length === 0 ? <p className="muted">No refusals or errors.</p> : (
+        <ul>
+          {data.refusals_last_24h.map((r) => (
+            <li key={`${r.outcome}-${r.reason}`}>{r.outcome} ({r.reason}): {r.count}</li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
