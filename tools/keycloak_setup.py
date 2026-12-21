@@ -101,6 +101,15 @@ class Admin:
         self.http.put(f"{BASE}/admin/realms{path}", json=body).raise_for_status()
 
 
+def _write_secret(name: str, value: str) -> None:
+    """One owner-only secret file (mode 600), replaced atomically."""
+    tmp = SECRETS_DIR / f".{name}.tmp"
+    descriptor = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w") as handle:
+        handle.write(value)
+    tmp.replace(SECRETS_DIR / name)
+
+
 def _realm(admin: Admin, name: str) -> None:
     admin.http.post(
         f"{BASE}/admin/realms",
@@ -276,6 +285,7 @@ def main() -> int:
             web_scope = _web_scope(admin, app)
             admin.put(f"/{REALM}/clients/{internal}/default-client-scopes/{web_scope}", {})
             clients[app] = {"secret": _client_secret(admin, REALM, internal)}
+            _write_secret(f"oidc-{app}", clients[app]["secret"])  # read by that app alone
             tester = _client(
                 admin,
                 REALM,

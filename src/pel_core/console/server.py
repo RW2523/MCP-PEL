@@ -1,0 +1,111 @@
+"""Build and run the operator console process (P8).
+
+    uv run python -m pel_core.console     # 127.0.0.1:<PEL_CONSOLE_PORT>, default 8766
+
+Refuses to start if any dependency is missing or wrong (the console database role, the policies,
+the issuer's keys, the console's own client secret), like the gateway.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx2
+from sqlalchemy import Engine, text
+from starlette.applications import Starlette
+
+from pel_core.audit.postgres import PostgresAuditLog
+from pel_core.clock import Clock, utc_now
+from pel_core.console.app import Console
+from pel_core.db.engine import make_engine
+from pel_core.identity.jwks import IssuerKeys
+from pel_core.identity.registry import RegistryIdentityResolver
+from pel_core.identity.tokens import JwtVerifier
+from pel_core.policy import CedarPolicyEngine, load_policy_set
+from pel_core.secrets import read_secret
+from pel_core.settings import Settings
+from pel_core.web.session import OidcClient, SessionStore
+
+CLIENT_ID = "pel-console"
+STATIC_DIR = Path(__file__).resolve().parents[3] / "console" / "dist"
+
+
+class ConsoleStartupError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class ConsoleServer:
+    app: Starlette
+    console: Console
+    engine: Engine
+    url: str
+
+    def close(self) -> None:
+        self.engine.dispose()
+
+
+def build_console(
+    settings: Settings,
+    clock: Clock = utc_now,
+    *,
+    keys: IssuerKeys | None = None,
+    client_id: str = CLIENT_ID,
+    oidc_transport: httpx2.BaseTransport | None = None,
+    static_dir: Path | None = STATIC_DIR,
+) -> ConsoleServer:
+    url = f"http://127.0.0.1:{settings.console_port}"
+    try:
+        policies = load_policy_set(settings.policy_dir)
+        engine = make_engine(settings, "console")
+        with engine.connect() as db:
+            db.execute(text("SELECT 1 FROM pel.approvals LIMIT 1"))
+        issuer = str(settings.issuer_url).rstrip("/")
+        internal = str(settings.issuer_keys_url or settings.issuer_url).rstrip("/")
+        keys = keys or IssuerKeys(internal)
+        if keys.refresh() < 1:
+            raise ConsoleStartupError("the issuer publishes no usable signing key")
+        secret = read_secret(settings.secrets_dir, f"oidc-{CLIENT_ID}")
+    except ConsoleStartupError:
+        raise
+    except Exception as error:
+        raise ConsoleStartupError(f"cannot start the console: {type(error).__name__}") from None
+    oidc = OidcClient(
+        client_id=client_id,
+        client_secret=secret,
+        authorization_endpoint=f"{issuer}/protocol/openid-connect/auth",
+        token_endpoint=f"{internal}/protocol/openid-connect/token",
+        redirect_uri=f"{url}/auth/callback",
+        scope=CLIENT_ID,
+        transport=oidc_transport,
+    )
+    verifier = JwtVerifier(
+        issuer=issuer, audience=CLIENT_ID, keys=keys, clock=clock, required_scope=CLIENT_ID
+    )
+    resolver = RegistryIdentityResolver(engine, clock, lambda: policies.version)
+    console = Console(
+        engine=engine,
+        sessions=SessionStore(oidc, verifier, resolver),
+        policy=CedarPolicyEngine(policies, clock=clock),
+        playground=CedarPolicyEngine(policies, clock=clock),
+        audit=PostgresAuditLog(engine),
+        base_url=url,
+        clock=clock,
+        static_dir=static_dir,
+    )
+    app = console.app([f"127.0.0.1:{settings.console_port}", "127.0.0.1", "localhost"])
+    return ConsoleServer(app=app, console=console, engine=engine, url=url)
+
+
+def main() -> int:
+    import uvicorn
+
+    settings = Settings.from_operator_file()
+    server = build_console(settings)
+    try:
+        uvicorn.run(server.app, host="127.0.0.1", port=settings.console_port, log_level="warning",
+                    access_log=False)  # fmt: skip
+    finally:
+        server.close()
+    return 0

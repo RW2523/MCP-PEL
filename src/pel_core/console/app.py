@@ -1,0 +1,402 @@
+"""The operator console (P8): a separate process with admin authority only (ADR-0018).
+
+It runs on 127.0.0.1 with its own database role (``pel_console``: registry, job metadata, app
+state, audit, approval decisions; no finance data, payloads, receipts or artifacts) and its own
+Keycloak client. The MCP gateway never holds this authority, and this process never holds data
+authority. Every API action is authorized through Cedar for the signed-in operator, scoped to the
+operator's tenant, and refused actions are audited. Approvals: an operator may decide a pending,
+unexpired request of their own tenant, never their own. The policy playground evaluates a
+hypothetical request against the loaded policies in a separate engine; it reads nothing and
+changes nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from pydantic import Field, ValidationError
+from sqlalchemy import Engine, text
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from starlette.routing import BaseRoute, Mount, Route
+from starlette.staticfiles import StaticFiles
+
+from pel_core.audit.chain import verify_chain
+from pel_core.audit.log import AuditEvent, new_event_id
+from pel_core.audit.postgres import PostgresAuditLog, read_chain
+from pel_core.clock import Clock, utc_now
+from pel_core.policy import CedarPolicyEngine
+from pel_core.schemas import (
+    Contract,
+    ErrorCode,
+    PolicyCheck,
+    ReasonCode,
+    RecipientProfile,
+    ReleaseFormat,
+    TrustedContext,
+)
+from pel_core.web.session import CSRF_HEADER, Session, SessionStore, csrf_ok
+
+_logger = logging.getLogger("pel.console")
+
+SESSION_COOKIE = "pel_console_session"
+STATE_COOKIE = "pel_console_state"
+JOB_LIMIT = 100
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Cache-Control": "no-store",
+}
+ACTIONS = ("console_status", "console_jobs", "console_audit", "console_approvals",
+           "console_decide", "console_simulate")  # fmt: skip
+
+
+class Decision(Contract):
+    decision: Literal["approved", "denied"]
+
+
+class Simulation(Contract):
+    """A hypothetical request for the policy playground. Nothing in it is trusted or stored."""
+
+    check: PolicyCheck
+    capability: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+    roles: Annotated[list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]],
+                     Field(max_length=8)]  # fmt: skip
+    recipient_profile: RecipientProfile = RecipientProfile.EXTERNAL_SAFE
+    device_enrolled: bool = True
+    agent: bool = False
+    purpose: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")] | None = None
+    resource: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")] | None = None
+    operation: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")] | None = None
+    release_format: ReleaseFormat | None = None
+
+
+def _json(body: Any, status: int = 200) -> JSONResponse:
+    return JSONResponse(body, status_code=status, headers=SECURITY_HEADERS)
+
+
+def _error(code: str, status: int) -> JSONResponse:
+    return _json({"error": code}, status)
+
+
+def host_memory(meminfo: Path = Path("/proc/meminfo")) -> dict[str, int] | None:
+    """Measured now from the kernel, in MiB; never estimated."""
+    try:
+        fields = dict(
+            line.split(":", 1) for line in meminfo.read_text().splitlines() if ":" in line
+        )
+        return {
+            "total_mib": int(fields["MemTotal"].split()[0]) // 1024,
+            "available_mib": int(fields["MemAvailable"].split()[0]) // 1024,
+        }
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def _iso(value: datetime | None) -> str | None:
+    return None if value is None else value.isoformat()
+
+
+@dataclass
+class Console:
+    engine: Engine
+    sessions: SessionStore
+    policy: CedarPolicyEngine
+    playground: CedarPolicyEngine
+    audit: PostgresAuditLog
+    base_url: str
+    clock: Clock = utc_now
+    static_dir: Path | None = None
+    secure_cookies: bool = False
+
+    # --- plumbing -----------------------------------------------------------------------------
+
+    def _record(
+        self, ctx: TrustedContext, action: str, outcome: Literal["allowed", "denied"],
+        reason: ReasonCode | None = None,
+    ) -> None:  # fmt: skip
+        self.audit.record(
+            AuditEvent(
+                event_id=new_event_id(), at=self.clock(), action="call", outcome=outcome,
+                user_id=ctx.user_id, tenant_id=ctx.tenant_id, client_id=ctx.client_id,
+                session_id=ctx.session_id, capability=action,
+                error_code=None if outcome == "allowed" else ErrorCode.POLICY_DENIED,
+                reason=reason,
+            )
+        )  # fmt: skip
+
+    def guarded(
+        self, action: str, *, writes: bool = False
+    ) -> Callable[
+        [Callable[[Request, TrustedContext], Awaitable[Response]]],
+        Callable[[Request], Awaitable[Response]],
+    ]:
+        """Session → registry identity → Cedar for ``action``; CSRF and Origin for writes."""
+
+        def wrap(
+            handler: Callable[[Request, TrustedContext], Awaitable[Response]],
+        ) -> Callable[[Request], Awaitable[Response]]:
+            async def endpoint(request: Request) -> Response:
+                found = self.sessions.identify(request.cookies.get(SESSION_COOKIE))
+                if found is None:
+                    return _error("sign_in_required", 401)
+                session, ctx = found
+                if writes and not csrf_ok(
+                    session, request.headers.get(CSRF_HEADER), request.headers.get("origin"),
+                    {self.base_url},
+                ):  # fmt: skip
+                    self._record(ctx, action, "denied", ReasonCode.INVALID_INPUT)
+                    return _error("csrf", 403)
+                decision = self.policy.allow_execution(ctx, action)
+                if not decision.allowed:
+                    self._record(ctx, action, "denied", decision.reason)
+                    return _error("forbidden", 403)
+                return await handler(request, ctx)
+
+            return endpoint
+
+        return wrap
+
+    def _cookie(self, response: Response, name: str, value: str, *, max_age: int, path: str,
+                same_site: Literal["strict", "lax"]) -> None:  # fmt: skip
+        response.set_cookie(
+            name, value, max_age=max_age, path=path, httponly=True,
+            secure=self.secure_cookies, samesite=same_site,
+        )  # fmt: skip
+
+    # --- sign-in ---------------------------------------------------------------------------------
+
+    async def login(self, request: Request) -> Response:
+        state, url = self.sessions.begin()
+        response = RedirectResponse(url, status_code=302, headers=SECURITY_HEADERS)
+        # Lax: the callback is a top-level navigation back from Keycloak.
+        self._cookie(response, STATE_COOKIE, state, max_age=300, path="/auth", same_site="lax")
+        return response
+
+    async def callback(self, request: Request) -> Response:
+        code, state = request.query_params.get("code"), request.query_params.get("state")
+        if not code or not state:
+            return _error("sign_in_failed", 400)
+        session = self.sessions.complete(state, request.cookies.get(STATE_COOKIE), code)
+        if session is None:
+            return _error("sign_in_failed", 400)
+        response = RedirectResponse("/", status_code=302, headers=SECURITY_HEADERS)
+        response.delete_cookie(STATE_COOKIE, path="/auth")
+        self._cookie(response, SESSION_COOKIE, session.id, max_age=8 * 3600, path="/",
+                     same_site="strict")  # fmt: skip
+        return response
+
+    async def logout(self, request: Request) -> Response:
+        found = self.sessions.identify(request.cookies.get(SESSION_COOKIE))
+        if found is not None:
+            session, _ = found
+            if not csrf_ok(session, request.headers.get(CSRF_HEADER),
+                           request.headers.get("origin"), {self.base_url}):  # fmt: skip
+                return _error("csrf", 403)
+            self.sessions.end(session.id)
+        response = _json({"signed_out": True})
+        response.delete_cookie(SESSION_COOKIE, path="/")
+        return response
+
+    async def session(self, request: Request) -> Response:
+        found = self.sessions.identify(request.cookies.get(SESSION_COOKIE))
+        if found is None:
+            return _error("sign_in_required", 401)
+        session, ctx = found
+        allowed = [a for a in ACTIONS if self.policy.allow_execution(ctx, a).allowed]
+        return _json(self._session_body(session, ctx, allowed))
+
+    @staticmethod
+    def _session_body(session: Session, ctx: TrustedContext, allowed: list[str]) -> dict[str, Any]:
+        return {
+            "user_id": ctx.user_id,
+            "tenant_id": ctx.tenant_id,
+            "roles": sorted(ctx.roles),
+            "csrf": session.csrf,
+            "allowed": allowed,
+        }
+
+    # --- operator views -------------------------------------------------------------------------
+
+    async def status(self, request: Request, ctx: TrustedContext) -> Response:
+        with self.engine.connect() as db:
+            apps = db.execute(text(
+                "SELECT app_id, state, failures, updated_at FROM pel.app_instances ORDER BY app_id"
+            )).all()  # fmt: skip
+            reserved = db.execute(text(
+                "SELECT holder_kind, count(*) AS n, coalesce(sum(memory_mib), 0) AS mib "
+                "FROM pel.reservations WHERE released_at IS NULL AND expires_at > now() "
+                "GROUP BY holder_kind ORDER BY holder_kind"
+            )).all()  # fmt: skip
+            jobs = db.execute(text(
+                "SELECT state, count(*) AS n FROM pel.jobs WHERE tenant_id = :t "
+                "AND created_at > now() - interval '24 hours' GROUP BY state ORDER BY state"
+            ), {"t": ctx.tenant_id}).all()  # fmt: skip
+        return _json({
+            "measured_at": self.clock().isoformat(),
+            "host_memory": host_memory(),
+            "applications": [
+                {"app_id": a.app_id, "state": a.state, "failures": a.failures,
+                 "updated_at": _iso(a.updated_at)} for a in apps
+            ],
+            "reservations": [{"kind": r.holder_kind, "count": r.n, "memory_mib": int(r.mib)}
+                             for r in reserved],
+            "jobs_last_24h": {j.state: j.n for j in jobs},
+        })  # fmt: skip
+
+    async def jobs(self, request: Request, ctx: TrustedContext) -> Response:
+        with self.engine.connect() as db:
+            rows = db.execute(text(
+                "SELECT id, user_id, agent_id, capability, state, attempts, error_code, "
+                "created_at, updated_at FROM pel.jobs WHERE tenant_id = :t "
+                "ORDER BY created_at DESC LIMIT :n"
+            ), {"t": ctx.tenant_id, "n": JOB_LIMIT}).all()  # fmt: skip
+        return _json({"jobs": [
+            {"job_id": r.id, "user_id": r.user_id, "agent_id": r.agent_id,
+             "capability": r.capability, "state": r.state, "attempts": r.attempts,
+             "error_code": r.error_code, "created_at": _iso(r.created_at),
+             "updated_at": _iso(r.updated_at)} for r in rows
+        ]})  # fmt: skip
+
+    async def approvals(self, request: Request, ctx: TrustedContext) -> Response:
+        with self.engine.connect() as db:
+            rows = db.execute(text(
+                "SELECT id, user_id, agent_id, scope, requested_at, expires_at, decision, "
+                "decided_by, decided_at, used_at, (expires_at > now()) AS live "
+                "FROM pel.approvals WHERE tenant_id = :t ORDER BY requested_at DESC LIMIT 50"
+            ), {"t": ctx.tenant_id}).all()  # fmt: skip
+        return _json({"approvals": [
+            {"approval_id": r.id, "user_id": r.user_id, "agent_id": r.agent_id,
+             "scope": r.scope, "requested_at": _iso(r.requested_at),
+             "expires_at": _iso(r.expires_at), "decision": r.decision,
+             "decided_by": r.decided_by, "decided_at": _iso(r.decided_at),
+             "used": r.used_at is not None,
+             "pending": r.decision is None and bool(r.live),
+             "yours": r.user_id == ctx.user_id} for r in rows
+        ]})  # fmt: skip
+
+    async def decide(self, request: Request, ctx: TrustedContext) -> Response:
+        approval_id = request.path_params["approval_id"]
+        try:
+            body = Decision.model_validate_json(await request.body())
+        except ValidationError:
+            return _error("invalid_input", 400)
+        with self.engine.begin() as db:
+            row = db.execute(text(
+                "SELECT user_id, decision, (expires_at > now()) AS live FROM pel.approvals "
+                "WHERE id = :id AND tenant_id = :t FOR UPDATE"
+            ), {"id": approval_id, "t": ctx.tenant_id}).first()  # fmt: skip
+            if row is None:
+                outcome: tuple[str, int] | None = ("not_found", 404)
+            elif row.user_id == ctx.user_id:
+                outcome = ("self_approval", 403)
+            elif row.decision is not None or not row.live:
+                outcome = ("not_pending", 409)
+            else:
+                db.execute(text(
+                    "UPDATE pel.approvals SET decision = :d, decided_by = :by, decided_at = now() "
+                    "WHERE id = :id AND decision IS NULL"
+                ), {"d": body.decision, "by": ctx.user_id, "id": approval_id})  # fmt: skip
+                outcome = None
+        if outcome is not None:
+            self._record(ctx, "console_decide", "denied", ReasonCode.EXPLICIT_DENY)
+            return _error(*outcome)
+        self._record(ctx, "console_decide", "allowed")
+        return _json({"approval_id": approval_id, "decision": body.decision})
+
+    async def audit_view(self, request: Request, ctx: TrustedContext) -> Response:
+        rows = list(read_chain(self.engine))
+        intact = verify_chain(rows)
+        events: list[dict[str, Any]] = []
+        for row in reversed(rows):
+            body: Mapping[str, Any] = json.loads(row.body_canonical)
+            if body.get("tenant_id") != ctx.tenant_id:
+                continue  # another tenant's events are not this operator's to see
+            events.append({key: body.get(key) for key in (
+                "at", "action", "outcome", "user_id", "client_id", "capability", "error_code",
+                "reason", "release_format", "receipt_id")})  # fmt: skip
+            if len(events) >= 100:
+                break
+        return _json({"chain_intact": intact.ok, "chain_length": intact.rows, "events": events})
+
+    async def simulate(self, request: Request, ctx: TrustedContext) -> Response:
+        try:
+            question = Simulation.model_validate_json(await request.body())
+        except ValidationError:
+            return _error("invalid_input", 400)
+        now = self.clock()
+        hypothetical = TrustedContext(
+            user_id="user-simulated", tenant_id=ctx.tenant_id, roles=frozenset(question.roles),
+            client_id="client-simulated", device_id="device-simulated",
+            device_enrolled=question.device_enrolled, session_id="session-simulated",
+            recipient_profile=question.recipient_profile, issued_at=now,
+            expires_at=now + timedelta(minutes=1),
+            policy_version=self.playground.version, purpose=question.purpose,
+            grant_id="grant-simulated" if question.purpose else None,
+            agent_id="agent-simulated" if question.agent else None,
+            delegation_parent="user-sponsor" if question.agent else None,
+        )  # fmt: skip
+        check, cap, engine = question.check, question.capability, self.playground
+        if check is PolicyCheck.EXECUTION:
+            decision = engine.allow_execution(hypothetical, cap)
+        elif check is PolicyCheck.READ:
+            decision = engine.authorize_read(hypothetical, cap, question.resource or "-",
+                                             question.operation or "-")  # fmt: skip
+        elif check is PolicyCheck.RELEASE:
+            release = question.release_format or ReleaseFormat.AGGREGATE
+            decision = engine.allow_release(hypothetical, cap, question.resource or "-", release)
+        elif check is PolicyCheck.ARTIFACT_ACCESS:
+            decision = engine.allow_artifact_access(hypothetical, "art-simulated")
+        else:
+            decision = engine.authorize_effect(hypothetical, cap)
+        return _json({
+            "simulated": True, "allowed": decision.allowed, "reason": decision.reason.value,
+            "policy_id": decision.policy_id, "policy_version": decision.policy_version,
+        })  # fmt: skip
+
+    # --- the page --------------------------------------------------------------------------------
+
+    async def index(self, request: Request) -> Response:
+        page = self.static_dir / "index.html" if self.static_dir else None
+        if page is None or not page.is_file():
+            return Response("console UI not built: run make console-build\n",
+                            media_type="text/plain", headers=SECURITY_HEADERS)  # fmt: skip
+        return FileResponse(page, headers=SECURITY_HEADERS)
+
+    def app(self, allowed_hosts: list[str]) -> Starlette:
+        g = self.guarded
+        routes: list[BaseRoute] = [
+            Route("/", self.index),
+            Route("/auth/login", self.login),
+            Route("/auth/callback", self.callback),
+            Route("/auth/logout", self.logout, methods=["POST"]),
+            Route("/api/v1/session", self.session),
+            Route("/api/v1/status", g("console_status")(self.status)),
+            Route("/api/v1/jobs", g("console_jobs")(self.jobs)),
+            Route("/api/v1/approvals", g("console_approvals")(self.approvals)),
+            Route("/api/v1/approvals/{approval_id:str}/decision",
+                  g("console_decide", writes=True)(self.decide), methods=["POST"]),
+            Route("/api/v1/audit", g("console_audit")(self.audit_view)),
+            Route("/api/v1/policy/simulate", g("console_simulate", writes=True)(self.simulate),
+                  methods=["POST"]),
+        ]  # fmt: skip
+        if self.static_dir is not None and (self.static_dir / "assets").is_dir():
+            routes.append(Mount("/assets", StaticFiles(directory=self.static_dir / "assets")))
+        return Starlette(
+            routes=routes,
+            middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)],
+        )

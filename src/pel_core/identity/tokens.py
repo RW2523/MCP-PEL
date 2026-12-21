@@ -89,9 +89,20 @@ class VerifiedToken:
 
 
 class JwtVerifier:
-    def __init__(self, *, issuer: str, audience: str, keys: SigningKeys, clock: Clock) -> None:
+    def __init__(
+        self,
+        *,
+        issuer: str,
+        audience: str,
+        keys: SigningKeys,
+        clock: Clock,
+        required_scope: str = GATEWAY_SCOPE,
+    ) -> None:
+        """``required_scope``: the gateway's by default; the console and the viewer each require
+        their own (P8), so a token for one is never accepted by another."""
         self._issuer = issuer
         self._audience = audience
+        self._required_scope = required_scope
         self._keys = keys
         self._clock = clock
 
@@ -130,7 +141,7 @@ class JwtVerifier:
         if claims.get("typ") != "Bearer":
             return None
         scopes = tuple(str(claims.get("scope", "")).split())
-        if GATEWAY_SCOPE not in scopes:
+        if self._required_scope not in scopes:
             return None
         if not all(isinstance(claims[name], int) for name in ("iat", "exp")):
             return None
