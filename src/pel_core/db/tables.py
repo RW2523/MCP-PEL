@@ -7,7 +7,7 @@ They mirror the Alembic migrations, which remain the source of truth for the sch
 from __future__ import annotations
 
 from sqlalchemy import BigInteger, Column, DateTime, Integer, MetaData, String, Table, Text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 metadata = MetaData(schema="pel")
 
@@ -104,5 +104,22 @@ app_events = Table(
     Column("to_state", Text, nullable=False),
     Column("controller_id", Text, nullable=False),
     Column("reason", Text, nullable=False),
+    schema="pel",
+)
+
+documents = Table(
+    "documents",
+    metadata,
+    Column("id", Text, primary_key=True),
+    Column("tenant_id", Text, nullable=False),
+    Column("user_id", Text, nullable=False),
+    Column("agent_id", Text),
+    Column("artifact_id", Text, nullable=False),
+    Column("label", Text, nullable=False),
+    Column("shared_roles", ARRAY(Text), nullable=False),
+    Column("chunk_count", Integer, nullable=False),
+    Column("embedding_model", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("deleted_at", DateTime(timezone=True)),
     schema="pel",
 )

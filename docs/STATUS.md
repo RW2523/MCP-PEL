@@ -180,6 +180,19 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
 
+## What P5.3 added (document search and cited answers, ADR-0013)
+
+| Item | Evidence (2026-12-21) |
+|---|---|
+| Qdrant `v1.20.4-unprivileged` pinned by digest (owner-approved): runs as the project user, read-only root, all capabilities dropped, REST on 127.0.0.1:6333 only, API key required (401 without), telemetry off, outbound connect **blocked** | manual checks |
+| Migration 0007 (document registry): applied, rolled back, re-applied | alembic |
+| Over HTTP with real tokens, PostgreSQL and Qdrant (fake Ollama): cited excerpts from the owner's documents; tenants never see each other's documents, ids or canaries; same-tenant people without a shared role see nothing; sharing only with roles the owner holds; deleted documents vanish (even when vector cleanup fails); L3 cited without text and never shown to the model; cited answers withheld on an untraceable number, a missing excerpt, an uncited answer, a stray marker or unusable output; instructions inside a document change nothing; agents get no document tools | 13 service tests |
+| Each filter on its own: Qdrant tenant filter with a foreign id → nothing; a foreign hit injected into the store's results → dropped by the registry re-check | service tests |
+| **On the GB10** (nomic-embed-text + Qwen4 in Ollama, real Qdrant, 7 synthetic documents in two tenants): indexing 27 s incl. cold start; 6 questions → **citation precision 1.00, 6/6 grounded, 6/6 correct fact**; tenant B's search for tenant A's facts returns only tenant B's document, and tenant A never sees tenant B's canary | `make spark-smoke` |
+| First device run found the checker too strict (it demanded `[n]` markers in the prose; the model cited in the structured list only): fixed, test added | recorded |
+| Breaking 7 controls on purpose: all caught | mutation check |
+| `make check-all`: 768 offline + 190 service tests | |
+
 ## What P5.1–P5.2 added (managed artifacts, local vision)
 
 | Item | Evidence (2026-12-21) |

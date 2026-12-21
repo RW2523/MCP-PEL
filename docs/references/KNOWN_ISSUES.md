@@ -157,3 +157,11 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   arguments (2 KiB by default, about 4.4 MiB of raw bytes for `store_artifact`).
 - **PNG pixel data is not decoded by MCP-PEL** (no image library); Ollama decodes it inside its own
   container, which has no internet route.
+
+## Document search (P5.3, 2026-12-21)
+
+- **Qdrant warns at start** that it cannot write `.qdrant-initialized` (read-only root). Harmless:
+  the marker file is only informational.
+- **Embedding jobs reserve Ollama's full 60 GiB** because the Ollama manifest is sized for Qwen4.
+- **Sharing a document shares all of it**: entitled people can retrieve every chunk by searching.
+- **The model often omits `[n]` markers in prose**; the structured citation list is what counts.

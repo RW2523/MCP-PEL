@@ -103,7 +103,11 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         "adapters/vllm.py",
         "identity/jwks.py",
         "inference/openai_compat.py",
+        "vector/qdrant.py",
     ]
+    qdrant = (SRC / "vector" / "qdrant.py").read_text()
+    assert r"^http://127\.0\.0\.1:(\d{4,5})$" in qdrant
+    assert "follow_redirects=False" in qdrant
     vllm = (SRC / "adapters" / "vllm.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{4,5})$" in vllm
     assert "follow_redirects=False" in vllm

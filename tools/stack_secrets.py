@@ -14,7 +14,10 @@ from pathlib import Path
 
 SECRETS_DIR = Path.home() / ".config" / "mcp-pel" / "secrets"
 DATA_DIR = Path.home() / ".local" / "share" / "mcp-pel" / "pgdata"
-PASSWORDS = ("pg_superuser", "pg_migrator", "pg_app", "pg_query", "pg_keycloak", "keycloak_admin")
+PASSWORDS = (
+    "pg_superuser", "pg_migrator", "pg_app", "pg_query", "pg_keycloak", "keycloak_admin",
+    "qdrant_api_key",
+)  # fmt: skip
 
 
 def _write_private(path: Path, content: str) -> None:
@@ -43,6 +46,11 @@ def main() -> int:
             f"KC_BOOTSTRAP_ADMIN_PASSWORD={admin}\n",
         )
         created.append("keycloak.env")
+    qdrant_env = SECRETS_DIR / "qdrant.env"
+    if not qdrant_env.exists():
+        key = (SECRETS_DIR / "qdrant_api_key").read_text().strip()
+        _write_private(qdrant_env, f"QDRANT__SERVICE__API_KEY={key}\n")
+        created.append("qdrant.env")
     for path in SECRETS_DIR.iterdir():
         if path.stat().st_mode & 0o077:
             print(f"refusing: {path.name} is readable by others", file=sys.stderr)

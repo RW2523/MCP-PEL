@@ -76,14 +76,14 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 |---|---|
 | P5.1 Managed private artifacts: `store_artifact` (PNG and UTF-8 text; PNG structure, checksums, limits, no animation, all metadata stripped; text without hidden control characters), `list_artifacts`, `delete_artifact`; handles and metadata only, never bytes; owner-scoped; periodic sweep | **done, mock-tested** (real PostgreSQL, Keycloak and store) |
 | P5.2 `analyze_image`: Qwen4 vision through MCP-PEL's Ollama over the owner's PNG artifacts; labels L3+ refused; closed output (caption, objects, visible-text flag); output validated | **done, device-verified** (red image described; written instructions described as text, nothing else ran) |
-| P5.3 Document search with citations (local embeddings + Qdrant, tenant filter and service-side ACL) | needs the Qdrant image (approval gate) |
-| P5.4 ComfyUI template (private image generation) | needs ComfyUI and its models (approval gate) |
+| P5.3 Document search with citations: Qdrant (approved, hardened, loopback), registry as the access authority, tenant filter, allowed-ids filter and per-hit re-check, labels decide excerpts, checked cited answers (ADR-0013) | **done, device-verified** (citation precision 1.00, 6/6 grounded, cross-tenant denial shown) |
+| P5.4 ComfyUI template (private image generation) | next (downloads approved 2026-12-21) |
 | Artifact read API for the managed viewer | P8 (with the viewer) |
 
 ## Next unfinished task
 
-P5.3 and P5.4 need the owner's approval for downloads (Qdrant image; ComfyUI image and an image
-model). Once approved: P5.3 indexes synthetic text artifacts with `nomic-embed-text` into Qdrant
-with a tenant filter and a server-side ACL, and `search_documents` returns approved excerpts with
-citations; P5.4 adds one reviewed ComfyUI workflow template whose output is a private artifact.
-P2.8 still waits on the owner's two Tailscale steps.
+P5.4: ComfyUI (approved: v0.28.2, its Python dependencies, DreamShaper 8). Follow NVIDIA's
+`comfy-ui` playbook, adapted: a hardened container on loopback with no internet at runtime, one
+reviewed workflow template with typed parameters, outputs into the private artifact store as
+handles, cancellation that affects only its own job. P2.8 still waits on the owner's two
+Tailscale steps.

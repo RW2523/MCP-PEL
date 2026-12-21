@@ -166,3 +166,13 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   of display chunks; check every CRC and refuse animation chunks.
 - To test text inside images without dependencies, a 5×7 bitmap font scaled ×6 is legible to
   Qwen4 vision.
+
+## P5.3 (2026-12-21)
+
+- Strict pydantic contracts reject a JSON list for a tuple field: use `list[...]` for request
+  fields that arrive as JSON arrays.
+- Measure citation precision on what the answer *cites*, not on everything retrieved; keep the
+  two in separate fields.
+- Layered access checks need one test per layer that disables the others' effect (inject a hit
+  the store should never have returned, break the cleanup), or a mutation check cannot see them.
+- Docker tmpfs mounts default to root ownership: give them the service user's uid and gid.

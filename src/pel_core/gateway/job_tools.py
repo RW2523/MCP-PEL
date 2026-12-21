@@ -27,6 +27,9 @@ ASK_CAPABILITY = "ask"
 IMAGE_CAPABILITY = "analyze_image"
 JOB_POLICY_NAMES = {
     IMAGE_CAPABILITY: "analyze_image",
+    "index_document": "index_document",
+    "search_documents": "search_documents",
+    "answer_from_documents": "answer_from_documents",
     MOCK_CAPABILITY: "submit_mock_task",
     TEXT_CAPABILITY: "generate_text",
     ASK_CAPABILITY: "ask",
@@ -98,6 +101,45 @@ def _public_result(job: Job) -> Payload:
         }
     if job.capability == ASK_CAPABILITY:
         return _public_ask(result)
+    if job.capability == "index_document":
+        return {
+            "document_id": str(result["document_id"]),
+            "chunks": int(result["chunks"]),
+            "label": str(result["label"]),
+        }
+    if job.capability == "search_documents":
+        return {
+            "results": list[JsonValue](
+                {
+                    "document_id": str(r["document_id"]),
+                    "chunk": int(r["chunk"]),
+                    "score": float(r["score"]),
+                    "label": str(r["label"]),
+                    "excerpt": None if r["excerpt"] is None else str(r["excerpt"])[:400],
+                }
+                for r in result.get("results", [])[:10]
+            )
+        }
+    if job.capability == "answer_from_documents":
+        answer = result.get("answer")
+
+        def excerpts(key: str) -> list[JsonValue]:
+            return [
+                {
+                    "n": int(c["n"]),
+                    "document_id": str(c["document_id"]),
+                    "chunk": int(c["chunk"]),
+                    "excerpt": str(c["excerpt"])[:400],
+                }
+                for c in result.get(key, [])[:10]
+            ]
+
+        return {
+            "answer": None if answer is None else str(answer)[:800],
+            "grounded": bool(result.get("grounded", False)),
+            "citations": excerpts("citations"),
+            "sources": excerpts("sources"),
+        }
     if job.capability == IMAGE_CAPABILITY:
         return {
             "artifact_id": str(result["artifact_id"]),
@@ -176,6 +218,12 @@ class JobTools:
             request.idempotency_key,
             request.wait_seconds,
         )
+
+    def submit_job(
+        self, ctx: TrustedContext, capability: str, arguments: dict[str, Any], wait_seconds: int
+    ) -> Payload:
+        """Queue a job for one of the adapter-backed capabilities and wait briefly for it."""
+        return self._submit_and_wait(ctx, capability, arguments, None, wait_seconds)
 
     def _submit_and_wait(
         self,

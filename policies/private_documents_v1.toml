@@ -1,0 +1,10 @@
+id = "private_documents_v1"
+version = 1
+effect = "permit"
+description = """People may index their own text artifacts, search and get cited answers from the \
+documents they may see, list them and remove their own. Who may see a document comes from the \
+registry (owner, or a role the owner shared it with); text above L2 is never excerpted."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["index_document", "search_documents", "answer_from_documents", "list_documents", "delete_document"]
+recipient_profiles = ["external_safe"]

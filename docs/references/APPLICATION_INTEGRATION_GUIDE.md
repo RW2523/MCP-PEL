@@ -134,3 +134,10 @@ digests); one-time `migrate`; profile `deploy/model-profiles/ollama.sh`; manifes
 `adapters/manifests/ollama.toml`; adapter `pel_core.adapters.ollama`. API used: `/api/version`
 (health), `/api/tags` (identity), `/api/chat`, `/api/embed`, `/api/ps` (memory). Device test:
 `make spark-smoke`.
+
+### Qdrant (P5.3, device-verified)
+Official image `qdrant/qdrant:v1.20.4-unprivileged` pinned by digest, in `deploy/compose.yaml`
+(loopback 6333, API key from `~/.config/mcp-pel/secrets/qdrant.env`, read-only root, no outbound
+route). REST API used: `GET/PUT /collections/{c}`, `PUT /collections/{c}/index`,
+`PUT /collections/{c}/points`, `POST /collections/{c}/points/query`,
+`POST /collections/{c}/points/delete`, `GET /readyz` (health). Client: `pel_core.vector.qdrant`.

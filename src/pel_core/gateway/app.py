@@ -38,7 +38,9 @@ from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.clock import Clock, utc_now
 from pel_core.db.engine import make_engine
+from pel_core.documents import DocumentRegistry
 from pel_core.gateway.artifact_tools import ArtifactTools
+from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
 from pel_core.gateway.service import GatewayService
@@ -50,6 +52,14 @@ from pel_core.identity.tokens import GATEWAY_SCOPE, JwtVerifier
 from pel_core.identity.transport import RegistryTokenVerifier
 from pel_core.jobs import GrantIssuer, GrantVerifier, PostgresJobStore, Worker, mock_long_task
 from pel_core.jobs.ask import ASK, PLANNER_APP, Ask
+from pel_core.jobs.documents import (
+    ANSWER_FROM_DOCUMENTS,
+    INDEX_DOCUMENT,
+    SEARCH_DOCUMENTS,
+    AnswerFromDocuments,
+    IndexDocument,
+    SearchDocuments,
+)
 from pel_core.jobs.inference import GENERATE_TEXT, TEXT_APP, GenerateText
 from pel_core.jobs.vision import ANALYZE_IMAGE, AnalyzeImage
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
@@ -58,6 +68,7 @@ from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES
+from pel_core.registry.documents import DOCUMENT_CAPABILITIES
 from pel_core.registry.jobs import (
     INFERENCE_CAPABILITIES,
     JOB_CAPABILITIES,
@@ -70,8 +81,10 @@ from pel_core.runtime.postgres_finance import PostgresFinanceStore
 from pel_core.sandbox.runner import SandboxRunner
 from pel_core.schemas import CapabilityDefinition
 from pel_core.schemas._base import stable_json
+from pel_core.secrets import read_secret
 from pel_core.settings import PelMode, Settings, require_test_mode
 from pel_core.synthetic import generate
+from pel_core.vector import QdrantStore
 
 LOOPBACK_HOST = "127.0.0.1"
 """The gateway binds to loopback only until the tailnet bind is approved (ADR-0003)."""
@@ -192,6 +205,8 @@ class RealGateway:
     lifecycle: LifecycleManager | None = None
     app_state: PostgresAppStateStore | None = None
     artifacts: ArtifactStore | None = None
+    documents: DocumentRegistry | None = None
+    vectors: QdrantStore | None = None
     """Applications behind adapter-backed capabilities (P4.2); None when inference is off."""
     housekeeping_seconds: float = 30.0
     job_retention: timedelta = timedelta(hours=24)
@@ -206,6 +221,12 @@ class RealGateway:
             handlers[GENERATE_TEXT] = GenerateText(self.lifecycle)
             if self.artifacts is not None:
                 handlers[ANALYZE_IMAGE] = AnalyzeImage(self.lifecycle, self.artifacts, self.owners)
+            if self.documents is not None and self.vectors is not None:
+                parts = (self.lifecycle, self.owners, self.documents, self.vectors)
+                if self.artifacts is not None:
+                    handlers[INDEX_DOCUMENT] = IndexDocument(*parts, artifacts=self.artifacts)
+                handlers[SEARCH_DOCUMENTS] = SearchDocuments(*parts)
+                handlers[ANSWER_FROM_DOCUMENTS] = AnswerFromDocuments(*parts)
         if self.lifecycle.has(PLANNER_APP):
             handlers[ASK] = Ask(self.service, self.owners, self.lifecycle)
         return handlers
@@ -299,6 +320,7 @@ def build_real_gateway(
     *,
     keys: IssuerKeys | None = None,
     adapters: Mapping[str, ApplicationAdapter] | None = None,
+    vectors: QdrantStore | None = None,
 ) -> RealGateway:
     """Wire the real-mode gateway. Raises StartupError if anything it depends on is not right."""
     if settings.mode is not PelMode.REAL:
@@ -331,6 +353,7 @@ def build_real_gateway(
     job_store = PostgresJobStore(app_engine, clock)
     lifecycle = None
     app_state = None
+    documents: DocumentRegistry | None = None
     capabilities: tuple[CapabilityDefinition, ...] = (
         *BUILTIN_CAPABILITIES,
         *JOB_CAPABILITIES,
@@ -369,6 +392,24 @@ def build_real_gateway(
             capabilities = (*capabilities, *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES)
         if PLANNER_APP in apps:
             capabilities = (*capabilities, *PLANNER_CAPABILITIES)
+        if TEXT_APP in apps and (vectors is not None or settings.enable_documents):
+            try:
+                vectors = vectors or QdrantStore(
+                    api_key=read_secret(settings.secrets_dir, "qdrant_api_key"),
+                    base_url=f"http://127.0.0.1:{settings.qdrant_port}",
+                )
+                vectors.ensure_collection()
+            except Exception as error:
+                if app_state is not None:
+                    app_state.release_control()
+                app_engine.dispose()
+                query_engine.dispose()
+                raise StartupError(
+                    f"cannot reach the vector store: {type(error).__name__}"
+                ) from None
+            documents = DocumentRegistry(app_engine, clock)
+            capabilities = (*capabilities, *DOCUMENT_CAPABILITIES)
+    job_tools = JobTools(job_store, artifacts=artifact_store)
     service = GatewayService(
         registry=CapabilityRegistry(capabilities),
         policy=engine,
@@ -378,8 +419,13 @@ def build_real_gateway(
         audit=PostgresAuditLog(app_engine),
         clock=clock,
         policy_hash=policies.hash,
-        job_tools=JobTools(job_store, artifacts=artifact_store),
+        job_tools=job_tools,
         artifact_tools=ArtifactTools(artifact_store),
+        document_tools=(
+            DocumentTools(job_tools, documents, vectors)
+            if documents is not None and vectors is not None
+            else None
+        ),
     )
     auth = AuthSettings(
         issuer_url=AnyHttpUrl(issuer),
@@ -402,5 +448,7 @@ def build_real_gateway(
         lifecycle=lifecycle,
         app_state=app_state,
         artifacts=artifact_store,
+        documents=documents,
+        vectors=vectors if documents is not None else None,
         job_retention=timedelta(hours=settings.job_payload_retention_hours),
     )

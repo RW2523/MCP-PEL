@@ -99,6 +99,45 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  qdrant:
+    # P5.3 vector store for document search (owner-approved 2026-12-21). Official unprivileged
+    # image pinned by digest; runs as the project user with a read-only root; REST on loopback
+    # only; API key from an owner-only file; telemetry off; no outbound route (backend network).
+    image: qdrant/qdrant:v1.20.4-unprivileged@sha256:da8c67842e3d12bf4c553f43187e5777a23eaa73a40ed9014a14f6d7198a048c
+    container_name: mcp-pel-qdrant
+    user: "${STACK_UID}:${STACK_GID}"
+    read_only: true
+    env_file:
+      - ${HOME}/.config/mcp-pel/secrets/qdrant.env
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+      QDRANT__SERVICE__ENABLE_TLS: "false"
+      QDRANT__LOG_LEVEL: WARN
+    volumes:
+      - ${HOME}/.local/share/mcp-pel/qdrant:/qdrant/storage
+    tmpfs:
+      - /qdrant/snapshots:size=1g,uid=${STACK_UID},gid=${STACK_GID},mode=0700
+      - /tmp:size=256m,uid=${STACK_UID},gid=${STACK_GID},mode=0700
+    ports:
+      - "127.0.0.1:6333:6333"
+    networks: [backend]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    mem_limit: 4g
+    pids_limit: 512
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 &&
+          printf "GET /readyz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 &&
+          grep -q "200 OK" <&3'
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
 networks:
   backend:
     name: mcp-pel-backend

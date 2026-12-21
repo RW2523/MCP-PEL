@@ -61,6 +61,12 @@ class Settings(BaseSettings):
     job_payload_retention_hours: Annotated[int, Field(ge=1, le=720)] = 24
     """Finished jobs' requests (such as prompts) and results are erased after this long."""
 
+    enable_documents: bool = False
+    """Real mode, with local inference: document search over Qdrant (P5.3). Needs the stack's
+    Qdrant service and MCP-PEL's Ollama for embeddings."""
+
+    qdrant_port: Annotated[int, Field(ge=1024, le=65535)] = 6333
+
     enable_local_inference: bool = False
     """Real mode: register generate_text, served by MCP-PEL's own Ollama container (P4.2).
     Off by default; turning it on lets permitted callers start the model (about 55 GiB)."""
