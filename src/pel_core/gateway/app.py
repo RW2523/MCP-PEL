@@ -102,6 +102,7 @@ from pel_core.synthetic import generate
 from pel_core.vector import QdrantStore
 from pel_core.viewer.app import Viewer
 from pel_core.viewer.server import build_viewer
+from pel_core.web.failclosed import FailClosed
 from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates
 from pel_core.workflows.engine import RUN_WORKFLOW, WorkflowEngine
 from pel_core.workflows.steps import StepRunner
@@ -148,7 +149,7 @@ def build_asgi_app(
     JSON responses: nothing is streamed, so no partial output precedes the release check.
     Host and Origin validation for loopback is switched on by the SDK for this host.
     """
-    return server.streamable_http_app(
+    app = server.streamable_http_app(
         streamable_http_path=MCP_PATH,
         stateless_http=True,
         json_response=True,
@@ -158,6 +159,8 @@ def build_asgi_app(
         token_verifier=verifier,
         transport_security=transport_security(public_host),
     )
+    app.add_middleware(FailClosed)  # outermost of the app's own: no unhandled error leaks detail
+    return app
 
 
 @dataclass(frozen=True)

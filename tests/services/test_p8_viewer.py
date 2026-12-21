@@ -158,6 +158,12 @@ def test_an_altered_file_is_never_shown(
         name = db.execute(text("SELECT storage_name FROM pel.artifacts WHERE id = :i"),
                           {"i": artifact}).scalar_one()  # fmt: skip
     path = real_settings.artifact_dir / name
-    path.write_bytes(path.read_bytes()[:-1] + b"\x00")
-    shown = Person(live_viewer, identities, "analyst-a").get(f"/api/artifacts/{artifact}/content")
-    assert shown.status_code == 404
+    original = path.read_bytes()
+    path.write_bytes(original[:-1] + b"\x00")
+    try:
+        shown = Person(live_viewer, identities, "analyst-a").get(
+            f"/api/artifacts/{artifact}/content"
+        )
+        assert shown.status_code == 404
+    finally:
+        path.write_bytes(original)  # leave the shared store consistent for backups and drills

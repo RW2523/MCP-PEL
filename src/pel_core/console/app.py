@@ -44,6 +44,7 @@ from pel_core.schemas import (
     ReleaseFormat,
     TrustedContext,
 )
+from pel_core.web.failclosed import FailClosed
 from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, SignIn, error, json_response
 
@@ -331,7 +332,5 @@ class Console:
         ]  # fmt: skip
         if self.static_dir is not None and (self.static_dir / "assets").is_dir():
             routes.append(Mount("/assets", StaticFiles(directory=self.static_dir / "assets")))
-        return Starlette(
-            routes=routes,
-            middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)],
-        )
+        hosts = Middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+        return Starlette(routes=routes, middleware=[Middleware(FailClosed), hosts])

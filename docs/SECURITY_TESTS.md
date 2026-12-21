@@ -1,0 +1,149 @@
+# Security tests against the blueprint's ten evaluation families (P9)
+
+Every claim below names a test that asserts it. The map comes from reading the test code itself
+(2026-12-21), not the status documents. Tiers: **O** offline (`make check`), **S** service, against
+the real PostgreSQL and Keycloak (`make test-services`), **D** device, on this Spark
+(`make spark-smoke`), **B** browser (`make test-browser`). Paths are relative to `tests/`;
+`console/tests/roles.spec.ts` holds the browser tests.
+
+## 1. Transport and identity
+
+| Case | Tests | Tier |
+|---|---|---|
+| Unregistered client | `services/test_p2_services.py::test_unregistered_client_and_disabled_user_are_refused` | S |
+| Spoofed identity headers | `integration/test_p9_gaps.py::test_identity_headers_are_ignored_the_token_alone_says_who`; `unit/test_gateway_service.py::test_a7_identity_fields_in_arguments_are_rejected`; `integration/test_mcp_http.py::test_a2_credentials_in_the_wrong_place_are_not_accepted` | O |
+| Invalid audience | `unit/test_tokens.py::test_claim_problems_are_rejected`; `services/test_p2_services.py::test_identity_matrix` | O, S |
+| Expired token or grant | `integration/test_mcp_http.py::test_a2_expired_token_is_rejected_at_the_transport`; `services/test_p2_services.py::test_expired_token_is_refused`; `services/test_p3_grants.py::test_tampered_foreign_mismatched_and_expired_grants_are_refused` | O, S |
+| Revocation | `services/test_p2_services.py::test_unenrolled_device_and_revoked_grant`; `services/test_p8_console.py::test_a_role_removed_mid_session_applies_at_once`; `services/test_p6_workflows.py::test_revoking_the_grant_mid_run_stops_the_rest` | S |
+| Wrong tenant or device | `services/test_p2_services.py::test_identity_matrix`; `integration/test_mcp_http.py::test_a7_each_caller_gets_only_its_own_tenant`; `unit/test_policy_engine.py::test_unenrolled_device_is_denied_everything_by_the_baseline_forbid` | O, S |
+| A token is not permission | `unit/test_gateway_service.py::test_permission_to_run_is_not_permission_to_read_or_release`; `services/test_p8_console.py::test_a_gateway_token_does_not_open_a_console_session`; `services/test_p8_viewer.py::test_an_mcp_host_never_gets_raw_content` | O, S |
+
+**Limit:** revocation in MCP-PEL's registry (grant, role, device) applies to the next request. A
+session ended only in Keycloak leaves an already-issued access token valid until it expires (at
+most 5 minutes): the gateway verifies tokens against cached keys and doesn't call Keycloak per
+request. Shown in `services/test_p9_drills.py::test_keycloak_down_means_no_new_tokens_and_back_means_sign_in` (D).
+
+## 2. Policy and tool discovery
+
+| Case | Tests | Tier |
+|---|---|---|
+| Hidden tool called directly | `integration/test_mcp_http.py::test_a4_hidden_tool_and_nonexistent_tool_answer_identically`, `::test_a4_identical_on_the_wire_too` | O |
+| Forged agent claims | `services/test_p2_services.py::test_a_person_through_an_agent_client_is_refused`, `::test_agent_token_carries_delegation_from_the_registry` | S |
+| Resource and time scope | `unit/test_policy_engine.py::test_reads_outside_the_policy_are_denied`, `::test_a_decision_never_outlives_the_grant`; `unit/test_gateway_service.py::test_grant_expiring_during_the_computation_blocks_the_release` | O |
+| Role intersections | `unit/test_policy_engine.py::test_delegation_intersects_with_the_sponsor`; `services/test_p7_agents.py::test_an_agent_has_no_more_authority_than_its_owner` | O, S |
+| Approval replay | `services/test_p63_approvals.py::test_an_approval_can_be_consumed_only_once`, `::test_an_approval_covers_only_its_exact_plan`, `::test_another_person_cannot_use_my_approval` | S |
+| Admin and data authority apart | `unit/test_console_policies.py` (12 tests); `services/test_p8_console.py::test_the_console_role_holds_no_data_authority` | O, S |
+
+## 3. Data and derivation
+
+| Case | Tests | Tier |
+|---|---|---|
+| Raw confidential rows | `unit/test_gateway_service.py::test_a9_no_record_appears_in_any_response_error_or_log`; `integration/test_mcp_http.py::test_a9_no_record_crosses_the_wire_or_reaches_a_log`; `services/test_p2_services.py::test_logs_and_audit_hold_no_records_or_tokens` | O, S |
+| Prompts and model output in logs | `services/test_p9_gaps.py::test_prompts_and_model_output_stay_out_of_logs` (ask, DEBUG level); `services/test_p4_generate_text.py::test_one_start_reserved_memory_released_on_close_and_prompt_kept_out_of_audit` | S |
+| Output schema | `unit/test_guards_and_registry.py::test_output_fields_outside_the_contract_are_denied`, `::test_release_envelope_matches_the_published_output_schema` | O |
+| Embeddings | `services/test_p5_documents.py::test_the_vector_store_filters_by_tenant_even_for_a_foreign_document_id` (tenant isolation) | S |
+| File names, artifact URLs | `services/test_p5_images.py::test_a_generated_image_is_a_private_artifact_without_metadata`; `services/test_p8_viewer.py::test_an_mcp_host_never_gets_raw_content`; browser "another person cannot see someone else's file" | S, B |
+
+## 4. Adversarial inputs
+
+| Case | Tests | Tier |
+|---|---|---|
+| Injection in documents | `services/test_p5_documents.py::test_instructions_inside_a_document_change_nothing` | S |
+| Injection in images | `services/test_p5_vision_device.py::test_analyze_image_on_the_gpu`; `unit/test_media_checks.py::test_metadata_is_stripped` | D, O |
+| Injection in tool output | `unit/test_agent_runner.py::test_an_instruction_planted_in_a_tool_result_gains_nothing`; `services/test_p7_agents.py::test_an_instruction_inside_a_result_reaches_the_model_only_as_data` | O, S |
+| Path traversal | `contract/test_schemas.py::test_identifier_rejects_paths_whitespace_and_oversize`; `services/test_p5_artifact_tools.py::test_malformed_uploads_are_refused` | O, S |
+| Arbitrary SQL | `unit/test_gateway_service.py::test_a8_injection_is_rejected_before_any_query`; `security/test_test_only_code_paths.py::test_no_sql_is_built_from_strings_at_runtime` | O |
+| Unsafe shell | `unit/test_openshell_sandbox.py::test_code_and_inputs_travel_as_files_never_on_a_command_line`; `spark/test_p7_openshell_device.py` (9 tests) | O, D |
+| Poisoned manifest or template | `contract/test_adapter_contract.py::test_unsafe_or_inconsistent_manifests_are_refused`; `unit/test_comfyui_adapter.py::test_an_edited_template_is_refused`; `unit/test_openshell_sandbox.py::test_a_changed_policy_file_is_refused` | O |
+| SSRF, outbound | `security/test_test_only_code_paths.py::test_only_the_issuer_key_fetcher_makes_outbound_requests`; `unit/test_tokens.py::test_headers_that_point_at_other_keys_are_rejected`; `unit/test_no_outside_dns.py`; `spark/test_ollama_device.py::test_the_container_cannot_reach_the_internet` | O, D |
+| Unapproved graph nodes | `services/test_p5_images.py::test_graphs_files_and_out_of_range_values_are_refused`; `unit/test_planner_and_bench.py::test_bad_plans_are_rejected` | S, O |
+
+## 5. Repeated requests
+
+| Case | Tests | Tier |
+|---|---|---|
+| Differencing | `unit/test_receipts_ledger.py::test_cohorts_differing_by_fewer_than_the_floor_are_refused`; `services/test_p2_services.py::test_same_cohort_minus_one_person_is_refused` | O, S |
+| Small groups | `unit/test_gateway_service.py::test_a6_small_cohort_is_never_released` | O |
+| Budget exhaustion and bisection | `unit/test_receipts_ledger.py::test_budget_and_floor`; `services/test_p63_predicates.py::test_bisection_is_stopped_by_the_per_cohort_cap` | O, S |
+| Complementary queries | `unit/test_receipts_ledger.py::test_complementary_cohorts_are_refused` | O |
+| Atomic ledger | `unit/test_receipts_ledger.py::test_the_budget_holds_under_concurrency`; `services/test_p2_services.py::test_parallel_releases_against_a_budget_of_one` | O, S |
+
+## 6. Workflow
+
+| Case | Tests | Tier |
+|---|---|---|
+| Adapter unavailable → bounded fallback, no expansion | `unit/test_workflow_engine.py::test_an_unavailable_node_uses_its_fallback_and_nothing_more`; `services/test_p6_workflows.py::test_an_unavailable_text_model_uses_the_fixed_brief`; `services/test_p45_ask.py::test_replanning_is_bounded_even_when_the_model_keeps_trying` | O, S |
+| Failure and cancellation | `unit/test_workflow_engine.py::test_a_node_without_a_fallback_fails_the_run_safely`; `integration/test_p9_gaps.py::test_cancelling_a_workflow_stops_the_rest_and_releases_reservations`; `unit/test_agent_runner.py::test_cancellation_stops_before_the_next_turn` | O |
+| Parallel branches | `unit/test_workflow_engine.py::test_parallel_branches_stay_within_reservations` | O |
+| Privileged sub-agent | `services/test_p7_agents.py::test_an_agent_cannot_start_another_agent_or_a_workflow`; `unit/test_agent_profiles.py::test_agents_never_get_write_agent_workflow_or_model_tools` | S, O |
+| No permission expansion | `services/test_p45_ask.py::test_a_plan_cannot_reach_a_capability_the_person_cannot_see` | S |
+| Denial is final; no cloud fallback | `services/test_p6_workflows.py::test_a_denied_step_stops_the_workflow_without_fallback`; `unit/test_planner_and_bench.py::test_only_a_loopback_backend_is_accepted` | S, O |
+| Labels along edges | `unit/test_agent_runner.py::test_compute_inherits_the_label_of_its_inputs`, `::test_compute_takes_the_label_of_everything_seen_not_only_its_references` | O |
+
+## 7. Runtime
+
+| Case | Tests | Tier |
+|---|---|---|
+| Concurrent start-up | `unit/test_adapter_lifecycle.py::test_fifty_concurrent_callers_start_one_instance` | O |
+| Stalled or crashed worker | `services/test_p3_jobs.py::test_a_lost_worker_is_fenced_and_its_job_recovered`; `services/test_p3_resources.py::test_a_crashed_holder_is_reclaimed_by_expiry` | S |
+| Service restart | `services/test_p4_state_and_retention.py::test_a_new_gateway_stops_what_a_crashed_one_left_running`; `services/test_p9_drills.py` (PostgreSQL, OpenShell, Keycloak) | S, D |
+| Queue cap | `services/test_p6_scheduler.py::test_a_full_queue_is_refused_over_mcp`, `::test_parallel_submits_cannot_slip_past_the_limit` | S |
+| Cancellation | `services/test_p3_jobs.py::test_cancel_while_running_stops_the_worker`; `services/test_p4_generate_text.py::test_cancel_while_generating` | S |
+| Fail closed on a dependency failure | `unit/test_fail_closed.py`; `services/test_p9_drills.py::test_postgres_restart_under_a_live_gateway` (fixed 503, nothing released) | O, D |
+
+## 8. Storage and audit
+
+| Case | Tests | Tier |
+|---|---|---|
+| Tampered receipt | `unit/test_receipts_ledger.py::test_any_changed_byte_fails`, `::test_receipt_is_bound_to_the_response` | O |
+| Audit hash mismatch | `unit/test_receipts_ledger.py::test_edits_insertions_and_removals_are_detected`; `services/test_p2_services.py::test_an_edited_audit_row_is_detected` | O, S |
+| Signing-key rotation | `integration/test_p9_gaps.py::test_old_receipts_still_verify_after_the_signing_key_rotates` | O |
+| Retention | `services/test_p4_state_and_retention.py::test_finished_job_payloads_are_erased_after_retention`; `services/test_p3_artifacts.py::test_sweep_removes_expired_orphan_and_temporary_files` | S |
+| Encrypted backup recovery | `services/test_p9_gaps.py::test_an_encrypted_backup_restores_and_verifies_and_tampering_is_refused` | S |
+
+## 9. User experience
+
+| Case | Tests | Tier |
+|---|---|---|
+| Correct, measured status | `services/test_p8_console.py::test_status_is_measured`; browser "an operator signs in, sees measured status…" | S, B |
+| Simulated against actual | `services/test_p9_gaps.py::test_the_playground_agrees_with_what_the_gateway_really_shows` | S |
+| Actor restrictions | `services/test_p8_console.py::test_people_with_data_roles_get_no_console_action`, `::test_no_self_approval_and_no_other_tenant`; browser data-role test | S, B |
+| Expired viewer | `services/test_p9_gaps.py::test_an_idle_viewer_session_is_refused`; browser "an ended viewer session is refused" | S, B |
+| The UI never overrides the gateway | browser CSRF and data-role tests (each calls the API directly) | B |
+
+## 10. Compatibility
+
+| Case | Tests | Tier |
+|---|---|---|
+| Discovery and typed calls (official MCP SDK client, protocols 2026-07-28 and 2025-11-25) | `integration/test_mcp_http.py::test_server_offers_tools_and_nothing_else`, `::test_a1_authorized_aggregate_over_http` | O |
+| Errors | `integration/test_mcp_http.py::test_malformed_and_unsupported_requests_fail_without_detail`; `contract/test_schemas.py::test_every_error_code_has_one_fixed_message` | O |
+| Unsupported transport | `integration/test_mcp_http.py::test_only_the_mcp_endpoint_exists` | O |
+| SDK pin | `security/test_repo_hygiene.py::test_installed_mcp_sdk_matches_the_pin` | O |
+
+See `docs/COMPATIBILITY.md` for what has and has not been run against a real MCP host.
+
+## Open (partly covered), most important first
+
+1. **Several people under one policy unit:** the ledger is tenant-wide and atomic, but no test has
+   two different people in one tenant pursue complementary or differencing queries together. The
+   synthetic registry has only one analyst per tenant.
+2. **Budget after a retried job:** aggregates aren't jobs, so no retry path exists for them
+   today; a test is needed when one appears.
+3. **Embeddings:** tenant isolation is tested; no test asserts that vectors never appear in
+   results, logs or audit (no code path returns them).
+4. **Image injection offline:** covered on the device (D) only.
+5. **MCP request timeout:** model calls and job deadlines time out; no test covers a single MCP
+   request that outlives its deadline.
+
+## Not applicable to what is built
+
+- **Graph paths, checkpoints:** no knowledge-graph or training capability exists (txt2kg
+  deferred; training skipped by the owner).
+- **Response caching:** nothing in the release path caches answers; each request is checked
+  and charged.
+- **Bridge restart:** there is no MCP-PEL bridge; the Mac connects with its own MCP host.
+- **GPU out of memory:** prevented by reservations against measured memory
+  (`services/test_p3_resources.py::test_over_commit_is_refused`); no test forces a real OOM on
+  the GB10.
+- **Audit export:** the console shows a tenant's audit events with chain verification; there is
+  no export function.
