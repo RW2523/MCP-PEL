@@ -1,0 +1,27 @@
+{
+  "models": {
+    "nomic-embed-text:latest": {
+      "bytes": 274302450,
+      "layers": {
+        "license": "sha256:c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "model": "sha256:970aa74c0a90ef7482477cf803618e776e173c007bf957f635f1015bfcfef0e6",
+        "params": "sha256:ce4a164fc04605703b485251fe9f1a181688ba0eb6badb80cc6335c0de17ca0d",
+        "v1+json": "sha256:31df23ea7daa448f9ccdbbcecce6c14689c8552222b80defd3830707c0139d4f"
+      },
+      "manifest_sha256": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
+    },
+    "qwen4:35b-a3b": {
+      "bytes": 36981026811,
+      "layers": {
+        "license": "sha256:a77197ae634a2711833136677536249134808a6e35137a028ffc384bb5ea7998",
+        "model": "sha256:daea797ee6a0390bb39e5326cc8655400d2adaff038a9ef663991723546af1f5",
+        "params": "sha256:906ee87bde6cff7bf3c3b1550f55cbbec261e027187fbb9f511f908ffc418334",
+        "projector": "sha256:fa3362663e3f003bf4b5af85b263beab3f9ca2deb1375b4237445cba3e159b2e",
+        "v1+json": "sha256:8115ca07fd44ac710963c7365d61228472817ef81fc0676258218c05ec44eab3",
+        "v2+json": "sha256:2590105c1e3ff8b0af8a47323af2ad954b1d4d547ff93b56ec765f9967d397cd"
+      },
+      "manifest_sha256": "005324712b4cfb5aa2a390bb75443dd30e2c076ade16c622078d38da9402ae90"
+    }
+  },
+  "source": "local copy of the owner's Ollama store"
+}

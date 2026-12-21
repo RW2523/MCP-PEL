@@ -236,3 +236,11 @@ playbook-first evaluation when its phase starts.
 NVIDIA's vLLM playbook (`nvidia/vllm`, read 2026-12-20) has an "agent ready" Qwen3.6 recipe using
 `nvidia/Qwen3.6-35B-A3B-NVFP4` with utilization 0.4, FP8 KV cache, FlashInfer attention, Marlin MoE
 and MTP. That checkpoint is a further candidate (not downloaded).
+
+## Qwen4 through Ollama (P4.1, 2026-12-20)
+
+The owner's Ollama store already held `qwen4:35b-a3b` (36.98 GB, with a vision projector). Copied
+into MCP-PEL's own store and served by Ollama 0.40.25 on the GB10: text and **vision** both work
+(vision does not work through vLLM on this driver). Cold load 95 s; warm about 54 tokens/s;
+about 55 GiB held with the default context. This is a second route to the chosen model, used for
+multimodal and helper tasks; the vLLM FP8 profile remains the PEL-Bench reference for planning.

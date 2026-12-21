@@ -15,7 +15,8 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P1 Synthetic vertical slice | done except A12 (manual Mac test, not run) |
 | P2 Identity, policy, ledger, receipts | **in progress** |
 | P3 Registry, lifecycle, jobs, artifacts | **done** (P3.1–P3.7); exit gate met on mock and local services, see `docs/STATUS.md` |
-| P4–P9 | proposed |
+| P4 Real inference adapters | **in progress**: P4.1 Ollama adapter done and device-verified |
+| P5–P9 | proposed |
 
 ## P2 slices
 
@@ -54,9 +55,17 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P3.6 Resource reservations: accounting against total memory minus headroom plus a live `MemAvailable` check, one advisory lock, expiry reclaim, renewal; lifecycle reserves an app's peak before start; jobs reserve per attempt and wait without spending attempts | **done**, service-tested (10 tests; mock numbers) |
 | P3.7 Worker isolation (ADR-0010): separate executor process confined by Landlock (files, TCP, signals), seccomp (no sockets, no io_uring/ptrace/bpf/mounts) and rlimits; no program execution; empty environment; timeout and cancel kill the process group | **done**, device-tested on this Spark (7 tests; 7-point mutation check fully caught) |
 
+## P4 slices
+
+| Slice | State |
+|---|---|
+| P4.1 Ollama: own container (pinned, loopback, no internet route, read-only own model copy, capped), model identity check against the lock file, `chat` and `embed` with allowlist and bounds | **done, device-verified** (Qwen4 text and vision, nomic embeddings on the GB10) |
+| P4.2 `generate_text` as a gateway capability through jobs, lifecycle and reservations | next |
+| P4.3 Lifecycle state persisted in PostgreSQL | proposed |
+| P4.4 vLLM adapter for the planner (Qwen4-35B-A3B-FP8) | proposed (profile already device-tested for PEL-Bench) |
+
 ## Next unfinished task
 
-P4: real inference adapters (Ollama first, then vLLM, which already ran for PEL-Bench), with
-lifecycle state persisted in PostgreSQL, measured resource profiles, and a container profile per
-application. Needs decision D6 (Ollama ownership and model allowlist) before starting Ollama.
-P2.8 switches on once the two owner steps in `docs/MAC_CONNECT_TAILSCALE.md` are done.
+P4.2: expose `generate_text` (Qwen4 via Ollama) as an MCP capability: Cedar policy, job
+submission, lifecycle lease and memory reservation, execution grant, bounded output. P2.8 switches
+on once the two owner steps in `docs/MAC_CONNECT_TAILSCALE.md` are done.

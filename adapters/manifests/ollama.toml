@@ -1,0 +1,50 @@
+# MCP-PEL's own Ollama (P4, decision D6 option A). Container pinned by digest; models are the
+# owner-approved copies listed in deploy/model-profiles/ollama-models.lock.json.
+id = "ollama"
+display_name = "Ollama (MCP-PEL instance)"
+category = "inference"
+version = "0.40.25"
+source = "https://github.com/ollama/ollama"
+license = "MIT"
+support = "device-verified"
+
+[platform]
+architecture = "aarch64"
+accelerator = "nvidia_gb10"
+
+[runtime]
+type = "container"
+profile = "model-profiles.ollama"
+image_digest = "sha256:d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d"
+
+[lifecycle]
+startup_mode = "on_demand"
+startup_timeout_seconds = 180
+idle_timeout_seconds = 900
+max_restarts = 2
+
+[health]
+method = "GET"
+path = "/api/version"
+
+[[capabilities]]
+name = "generate_text"
+operation = "ollama.chat"
+
+[[capabilities]]
+name = "generate_embeddings"
+operation = "ollama.embed"
+
+[security]
+network_mode = "restricted"
+allow_user_supplied_commands = false
+allow_custom_nodes = false
+approved_workflows_only = true
+
+[resources]
+# Measured on this Spark 2026-12-20 (Ollama 0.40.25, qwen4:35b-a3b plus nomic-embed-text loaded,
+# default context): MemAvailable fell from 116 to 61 GiB, so about 55 GiB held; Ollama itself
+# reports 22.6 GiB of model weights. Peak includes headroom for the first load.
+memory_gib = 55.0
+peak_memory_gib = 60.0
+measured = true

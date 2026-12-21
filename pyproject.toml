@@ -41,7 +41,7 @@ packages = ["src/pel_core"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --strict-config --import-mode=importlib -m 'not services'"
+addopts = "-ra --strict-markers --strict-config --import-mode=importlib -m 'not services and not spark'"
 xfail_strict = true
 filterwarnings = ["error"]
 markers = [

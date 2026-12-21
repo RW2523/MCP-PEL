@@ -24,6 +24,8 @@ from pel_core.jobs.grants import SignedGrant
 
 REPO = Path(__file__).resolve().parents[2]
 ADAPTERS: dict[str, Callable[[], ApplicationAdapter]] = {"mock-app": MockAdapter}
+"""Adapters whose full contract runs offline. Device adapters run it in tests/spark."""
+DEVICE_ADAPTERS = {"ollama"}
 GRANT = SignedGrant(grant_id="xg-test", key_id="ed25519-test", body_canonical="{}", signature="x")
 
 
@@ -33,7 +35,7 @@ def adapter(request: pytest.FixtureRequest) -> ApplicationAdapter:
 
 
 def test_every_manifest_file_has_an_adapter_and_loads() -> None:
-    assert set(load_manifests(REPO / "adapters" / "manifests")) == set(ADAPTERS)
+    assert set(load_manifests(REPO / "adapters" / "manifests")) == set(ADAPTERS) | DEVICE_ADAPTERS
 
 
 def test_manifest_is_valid_and_safe(adapter: ApplicationAdapter) -> None:

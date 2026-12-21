@@ -11,7 +11,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
 | P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **Complete** (P3.1–P3.7). Exit gate G03 (on mock), G08, adapter half of G09: met, see below |
-| P4 | Ollama and vLLM adapters, hardware smoke tests | Not started — needs decision D6 |
+| P4 | Ollama and vLLM adapters, hardware smoke tests | **In progress**: P4.1 Ollama adapter device-verified (D6 decided: own instance, own model copy) |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
 | P7 | Training, quantization, agent workers | Not started |
@@ -180,6 +180,23 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
 
+## What P4.1 added (Ollama adapter, decision D6 option A)
+
+| Item | Evidence on this Spark (2026-12-20) |
+|---|---|
+| Image `ollama/ollama:0.40.25` pinned by digest (`sha256:d7716607…`), arm64 | pulled with owner approval |
+| Own model store: `nomic-embed-text:latest` (0.27 GB) and `qwen4:35b-a3b` (36.98 GB, includes a vision projector) copied from the owner's store with every blob's SHA-256 checked; digests in `deploy/model-profiles/ollama-models.lock.json` | `tools/ollama_import.py` |
+| Container: `127.0.0.1:11435` only; network with outbound NAT disabled; read-only root and read-only model store; runs as the project user; all capabilities dropped; 80 GiB memory and 512-process caps | `deploy/model-profiles/ollama.sh` |
+| GPU used: "NVIDIA GB10, compute 12.1, cuda_v13, driver 13.0" | container log |
+| Model identity: served manifest digests equal the lock file; health fails on any mismatch | adapter `health()`; unit test with a swapped digest |
+| Qwen4 text: `12 × 17 = 204.`; cold load 95 s, warm about 54 tokens/s | device test |
+| **Qwen4 vision works through Ollama** (red test image answered "red"), unlike vLLM on this driver | device test |
+| `nomic-embed-text`: 768-dimension vectors | device test |
+| Memory: `MemAvailable` 116 → 61 GiB with both models loaded (about 55 GiB held; Ollama reports 22.6 GiB of weights, the rest is likely the default context cache); released on stop | manual measurement, recorded in the manifest |
+| Refusals: model outside the allowlist, images to a model without vision, calls without a grant | device and unit tests |
+| `ollama pull` inside the container fails (no internet route) | device test |
+| Ollama 0.40 tries to reach `ollama.com` at start (model recommendations, cloud cache); blocked by the network | container log |
+
 ## Adapter status
 
 Labels: `proposed` · `mock-tested` · `device-verified` · `unsupported` · `deferred`.
@@ -191,7 +208,7 @@ a real data source, so nothing is `device-verified`.
 | Private aggregate (synthetic SQL template, in-memory SQLite) | `compute_privately` | P1 | **mock-tested** |
 | Private aggregate (PostgreSQL function, synthetic data) | `compute_privately` | P2 | **service-tested** (real local PostgreSQL; synthetic data; no GPU involved) |
 | Mock application (`adapters/manifests/mock-app.toml`) | lifecycle contract | P3 | **mock-tested** |
-| Ollama | `generate_text`, `generate_embeddings` | P4 | proposed |
+| Ollama 0.40.25 (own container) with `qwen4:35b-a3b` and `nomic-embed-text` | adapter operations `ollama.chat`, `ollama.embed` | P4.1 | **device-verified** (2026-12-20, `make spark-smoke`); not yet exposed as MCP capabilities |
 | vLLM serving Qwen3.6-35B-A3B-FP8 (planning model, text-only) | PEL-Bench planning | P4 (early) | **device-verified for PEL-Bench only** (2026-12-20; vLLM 0.19.2rc1; see MODEL_SELECTION.md). Not connected to the gateway |
 | vLLM serving Qwen4-35B-A3B-FP8 (planning model, text-only) | PEL-Bench planning | P4 (early) | **device-verified for PEL-Bench only** (2026-12-20; vLLM 0.36.0rc1 nightly). Not connected to the gateway |
 | vLLM serving Qwen4-35B-A3B NVFP4 (NVIDIA or RedHat) | planning model | P4 | proposed |

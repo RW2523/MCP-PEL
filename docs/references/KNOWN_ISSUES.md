@@ -81,3 +81,18 @@ escapes a handler. `AuthSettings.validate_token_resource` defaults to off; MCP-P
 - **Landlock does not cover connecting to UNIX socket files**; the seccomp `socket()` ban does. The
   project user is in the `docker` group, so without it a job could reach the Docker socket.
 - **`RLIMIT_NPROC` counts all of a user's processes**, so it cannot cap one executor's forks.
+
+## Ollama (2026-12-20)
+
+- **Ollama 0.40 contacts `ollama.com` at start** (model recommendations, "cloud cache hydration").
+  MCP-PEL's container has no outbound route, so these fail harmlessly; keep it that way.
+- **Ollama 0.40 converts a model store to `manifests-v2` on first read** and fails with
+  "read-only file system" on a read-only store that was not converted. Run
+  `deploy/model-profiles/ollama.sh migrate` once after importing models; normal starts stay
+  read-only. Served digests still equal the original manifest digests.
+- **With all capabilities dropped, root in a container cannot read an owner-only host folder.**
+  Run the container as the owning user instead of widening permissions.
+- **One Ollama CUDA library skips GB10** ("compute capability not in compiled architectures");
+  the `cuda_v13` library picks it up.
+- **Memory held is well above the weight size** (55 GiB vs 22.6 GiB) with the default context;
+  bound the context length before running several models together.

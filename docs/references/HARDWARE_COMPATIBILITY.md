@@ -32,7 +32,8 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | `cedarpy` | 4.12.2 | aarch64 cp313 wheel installed and used here | verified |
 | PostgreSQL image | 18.7-trixie (digest pinned) | arm64 variant pulled and running here | verified |
 | Keycloak image | 26.8.3 (digest pinned) | arm64 variant pulled and running here | verified |
-| Ollama | binary installed, service stopped; about 109 GB of models in `~/.ollama` | not started by this project | not tested (P4, D6) |
+| Ollama (installed) | 0.15.4, service off and disabled; 109 GB of models in `~/.ollama` | untouched | not used |
+| Ollama (MCP-PEL container) | 0.40.25, digest-pinned; `qwen4:35b-a3b` and `nomic-embed-text` | GPU via cuda_v13; text, vision and embeddings work; about 55 GiB held with both loaded | **verified 2026-12-20** |
 | Any GPU workload | — | none run by this project | not tested |
 | vLLM (host, miniconda) | 0.16.0 | present, not this project's | not used |
 | vLLM images | `cu130-nightly` = vLLM 0.19.2rc1 / CUDA 13.0; `latest` = vLLM 0.15.1 / CUDA 12.9; arm64 | versions read inside the images | `cu130-nightly` ran Qwen3.6 on the GB10 (verified 2026-12-20); both too old for Qwen4 |
