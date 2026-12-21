@@ -358,3 +358,11 @@ First five tickets: PEL-001 → P0; PEL-002 → P1; PEL-003 → P1 (mock) and P2
 ## 9. How to run the plan
 
 One phase per working session. Start each with the current repository, `CLAUDE.md` and this file. The next step is P0, which needs no downloads, no services and no decisions beyond D1.
+
+## 10. After P9: extended phases (proposed, gated)
+
+The owner's extended requirements (2026-12-21) are saved in `docs/EXTENDED_REQUIREMENTS.md`
+and planned as phases E1–E7 in `docs/EXTENDED_ROADMAP.md`: resource manager and observability,
+worker pools, sandbox backends, live vision, agent workflows (internal, then external effects),
+orchestrated mode, and resource-aware planning. None starts before the owner approves the stable
+MVP baseline (gate in that document, section 0).

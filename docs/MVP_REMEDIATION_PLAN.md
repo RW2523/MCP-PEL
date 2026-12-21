@@ -95,6 +95,7 @@ Owner's list first (R01-R10), then the other findings.
 | R54 | Second read: ComfyUI network errors escaped untyped and left the prompt running | Low | Fixed: typed refusal, own prompt cancelled; `test_stabilization_comfyui.py` |
 | R55 | Second read: two submits with one key at once could refuse the repeat at the job limit | Low | Fixed: same-key submits serialized; `test_stabilization_jobs.py` (fails 3/3 on the old code) |
 | R56 | Second read: dead code in template type checks, agent docstring, an empty-cohort lookup in the baselines | Low | Fixed |
+| R57 | Found on the GB10 after R53: the kernel kills the child at the memory cap, and the bootstrap reported exit 1 instead of 137 | Low | Fixed: a killed child is reported as 128 + signal; `test_stabilization_sandbox_output.py`; OpenShell device tests 9/9 |
 | R36 | The cap of three yes/no answers per group counts per grant, not per tenant: two people, or a new grant, each get three more (blueprint 24: limits per policy unit, across identities) | Medium | **Fixed (owner chose per tenant)**: `_PREDICATES` counts by tenant; ADR-0016 amended; `test_p63_predicates.py::test_a_new_grant_does_not_reset_the_yes_no_cap` (fails on the old code) |
 | R37 | No encryption at rest on this Spark: the root filesystem (PostgreSQL data, artifacts, secrets, weights) is plain ext4; only backups are encrypted | High for sensitive data; none for synthetic | **Owner action** before any sensitive data: an encrypted volume for `~/.local/share/mcp-pel`, `~/.config/mcp-pel` and the database |
 

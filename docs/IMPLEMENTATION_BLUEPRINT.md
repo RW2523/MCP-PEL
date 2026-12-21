@@ -1098,3 +1098,11 @@ The build is successful when the Mac can use a standard MCP connection to reques
 Non-goals for first release: inventing a new MCP wire protocol; granting general remote shell/administrative access; automatic installation of all NVIDIA playbooks; promising every model fits; using the Mac/cloud host as a trusted confidentiality boundary by default; guaranteed defeat of all inference or side channels; physical robotics actuation; unreviewed public cloud fallback; compliance certification. The full vision is intentionally broader than the MVP.
 
 This document consolidates the substantive discussion, adds proposed implementation choices for Claude Code, and includes an explicit catalog snapshot and research comparisons. Those choices (technology selections, contract shapes, internal route names, numerical thresholds and milestones) are starting decisions to validate in ADRs, not existing code or confirmed deployed infrastructure. No real DGX Spark integration, stress test, security assessment or benchmarking was executed in creating this specification. Treat all proposed adapters, schedules and novelty as unverified until implemented and evaluated.
+
+## Appendix: Extended product requirements (owner, 2026-12-21)
+
+Added after the MVP: real-time vision, specialized agent workflows, OpenShell sandbox backends,
+orchestration (standalone and Kubernetes modes), multi-worker pools, a unified resource manager,
+resource-aware planning and observability. Saved unchanged in `docs/EXTENDED_REQUIREMENTS.md`
+and phased in `docs/EXTENDED_ROADMAP.md`. They are gated on the owner's approval of the stable
+MVP baseline.

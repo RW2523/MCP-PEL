@@ -84,7 +84,8 @@ if len(out) > LIMIT:
 _, status = os.waitpid(pid, 0)
 sys.stdout.buffer.write(out[: LIMIT + 1] + b"\\n")
 sys.stdout.flush()
-sys.exit(os.waitstatus_to_exitcode(status) if os.WIFEXITED(status) else 1)
+code = os.waitstatus_to_exitcode(status)
+sys.exit(128 - code if code < 0 else code)  # killed by a signal: 128 + signal, as a shell
 """.replace("__LIMIT__", str(MAX_OUTPUT_BYTES))
 """Runs inside the sandbox: the agent's code sees ``inputs`` and must set ``result``."""
 

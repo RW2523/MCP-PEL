@@ -56,3 +56,10 @@ def test_an_oversized_result_is_cut_at_the_limit(tmp_path: Path) -> None:
     ran = run(tmp_path, "result = 'y' * 10_000_000")
     assert len(ran.stdout) <= MAX_OUTPUT_BYTES + 2  # the gateway then reports too_large
     assert len(ran.stdout) > MAX_OUTPUT_BYTES
+
+
+def test_a_killed_computation_reports_128_plus_the_signal(tmp_path: Path) -> None:
+    """Found on the GB10: the kernel kills the child at the memory cap, and the bootstrap must
+    report it as a shell would (137 for SIGKILL), not as a plain error."""
+    ran = run(tmp_path, "import os, signal\nos.kill(os.getpid(), signal.SIGKILL)")
+    assert ran.returncode == 137

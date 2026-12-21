@@ -132,3 +132,15 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - Grants are issued by the owner with `pelctl issue-grant` only (owner decision); the console
   can revoke grants and devices but never issue them.
 - The yes/no cap counts per tenant (owner decision R36).
+
+## Extended product requirements (owner, 2026-12-21) — gated
+
+- Saved unchanged in `docs/EXTENDED_REQUIREMENTS.md`; evaluated, de-duplicated and phased
+  (E1–E7) in `docs/EXTENDED_ROADMAP.md`. Everything there is **proposed**.
+- **Do not implement any of it** until: the MVP acceptance report is complete, the GPU tests pass,
+  Mac-to-Spark connectivity is verified with a real MCP host, and the owner explicitly approves
+  the stable MVP baseline. Preserve all existing functionality, security guarantees and tests.
+- When work starts: one job lifecycle (extend the durable jobs, no second queue), one
+  authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
+  external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry
+  either measured or reported as unavailable.

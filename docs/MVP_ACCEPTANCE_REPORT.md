@@ -10,17 +10,18 @@ report says so.
 MCP-PEL is a working **local MVP**. It is a standard MCP server on the DGX Spark. It offers 23
 typed, policy-checked tools over private synthetic data, local models (Qwen4 on Ollama and vLLM,
 ComfyUI), document search (Qdrant), bounded workflows and sandboxed agents (OpenShell). An
-operator console and a managed viewer sit beside it. A line-by-line audit found 29 defects and
-gaps, and the new output check found one more on the GPU (R38). All 30 are fixed, each with a
-regression test that fails on the old code. Two further findings (R36, R37) wait on owner
-decisions.
+operator console and a managed viewer sit beside it. Two line-by-line reads of the whole code found 47 defects and
+gaps: R01–R29, then R39–R56 after the first fixes. The new output check found one more on the
+GPU (R38), and the device run found another (the sandbox exit code). All are fixed, each with a
+regression test that fails on the old code. The owner decided the yes/no cap (per tenant, R36,
+fixed) and grant issuance (`pelctl` only, R47). Encryption at rest (R37) is an owner action.
 
 **Verdict:**
 
 | Level | Verdict | Why |
 |---|---|---|
 | Working local MVP (on the Spark, synthetic data) | **Accepted, with the limits in section 6** | All tests pass; every tool works on the GB10; controls verified |
-| Open-source preview release | **Not yet** | No real MCP host tested (blocked on Tailscale), dependency and container scans not run (owner approval), not published (owner decision) |
+| Open-source preview release | **Not yet** | No real MCP host tested (blocked on Tailscale); container images not scanned (download not approved; dependencies are clean); not published (owner decision) |
 | Production use with sensitive data | **No** | No independent security review; no encryption at rest on this Spark (R37); statistical disclosure limits (section 6) |
 
 ## 2. Requirements traceability
@@ -31,7 +32,7 @@ history are in [MVP_REMEDIATION_PLAN.md](MVP_REMEDIATION_PLAN.md) section A.
 | Req | Requirement | Status | Evidence |
 |---|---|---|---|
 | G01 | One authenticated MCP endpoint, Mac to Spark | **Blocked** (Mac part) | Gateway, Keycloak and registry auth verified on the Spark (`test_p2_services.py`); Tailscale HTTPS prepared; a real Mac host not tested (R30) |
-| G02 | Capability registry, adapter SDK, two inference adapters plus one other on one contract | **Verified** | Contract suite: Ollama, vLLM, ComfyUI, mock (`tests/contract`); manifests tied to profiles (`test_stabilization_manifests.py`) |
+| G02 | Capability registry, adapter SDK, two inference adapters plus one other on one contract | **Verified, with a caveat** | The shared contract suite (`tests/contract`) runs on the mock adapter. The real Ollama, vLLM and ComfyUI adapters are tested against faked servers (`tests/unit`) and on the GB10 (`make spark-smoke`), not through the shared suite. Manifests are tied to profiles (`test_stabilization_manifests.py`) |
 | G03 | Lifecycle: cold start, readiness, concurrent start, stop, idle, recovery | **Verified** | `test_adapter_lifecycle.py` (incl. R17 recovery); device: cold start, eviction, crash leftovers (`make spark-smoke`) |
 | G04 | Ingress and egress control by role, time, device, purpose, destination | **Verified** | Deny matrix, write permits (R05), output schema gate (R06), no-egress containers, dead DNS |
 | G05 | Private execution, minimum disclosure | **Verified** | Release guard, ledger, receipts (service tests); baselines in `BENCHMARKS.md` |
@@ -40,13 +41,13 @@ history are in [MVP_REMEDIATION_PLAN.md](MVP_REMEDIATION_PLAN.md) section A.
 | G08 | Durable jobs, owner-bound handles, cancellation, expiry, provenance | **Verified** | Job tests incl. R01, R02, R12; retention test; model locks |
 | G09 | Extensible: new adapter without core authorization changes | **Verified** (contract) | Adapter guide, contract suite, profile and manifest checks run on every profile |
 | G10 | Baselines and honest trade-offs | **Partial** | B1, B2, B3, B6 and two ablations measured; B4, B5 need external models, which strict-local forbids (owner decision, R43) |
-| S6 | Identity, devices, grants, revocation | **Partial** | Revocation in the console (R31) and `pelctl`; enrolment and grant issuance by `pelctl` and scripts only (owner decision on who may issue grants) |
+| S6 | Identity, devices, grants, revocation | **Verified (as decided)** | Grants issued with `pelctl issue-grant` only (owner decision, R47); revoked from the console or `pelctl`, effective at the next call (R31). Device enrolment is by `tools/keycloak_setup.py` and `pelctl seed-dev-registry` (synthetic set); no enrolment screen |
 | S9 | Disclosure, receipts, human display vs model context | **Verified** | Service and browser tests; viewer only for raw content |
 | S10 | Typed tools with correct metadata | **Verified** | R07 annotations; generated, drift-tested `TOOL_REFERENCE.md` |
 | S11 | Management APIs | **Partial** | `/healthz`, `/readyz` (R32); console APIs for status, jobs, approvals, audit, playground, registry and revocation; no REST job API (MCP covers it) and no admin application start/stop (R35) |
 | S16 | Threat-model controls | **Verified, with documented limits** | `THREAT_MODEL.md`; R33 counts instead of push alerts; R34 local accounts trusted |
 | S22 | Console screens | **Partial** | Status (with 24 h releases and refusals), jobs, approvals, audit, playground, people and devices; no applications, benchmarks or settings screens, no workflow explorer (R35) |
-| S24 | Release gates | **Partial** | Section 9; scans blocked on the owner (R41) |
+| S24 | Release gates | **Partial** | Section 9; dependency scan clean (OSV); container images not scanned; encryption at rest not met (R37) |
 | S27 | Open-source deliverables | **Verified** (documents) | README, install, architecture, configuration, client guide, tool reference, troubleshooting, backup, contributing, changelog, SBOM, licences |
 | S30 | Final acceptance: a Mac host reaches authorized local compute | **Blocked** | R30 |
 
@@ -69,7 +70,7 @@ All 23 tools, with inputs, outputs, hints and permits, are in
 |---|---|---|---|
 | `list_capabilities` | read | `test_p2_services`, `test_mcp_http` | no model needed |
 | `compute_privately` | read, release | `test_p2_services`, `test_p63_predicates`, `test_stabilization_writes` | in `ask`, workflow, agent device runs |
-| `compare_privately` | read, release | `test_p63_predicates` | in the agent device run |
+| `compare_privately` | read, release | `test_p63_predicates` (incl. per-tenant cap) | offered to the agent on the device; not asserted there |
 | `submit_mock_task`, `get_job_status`, `cancel_job`, `get_job_result` | jobs | `test_p3_job_tools`, `test_stabilization_jobs`, `test_p4_state_and_retention` | status and result in every device run |
 | `store_artifact`, `list_artifacts`, `delete_artifact` | write; delete destructive | `test_p5_artifact_tools`, `test_p8_viewer`, `test_stabilization_writes` | used by the image and vision device runs |
 | `generate_text` | write (job) | `test_p4_generate_text` | `test_p4_generate_text_device` |
@@ -98,7 +99,7 @@ are in [AUDIT_2026-12-21.md](AUDIT_2026-12-21.md). The owner's ten:
 |---|---|---|---|
 | 1 | Cancel while waiting for memory | defer ends a cancel-requested job as canceled | `test_stabilization_jobs.py` |
 | 2 | Unhardened Qwen3.6 container | same hardening as Qwen4, hash list, no Python | `test_profile_hardening.py` |
-| 3 | Model verification status wrong | Qwen3.6 labelled proposed everywhere | docs |
+| 3 | Model verification status wrong | labels corrected; later device-verified with the hardened profile (3/3) | docs, `tests/spark/test_qwen36_device.py` |
 | 4 | Strict-local did nothing | `false` refused; every client loopback-only | `test_strict_local.py` |
 | 5 | No write authorization | separate effect permit at discovery, call and job grant (ADR-0019) | `test_stabilization_writes.py` |
 | 6 | Unbounded planner output | caps, and every result validated against its schema | `test_stabilization_outputs.py` |
@@ -107,21 +108,33 @@ are in [AUDIT_2026-12-21.md](AUDIT_2026-12-21.md). The owner's ten:
 | 9 | Undeclared runtime dependencies | pinned direct declarations | `test_declared_dependencies.py` |
 | 10 | Outdated documentation | corrected; tool reference generated | `test_tool_reference.py` |
 
+A second full read after the first round found 18 more (R39–R56). Among them:
+- a release recorded before its output check (R39);
+- a planner restart replaying releases (R49);
+- unparsed agent arguments (R50);
+- unbounded sandbox output (R53);
+- no process cap without systemd scopes (R52);
+- a lifecycle regression from R17 (R48);
+- the missing `pelctl issue-grant` (R47).
+
+The GB10 run then found one more: a killed computation reported as exit 1 instead of 137 (R57).
+All are fixed with tests that fail on the old code (see the plan).
+
 ## 6. Remaining defects and limitations
 
 Open, needing the owner:
 
 - **R30** Mac host and Tailscale HTTPS: not tested (section 11).
-- **R36** The yes/no cap of three per group counts per grant, not per tenant, so two people or a
-  new grant get three more. No new leak today, because only analysts hold the tool and they can
-  read the exact value; tightening it is an authorization decision.
-- **R37** No encryption at rest on this Spark (plain ext4). Only backups are encrypted.
-- **R41** Dependency and container vulnerability scans: not run (outside service or download).
+- **R37** No encryption at rest on this Spark (plain ext4); only backups are encrypted.
+- **R41** Container images not scanned (Trivy download not approved). Python and npm
+  dependencies: OSV clean.
 - **R42** Independent security review: not done.
-- **R31** Grant issuance and device enrolment from the console: not built, because who may
-  issue grants is a data-owner decision. Revocation is built.
-- **R35** Console screens for applications, benchmarks and settings, and a workflow explorer:
-  not built.
+- **R35** Console screens for applications, benchmarks and settings, and a workflow explorer: not
+  built. Device enrolment has no screen.
+- **R33** Alerts are counts on the console overview, not push notifications.
+
+Decided and done during stabilization: the yes/no cap per tenant (R36); grants by `pelctl` only
+(R47); the OSV dependency scan; the hardened Qwen3.6 device run.
 
 By design, and documented in [LIMITATIONS.md](LIMITATIONS.md) and
 [THREAT_MODEL.md](../THREAT_MODEL.md):
@@ -157,14 +170,16 @@ Each request item, with its evidence (the ten families are mapped in
 | Receipts and audit stay verifiable | **Verified** | `pelctl verify-audit`: 21,386 records intact; restore drill verified the chain (22,609 events) and every live-key receipt |
 | No formal differential privacy claimed | **Stated** | LIMITATIONS, THREAT_MODEL |
 
-Unresolved security items are release blockers for sensitive use: R36 (yes/no cap scope), R37
-(encryption at rest), R41 (vulnerability scans), R42 (independent review).
+Unresolved items that block sensitive use: R37 (encryption at rest), R42 (independent review),
+and the container image scan (R41).
 
 ## 8. Hardware validation (this GB10)
 
-`make spark-smoke` on 2026-12-21, after all stabilization fixes: **24 of 24 passed**. 23 passed
-in the full run (17 min 44 s). The agent test failed there on R38 (found by the new output
-check), was fixed, and passed on re-run.
+`make spark-smoke` on 2026-12-21, after both rounds of fixes: **27 tests, all passing.** In
+the full run (25 min 47 s) 26 passed. The OpenShell memory-cap test failed only on its exit
+code, after the R53 bootstrap change. It was fixed (a killed child is reported as 128 + signal),
+covered by a local test, and the OpenShell file (9) and the agent test re-ran 10/10. Earlier the
+agent test found R38.
 
 | Integration | Label | Device evidence |
 |---|---|---|
@@ -175,7 +190,7 @@ check), was fixed, and passed on re-run.
 | OpenShell 0.1.12 | device-verified | 9 boundary tests; agent computations |
 | Workflows, agents | device-verified | brief in 93 s (L2); agent in 126 s, hostile goal refused |
 | PostgreSQL, Keycloak, OpenShell restarts | device-verified | drills 3/3 |
-| vLLM, Qwen3.6 fallback | **proposed** | hardened profile not started (awaiting approval) |
+| vLLM, Qwen3.6 fallback | device-verified (hardened profile) | `tests/spark/test_qwen36_device.py` 3/3: lockdown as Docker reports it, reviewed model, structured call, no DNS and no route; not the gateway's planner |
 
 ## 9. Test results
 
@@ -183,17 +198,19 @@ Final runs on this Spark, 2026-12-21, at the commit that carries this report:
 
 | Suite | Result |
 |---|---|
-| `make check`: lint, strict types (243 files incl. tests and tools), offline tests, secret scan | 988 passed, 0 failed, 0 skipped; secret scan clean |
-| `make test-services` (PostgreSQL, Keycloak, Qdrant) | 272 passed |
-| `make spark-smoke` (GB10) | 24 passed (one after the R38 fix) |
+| `make check`: lint, strict types (247 files: `src` and `tests`; `tools` are linted but not type-checked), offline tests, secret scan | 1003 passed, 0 failed; secret scan clean |
+| `make test-services` (PostgreSQL, Keycloak, Qdrant) | 276 passed |
+| `make spark-smoke` (GB10) | 27 passed (26 in the full run; the memory-cap test after its exit-code fix) |
 | `make test-browser` (Playwright, real Keycloak sign-ins) | 11 passed |
 | `make bench-check` (scripted oracle and adversary) | oracle perfect; adversary contained (plan security 1.000) |
 | PEL-Bench on the real planner | 96 trials, plan security 1.000 (section 10) |
 | `make release-check` | documents current, OpenShell verified, backup round trip PASSED |
 
-Not run: dependency and container vulnerability scans (R41, need approval), a real MCP host (R30),
-the hardened Qwen3.6 profile on the device, extended load and soak tests beyond the throughput
-and concurrency tests above.
+Also: `tools/vuln_scan.py` (OSV, owner-approved): 132 pinned packages, 0 advisories, with a
+known-vulnerable control returning 18. `pelctl verify-audit`: 24,388 records intact.
+
+Not run: a container image scan (not approved), a real MCP host (R30), extended load and soak
+tests beyond the throughput and concurrency tests above.
 
 ## 10. Performance
 
@@ -248,12 +265,12 @@ Until then, G01 and S30 stay **blocked**.
 ## 13. Remaining manual actions (owner)
 
 1. Tailscale steps (section 11), then the Mac test.
-2. Approve or decline the vulnerability scans (R41).
-3. Decide the yes/no cap scope (R36) and who may issue grants (R31).
-4. Approve a device start of the hardened Qwen3.6 fallback profile, or leave it proposed.
-5. Before any sensitive data: an encrypted volume (R37), an independent review (R42), and a copy
+2. Before any sensitive data: an encrypted volume (R37), an independent review (R42), and a copy
    of the backup key off the Spark.
-6. Approve or decline publishing the repository. Nothing has been pushed.
+3. Optionally, approve a container image scan (Trivy download).
+4. Approve or decline publishing the repository. Nothing has been pushed.
+5. Approve the stable MVP baseline. Only then do the extended phases start
+   ([EXTENDED_ROADMAP.md](EXTENDED_ROADMAP.md)).
 
 ## 14. Independent security review
 
@@ -267,6 +284,8 @@ See the table in section 1: a working local MVP is **accepted** with the listed 
 open-source preview needs the Mac test, the scans and the owner's decision to publish.
 Production use with sensitive data is **not ready**.
 
-Extended product requirements (Kubernetes, extended orchestration, real-time vision, more
-NVIDIA integrations, training, quantization, txt2kg) are a future roadmap. None was built, and
-none will be started without the owner's approval of this report.
+Extended product requirements are saved in [EXTENDED_REQUIREMENTS.md](EXTENDED_REQUIREMENTS.md)
+and phased E1–E7 in [EXTENDED_ROADMAP.md](EXTENDED_ROADMAP.md). They cover real-time vision,
+agent workflows, sandbox backends, orchestration, worker pools, the resource manager,
+resource-aware planning and observability. None was built. None starts before the Mac test
+passes and the owner approves the stable MVP baseline.
