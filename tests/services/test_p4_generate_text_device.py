@@ -11,6 +11,7 @@ import subprocess
 import time
 
 import pytest
+from sqlalchemy import Engine, text
 
 from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.gateway.app import build_real_gateway
@@ -64,3 +65,35 @@ def test_generate_text_on_the_gpu_through_the_gateway(
     finally:
         server.close()
     assert not running()
+
+
+def test_a_new_gateway_stops_the_container_a_crashed_one_left(
+    real_settings: Settings, app_engine: Engine
+) -> None:
+    assert not running(), "stop mcp-pel-ollama first; this test owns its lifecycle"
+    crashed = build_real_gateway(real_settings, adapters={"ollama": OllamaAdapter()})
+    assert crashed.lifecycle is not None
+    crashed.lifecycle.release(crashed.lifecycle.ensure_ready("ollama", "device-test"))
+    assert running()
+    # The gateway process dies here: no close(), so nothing stops the container.
+    crashed.app_engine.dispose()
+    crashed.query_engine.dispose()
+
+    successor = build_real_gateway(real_settings, adapters={"ollama": OllamaAdapter()})
+    try:
+        assert not running()
+        assert successor.lifecycle is not None
+        with app_engine.connect() as db:
+            state = db.execute(
+                text("SELECT state, controller_id FROM pel.app_instances WHERE app_id = 'ollama'")
+            ).one()
+            reserved = db.execute(
+                text(
+                    "SELECT count(*) FROM pel.reservations WHERE holder_kind = 'app' "
+                    "AND holder_id = 'ollama' AND released_at IS NULL"
+                )
+            ).scalar_one()
+        assert tuple(state) == ("stopped", successor.lifecycle.controller_id)
+        assert reserved == 0
+    finally:
+        successor.close()

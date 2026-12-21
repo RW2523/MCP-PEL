@@ -17,6 +17,7 @@ import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,7 @@ from starlette.applications import Starlette
 
 from pel_core.adapters import ApplicationAdapter, LifecycleManager
 from pel_core.adapters.ollama import OllamaAdapter
+from pel_core.adapters.state_store import PostgresAppStateStore
 from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.clock import Clock, utc_now
@@ -177,6 +179,7 @@ class RealGateway:
     lifecycle: LifecycleManager | None = None
     """Applications behind adapter-backed capabilities (P4.2); None when inference is off."""
     housekeeping_seconds: float = 30.0
+    job_retention: timedelta = timedelta(hours=24)
     _worker_stop: threading.Event = field(default_factory=threading.Event)
     _worker_thread: list[threading.Thread] = field(default_factory=list)
 
@@ -204,15 +207,16 @@ class RealGateway:
         last_housekeeping = [0.0]
 
         def housekeeping() -> None:
-            # Stop idle applications and keep running ones' memory reservations alive.
-            if self.lifecycle is None:
-                return
+            # Erase expired job payloads; stop idle applications and keep running ones'
+            # memory reservations alive.
             now = time.monotonic()
             if now - last_housekeeping[0] < self.housekeeping_seconds:
                 return
             last_housekeeping[0] = now
-            self.lifecycle.reap_idle()
-            self.lifecycle.renew_reservations()
+            self.jobs.purge_payloads(self.job_retention)
+            if self.lifecycle is not None:
+                self.lifecycle.reap_idle()
+                self.lifecycle.renew_reservations()
 
         def loop() -> None:
             while not self._worker_stop.is_set():
@@ -294,7 +298,11 @@ def build_real_gateway(
             adapters if adapters is not None else {"ollama": OllamaAdapter()},
             clock,
             ResourceLedger(app_engine, clock),
+            PostgresAppStateStore(app_engine, clock),
         )
+        recovered = lifecycle.recover()
+        if recovered:
+            _logger.warning("stopped applications left running: %s", ", ".join(recovered))
         capabilities = (*capabilities, *INFERENCE_CAPABILITIES)
     service = GatewayService(
         registry=CapabilityRegistry(capabilities),
@@ -326,4 +334,5 @@ def build_real_gateway(
         policy_engine=engine,
         clock=clock,
         lifecycle=lifecycle,
+        job_retention=timedelta(hours=settings.job_payload_retention_hours),
     )

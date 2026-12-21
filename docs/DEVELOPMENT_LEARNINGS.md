@@ -122,3 +122,13 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - A defence-in-depth control that callers can't reach (the handler ignoring a stored `model`)
   needs a test that plants the bad value directly, or a mutation check will show it untested.
 - MCP hosts won't wait 90 s on one call: queue the job, wait briefly, return the job id.
+
+## P4.3 (2026-12-20)
+
+- A shared test database accumulates rows across runs: test "my row was (not) affected", never
+  "the operation changed N rows".
+- A test fixture with zero-sized resources can make a check pass vacuously (a reservation of 0 GiB
+  is never created, so "released" is trivially true). Size fixtures so every check has something
+  to see.
+- An opt-in device test is not enough cover for a control: add a default-suite test too, or a
+  mutation check will miss it.

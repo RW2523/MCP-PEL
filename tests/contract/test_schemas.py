@@ -312,8 +312,10 @@ BLUEPRINT_ERROR_CODES = {
 }
 
 
-def test_error_codes_are_the_blueprint_set_plus_internal() -> None:
-    assert {code.value for code in ErrorCode} == BLUEPRINT_ERROR_CODES | {"INTERNAL_ERROR"}
+def test_error_codes_are_the_blueprint_set_plus_recorded_additions() -> None:
+    # Additions are recorded in ADR-0008: INTERNAL_ERROR (P0), RESULT_EXPIRED (P4.3).
+    additions = {"INTERNAL_ERROR", "RESULT_EXPIRED"}
+    assert {code.value for code in ErrorCode} == BLUEPRINT_ERROR_CODES | additions
 
 
 def test_every_error_code_has_one_fixed_message() -> None:

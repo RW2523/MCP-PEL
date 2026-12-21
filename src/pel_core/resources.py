@@ -129,6 +129,21 @@ class ResourceLedger:
                 .values(released_at=self._clock(), released_reason=reason)
             )
 
+    def release_holder(self, kind: HolderKind, holder_id: str, reason: str) -> int:
+        """Release every active reservation of one holder (recovery after a crash)."""
+        with self._engine.begin() as db:
+            return int(
+                db.execute(
+                    update(reservations)
+                    .where(
+                        reservations.c.holder_kind == kind,
+                        reservations.c.holder_id == holder_id,
+                        reservations.c.released_at.is_(None),
+                    )
+                    .values(released_at=self._clock(), released_reason=reason)
+                ).rowcount
+            )
+
     def used_mib(self) -> int:
         now = self._clock()
         with self._engine.begin() as db:

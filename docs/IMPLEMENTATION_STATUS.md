@@ -15,7 +15,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P1 Synthetic vertical slice | done except A12 (manual Mac test, not run) |
 | P2 Identity, policy, ledger, receipts | **in progress** |
 | P3 Registry, lifecycle, jobs, artifacts | **done** (P3.1–P3.7); exit gate met on mock and local services, see `docs/STATUS.md` |
-| P4 Real inference adapters | **in progress**: P4.1 Ollama adapter and P4.2 `generate_text` done and device-verified |
+| P4 Real inference adapters | **in progress**: P4.1 Ollama adapter, P4.2 `generate_text`, P4.3 saved app state and job retention done and device-verified |
 | P5–P9 | proposed |
 
 ## P2 slices
@@ -61,12 +61,13 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 |---|---|
 | P4.1 Ollama: own container (pinned, loopback, no internet route, read-only own model copy, capped), model identity check against the lock file, `chat` and `embed` with allowlist and bounds | **done, device-verified** (Qwen4 text and vision, nomic embeddings on the GB10) |
 | P4.2 `generate_text` as a gateway capability through jobs, lifecycle and reservations | **done, device-verified** (through the gateway on the GB10: cold 93 s, warm 0.5 s; ADR-0011) |
-| P4.3 Lifecycle state persisted in PostgreSQL; job-row retention and purge | next |
-| P4.4 vLLM adapter for the planner (Qwen4-35B-A3B-FP8) | proposed (profile already device-tested for PEL-Bench) |
+| P4.3 Lifecycle state persisted in PostgreSQL; crash recovery; job-row retention and purge | **done, device-verified** (crash recovery stops a leftover Ollama container on the GB10) |
+| P4.4 vLLM adapter for the planner (Qwen4-35B-A3B-FP8) | next (profile already device-tested for PEL-Bench) |
 
 ## Next unfinished task
 
-P4.3: persist application lifecycle state in PostgreSQL (so a gateway restart knows the Ollama
-container it started), and add retention and purge for job rows (prompts and generated text).
-Then P4.4, the vLLM adapter for the Qwen4 planner. P2.8 switches on once the two owner steps in
-`docs/MAC_CONNECT_TAILSCALE.md` are done.
+P4.4: the vLLM adapter for the Qwen4-35B-A3B-FP8 planner (reviewed profile already device-tested
+for PEL-Bench), managed by the same lifecycle, with the memory budget checked against Ollama
+(both together would need about 130 GiB, more than this Spark has, so the scheduler must run them
+one at a time). P2.8 switches on once the two owner steps in `docs/MAC_CONNECT_TAILSCALE.md` are
+done.

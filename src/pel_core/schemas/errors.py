@@ -27,6 +27,7 @@ class ErrorCode(StrEnum):
     TIMEOUT = "TIMEOUT"
     CANCELED = "CANCELED"
     RELEASE_DENIED = "RELEASE_DENIED"
+    RESULT_EXPIRED = "RESULT_EXPIRED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
@@ -43,6 +44,7 @@ SAFE_MESSAGES = MappingProxyType(
         ErrorCode.TIMEOUT: "The request ran out of time.",
         ErrorCode.CANCELED: "The request was canceled.",
         ErrorCode.RELEASE_DENIED: "A result exists but may not be released.",
+        ErrorCode.RESULT_EXPIRED: "This result is no longer kept.",
         ErrorCode.INTERNAL_ERROR: "The request could not be completed.",
     }
 )

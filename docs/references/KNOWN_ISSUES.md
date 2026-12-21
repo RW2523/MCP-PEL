@@ -99,11 +99,20 @@ escapes a handler. `AuthSettings.validate_token_resource` defaults to off; MCP-P
 
 ## generate_text (P4.2, 2026-12-20)
 
-- **Job rows keep the prompt and the generated text indefinitely** (in PostgreSQL on the Spark;
-  never in logs or audit). Retention and purge are planned for P4.3.
+- ~~Job rows keep the prompt and the generated text indefinitely~~: fixed in P4.3 (erased after
+  24 hours by default).
 - **A cancellation during model load or prompt processing takes effect at the first token**
   (cold load about 95 s), because the worker sees it between streamed tokens.
 - **The worker sees a cancellation request at its next heartbeat** (every second), not instantly.
-- **Lifecycle state is in memory**: a gateway that crashes without shutting down leaves the
-  Ollama container running until stopped with `deploy/model-profiles/ollama.sh stop`; its memory
-  reservation expires on its own.
+- ~~Lifecycle state is in memory~~: fixed in P4.3. A crashed gateway's Ollama container keeps
+  running only until the next gateway starts, which stops it.
+
+## Lifecycle state and retention (P4.3, 2026-12-20)
+
+- **One gateway controls the applications at a time.** A second gateway starting on the same
+  Spark would stop the first one's applications during recovery. Run one gateway.
+- **The request digest stays after a purge.** It is a SHA-256 of the request; a very short or
+  guessable prompt could be confirmed by hashing guesses. Only `pel_app` and the owner role can
+  read it.
+- **Recovery reloads the model.** It stops a leftover container rather than adopting it, so the
+  first call after a crash pays the cold start (about 95 s).

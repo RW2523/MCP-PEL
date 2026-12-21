@@ -11,7 +11,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
 | P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **Complete** (P3.1–P3.7). Exit gate G03 (on mock), G08, adapter half of G09: met, see below |
-| P4 | Ollama and vLLM adapters, hardware smoke tests | **In progress**: P4.1 Ollama adapter and P4.2 `generate_text` device-verified (D6: own instance, own model copy) |
+| P4 | Ollama and vLLM adapters, hardware smoke tests | **In progress**: P4.1 Ollama adapter, P4.2 `generate_text`, P4.3 saved state and retention device-verified (D6: own instance, own model copy) |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
 | P7 | Training, quantization, agent workers | Not started |
@@ -179,6 +179,18 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G03 approved application lifecycle: cold start, readiness, idempotent concurrent start, stop, idle unload, recovery | `test_adapter_lifecycle.py`: 50 concurrent `ensure_ready` start one instance; idle stop only without leases; health loss restarts; bounded back-off to `failed`; incompatible never starts; reservations before start | **Met on the mock adapter** (real applications: P4) |
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
+
+## What P4.3 added (saved app state, crash recovery, job retention)
+
+| Item | Evidence (2026-12-20) |
+|---|---|
+| Migration 0005: `app_instances` (current state, controller), append-only `app_events`, `jobs.purged_at`; applied, rolled back, re-applied | `alembic upgrade head`, `downgrade 0004`, `upgrade head` |
+| Every lifecycle transition written to PostgreSQL before it returns | service test |
+| A new gateway stops apps a crashed one left running (recorded as running, or answering health checks, or started by hand), releases their memory and records `recovered_after_restart`; never adopts them | service tests (mock app); **device test: leftover Ollama container stopped on the GB10 in about 4 s** |
+| `pel_app` cannot rewrite or delete lifecycle history | service test (permission denied) |
+| Finished jobs' requests and results erased after 24 h (`PEL_JOB_PAYLOAD_RETENTION_HOURS`, 1–720); unfinished and recent jobs kept; row kept for audit; reading an erased result returns `RESULT_EXPIRED` (ADR-0008 amendment) | service test |
+| Breaking 8 controls on purpose: all caught | mutation check |
+| `make check-all`: 728 offline + 129 service tests; `make spark-smoke`: 5 device tests (generate_text cold 97.0 s, warm 0.6 s) | |
 
 ## What P4.2 added (`generate_text`, ADR-0011)
 

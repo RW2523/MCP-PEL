@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     enable_mock_adapters: bool = False
     """Register in-memory mock adapters. Test mode only."""
 
+    job_payload_retention_hours: Annotated[int, Field(ge=1, le=720)] = 24
+    """Finished jobs' requests (such as prompts) and results are erased after this long."""
+
     enable_local_inference: bool = False
     """Real mode: register generate_text, served by MCP-PEL's own Ollama container (P4.2).
     Off by default; turning it on lets permitted callers start the model (about 55 GiB)."""

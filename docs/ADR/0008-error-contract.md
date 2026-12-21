@@ -28,6 +28,14 @@ Codes in use: `UNAUTHORIZED`, `POLICY_DENIED`, `INVALID_SCHEMA`, `RELEASE_DENIED
 parameter. A missing or invalid credential is answered at the HTTP layer with 401 and a `Bearer`
 challenge (ADR-0009). The order in which the codes can occur is fixed by ADR-0009.
 
+## Amendment (P4.3, 2026-12-20): `RESULT_EXPIRED`
+
+Finished jobs' requests and results are erased after the retention period (24 hours by default).
+Reading an erased result returns `RESULT_EXPIRED` ("This result is no longer kept."). No existing
+code says this truthfully. It is returned only after the ownership check, so it tells no one but
+the job's owner that the job exists. The code set is now the blueprint's eleven plus
+`INTERNAL_ERROR` and `RESULT_EXPIRED`; the contract test pins it.
+
 ## Consequences
 
 Debugging from the client side is deliberately harder. Operators debug from the audit log.

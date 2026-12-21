@@ -149,6 +149,8 @@ class JobTools:
         job = self.store.get_for_owner(ctx, parse_arguments(JobRef, arguments).job_id)
         if job is None:
             raise _not_yours()
+        if job.purged_at is not None:
+            raise PelError(ErrorCode.RESULT_EXPIRED, ReasonCode.NO_MATCHING_POLICY)
         if job.state is not JobState.SUCCEEDED or job.result is None:
             raise PelError(
                 _UNFINISHED_RESULT.get(job.state, ErrorCode.INTERNAL_ERROR),

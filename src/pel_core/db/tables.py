@@ -6,7 +6,7 @@ They mirror the Alembic migrations, which remain the source of truth for the sch
 
 from __future__ import annotations
 
-from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, Text
+from sqlalchemy import BigInteger, Column, DateTime, Integer, MetaData, String, Table, Text
 from sqlalchemy.dialects.postgresql import JSONB
 
 metadata = MetaData(schema="pel")
@@ -36,6 +36,7 @@ jobs = Table(
     Column("updated_at", DateTime(timezone=True), nullable=False),
     Column("result", JSONB),
     Column("error_code", Text),
+    Column("purged_at", DateTime(timezone=True)),
 )
 
 job_events = Table(
@@ -79,4 +80,29 @@ reservations = Table(
     Column("expires_at", DateTime(timezone=True), nullable=False),
     Column("released_at", DateTime(timezone=True)),
     Column("released_reason", Text),
+)
+
+app_instances = Table(
+    "app_instances",
+    metadata,
+    Column("app_id", Text, primary_key=True),
+    Column("state", Text, nullable=False),
+    Column("controller_id", Text, nullable=False),
+    Column("reservation_id", Text),
+    Column("failures", Integer, nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    schema="pel",
+)
+
+app_events = Table(
+    "app_events",
+    metadata,
+    Column("seq", BigInteger, primary_key=True, autoincrement=True),
+    Column("app_id", Text, nullable=False),
+    Column("at", DateTime(timezone=True), nullable=False),
+    Column("from_state", Text),
+    Column("to_state", Text, nullable=False),
+    Column("controller_id", Text, nullable=False),
+    Column("reason", Text, nullable=False),
+    schema="pel",
 )

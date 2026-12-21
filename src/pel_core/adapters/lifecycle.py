@@ -6,8 +6,9 @@ reference-counted lease. An application is stopped only when nobody holds a leas
 idle longer than its manifest allows. Start failures back off exponentially and stop for good
 after ``max_restarts``; an incompatible application is never started at all.
 
-State lives in this process for now (one gateway process). It moves to PostgreSQL with the first
-real adapters (P4), so that a restart cannot forget a running instance.
+With a state store (P4.3) every transition is also written to PostgreSQL, and ``recover`` (run
+once when a gateway starts) stops applications a crashed predecessor left running and releases
+their memory. One gateway process controls the applications at a time.
 """
 
 from __future__ import annotations
@@ -19,10 +20,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
 from pel_core.adapters.base import ApplicationAdapter
 from pel_core.clock import Clock
 from pel_core.resources import Reservation, ResourceLedger
+
+if TYPE_CHECKING:
+    from pel_core.adapters.state_store import AppStateStore
 
 APP_RESERVATION = timedelta(minutes=10)
 """Reservation lifetime for a running application; renewed while it runs."""
@@ -49,6 +54,9 @@ _ALLOWED = MappingProxyType(
         AppState.STOPPING: frozenset({AppState.STOPPED, AppState.FAILED}),
     }
 )
+
+
+_RUNNING = frozenset({AppState.STARTING, AppState.READY, AppState.UNHEALTHY, AppState.STOPPING})
 
 
 class IllegalAppTransition(ValueError):
@@ -95,8 +103,11 @@ class LifecycleManager:
         adapters: Mapping[str, ApplicationAdapter],
         clock: Clock,
         resources: ResourceLedger | None = None,
+        state_store: AppStateStore | None = None,
     ) -> None:
         self._resources = resources
+        self._store = state_store
+        self.controller_id = f"gw-{secrets.token_hex(6)}"
         self._apps = {app_id: _App(adapter) for app_id, adapter in adapters.items()}
         for app_id, app in self._apps.items():
             if app.adapter.manifest().id != app_id:
@@ -126,10 +137,54 @@ class LifecycleManager:
 
     # --- transitions -----------------------------------------------------------------
 
-    def _move(self, app: _App, target: AppState) -> None:
+    def _move(self, app: _App, target: AppState, reason: str | None = None) -> None:
         check_app_transition(app.state, target)
+        self._persist(app, app.state, target, reason or f"to_{target.value}")
         app.history.append((app.state, target))
         app.state = target
+
+    def _persist(self, app: _App, source: AppState | None, target: AppState, reason: str) -> None:
+        if self._store is None:
+            return
+        self._store.record(
+            app.adapter.manifest().id,
+            source,
+            target,
+            controller_id=self.controller_id,
+            reason=reason,
+            reservation_id=app.reservation.id if app.reservation is not None else None,
+            failures=app.failures,
+        )
+
+    def recover(self) -> list[str]:
+        """Run once when a gateway starts, before any lease. Stops every application that the
+        stored state says was running, or that answers its health check, releases memory
+        reserved for it, and records why. Never adopts a leftover instance: a container that
+        survived a crash can't be shown to be the reviewed profile. Returns the apps stopped."""
+        stopped = []
+        for app_id, app in self._apps.items():
+            with app.lock:
+                stored = self._store.load(app_id) if self._store is not None else None
+                was_running = stored is not None and stored.state in _RUNNING
+                try:
+                    answering = app.adapter.health().healthy
+                except Exception:
+                    answering = False
+                if not (was_running or answering):
+                    continue
+                self._stop_quietly(app)
+                if self._resources is not None:
+                    self._resources.release_holder("app", app_id, "recovered_after_restart")
+                self._persist(
+                    app,
+                    stored.state if stored is not None else None,
+                    AppState.STOPPED,
+                    "recovered_after_restart",
+                )
+                app.history.append((app.state, AppState.STOPPED))
+                app.state = AppState.STOPPED
+                stopped.append(app_id)
+        return stopped
 
     def _backoff(self, failures: int) -> timedelta:
         return timedelta(seconds=min(2 ** min(failures, 10), 300))

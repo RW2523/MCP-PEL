@@ -33,7 +33,7 @@ _FIELDS = (
     "id", "tenant_id", "user_id", "agent_id", "client_id", "grant_id", "request_digest",
     "capability", "side_effect", "state", "attempts",
     "max_attempts", "lease_owner", "lease_expires_at", "not_before", "deadline", "request",
-    "result", "error_code",
+    "result", "error_code", "purged_at",
 )  # fmt: skip
 _SELECTED = tuple(jobs.c[name] for name in _FIELDS)
 
@@ -67,6 +67,8 @@ class Job:
     request: dict[str, Any]
     result: dict[str, Any] | None
     error_code: str | None
+    purged_at: datetime | None = None
+    """Set once the request and result were erased after the retention period (P4.3)."""
 
     @property
     def terminal(self) -> bool:
@@ -378,6 +380,23 @@ class PostgresJobStore:
             if job.state is JobState.RUNNING:
                 return self._move(db, job, JobState.CANCEL_REQUESTED, "cancel_requested")
             return self._move(db, job, JobState.CANCELED, "canceled_before_start")
+
+    def purge_payloads(self, older_than: timedelta) -> int:
+        """Erase the request and result of finished jobs last changed before ``older_than``
+        ago. The row (state, attempts, digest, timestamps) stays for the audit trail."""
+        now = self._clock()
+        with self._engine.begin() as db:
+            return int(
+                db.execute(
+                    update(jobs)
+                    .where(
+                        jobs.c.purged_at.is_(None),
+                        jobs.c.state.in_([s.value for s in TERMINAL]),
+                        jobs.c.updated_at <= now - older_than,
+                    )
+                    .values(request={}, result=None, purged_at=now)
+                ).rowcount
+            )
 
     def reconcile(self) -> int:
         """Recover after crashes: expired leases and passed deadlines. Returns rows changed."""
