@@ -25,8 +25,6 @@ REQUIRED_IGNORE_PATTERNS = (
     "*.safetensors", "*.gguf", "*.sqlite", ".venv/",
 )  # fmt: skip
 
-PLACEHOLDER_VALUES = {"real", "true", "false", "8765", "var/dev-tokens.json"}
-"""Every value allowed in .env.example: switches, the default loopback port, a relative path."""
 
 
 def _pyproject() -> dict[str, object]:
@@ -74,9 +72,15 @@ def test_env_example_holds_placeholders_only_and_defaults_to_real_mode() -> None
     assert values["PEL_MODE"] == "real"
     assert values["PEL_ENABLE_TEST_IDENTITY"] == "false"
     assert values["PEL_ENABLE_MOCK_ADAPTERS"] == "false"
-    assert set(values.values()) <= PLACEHOLDER_VALUES
-    known = {f"PEL_{name}".upper() for name in Settings.model_fields}
-    assert set(values) <= known
+    known = {f"PEL_{name}".upper(): name for name in Settings.model_fields}
+    assert set(values) <= set(known)
+    # Every value is the setting's own default: defaults hold no secrets, and the example
+    # cannot drift from the code.
+    for key, value in values.items():
+        default = Settings.model_fields[known[key]].default
+        rendered = str(default.value if hasattr(default, "value") else default)
+        expected = rendered.lower() if isinstance(default, bool) else rendered.rstrip("/")
+        assert value == expected, (key, value, expected)
 
 
 def test_every_direct_dependency_is_pinned_exactly() -> None:

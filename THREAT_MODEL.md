@@ -1,7 +1,8 @@
 # Threat model
 
-Status: skeleton written in P0. Each phase fills in the controls it implements and the tests that
-prove them. The authoritative source for requirements is blueprint section 16.
+Status: updated through P9 (2026-12-21). Each control names its phase; the tests that prove the
+controls are mapped in [docs/SECURITY_TESTS.md](docs/SECURITY_TESTS.md). The authoritative source
+for requirements is blueprint section 16.
 
 ## What is being protected
 
@@ -16,7 +17,10 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 - The MCP-PEL gateway, policy engine, release guard and audit service
 - The identity provider and the server's own identity and grant registry
 - PostgreSQL and the storage it uses
-- Signing-key storage
+- Keycloak (MCP-PEL's own instance), as the issuer of every credential
+- Signing-key and backup-key storage (owner-only files in `~/.config/mcp-pel`)
+- The OpenShell gateway and supervisor (they hold the Docker socket to create sandboxes)
+- The operator console process (admin authority) and the people with the `pel_operator` role
 - Operators with administrative access to the Spark
 
 ## Not trusted
@@ -25,7 +29,11 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
   forwarded to a cloud service, stored and shown to others.
 - Tool arguments, prompt text and any claim a caller makes about identity, role, purpose or
   destination.
-- Plans or tool names produced by a model.
+- Plans, tool names, actions, code and text produced by any model, local ones included: the
+  planner, the vision model and agent workers are inputs to deterministic checks, never authority.
+- Code an agent writes: it runs only in an OpenShell sandbox with no network and no credentials.
+- The browser: the console and viewer pages are conveniences; every action is re-checked at the
+  API, and no token ever reaches the page.
 - Documents, images, retrieved text and tool output. They may contain instructions; they are data.
 - Application and worker output, including any claim a worker makes about its own permissions.
 
@@ -62,10 +70,17 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 | Tampered receipt or audit record | Ed25519 receipts, hash-chained append-only audit | P2 | Implemented, service-tested |
 | Cross-user job or artifact access | Policy check per call, then owner, tenant and agent scoping; another person's job answers like a missing one | P3 | Jobs and artifact store: implemented, service-tested; no MCP artifact access yet |
 | Worker compromise | Per-attempt signed execution grants; executor confined by Landlock, seccomp and rlimits: no network, no sockets, no program execution, no secrets readable (ADR-0010) | P3 | Implemented, tested on this Spark; cgroup caps planned |
-| Backend reached directly | Backends bound to loopback or private networks only | P4 | Planned |
-| Prompt injection through content | Deterministic checks independent of any model | P5 | Planned |
-| Permission growth during a workflow | Authorization at every step; child grants intersect parent | P6 | Planned |
-| Memory exhaustion | Reservations with accounting plus live `MemAvailable` check, expiry reclaim | P3/P4 | Implemented with mock figures; real measurements in P4 |
+| Backend reached directly | Every model app and service listens on 127.0.0.1 only; app containers sit on networks with no outbound route and a dead DNS resolver; adapters accept only loopback URLs and never follow redirects | P4, P7 | Implemented, device-verified |
+| Prompt injection through content | Untrusted text reaches models only as quoted data; plans and actions are validated against closed schemas and the caller's permissions; numbers in answers must trace to released values; citations must match retrieved passages; labels L3+ are never shown to a model | P4–P7 | Implemented, tested (planted instructions in documents, images, tool results) |
+| Permission growth during a workflow | Authorization at every step; a child grant per adapter step; denial is final; fallbacks see no more data than their primary; labels follow the data | P6, P7 | Implemented, service- and device-tested |
+| Memory exhaustion | Reservations against measured memory plus a live `MemAvailable` check, expiry reclaim, idle eviction; per-job process and memory caps | P3–P6 | Implemented, device-verified |
+| Agent escalation or escape | Reviewed profiles with read-only tools only (no agent, workflow, planner, write or model tools); every call authorized for the owner; turn, time and denial budgets; agent code in an OpenShell sandbox (no network, Landlock, seccomp, no capabilities, UID 1500, process and memory caps) with inputs passed by reference as files | P7 | Implemented; sandbox boundary device-verified (ADR-0017) |
+| Data out through DNS | Containers get a dead resolver; OpenShell answers names outside its policy without asking any upstream resolver | P7 | Implemented, device-verified |
+| Operator abuse or confused authority | Admin authority (console, separate process and role) and data authority (gateway) never in one process; the policy loader refuses mixed policies; no self-approval; decisions audited | P8 | Implemented, service- and browser-tested (ADR-0018) |
+| Browser attacks on the console or viewer | Server-side sessions (HttpOnly, SameSite=Strict cookie), CSRF token and Origin on writes, strict CSP without unsafe-inline, raw content served with `sandbox` CSP and `nosniff`, text rendered as text | P8 | Implemented, browser-tested |
+| Raw content reaching a model | Raw artifact bytes only through the managed viewer to a signed-in person (managed_viewer profile), never through an MCP host | P8 | Implemented, service-tested |
+| Errors revealing internals during an outage | Any unhandled error becomes a fixed 503; logs carry the error type only | P9 | Implemented, device drill |
+| Loss or tampering of state | AES-256-GCM encrypted backups; a restore drill verifies the audit chain, receipts and files | P9 | Implemented, drill passed on this Spark |
 
 ## Limits that will remain
 
@@ -76,5 +91,9 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 - Minimum group sizes and query budgets are heuristics. They are not differential privacy.
 - Local execution is not computation on encrypted data. Data is plaintext in memory on the Spark.
 - Timing and hardware side channels are out of scope.
+- A session ended only in Keycloak leaves an issued access token valid until it expires (at most
+  5 minutes); revocation in MCP-PEL's registry applies to the next request.
+- Backups are only as safe as the backup key, which sits beside the other secrets on the Spark:
+  copy it somewhere else for a real recovery.
 - A compromised kernel, driver, administrator or trusted component defeats these controls.
 - Passing a finite test suite is evidence, not proof, of the absence of leaks.
