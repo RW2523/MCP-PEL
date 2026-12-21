@@ -30,6 +30,7 @@ from sqlalchemy import Engine, text
 from starlette.applications import Starlette
 
 from pel_core.adapters import ApplicationAdapter, LifecycleManager
+from pel_core.adapters.comfyui import ComfyUIAdapter
 from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.adapters.state_store import PostgresAppStateStore
 from pel_core.adapters.vllm import VllmAdapter
@@ -60,6 +61,7 @@ from pel_core.jobs.documents import (
     IndexDocument,
     SearchDocuments,
 )
+from pel_core.jobs.images import GENERATE_IMAGE, IMAGE_APP, GenerateImage
 from pel_core.jobs.inference import GENERATE_TEXT, TEXT_APP, GenerateText
 from pel_core.jobs.vision import ANALYZE_IMAGE, AnalyzeImage
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
@@ -70,6 +72,7 @@ from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
 from pel_core.registry.jobs import (
+    IMAGE_GENERATION_CAPABILITIES,
     INFERENCE_CAPABILITIES,
     JOB_CAPABILITIES,
     PLANNER_CAPABILITIES,
@@ -227,6 +230,8 @@ class RealGateway:
                     handlers[INDEX_DOCUMENT] = IndexDocument(*parts, artifacts=self.artifacts)
                 handlers[SEARCH_DOCUMENTS] = SearchDocuments(*parts)
                 handlers[ANSWER_FROM_DOCUMENTS] = AnswerFromDocuments(*parts)
+        if self.lifecycle.has(IMAGE_APP) and self.artifacts is not None:
+            handlers[GENERATE_IMAGE] = GenerateImage(self.lifecycle, self.artifacts, self.owners)
         if self.lifecycle.has(PLANNER_APP):
             handlers[ASK] = Ask(self.service, self.owners, self.lifecycle)
         return handlers
@@ -365,7 +370,11 @@ def build_real_gateway(
         apps: dict[str, ApplicationAdapter] = (
             dict(adapters)
             if adapters is not None
-            else {TEXT_APP: OllamaAdapter(), PLANNER_APP: VllmAdapter()}
+            else {
+                TEXT_APP: OllamaAdapter(),
+                PLANNER_APP: VllmAdapter(),
+                **({IMAGE_APP: ComfyUIAdapter()} if settings.enable_image_generation else {}),
+            }
         )
         lifecycle = LifecycleManager(
             apps,
@@ -392,6 +401,8 @@ def build_real_gateway(
             capabilities = (*capabilities, *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES)
         if PLANNER_APP in apps:
             capabilities = (*capabilities, *PLANNER_CAPABILITIES)
+        if IMAGE_APP in apps:
+            capabilities = (*capabilities, *IMAGE_GENERATION_CAPABILITIES)
         if TEXT_APP in apps and (vectors is not None or settings.enable_documents):
             try:
                 vectors = vectors or QdrantStore(

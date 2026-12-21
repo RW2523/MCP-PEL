@@ -165,3 +165,13 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **Embedding jobs reserve Ollama's full 60 GiB** because the Ollama manifest is sized for Qwen4.
 - **Sharing a document shares all of it**: entitled people can retrieve every chunk by searching.
 - **The model often omits `[n]` markers in prose**; the structured citation list is what counts.
+
+## ComfyUI (P5.4, 2026-12-21)
+
+- **Optional ComfyUI extras are not installed** (kornia, spandrel, PyOpenGL, comfy-angle): their
+  built-in nodes log import warnings at start and are unavailable. The reviewed template doesn't
+  use them.
+- **The image is pinned by local image id** (`sha256:243875b7…`); a rebuild changes the id and
+  must be reviewed, then updated in the profile and manifest.
+- **DreamShaper 8's license is inferred**: its repository says "other"; it is an SD 1.5 derivative
+  (CreativeML OpenRAIL-M), and Civitai's permissions allow commercial use of images.

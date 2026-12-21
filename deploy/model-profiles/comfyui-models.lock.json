@@ -1,0 +1,16 @@
+{
+  "checkpoints": {
+    "DreamShaper_8_pruned.safetensors": {
+      "sha256": "879db523c30d3b9017143d56705015e15a2cb5628762c11d086fed9538abd7fd",
+      "bytes": 2132625894,
+      "source": "https://huggingface.co/Lykon/DreamShaper (revision 228d79cb20811466f5c5710aa91f05dabd0b8a14); same SHA-256 on Civitai model 4384 version 8",
+      "license": "Stable Diffusion 1.5 derivative: CreativeML OpenRAIL-M use-based restrictions apply. Repository tag 'other'; Civitai permissions: no credit required, commercial use of images allowed, derivatives allowed."
+    }
+  },
+  "comfyui": {
+    "version": "0.28.2",
+    "source_tarball_sha256": "0639223012fd47964a73787d82e3ec8baaa184de539586767a85031ae5e6031f",
+    "license": "GPL-3.0",
+    "image_id": "sha256:243875b7603cda346e879cdd14b6a92f0c4fc6df443afd91956edbefa5f428b8"
+  }
+}

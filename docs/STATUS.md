@@ -180,6 +180,19 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
 
+## What P5.4 added (private image generation, ADR-0014) — P5 exit gate met
+
+| Item | Evidence (2026-12-21) |
+|---|---|
+| Playbook `nvidia/comfy-ui` read (pinned commit); ComfyUI v0.28.2 source (sha256 0639223012fd…), DreamShaper 8 at a pinned revision (sha256 879db523…, identical on Hugging Face and Civitai) downloaded with owner approval | hashes verified |
+| Image built on the pinned vLLM PyTorch 2.14 (+cu132), only missing packages added, PyTorch held | `pip freeze` recorded in the image |
+| Container: uid 1000, read-only root and checkpoints, no capabilities, outbound connect **blocked**, loopback 8188 only; custom nodes, API nodes and prompt metadata disabled | manual checks |
+| Adapter (fake ComfyUI): graph-shaped text stays text; out-of-range and unknown parameters refused; edited or incomplete templates refused; identity mismatch, path-like output names and failed generations refused; cancellation deletes or interrupts only its own prompt, never another's | 15 offline tests |
+| `generate_image` over HTTP: the result is a handle only; the stored image has no metadata; other users don't see it; graphs, file names and out-of-range sizes refused; agents get no tool | 6 service tests |
+| **On the GB10**: ready in 6 s; 512×512 in 4–8 s including start; about 5.3 GiB held; the owner reads the artifact, another user and another tenant cannot | `make spark-smoke` |
+| Breaking 7 controls on purpose: all caught (one test added for a template that drops a placeholder) | mutation check |
+| `make check-all`: 783 offline + 196 service tests | |
+
 ## What P5.3 added (document search and cited answers, ADR-0013)
 
 | Item | Evidence (2026-12-21) |

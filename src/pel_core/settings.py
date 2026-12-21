@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     job_payload_retention_hours: Annotated[int, Field(ge=1, le=720)] = 24
     """Finished jobs' requests (such as prompts) and results are erased after this long."""
 
+    enable_image_generation: bool = False
+    """Real mode, with local inference: generate_image through MCP-PEL's ComfyUI (P5.4)."""
+
     enable_documents: bool = False
     """Real mode, with local inference: document search over Qdrant (P5.3). Needs the stack's
     Qdrant service and MCP-PEL's Ollama for embeddings."""

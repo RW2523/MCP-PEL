@@ -16,7 +16,8 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P2 Identity, policy, ledger, receipts | **in progress** |
 | P3 Registry, lifecycle, jobs, artifacts | **done** (P3.1–P3.7); exit gate met on mock and local services, see `docs/STATUS.md` |
 | P4 Real inference adapters | **done** (P4.1–P4.5 device-verified: Ollama, `generate_text`, saved state and retention, hardened vLLM planner with eviction, planner connected to execution via `ask`). TensorRT-LLM deferred (blueprint: later) |
-| P5–P9 | proposed |
+| P5 Media, vision and private knowledge | **done** (P5.1–P5.4; exit gate met on this Spark) |
+| P6–P9 | proposed |
 
 ## P2 slices
 
@@ -77,13 +78,13 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 | P5.1 Managed private artifacts: `store_artifact` (PNG and UTF-8 text; PNG structure, checksums, limits, no animation, all metadata stripped; text without hidden control characters), `list_artifacts`, `delete_artifact`; handles and metadata only, never bytes; owner-scoped; periodic sweep | **done, mock-tested** (real PostgreSQL, Keycloak and store) |
 | P5.2 `analyze_image`: Qwen4 vision through MCP-PEL's Ollama over the owner's PNG artifacts; labels L3+ refused; closed output (caption, objects, visible-text flag); output validated | **done, device-verified** (red image described; written instructions described as text, nothing else ran) |
 | P5.3 Document search with citations: Qdrant (approved, hardened, loopback), registry as the access authority, tenant filter, allowed-ids filter and per-hit re-check, labels decide excerpts, checked cited answers (ADR-0013) | **done, device-verified** (citation precision 1.00, 6/6 grounded, cross-tenant denial shown) |
-| P5.4 ComfyUI template (private image generation) | next (downloads approved 2026-12-21) |
+| P5.4 ComfyUI: hardened image on the vLLM PyTorch, one reviewed template pinned by SHA-256, typed parameters only, identity and output checks, own-job cancellation, output as the owner's private artifact (ADR-0014) | **done, device-verified** (512×512 in 4–8 s, about 5.3 GiB, owner-only) |
 | Artifact read API for the managed viewer | P8 (with the viewer) |
 
 ## Next unfinished task
 
-P5.4: ComfyUI (approved: v0.28.2, its Python dependencies, DreamShaper 8). Follow NVIDIA's
-`comfy-ui` playbook, adapted: a hardened container on loopback with no internet at runtime, one
-reviewed workflow template with typed parameters, outputs into the private artifact store as
-handles, cancellation that affects only its own job. P2.8 still waits on the owner's two
+P6 (blueprint): bounded multi-step workflows (DAG) over the capabilities above, PCAD, scheduling
+across the four model apps (eviction exists; add queue fairness and per-job budgets), and
+comparable benchmarks. Read the blueprint's P6 sections first. Deferred audit items due in P6:
+sandbox process caps (D3) and attempt reuse on defer (D5). P2.8 still waits on the owner's two
 Tailscale steps.

@@ -99,12 +99,16 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         if "import subprocess" in source:
             process_users.append(name)
     assert http_users == [
+        "adapters/comfyui.py",
         "adapters/ollama.py",
         "adapters/vllm.py",
         "identity/jwks.py",
         "inference/openai_compat.py",
         "vector/qdrant.py",
     ]
+    comfy = (SRC / "adapters" / "comfyui.py").read_text()
+    assert r"^http://127\.0\.0\.1:(\d{4,5})$" in comfy
+    assert "follow_redirects=False" in comfy
     qdrant = (SRC / "vector" / "qdrant.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{4,5})$" in qdrant
     assert "follow_redirects=False" in qdrant
@@ -121,12 +125,13 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     # a fixed argument list, an empty environment and a new session.
     # adapters/ollama: runs its reviewed profile script with a fixed [profile, start|stop] argv.
     assert process_users == [
+        "adapters/comfyui.py",
         "adapters/ollama.py",
         "adapters/vllm.py",
         "preflight.py",
         "sandbox/runner.py",
     ]
-    for adapter in ("ollama.py", "vllm.py"):
+    for adapter in ("comfyui.py", "ollama.py", "vllm.py"):
         assert "shell=True" not in (SRC / "adapters" / adapter).read_text()
     runner = (SRC / "sandbox" / "runner.py").read_text()
     assert '"-m", "pel_core.sandbox.executor"' in runner

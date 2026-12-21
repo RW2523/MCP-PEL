@@ -149,6 +149,50 @@ ANALYZE_IMAGE = CapabilityDefinition(
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
 
+GENERATED_IMAGE_RESULT = _closed(
+    {
+        "artifact_id": {"type": "string", "pattern": "^art-[0-9a-f]{32}$"},
+        "width": {"type": "integer"},
+        "height": {"type": "integer"},
+        "seed": {"type": "integer"},
+    },
+    ["artifact_id", "width", "height", "seed"],
+)
+_SIZE = {"type": "integer", "enum": [512, 576, 640, 704, 768]}
+GENERATE_IMAGE = CapabilityDefinition(
+    name="generate_image",
+    version="0.1.0",
+    description=(
+        "Generate an image privately with the local ComfyUI (one reviewed template, Stable "
+        "Diffusion 1.5). The image is stored as your private artifact; only its handle is returned."
+    ),
+    input_schema=_closed(
+        {
+            "prompt": {"type": "string", "minLength": 1, "maxLength": 500},
+            "negative_prompt": {"type": "string", "maxLength": 300},
+            "width": _SIZE,
+            "height": _SIZE,
+            "steps": {"type": "integer", "minimum": 1, "maximum": 40},
+            "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+            "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 20},
+        },
+        ["prompt"],
+    ),
+    output_schema=_closed(
+        {
+            "job_id": JOB_ID_SCHEMA,
+            "state": STATE_SCHEMA,
+            "attempts": {"type": "integer"},
+            "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+            "result": GENERATED_IMAGE_RESULT,
+        },
+        ["job_id", "state", "attempts"],
+    ),
+    side_effect=SideEffectClass.PRIVATE_WRITE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+IMAGE_GENERATION_CAPABILITIES = (GENERATE_IMAGE,)
+
 _OUTCOMES = [
     "succeeded", "POLICY_DENIED", "RELEASE_DENIED", "INVALID_SCHEMA", "TIMEOUT", "INTERNAL_ERROR",
 ]  # fmt: skip
@@ -228,7 +272,15 @@ GET_JOB_RESULT = CapabilityDefinition(
         {
             "job_id": JOB_ID_SCHEMA,
             "state": {"type": "string", "enum": [JobState.SUCCEEDED.value]},
-            "result": {"oneOf": [_MOCK_RESULT, TEXT_RESULT, ASK_RESULT, IMAGE_RESULT]},
+            "result": {
+                "oneOf": [
+                    _MOCK_RESULT,
+                    TEXT_RESULT,
+                    ASK_RESULT,
+                    IMAGE_RESULT,
+                    GENERATED_IMAGE_RESULT,
+                ]
+            },
         },
         ["job_id", "state", "result"],
     ),

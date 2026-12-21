@@ -25,7 +25,7 @@ from pel_core.jobs.grants import SignedGrant
 REPO = Path(__file__).resolve().parents[2]
 ADAPTERS: dict[str, Callable[[], ApplicationAdapter]] = {"mock-app": MockAdapter}
 """Adapters whose full contract runs offline. Device adapters run it in tests/spark."""
-DEVICE_ADAPTERS = {"ollama", "vllm-qwen4"}
+DEVICE_ADAPTERS = {"comfyui", "ollama", "vllm-qwen4"}
 GRANT = SignedGrant(grant_id="xg-test", key_id="ed25519-test", body_canonical="{}", signature="x")
 
 

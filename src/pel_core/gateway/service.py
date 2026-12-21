@@ -126,6 +126,7 @@ class GatewayService:
                 "generate_text",
                 "ask",
                 "analyze_image",
+                "generate_image",
                 "get_job_status",
                 "cancel_job",
                 "get_job_result",

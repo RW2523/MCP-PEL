@@ -27,6 +27,7 @@ ASK_CAPABILITY = "ask"
 IMAGE_CAPABILITY = "analyze_image"
 JOB_POLICY_NAMES = {
     IMAGE_CAPABILITY: "analyze_image",
+    "generate_image": "generate_image",
     "index_document": "index_document",
     "search_documents": "search_documents",
     "answer_from_documents": "answer_from_documents",
@@ -82,6 +83,16 @@ class AnalyzeImageRequest(Contract):
     wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
 
 
+class GenerateImageRequest(Contract):
+    prompt: Annotated[str, Field(min_length=1, max_length=500)]
+    negative_prompt: Annotated[str, Field(max_length=300)] = "text, watermark, signature"
+    width: Literal[512, 576, 640, 704, 768] = 512
+    height: Literal[512, 576, 640, 704, 768] = 512
+    steps: Annotated[int, Field(ge=1, le=40)] = 20
+    seed: Annotated[int, Field(ge=0, le=2**31 - 1)] = 0
+    wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
+
+
 class JobRef(Contract):
     job_id: Annotated[str, Field(pattern=r"^job-[0-9a-f]{32}$")]
 
@@ -101,6 +112,13 @@ def _public_result(job: Job) -> Payload:
         }
     if job.capability == ASK_CAPABILITY:
         return _public_ask(result)
+    if job.capability == "generate_image":
+        return {
+            "artifact_id": str(result["artifact_id"]),
+            "width": int(result["width"]),
+            "height": int(result["height"]),
+            "seed": int(result["seed"]),
+        }
     if job.capability == "index_document":
         return {
             "document_id": str(result["document_id"]),
@@ -259,6 +277,12 @@ class JobTools:
             code = job.error_code
             payload["error_code"] = code if _SAFE_CODE.fullmatch(code) else "failed"
         return payload
+
+    def generate_image(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """Queue an image generation from the reviewed template; the caller never sends a graph."""
+        request = parse_arguments(GenerateImageRequest, arguments, max_bytes=6_000)
+        parameters = request.model_dump(exclude={"wait_seconds"})
+        return self._submit_and_wait(ctx, "generate_image", parameters, None, request.wait_seconds)
 
     def analyze_image(self, ctx: TrustedContext, arguments: Any) -> Payload:
         """Queue a vision job over one of the caller's own PNG artifacts."""

@@ -1,0 +1,10 @@
+id = "local_image_generation_v1"
+version = 1
+effect = "permit"
+description = """People may generate images with the local ComfyUI from one reviewed template. The \
+image is stored as their own private artifact; only its handle is returned. No graph, node or file \
+name ever comes from the caller."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["generate_image"]
+recipient_profiles = ["external_safe"]

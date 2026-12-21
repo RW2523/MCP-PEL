@@ -27,7 +27,7 @@ entries; this index supersedes it for names and paths.
 | `station-brev` | Station | unmapped | not read |
 | `cli-coding-agent` | Spark | P7 candidate | not read |
 | `playbook-cli-coding-agent` | playbook- prefix | P7 candidate | not read |
-| `comfy-ui` | Spark | P5 — `generate_image` via approved templates | not read |
+| `comfy-ui` | Spark | P5 — `generate_image`. **Read 2026-12-21** (venv install and 0.0.0.0 listen not used; adapted to a hardened container) | read |
 | `playbook-comfyui` | playbook- prefix | P5 — `generate_image` via approved templates | not read |
 | `station-comfyui` | Station | P5 — `generate_image` via approved templates | not read |
 | `playbook-connect-multiple-sparks` | playbook- prefix | unmapped | not read |

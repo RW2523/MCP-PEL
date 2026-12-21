@@ -1,0 +1,45 @@
+# MCP-PEL's ComfyUI (P5.4, owner-approved 2026-12-21). Image built locally on the pinned vLLM
+# PyTorch (deploy/comfyui/Dockerfile); one reviewed template; DreamShaper 8 (SD 1.5).
+id = "comfyui"
+display_name = "ComfyUI (MCP-PEL instance)"
+category = "media"
+version = "0.28.2"
+source = "https://github.com/comfyanonymous/ComfyUI"
+license = "GPL-3.0"
+support = "device-verified"
+
+[platform]
+architecture = "aarch64"
+accelerator = "nvidia_gb10"
+
+[runtime]
+type = "container"
+profile = "model-profiles.comfyui"
+image_digest = "sha256:243875b7603cda346e879cdd14b6a92f0c4fc6df443afd91956edbefa5f428b8"
+
+[lifecycle]
+startup_mode = "on_demand"
+startup_timeout_seconds = 180
+idle_timeout_seconds = 600
+max_restarts = 2
+
+[health]
+method = "GET"
+path = "/system_stats"
+
+[[capabilities]]
+name = "generate_image"
+operation = "comfyui.txt2img"
+
+[security]
+network_mode = "restricted"
+allow_user_supplied_commands = false
+allow_custom_nodes = false
+approved_workflows_only = true
+
+[resources]
+# Measured on this Spark 2026-12-21 (SD 1.5 at 512 px, one image): MemAvailable fell by about
+# 5.3 GiB with the model loaded. Peak keeps headroom for larger sizes.
+memory_gib = 6.0
+peak_memory_gib = 10.0
+measured = true

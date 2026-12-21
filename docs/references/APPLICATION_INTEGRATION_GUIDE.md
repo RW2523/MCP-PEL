@@ -141,3 +141,12 @@ Official image `qdrant/qdrant:v1.20.4-unprivileged` pinned by digest, in `deploy
 route). REST API used: `GET/PUT /collections/{c}`, `PUT /collections/{c}/index`,
 `PUT /collections/{c}/points`, `POST /collections/{c}/points/query`,
 `POST /collections/{c}/points/delete`, `GET /readyz` (health). Client: `pel_core.vector.qdrant`.
+
+### ComfyUI (P5.4, device-verified)
+Playbook `nvidia/comfy-ui` read 2026-12-21. Image `deploy/comfyui/Dockerfile` (on the vLLM PyTorch),
+profile `deploy/model-profiles/comfyui.sh`, lock `deploy/model-profiles/comfyui-models.lock.json`,
+template `deploy/comfyui/templates/txt2img-sd15-v1.json` (SHA-256 pinned in the adapter), manifest
+`adapters/manifests/comfyui.toml`, adapter `pel_core.adapters.comfyui`. API used: `GET
+/system_stats` (health), `GET /models/checkpoints` (identity), `POST /prompt`, `GET
+/history/{id}`, `GET /view` (history-named outputs only), `GET /queue`, `POST /queue` (delete own),
+`POST /interrupt` (own running prompt only).

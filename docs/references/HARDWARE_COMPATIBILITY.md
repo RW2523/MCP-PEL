@@ -43,3 +43,5 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | Qwen4-35B-A3B-FP8 on vLLM 0.36.0rc1 | revision `96ea0a85` | GB10, utilization 0.6: 35.7 GiB weights, 15.6 GiB NVFP4 KV cache, N-gram table in host memory, about 75 GiB held | **verified 2026-12-20** (PEL-Bench) |
 
 | vLLM 0.36.0rc1 nightly, hardened (P4.4) | Qwen4-35B-A3B-FP8, text-only | runs as uid 1000 with a read-only root and no capabilities; ready in 123–160 s (compile cache warm/cold); about 76 GiB held | **verified 2026-12-21** |
+| ComfyUI 0.28.2 (MCP-PEL image on vLLM's PyTorch 2.14 +cu132, Python 3.14) | DreamShaper 8 (SD 1.5) | GB10 via cudaMallocAsync; 512×512 in about 4 s; about 5.3 GiB held | **verified 2026-12-21** |
+| Qdrant 1.20.4 (unprivileged) | vectors for document search | CPU only; loopback | **verified 2026-12-21** |
