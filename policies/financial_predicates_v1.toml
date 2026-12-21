@@ -1,9 +1,9 @@
 id = "financial_predicates_v1"
 version = 1
 effect = "permit"
-description = """Financial analysts with a financial-reporting grant may ask whether a salary aggregate \
-over ten or more people is above or below a threshold: one yes/no answer, never the value. At most \
-three thresholds per cohort and operation per grant, so bisection cannot recover the value."""
+description = """Financial analysts with a financial-reporting grant may ask whether a salary \
+aggregate over ten or more people is above or below a threshold: a yes/no, never the value. At \
+most three per cohort and operation across the tenant (R36), so pooling cannot bisect a value."""
 checks = ["allow_execution", "authorize_read", "allow_release"]
 roles = ["financial_analyst"]
 capabilities = ["compare_privately"]

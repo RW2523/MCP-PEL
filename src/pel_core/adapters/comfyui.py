@@ -213,10 +213,26 @@ class ComfyUIAdapter:
         except ValidationError:
             raise AdapterRefused("invalid_parameters") from None
         graph = fill(load_template(), request)
-        submitted = self._post("/prompt", {"prompt": graph, "client_id": f"pel-{uuid.uuid4().hex}"})
-        if submitted.status_code != 200:
-            raise AdapterRefused("invalid_graph")
-        prompt_id = str(submitted.json()["prompt_id"])
+        try:
+            submitted = self._post(
+                "/prompt", {"prompt": graph, "client_id": f"pel-{uuid.uuid4().hex}"}
+            )
+            if submitted.status_code != 200:
+                raise AdapterRefused("invalid_graph")
+            prompt_id = str(submitted.json()["prompt_id"])
+        except (httpx2.HTTPError, ValueError, KeyError, TypeError):
+            raise AdapterRefused("backend_error") from None
+        try:
+            return self._await(prompt_id, request, should_cancel)
+        except (httpx2.HTTPError, ValueError, KeyError, IndexError, TypeError):
+            # ComfyUI went away or answered nonsense mid-run (R54): a typed refusal, and our own
+            # prompt is removed instead of left running.
+            self._cancel(prompt_id)
+            raise AdapterRefused("backend_error") from None
+
+    def _await(
+        self, prompt_id: str, request: Txt2Img, should_cancel: Callable[[], bool]
+    ) -> RunResult:
         deadline = time.monotonic() + self._timeout
         while True:
             if should_cancel():

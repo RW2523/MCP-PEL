@@ -38,7 +38,7 @@ from pel_core.registry.jobs import (
     job_result_capability,
 )
 from pel_core.registry.workflows import workflow_result_schema
-from pel_core.schemas import ErrorCode, TrustedContext
+from pel_core.schemas import ErrorCode, ReasonCode, TrustedContext
 from pel_core.workflows import load_templates
 
 DOC = f"doc-{'a' * 32}"
@@ -141,3 +141,46 @@ def test_an_agent_result_with_a_failed_computation_matches_its_schema() -> None:
     }  # fmt: skip
     public = _public_result(_job("run_agent", stored))
     assert Draft202012Validator(AGENT_RESULT).is_valid(public)
+
+
+def test_a_release_that_fails_its_output_check_is_never_recorded(
+    gateway: DevGateway, context_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R39 (second audit): the output check ran after the ledger had recorded the release, so a
+    result that never left still spent budget, got a receipt and was audited as released."""
+    service: Any = gateway.service
+
+    def refuse(definition: Any, payload: Any) -> None:
+        raise PelError(ErrorCode.INTERNAL_ERROR, ReasonCode.INTERNAL_FAILURE)
+
+    monkeypatch.setattr(service, "_check_output", refuse)
+    before = len(gateway.committer.events)
+    arguments = {"operation": "count", "resource": "finance_db",
+                 "parameters": {"field": "salary_usd", "department": "engineering"}}  # fmt: skip
+    with pytest.raises(PelError) as caught:
+        gateway.service.call(context_for("analyst"), "compute_privately", arguments)
+    assert caught.value.code is ErrorCode.INTERNAL_ERROR
+    assert len(gateway.committer.events) == before  # nothing recorded as released
+    assert gateway.audit.events[-1].outcome != "allowed"
+
+
+def test_the_planners_dry_run_needs_write_authority_for_a_write(
+    gateway: DevGateway, context_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R40 (second audit): ``would_allow`` skipped the effect check, so PCAD could rank a write
+    as feasible for someone without write authority."""
+    from pel_core.registry.artifacts import STORE_ARTIFACT
+    from pel_core.schemas import PolicyDecision
+
+    service: Any = gateway.service
+    policy: Any = service._policy
+    monkeypatch.setattr(service._registry, "get", lambda name: STORE_ARTIFACT)
+    allowed = policy.allow_execution(context_for("analyst"), "list_capabilities")
+    assert isinstance(allowed, PolicyDecision)
+    denied = policy.authorize_effect(context_for("analyst"), "compute_privately")  # no permit
+    assert not denied.allowed
+    monkeypatch.setattr(policy, "allow_execution", lambda ctx, name: allowed)
+    monkeypatch.setattr(policy, "authorize_effect", lambda ctx, name: denied)
+    assert service.would_allow(context_for("analyst"), "store_artifact", {}) is False
+    monkeypatch.setattr(policy, "authorize_effect", lambda ctx, name: allowed)
+    assert service.would_allow(context_for("analyst"), "store_artifact", {}) is True

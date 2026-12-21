@@ -202,8 +202,14 @@ class IndexDocument(_Base):
             raise HandlerFailed("artifact_not_found")
         try:
             chunks = chunk_text(check_text(data))
-            if not chunks:
-                raise HandlerFailed("empty_document")
+        except MediaRefused as refused:
+            raise HandlerFailed(str(refused)) from None
+        if not chunks:
+            raise HandlerFailed("empty_document")
+        # Embed first: a wait (Deferred) or failure here leaves nothing behind. Before (R51) the
+        # document was registered first, and each retry left another visible empty document.
+        vectors = self._embed(job, grant, should_cancel, chunks, "search_document: ")
+        try:
             document_id = self._registry.register(
                 ctx,
                 artifact_id=artifact_id,
@@ -211,14 +217,14 @@ class IndexDocument(_Base):
                 shared_roles=list(job.request.get("share_with_roles", [])),
                 embedding_model=EMBEDDING_MODEL,
             )
-        except (DocumentRefused, MediaRefused) as refused:
+        except DocumentRefused as refused:
             raise HandlerFailed(str(refused)) from None
-        vectors = self._embed(job, grant, should_cancel, chunks, "search_document: ")
         try:
             self._vectors.upsert(
                 tenant_id=ctx.tenant_id, document_id=document_id, chunks=chunks, vectors=vectors
             )
         except QdrantError as error:
+            self._registry.delete(ctx, document_id)  # no registered document without vectors
             raise HandlerFailed(f"vectors_{error}") from None
         self._registry.set_chunks(document_id, len(chunks))
         return {"document_id": document_id, "chunks": len(chunks), "label": record.label}

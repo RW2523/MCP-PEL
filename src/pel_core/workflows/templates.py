@@ -146,8 +146,6 @@ def _types(schema: Mapping[str, Any]) -> set[str]:
 def _fits(source: Mapping[str, Any], target: Mapping[str, Any]) -> bool:
     source_types = _types(source) - {"null"}
     target_types = _types(target)
-    if "integer" in target_types:
-        target_types = target_types | {"integer"}
     if "number" in target_types:
         target_types = target_types | {"integer"}
     if source.get("_many"):

@@ -68,7 +68,8 @@ def build_console(
         keys = keys or IssuerKeys(internal)
         if keys.refresh() < 1:
             raise ConsoleStartupError("the issuer publishes no usable signing key")
-        secret = read_secret(settings.secrets_dir, f"oidc-{CLIENT_ID}")
+        # The secret belongs to the client actually used; audience and scope stay the app's own.
+        secret = read_secret(settings.secrets_dir, f"oidc-{client_id}")
     except ConsoleStartupError:
         raise
     except Exception as error:

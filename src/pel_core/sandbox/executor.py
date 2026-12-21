@@ -116,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--memory-mib", type=int, required=True)
     parser.add_argument("--cpu-seconds", type=int, required=True)
     parser.add_argument("--probe", action="store_true")
+    parser.add_argument("--max-tasks", type=int, default=None)
     args = parser.parse_args(argv)
     handlers: dict[str, Any] = dict(HANDLERS)
     if args.probe:
@@ -135,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
             read_write=[args.workdir.resolve(), Path("/dev/null")],
             memory_mib=args.memory_mib,
             cpu_seconds=args.cpu_seconds,
+            max_tasks=args.max_tasks,
         )
     except (ConfinementError, OSError, ValueError):
         return _emit({"ok": False, "error": "confinement_failed"})

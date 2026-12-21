@@ -2,8 +2,8 @@
 
 OpenID Connect authorization code flow with PKCE (S256) against MCP-PEL's Keycloak, through a
 confidential client per web app. Tokens never reach the browser: the server keeps them in a
-session it looks up by a random cookie (HttpOnly, SameSite=Strict, Secure over https). Every
-request:
+session it looks up by a random cookie (HttpOnly, SameSite=Strict; the console and viewer are
+served on loopback http only, so ``Secure`` is not set). Every request:
 1. finds the session (idle timeout, absolute lifetime);
 2. refreshes the access token if it expired (a disabled user or an ended Keycloak session fails
    here);
@@ -116,6 +116,9 @@ class Session:
     access_expires: float
     created: float
     last_seen: float
+    refreshing: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
+    """One refresh at a time per session: Keycloak rotates refresh tokens, so two concurrent
+    refreshes with the same token would sign the person out (R44)."""
 
 
 @dataclass
@@ -232,13 +235,17 @@ class SessionStore:
         if session is None:
             return None
         if now >= session.access_expires:
-            tokens = self.oidc.refresh(session.refresh_token) if session.refresh_token else None
-            if tokens is None:
-                self.end(session_id)
-                return None
-            session.access_token = str(tokens["access_token"])
-            session.refresh_token = tokens.get("refresh_token", session.refresh_token)
-            session.access_expires = now + float(tokens.get("expires_in", 60)) - 5
+            with session.refreshing:
+                if self.monotonic() >= session.access_expires:  # not refreshed meanwhile
+                    tokens = (
+                        self.oidc.refresh(session.refresh_token) if session.refresh_token else None
+                    )
+                    if tokens is None:
+                        self.end(session_id)
+                        return None
+                    session.access_token = str(tokens["access_token"])
+                    session.refresh_token = tokens.get("refresh_token", session.refresh_token)
+                    session.access_expires = now + float(tokens.get("expires_in", 60)) - 5
         ctx = self._identity(session.access_token)
         if ctx is None:
             self.end(session_id)

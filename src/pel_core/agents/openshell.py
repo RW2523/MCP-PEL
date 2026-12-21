@@ -47,15 +47,45 @@ _NAME = re.compile(r"^pel-agent-[0-9a-f]{8}$")
 """OpenShell caps sandbox names at 19 characters."""
 
 BOOTSTRAP = """\
-import json, sys
-inputs = json.load(open("/sandbox/in/input.json"))
-scope = {"inputs": inputs, "__name__": "__agent__"}
-exec(compile(open("/sandbox/in/code.py").read(), "agent_code", "exec"), scope)
-if "result" not in scope:
-    print(json.dumps({"error": "no_result"}))
-    sys.exit(4)
-print(json.dumps({"result": scope["result"]}, allow_nan=False))
-"""
+import json, os, sys
+LIMIT = __LIMIT__
+r, w = os.pipe()
+pid = os.fork()
+if pid == 0:
+    # The agent's code runs here: its own prints go nowhere, and only the result travels back.
+    os.close(r)
+    null = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(null, fd)
+    code = 0
+    try:
+        inputs = json.load(open("/sandbox/in/input.json"))
+        scope = {"inputs": inputs, "__name__": "__agent__"}
+        exec(compile(open("/sandbox/in/code.py").read(), "agent_code", "exec"), scope)
+        if "result" in scope:
+            data = json.dumps({"result": scope["result"]}, allow_nan=False).encode()
+        else:
+            data, code = json.dumps({"error": "no_result"}).encode(), 4
+    except BaseException:
+        data, code = b"", 1
+    view = memoryview(data[: LIMIT + 1])
+    while view:
+        view = view[os.write(w, view):]
+    os._exit(code)
+os.close(w)
+out = b""
+while len(out) <= LIMIT:
+    chunk = os.read(r, LIMIT + 1 - len(out))
+    if not chunk:
+        break
+    out += chunk
+if len(out) > LIMIT:
+    os.kill(pid, 9)
+_, status = os.waitpid(pid, 0)
+sys.stdout.buffer.write(out[: LIMIT + 1] + b"\\n")
+sys.stdout.flush()
+sys.exit(os.waitstatus_to_exitcode(status) if os.WIFEXITED(status) else 1)
+""".replace("__LIMIT__", str(MAX_OUTPUT_BYTES))
 """Runs inside the sandbox: the agent's code sees ``inputs`` and must set ``result``."""
 
 

@@ -200,7 +200,23 @@ def _apply_seccomp() -> None:
     _check(_libc.prctl(22, 2, ctypes.byref(fprog), 0, 0), "PR_SET_SECCOMP")
 
 
-def _apply_rlimits(memory_mib: int, cpu_seconds: int) -> None:
+def user_tasks(uid: int | None = None) -> int:
+    """Tasks (threads) this user has now, from /proc: RLIMIT_NPROC counts all of them."""
+    uid = os.getuid() if uid is None else uid
+    total = 0
+    for status in Path("/proc").glob("[0-9]*/status"):
+        try:
+            fields = dict(
+                line.split(":", 1) for line in status.read_text().splitlines() if ":" in line
+            )
+        except OSError:
+            continue  # the process ended meanwhile
+        if int(fields.get("Uid", "-1").split()[0]) == uid:
+            total += int(fields.get("Threads", "1").strip())
+    return total
+
+
+def _apply_rlimits(memory_mib: int, cpu_seconds: int, max_tasks: int | None = None) -> None:
     limits = {
         resource.RLIMIT_AS: memory_mib * 1024 * 1024,
         resource.RLIMIT_CPU: cpu_seconds,
@@ -208,17 +224,28 @@ def _apply_rlimits(memory_mib: int, cpu_seconds: int) -> None:
         resource.RLIMIT_NOFILE: 64,
         resource.RLIMIT_CORE: 0,
     }
+    if max_tasks is not None:
+        # Without a systemd scope (no TasksMax), cap new processes and threads here (R52).
+        # RLIMIT_NPROC counts every task of this user, so the cap is what exists plus the margin.
+        # This task already counts, as it does under a scope's TasksMax.
+        limits[resource.RLIMIT_NPROC] = user_tasks() + max_tasks - 1
     for name, value in limits.items():
         resource.setrlimit(name, (value, value))
 
 
 def confine(
-    *, read_only: Iterable[Path], read_write: Iterable[Path], memory_mib: int, cpu_seconds: int
+    *,
+    read_only: Iterable[Path],
+    read_write: Iterable[Path],
+    memory_mib: int,
+    cpu_seconds: int,
+    max_tasks: int | None = None,
 ) -> None:
-    """Confine the current process for good. Raises ConfinementError if any layer fails."""
+    """Confine the current process for good. Raises ConfinementError if any layer fails.
+    ``max_tasks``: a process and thread cap when no systemd scope provides one."""
     if platform.system() != "Linux" or platform.machine() != "aarch64":
         raise ConfinementError("confinement is implemented for Linux aarch64 only")
     _no_new_privileges()
-    _apply_rlimits(memory_mib, cpu_seconds)
+    _apply_rlimits(memory_mib, cpu_seconds, max_tasks)
     _apply_landlock(list(read_only), list(read_write))
     _apply_seccomp()

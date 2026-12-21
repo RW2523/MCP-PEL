@@ -13,8 +13,9 @@ JSON: call one tool, or finish with an answer. Its output is untrusted input:
 - tool results go back to the model as quoted data, bounded in size; text inside them cannot
   change the rules, and if the model follows an instruction found there, the action is still
   checked like any other;
-- the final answer is returned only if every number in it appears in a result the job obtained,
-  and only if the most restrictive label of those results is releasable (L2 or lower).
+- the final answer is returned only if every number in it appears in a result the job obtained
+  or in the person's own goal, and only if the most restrictive label of the results is
+  releasable (L2 or lower).
 Turn, time and denial budgets end the loop; the job then returns what it observed and no answer.
 """
 
@@ -31,6 +32,8 @@ from pel_core.adapters.lifecycle import LifecycleManager
 from pel_core.agents.openshell import ComputeResult, SandboxCanceled, SandboxError
 from pel_core.agents.profiles import COMPUTE, AgentProfile
 from pel_core.errors import PelError
+from pel_core.gateway.document_tools import SearchRequest
+from pel_core.guard import parse_arguments
 from pel_core.inference import (
     ChatMessage,
     InferenceBackend,
@@ -40,13 +43,15 @@ from pel_core.inference import (
 from pel_core.jobs.ask import PLANNER_APP, LeasedBackend
 from pel_core.jobs.grants import SignedGrant
 from pel_core.jobs.store import Job
-from pel_core.jobs.worker import Canceled, HandlerFailed
-from pel_core.schemas import ErrorCode, TrustedContext
+from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed
+from pel_core.schemas import Contract, ErrorCode, TrustedContext
 from pel_core.workflows.engine import FINAL
 from pel_core.workflows.steps import StepRunner, Unavailable
 from pel_core.workflows.templates import LABEL_ORDER, OUTPUT_LABELS, RELEASABLE
 
 RUN_AGENT = "run_agent"
+ADAPTER_INPUTS: dict[str, type[Contract]] = {"search_documents": SearchRequest}
+"""Adapter-backed tools an agent may call, with the gateway's own request model for each."""
 AGENT_LABELS = OUTPUT_LABELS
 """Labels of tool outputs, the same table workflows use (R14). ``compute`` takes the most
 restrictive label of everything the agent has seen."""
@@ -261,6 +266,12 @@ class AgentRunner:
                 content = backend.generate_structured(request).content
             except InferenceError:
                 raise HandlerFailed("model_unavailable") from None
+            except Deferred:
+                if calls:
+                    # Tools already ran (perhaps released data): waiting would requeue the job
+                    # and run them again, so it ends here instead (R49).
+                    raise HandlerFailed("model_unavailable") from None
+                raise
             if self._monotonic() > deadline:
                 # A slow model call used up the budget: its action is not carried out (R18).
                 stopped = "time_limit"
@@ -339,6 +350,18 @@ class AgentRunner:
         if tool == COMPUTE:
             return self._compute(ctx, profile, call_id, arguments, calls, should_cancel, deadline)
         if tool in self._steps.handlers:
+            # The model's arguments get the same closed, bounded parsing as the gateway gives a
+            # direct call (R50): before, they went to the handler as they came.
+            model = ADAPTER_INPUTS.get(tool)
+            if model is None:
+                self._steps.service.record_step(ctx, tool, "denied", ErrorCode.POLICY_DENIED)
+                return _Call(call_id, tool, "POLICY_DENIED")
+            try:
+                parsed = parse_arguments(model, arguments)
+            except PelError:
+                self._steps.service.record_step(ctx, tool, "denied", ErrorCode.INVALID_SCHEMA)
+                return _Call(call_id, tool, "INVALID_ACTION")
+            arguments = parsed.model_dump(mode="json", exclude={"wait_seconds"})
             try:
                 result = self._steps.adapter_call(ctx, job, tool, arguments, should_cancel)
             except Unavailable:

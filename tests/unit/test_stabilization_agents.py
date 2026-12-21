@@ -52,3 +52,52 @@ def test_compute_gets_no_more_than_the_time_left() -> None:
     runner, _, _, _ = build(script(), sandbox=sandbox, clock=lambda: now["t"])  # type: ignore[arg-type]
     runner(agent_job(), lambda: False, GRANT)
     assert sandbox.timeouts == [5]  # the profile allows 20; only 5 were left
+
+
+def test_a_planner_gone_after_tools_ran_ends_the_job_instead_of_replaying() -> None:
+    """R49 (second audit): a Deferred from the planner after tools had run requeued the job,
+    and the whole loop ran its tools (and releases) again."""
+    import pytest
+
+    from pel_core.jobs.worker import Deferred, HandlerFailed
+
+    def script() -> Iterator[Any]:
+        yield act("compute_privately", {"department": "engineering"})
+        raise Deferred("app_backing_off")
+
+    runner, service, _, _ = build(script())  # type: ignore[arg-type]
+    with pytest.raises(HandlerFailed, match="model_unavailable"):
+        runner(agent_job(), lambda: False, GRANT)
+    assert service.calls == ["compute_privately"]  # ran once, never replayed
+
+    def early() -> Iterator[Any]:
+        raise Deferred("app_backing_off")
+
+    runner, service, _, _ = build(iter(early, None))  # type: ignore[arg-type]
+    with pytest.raises(Deferred):  # nothing ran yet: waiting and retrying is safe
+        runner(agent_job(), lambda: False, GRANT)
+
+
+def test_an_agents_search_arguments_are_parsed_like_a_direct_call() -> None:
+    """R50 (second audit): the model's arguments went to the search handler as they came: a
+    missing or wrong-typed field crashed the whole job, and top_k had no bound."""
+    seen: list[dict[str, Any]] = []
+
+    def search(job: Any, cancel: Any, grant: Any) -> Any:
+        seen.append(dict(job.request))
+        return {"results": []}
+
+    bad: tuple[dict[str, Any], ...] = (
+        {"query": "travel policy", "top_k": 500},  # out of bounds
+        {"query": 7},  # wrong type
+        {"query": "travel policy", "extra": "x"},  # unknown field
+        {},  # missing
+    )
+    for arguments in bad:
+        runner, _, _, _ = build([act("search_documents", arguments)], search=search)
+        result = runner(agent_job(), lambda: False, GRANT)
+        assert result["steps"][0]["outcome"] == "INVALID_ACTION", arguments
+    assert seen == []  # none of them reached the handler
+    runner, _, _, _ = build([act("search_documents", {"query": "travel policy"})], search=search)
+    runner(agent_job(), lambda: False, GRANT)
+    assert seen == [{"query": "travel policy", "top_k": 5}]  # bounded default applied

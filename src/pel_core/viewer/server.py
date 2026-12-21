@@ -38,7 +38,7 @@ def build_viewer(
     internal = str(settings.issuer_keys_url or settings.issuer_url).rstrip("/")
     oidc = OidcClient(
         client_id=client_id,
-        client_secret=read_secret(settings.secrets_dir, f"oidc-{CLIENT_ID}"),
+        client_secret=read_secret(settings.secrets_dir, f"oidc-{client_id}"),  # this client's
         authorization_endpoint=f"{issuer}/protocol/openid-connect/auth",
         token_endpoint=f"{internal}/protocol/openid-connect/token",
         redirect_uri=f"{base}/auth/callback",

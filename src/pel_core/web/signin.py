@@ -26,12 +26,12 @@ SECURITY_HEADERS = {
 }
 
 Refusal = Callable[[TrustedContext, str], None]
+"""Called when a signed-in caller is refused (audit): (caller, why)."""
 Handler = (
     Callable[[Request, TrustedContext], Awaitable[Response]]
     | Callable[[Request, TrustedContext], Response]
 )
 """A guarded handler: async (reads the body itself) or plain (run in a worker thread)."""
-"""Called when a signed-in caller is refused (audit): (caller, why)."""
 
 
 def json_response(body: Any, status: int = 200) -> JSONResponse:

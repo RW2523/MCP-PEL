@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 from jsonschema import Draft202012Validator
 from pydantic import JsonValue
@@ -232,6 +233,16 @@ class GatewayService:
         self._check_output(definition, payload)
         return payload
 
+    def _precheck_release(self, capability: str, envelope: Any) -> None:
+        """Check a release against its tool's output schema before it is committed, with a
+        well-formed stand-in for the receipt id the commit will assign."""
+        definition = self._registry.get(capability)
+        if definition is None:
+            raise PelError(ErrorCode.INTERNAL_ERROR, ReasonCode.INTERNAL_FAILURE)
+        provisional = envelope.model_dump(mode="json")
+        provisional["release"]["receipt_id"] = "rcpt-" + "0" * 32
+        self._check_output(definition, provisional)
+
     def _check_output(self, definition: CapabilityDefinition, payload: Payload) -> None:
         """Egress gate: nothing leaves unless it matches the capability's declared output schema
         (closed objects, enums, string lengths, list sizes). A mismatch is a defect on our side,
@@ -303,6 +314,9 @@ class GatewayService:
             decision_ids=tuple(trace.decision_ids),
             policy_hash=self._policy_hash,
         )
+        # The output check runs before the release is recorded (R39): a result that could never
+        # leave must not spend budget, get a receipt or be audited as released.
+        self._precheck_release(capability, envelope)
         released = self._committer.commit(
             disclosure,
             envelope,
@@ -353,6 +367,9 @@ class GatewayService:
             decision_ids=tuple(trace.decision_ids),
             policy_hash=self._policy_hash,
         )
+        # The output check runs before the release is recorded (R39): a result that could never
+        # leave must not spend budget, get a receipt or be audited as released.
+        self._precheck_release(capability, envelope)
         released = self._committer.commit(
             disclosure,
             envelope,
@@ -409,6 +426,16 @@ class GatewayService:
                 return False
             if not self._policy.allow_execution(ctx, name).allowed:
                 return False
+            definition = self._registry.get(name)
+            if (
+                definition is not None
+                and definition.side_effect is not SideEffectClass.NONE
+                and (
+                    definition.side_effect is not SideEffectClass.PRIVATE_WRITE
+                    or not self._policy.authorize_effect(ctx, name).allowed
+                )
+            ):
+                return False  # a write needs write authority here too (R40)
             if name in (COMPUTE_PRIVATELY.name, COMPARE_PRIVATELY.name):
                 model = AggregateRequest if name == COMPUTE_PRIVATELY.name else CompareRequest
                 request = parse_arguments(model, arguments)

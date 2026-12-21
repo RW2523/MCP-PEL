@@ -155,3 +155,38 @@ def test_fair_claiming_counts_starts_not_heartbeats(
     assert nxt.id == mine.id
     for ctx, job in ((me, old), (me, mine), (other, theirs)):
         store.request_cancel(ctx, job.id)
+
+
+def test_a_repeat_with_the_same_key_is_never_refused_at_the_limit(
+    app_engine: Engine, clean: None
+) -> None:
+    """R55 (second audit): concurrent submits with one key both went through admission, so the
+    repeat could be refused at the limit although it creates nothing."""
+    import threading
+
+    from pel_core.jobs.store import JobLimits, JobRefused
+
+    store = PostgresJobStore(app_engine, ShiftClock(), JobLimits(per_user=1, per_tenant=50))
+    key = f"stab-r55-{secrets.token_hex(6)}"
+    arguments = {"duration_ms": 20, "value": 5}
+    outcomes: list[str] = []
+    lock = threading.Lock()
+
+    def submit_once() -> None:
+        try:
+            job = store.submit(owner(), CAP, arguments, side_effect="none", idempotency_key=key)
+            with lock:
+                outcomes.append(job.id)
+        except JobRefused:
+            with lock:
+                outcomes.append("refused")
+
+    for _ in range(5):
+        threads = [threading.Thread(target=submit_once) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+    assert "refused" not in outcomes
+    assert len(set(outcomes)) == 1  # every call got the same job
+    store.request_cancel(owner(), outcomes[0])

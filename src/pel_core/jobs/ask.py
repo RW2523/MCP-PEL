@@ -234,7 +234,12 @@ class Ask:
                     listing = [str(c["name"]) for c in payload.get("capabilities", [])]
             if not failed or round_number == MAX_ROUNDS:
                 break
-            outcome = propose(backend, text, visible, observations)
+            try:
+                outcome = propose(backend, text, visible, observations)
+            except Deferred:
+                # Steps have run (and may have released): a requeue would replay them, so the
+                # planner's absence ends replanning instead (R49).
+                break
 
         answer: str | None = None
         grounded = False
@@ -264,7 +269,8 @@ class Ask:
     ) -> tuple[str | None, bool]:
         try:
             result = backend.generate_structured(interpretation_request(text, releases))
-        except (InferenceError, ValidationError, ValueError):
+        except (InferenceError, ValidationError, ValueError, Deferred):
+            # Deferred too (R49): the releases are already made; never requeue and replay them.
             return None, False
         check = check_interpretation(result.content, releases)
         if not check.grounded or check.forbidden_found or result.content is None:

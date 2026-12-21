@@ -77,6 +77,8 @@ class SandboxRunner:
         ]  # fmt: skip
         if self.probe:
             command.append("--probe")
+        if not self.cgroup:
+            command += ["--max-tasks", str(self.max_tasks)]  # no TasksMax without a scope (R52)
         environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
         if self.cgroup:
             # A scope of its own: a pids limit and a memory limit for the whole job, children

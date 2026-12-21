@@ -312,3 +312,22 @@ def test_an_application_in_use_is_never_evicted(clock: Any, monkeypatch: Any) ->
     assert first.running
     assert not second.running
     lifecycle.release(held)
+
+
+def test_a_failed_application_found_incompatible_keeps_answering_cleanly(clock: Any) -> None:
+    """R48 (second audit): after the cool-down a failed app that had become incompatible raised
+    IllegalAppTransition (FAILED -> INCOMPATIBLE is not a move) instead of NotReady, every time."""
+    lifecycle, adapter = manager(clock, fail_starts=3)
+    for seconds in (0, 2, 4):
+        clock.advance(seconds=seconds)
+        with pytest.raises(NotReady):
+            lifecycle.ensure_ready("mock-app", "a")
+    assert lifecycle.state("mock-app") is AppState.FAILED
+    adapter._compatible = False  # say, a model file was removed meanwhile
+    clock.advance(minutes=11)
+    for _ in range(2):
+        with pytest.raises(NotReady, match="incompatible"):
+            lifecycle.ensure_ready("mock-app", "a")
+    adapter._compatible = True
+    clock.advance(seconds=61)
+    assert lifecycle.ensure_ready("mock-app", "a").app_id == "mock-app"

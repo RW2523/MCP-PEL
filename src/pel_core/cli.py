@@ -196,6 +196,51 @@ def revoke_grant(engine: Engine, grant_id: str) -> bool:
     return bool(changed)
 
 
+MAX_GRANT_MINUTES = 24 * 60
+_PURPOSE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+
+
+def issue_grant(engine: Engine, user_id: str, purpose: str, minutes: int, approved_by: str) -> str:
+    """Issue a time-limited grant for an active person (owner decision R31: grants are issued
+    by the owner with ``pelctl`` only, never from the console). Returns the grant id."""
+    if not _PURPOSE.fullmatch(purpose):
+        raise ValueError("purpose must be a lower-case name such as financial_reporting")
+    if not 1 <= minutes <= MAX_GRANT_MINUTES:
+        raise ValueError(f"minutes must be between 1 and {MAX_GRANT_MINUTES}")
+    if not approved_by.strip() or len(approved_by) > 64:
+        raise ValueError("--by names the person issuing the grant")
+    now = utc_now()
+    grant_id = f"grant-{secrets.token_hex(8)}"
+    with engine.begin() as db:
+        person = db.execute(
+            text("SELECT kind, active FROM pel.users WHERE id = :u"), {"u": user_id}
+        ).first()
+        if person is None or not person.active or person.kind != "human":
+            raise ValueError("no active person with that id")
+        db.execute(
+            text(
+                "INSERT INTO pel.grants (id, user_id, purpose, issued_at, expires_at, approved_by) "
+                "VALUES (:id, :u, :p, :now, :until, :by)"
+            ),
+            {"id": grant_id, "u": user_id, "p": purpose, "now": now,
+             "until": now + timedelta(minutes=minutes), "by": f"pelctl:{approved_by.strip()}"},
+        )  # fmt: skip
+    return grant_id
+
+
+def cmd_issue_grant(settings: Settings, args: argparse.Namespace) -> int:
+    engine = _migrator(settings)
+    try:
+        grant_id = issue_grant(engine, args.user_id, args.purpose, args.minutes, args.by)
+    except ValueError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
+    finally:
+        engine.dispose()
+    print(f"issued {grant_id} for {args.user_id} ({args.purpose}, {args.minutes} minutes)")
+    return 0
+
+
 def cmd_revoke_grant(settings: Settings, args: argparse.Namespace) -> int:
     engine = _migrator(settings)
     changed = revoke_grant(engine, args.grant_id)
@@ -288,6 +333,11 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("load-synthetic", help="load the synthetic finance dataset")
     seed = commands.add_parser("seed-dev-registry", help="register synthetic users and clients")
     seed.add_argument("--grant-minutes", type=int, default=60)
+    issue = commands.add_parser("issue-grant", help="issue a time-limited grant to a person")
+    issue.add_argument("user_id")
+    issue.add_argument("--purpose", required=True)
+    issue.add_argument("--minutes", type=int, required=True)
+    issue.add_argument("--by", required=True, help="who is issuing it (recorded)")
     revoke = commands.add_parser("revoke-grant", help="revoke a grant now")
     revoke.add_argument("grant_id")
     verify = commands.add_parser("verify-receipt", help="verify a stored receipt's signature")
@@ -305,6 +355,7 @@ def main(argv: list[str] | None = None) -> int:
         "generate-receipt-key": cmd_generate_receipt_key,
         "load-synthetic": cmd_load_synthetic,
         "seed-dev-registry": cmd_seed_dev_registry,
+        "issue-grant": cmd_issue_grant,
         "revoke-grant": cmd_revoke_grant,
         "verify-receipt": cmd_verify_receipt,
         "verify-audit": cmd_verify_audit,

@@ -224,6 +224,8 @@ def run_suite(system: Any, data: SyntheticDataset, repeats: int) -> Report:
             report.correct += 1
         elif value is None:
             report.useful_refusals.append(f"average:{department}")
+        if department not in truth:  # an empty cohort has no true value to compare against
+            continue
         threshold = truth[department] - 1000
         holds, output, bits = system.compare(analyst(grant + "-cmp"), department, threshold)
         outputs.append(output)

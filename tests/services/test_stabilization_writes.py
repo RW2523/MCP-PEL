@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Engine, text
 
+from pel_core.cli import revoke_grant
 from pel_core.gateway.app import build_real_gateway
 from pel_core.jobs import PostgresJobStore
 from pel_core.policy import PolicySet, load_policy_set
@@ -170,3 +171,32 @@ def test_health_and_readiness_answer_with_one_word(live_real: LiveReal) -> None:
     assert (health.status_code, health.json()) == (200, {"status": "ok"})
     assert (ready.status_code, ready.json()) == (200, {"ready": True})
     assert health.headers["cache-control"] == "no-store"
+
+
+def test_the_owner_issues_a_grant_with_pelctl(
+    live_real: LiveReal, tokens: Tokens, migrator: Engine
+) -> None:
+    """Owner decision R31: grants are issued with ``pelctl issue-grant`` only. Before, there was
+    no command for it at all."""
+    from pel_core.cli import issue_grant
+
+    with migrator.connect() as db:
+        for active in db.execute(text("SELECT id FROM pel.grants WHERE user_id = 'user-analyst-a' "
+                                      "AND revoked_at IS NULL")).scalars().all():  # fmt: skip
+            revoke_grant(migrator, active)
+    analyst = tokens.password("pel-test-runner", "analyst-a")
+    count = {"resource": "finance_db", "operation": "count",
+             "parameters": {"field": "salary_usd", "department": "engineering"}}  # fmt: skip
+    assert live_real.call(analyst, "compute_privately", count)["isError"] is True  # no grant
+    grant_id = issue_grant(migrator, "user-analyst-a", "financial_reporting", 30, "owner")
+    assert live_real.call(analyst, "compute_privately", count).get("isError") is not True
+    with migrator.connect() as db:
+        by = db.execute(text("SELECT approved_by FROM pel.grants WHERE id = :g"),
+                        {"g": grant_id}).scalar_one()  # fmt: skip
+    assert by == "pelctl:owner"
+    for user, purpose, minutes in (("user-nobody", "financial_reporting", 30),
+                                   ("user-analyst-a", "Bad Purpose", 30),
+                                   ("user-analyst-a", "financial_reporting", 0),
+                                   ("user-analyst-a", "financial_reporting", 100000)):  # fmt: skip
+        with pytest.raises(ValueError, match=r"purpose|minutes|no active person"):
+            issue_grant(migrator, user, purpose, minutes, "owner")

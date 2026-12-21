@@ -52,3 +52,33 @@ def test_the_reviewed_file_passes_and_a_later_change_is_noticed(
     path = tmp_path / "checkpoints" / comfyui.CHECKPOINT
     path.write_bytes(bytes(len(REVIEWED)))  # swapped after the first check
     assert "checkpoint_missing" in adapter.check_compatibility().reasons
+
+
+def test_comfyui_going_away_mid_run_is_a_typed_refusal_and_our_prompt_is_removed(
+    tmp_path: Path,
+) -> None:
+    """R54 (second audit): a network error while polling escaped as an untyped exception, the job
+    failed with the exception's type name, and the prompt was left running in ComfyUI."""
+    import httpx2
+    from tests.unit.test_comfyui_adapter import GRANT, FakeComfy, adapter
+
+    from pel_core.adapters import AdapterRefused
+
+    fake = FakeComfy()
+    fake.done = False
+    fake.running = ["p-mine"]
+    polls = {"n": 0}
+    original = fake.__call__
+
+    def flaky(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.startswith("/history/"):
+            polls["n"] += 1
+            raise httpx2.ConnectError("connection reset")
+        return original(request)
+
+    built = adapter(fake, tmp_path)
+    built._transport = httpx2.MockTransport(flaky)
+    with pytest.raises(AdapterRefused, match="backend_error"):
+        built.execute("comfyui.txt2img", {"prompt": "a lighthouse"}, GRANT)
+    assert polls["n"] == 1
+    assert ("/interrupt", {"prompt_id": "p-mine"}) in fake.posts  # our running prompt stopped

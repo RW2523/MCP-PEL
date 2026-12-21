@@ -223,3 +223,14 @@ def test_a_job_cannot_fork_past_its_process_cap(issuer: GrantIssuer, tmp_path: P
     probe = run(issuer, runner, job("sandbox_probe", fork_many=100))["probe"]
     assert probe["forked"] < 16
     assert probe["environment"] == ["LANG", "PATH"]  # session variables never reach the job
+
+
+def test_without_a_scope_the_process_cap_still_holds(issuer: GrantIssuer, tmp_path: Path) -> None:
+    """R52 (second audit): with no systemd user scope there was no TasksMax and no
+    RLIMIT_NPROC, so a job could fork without limit. Now RLIMIT_NPROC caps it."""
+    runner = SandboxRunner(
+        tmp_path / "work", memory_mib=1024, timeout_seconds=30, probe=True, max_tasks=16,
+        cgroup=False,
+    )  # fmt: skip
+    probe = run(issuer, runner, job("sandbox_probe", fork_many=100))["probe"]
+    assert probe["forked"] < 16

@@ -64,7 +64,7 @@ _ALLOWED = MappingProxyType(
         AppState.STOPPING: frozenset({AppState.STOPPED, AppState.FAILED}),
         # R17: neither is permanent any more; both are retried, rarely and deliberately.
         AppState.INCOMPATIBLE: frozenset({AppState.STARTING}),
-        AppState.FAILED: frozenset({AppState.STARTING}),
+        AppState.FAILED: frozenset({AppState.STARTING, AppState.INCOMPATIBLE}),
     }
 )
 
@@ -249,6 +249,8 @@ class LifecycleManager:
                 if app.state is AppState.INCOMPATIBLE:
                     app.not_before = now + INCOMPATIBLE_RECHECK
                 else:
+                    # From registered, stopped, or failed and now found incompatible (R48: that
+                    # last move used to raise IllegalAppTransition on every call).
                     self._move(app, AppState.INCOMPATIBLE)
                 raise NotReady("incompatible")
         if self._resources is not None and app.reservation is None:

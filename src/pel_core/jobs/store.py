@@ -225,6 +225,11 @@ class PostgresJobStore:
                 in_flight = self._in_flight(db, ctx, digest)
                 if in_flight is not None:
                     return in_flight
+            else:
+                # Serialize submits with the same key too (R55): otherwise two at once both miss
+                # the key, both go through admission, and the repeat can be refused at the limit.
+                scope = f"{ctx.tenant_id}|{ctx.user_id}|{ctx.agent_id}|key:{key}"
+                db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(scope, 5))))
             # Admission only for a genuinely new job: a repeat (same key, or an identical
             # unfinished request) creates nothing and is never refused.
             if self._limits is not None and not (
