@@ -51,6 +51,15 @@ class CapabilityDefinition(Contract):
     output_schema: dict[str, JsonValue]
     side_effect: SideEffectClass
     release_formats: Annotated[frozenset[ReleaseFormat], Field(min_length=1)]
+    destructive: bool = False
+    """Removes or stops something the caller had (a delete, a cancel). Shown to MCP hosts as
+    ``destructiveHint`` so they can ask before calling (stabilization R07)."""
+
+    @model_validator(mode="after")
+    def _destructive_is_a_write(self) -> Self:
+        if self.destructive and self.side_effect is SideEffectClass.NONE:
+            raise ValueError("a read-only capability cannot be destructive")
+        return self
 
     @model_validator(mode="after")
     def _schemas_are_closed(self) -> Self:

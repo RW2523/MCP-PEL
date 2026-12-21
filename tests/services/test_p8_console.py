@@ -223,7 +223,8 @@ def test_the_playground_simulates_and_changes_nothing(
          "roles": ["financial_analyst"], "device_enrolled": False},
         {"check": "allow_artifact_access", "capability": "view_artifact", "roles": ["employee"]},
         {"check": "authorize_read", "capability": "compute_privately",
-         "roles": ["financial_analyst"], "agent": True, "resource": "finance_db",
+         "roles": ["external_agent"], "agent": True, "sponsor_roles": ["financial_analyst"],
+         "resource": "finance_db",
          "operation": "average", "purpose": "financial_reporting"},
     ):  # fmt: skip
         assert operator.post("/api/v1/policy/simulate", question).json()["allowed"] is False
@@ -306,3 +307,30 @@ def test_the_console_role_holds_no_data_authority(real_settings: Settings) -> No
 def test_the_console_listens_on_its_own_hosts_only(server: ConsoleServer) -> None:
     http = TestClient(server.app, base_url="http://evil.example")
     assert http.get("/api/v1/session").status_code == 400
+
+
+def test_agent_simulations_use_the_sponsors_roles(
+    server: ConsoleServer, identities: dict[str, Any]
+) -> None:
+    """Stabilization R08: an agent simulation used to carry no sponsor roles, so the sponsor never
+    matched a permit and every agent simulation was denied, unlike the gateway."""
+    operator = Browser(server, identities, "operator-a")
+    discovery = {"check": "allow_execution", "capability": "list_capabilities",
+                 "roles": ["external_agent"], "agent": True}  # fmt: skip
+    allowed = operator.post("/api/v1/policy/simulate",
+                            {**discovery, "sponsor_roles": ["financial_analyst"]}).json()  # fmt: skip
+    assert allowed["allowed"] is True  # both the agent and its sponsor may discover
+    narrower = operator.post("/api/v1/policy/simulate",
+                             {**discovery, "sponsor_roles": ["pel_operator"]}).json()  # fmt: skip
+    assert narrower["allowed"] is False  # never more than the sponsor may do
+    # Data stays closed to agents whatever the sponsor holds (baseline forbid).
+    data = operator.post("/api/v1/policy/simulate", {
+        "check": "authorize_effect", "capability": "store_artifact", "roles": ["employee"],
+        "agent": True, "sponsor_roles": ["employee"]}).json()  # fmt: skip
+    assert data["allowed"] is False
+    missing = operator.post("/api/v1/policy/simulate", discovery)
+    assert missing.status_code == 400  # an agent simulation must name its sponsor's roles
+    person = operator.post("/api/v1/policy/simulate", {
+        "check": "allow_execution", "capability": "list_capabilities", "roles": ["employee"],
+        "sponsor_roles": ["employee"]})  # fmt: skip
+    assert person.status_code == 400

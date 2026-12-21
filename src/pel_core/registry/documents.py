@@ -179,6 +179,7 @@ DELETE_DOCUMENT = CapabilityDefinition(
         ["document_id", "deleted"],
     ),
     side_effect=SideEffectClass.PRIVATE_WRITE,
+    destructive=True,
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
 DOCUMENT_CAPABILITIES = (

@@ -34,7 +34,13 @@ def test_tools_that_create_or_change_jobs_are_not_advertised_as_read_only() -> N
         hints = _to_tool(writer).annotations
         assert hints is not None
         assert hints.read_only_hint is False, writer.name
-        assert hints.idempotent_hint is False, writer.name
+    for adder in (SUBMIT_MOCK_TASK, GENERATE_TEXT):  # each call starts a new job
+        assert _to_tool(adder).annotations.idempotent_hint is False, adder.name  # type: ignore[union-attr]
+    # Cancelling again has no further effect (R07: destructive and idempotent).
+    cancel = _to_tool(CANCEL_JOB).annotations
+    assert cancel is not None
+    assert cancel.destructive_hint is True
+    assert cancel.idempotent_hint is True
     for reader in (GET_JOB_STATUS, GET_JOB_RESULT):
         hints = _to_tool(reader).annotations
         assert hints is not None

@@ -73,6 +73,7 @@ CANCEL_JOB = CapabilityDefinition(
     input_schema=_JOB_REF,
     output_schema=_STATUS,
     side_effect=SideEffectClass.PRIVATE_WRITE,
+    destructive=True,
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
 

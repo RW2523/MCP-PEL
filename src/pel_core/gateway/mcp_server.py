@@ -72,8 +72,11 @@ def _to_tool(definition: CapabilityDefinition) -> types.Tool:
         output_schema=dict(definition.output_schema),
         annotations=types.ToolAnnotations(
             read_only_hint=read_only,
-            destructive_hint=False,
-            idempotent_hint=read_only,
+            # Deletes and cancels remove or stop something; other writes only add (R07).
+            destructive_hint=definition.destructive,
+            # Reads change nothing; a repeated delete or cancel has no further effect.
+            idempotent_hint=read_only or definition.destructive,
+            # Every tool acts inside the Spark boundary only.
             open_world_hint=False,
         ),
     )

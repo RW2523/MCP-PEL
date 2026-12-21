@@ -56,9 +56,9 @@ Owner's list first (R01-R10), then the other findings.
 | R04 | Qwen3.6 labelled "device-verified" without a smoke test (STATUS.md) | Medium (claim) | Fixed: STATUS, COMPATIBILITY, KNOWN_ISSUES and MODEL_SELECTION now say proposed (benchmark run only) |
 | R05 | Writes (store/delete artifact, index/delete document, image generation, job submission) are not checked as effects | High | Fixed: separate effect permit (`private_writes_v1`) checked at discovery, dispatch and every job grant (ADR-0019); `tests/services/test_stabilization_writes.py` (2 tests fail on the old code) |
 | R06 | `ask` result lists (`steps`, `releases`, `capabilities`) have no caps | Medium | Fixed: ask lists and strings capped in code; every tool result now validated against its declared output schema before it leaves (fails closed); `tests/unit/test_stabilization_outputs.py`. Device re-run of real model results still to do |
-| R07 | MCP annotations: deletes not destructive, reads not read-only | Low | Open |
-| R08 | Policy playground: agent simulations always denied (no sponsor roles) | Low | Open |
-| R09 | `cryptography` and `pyjwt` imported directly but not declared | Low | Open |
+| R07 | MCP annotations: deletes not destructive, reads not read-only | Low | Fixed: `destructive` on capabilities (delete_artifact, delete_document, cancel_job); hints derived from it; `tests/unit/test_stabilization_annotations.py` (3 fail on the old code) |
+| R08 | Policy playground: agent simulations always denied (no sponsor roles) | Low | Fixed: simulations take `sponsor_roles` (required with an agent); console page updated; `test_p8_console.py::test_agent_simulations_use_the_sponsors_roles` (fails on the old code); browser tests 10/10 |
+| R09 | `cryptography` and `pyjwt` imported directly but not declared | Low | Fixed: anyio, cryptography, jsonschema, pyjwt declared at their locked versions (lock updated offline, nothing downloaded); `tests/unit/test_declared_dependencies.py` (fails on the old pyproject) |
 | R10 | Stale docs: STATUS header and old "not implemented" rows, Makefile help, test counts, a cited test file that does not exist | Low | Open |
 | R11 | `strict_local` setting is never read | Medium (claim) | Fixed: `false` refuses to start; OpenShell endpoint now loopback-checked; `tests/unit/test_strict_local.py` (7 of 14 failed before) |
 | R12 | Fair claiming counts heartbeats (`updated_at`), not starts | Low | Fixed: starts counted from `job_events` (index in 0012); regression test uses fresh users |

@@ -71,6 +71,12 @@ class Simulation(Contract):
     recipient_profile: RecipientProfile = RecipientProfile.EXTERNAL_SAFE
     device_enrolled: bool = True
     agent: bool = False
+    sponsor_roles: Annotated[
+        list[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]],
+        Field(max_length=8, default_factory=list),
+    ]
+    """With ``agent``: the roles of the person the agent acts for. The gateway evaluates an agent
+    and its sponsor and allows only what both may do, so the playground needs both (R08)."""
     purpose: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")] | None = None
     resource: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")] | None = None
     operation: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")] | None = None
@@ -275,6 +281,9 @@ class Console:
             question = Simulation.model_validate_json(await request.body())
         except ValidationError:
             return _error("invalid_input", 400)
+        if question.agent != bool(question.sponsor_roles):
+            # An agent simulation needs its sponsor's roles; a person's must not have any.
+            return _error("invalid_input", 400)
         now = self.clock()
         hypothetical = TrustedContext(
             user_id="user-simulated", tenant_id=ctx.tenant_id, roles=frozenset(question.roles),
@@ -286,6 +295,7 @@ class Console:
             grant_id="grant-simulated" if question.purpose else None,
             agent_id="agent-simulated" if question.agent else None,
             delegation_parent="user-sponsor" if question.agent else None,
+            sponsor_roles=frozenset(question.sponsor_roles),
         )  # fmt: skip
         check, cap, engine = question.check, question.capability, self.playground
         if check is PolicyCheck.EXECUTION:

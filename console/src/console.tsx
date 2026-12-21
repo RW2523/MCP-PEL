@@ -223,7 +223,7 @@ function AuditView() {
 function PlaygroundView() {
   const [form, setForm] = useState({
     check: "allow_execution", capability: "compute_privately", roles: "financial_analyst",
-    recipient_profile: "external_safe", device_enrolled: true, agent: false, purpose: "",
+    recipient_profile: "external_safe", device_enrolled: true, agent: false, sponsor_roles: "", purpose: "",
     resource: "", operation: "", release_format: "aggregate",
   });
   const [result, setResult] = useState<string | null>(null);
@@ -235,6 +235,7 @@ function PlaygroundView() {
       recipient_profile: form.recipient_profile, device_enrolled: form.device_enrolled,
       agent: form.agent,
     };
+    if (form.agent) body.sponsor_roles = form.sponsor_roles.split(",").map((r) => r.trim()).filter(Boolean);
     if (form.purpose) body.purpose = form.purpose;
     if (form.resource) body.resource = form.resource;
     if (form.operation) body.operation = form.operation;
@@ -265,6 +266,7 @@ function PlaygroundView() {
         <label>Operation <input value={form.operation} onChange={(e) => set("operation", e.target.value)} /></label>
         <label><input type="checkbox" checked={form.device_enrolled} onChange={(e) => set("device_enrolled", e.target.checked)} /> Enrolled device</label>
         <label><input type="checkbox" checked={form.agent} onChange={(e) => set("agent", e.target.checked)} /> Through an agent</label>
+        {form.agent && <label>Sponsor's roles (comma-separated) <input value={form.sponsor_roles} onChange={(e) => set("sponsor_roles", e.target.value)} /></label>}
         <button onClick={run}>Simulate</button>
       </div>
       {result && <p role="status" className="result">{result}</p>}
