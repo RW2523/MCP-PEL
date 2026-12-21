@@ -1,0 +1,327 @@
+// The operator console (P8). Every view is backed by an API the server authorizes on each call;
+// the tabs shown are only a convenience, never the control. Numbers shown are the server's
+// measurements, with the time they were taken.
+
+import { StrictMode, useCallback, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+
+import { ApiError, describe, get, post, setCsrf } from "./api";
+import "./styles.css";
+
+type Session = {
+  user_id: string;
+  tenant_id: string;
+  roles: string[];
+  csrf: string;
+  allowed: string[];
+};
+type Status = {
+  measured_at: string;
+  host_memory: { total_mib: number; available_mib: number } | null;
+  applications: { app_id: string; state: string; failures: number; updated_at: string | null }[];
+  reservations: { kind: string; count: number; memory_mib: number }[];
+  jobs_last_24h: Record<string, number>;
+};
+type Job = {
+  job_id: string;
+  user_id: string;
+  agent_id: string | null;
+  capability: string;
+  state: string;
+  attempts: number;
+  error_code: string | null;
+  created_at: string | null;
+};
+type Approval = {
+  approval_id: string;
+  user_id: string;
+  scope: unknown;
+  requested_at: string | null;
+  expires_at: string | null;
+  decision: string | null;
+  decided_by: string | null;
+  pending: boolean;
+  yours: boolean;
+  used: boolean;
+};
+type AuditEvent = Record<string, string | null>;
+type Audit = { chain_intact: boolean; chain_length: number; events: AuditEvent[] };
+
+const TABS = [
+  { key: "status", label: "Status", action: "console_status" },
+  { key: "jobs", label: "Jobs", action: "console_jobs" },
+  { key: "approvals", label: "Approvals", action: "console_approvals" },
+  { key: "audit", label: "Audit", action: "console_audit" },
+  { key: "playground", label: "Policy playground", action: "console_simulate" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
+const when = (iso: string | null): string => (iso ? new Date(iso).toLocaleString() : "—");
+
+function useLoad<T>(path: string): { data: T | null; error: string | null; reload: () => void } {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reload = useCallback(() => {
+    setError(null);
+    get<T>(path).then(setData, (e: unknown) => setError(describe(e)));
+  }, [path]);
+  useEffect(reload, [reload]);
+  return { data, error, reload };
+}
+
+function StatusView() {
+  const { data, error, reload } = useLoad<Status>("api/v1/status");
+  if (error) return <p role="alert">{error}</p>;
+  if (!data) return <p>Loading…</p>;
+  const memory = data.host_memory;
+  return (
+    <section>
+      <p className="muted">
+        Measured {when(data.measured_at)}. <button onClick={reload}>Refresh</button>
+      </p>
+      <h2>Host memory</h2>
+      {memory ? (
+        <p>
+          {Math.round(memory.available_mib / 1024)} GiB available of{" "}
+          {Math.round(memory.total_mib / 1024)} GiB
+        </p>
+      ) : (
+        <p>Not measurable on this host.</p>
+      )}
+      <h2>Applications</h2>
+      <table>
+        <thead>
+          <tr><th>Application</th><th>State</th><th>Failures</th><th>Since</th></tr>
+        </thead>
+        <tbody>
+          {data.applications.map((a) => (
+            <tr key={a.app_id}>
+              <td>{a.app_id}</td><td>{a.state}</td><td>{a.failures}</td><td>{when(a.updated_at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h2>Memory reservations</h2>
+      {data.reservations.length === 0 ? (
+        <p>None active.</p>
+      ) : (
+        <ul>
+          {data.reservations.map((r) => (
+            <li key={r.kind}>
+              {r.kind}: {r.count} holding {Math.round(r.memory_mib / 1024)} GiB
+            </li>
+          ))}
+        </ul>
+      )}
+      <h2>Jobs in the last 24 hours</h2>
+      <ul>
+        {Object.entries(data.jobs_last_24h).map(([state, n]) => (
+          <li key={state}>{state}: {n}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function JobsView() {
+  const { data, error } = useLoad<{ jobs: Job[] }>("api/v1/jobs");
+  if (error) return <p role="alert">{error}</p>;
+  if (!data) return <p>Loading…</p>;
+  return (
+    <section>
+      <p className="muted">Metadata only: requests and results never leave the gateway.</p>
+      <table>
+        <thead>
+          <tr><th>Job</th><th>Person</th><th>Capability</th><th>State</th><th>Attempts</th><th>Error</th><th>Created</th></tr>
+        </thead>
+        <tbody>
+          {data.jobs.map((j) => (
+            <tr key={j.job_id}>
+              <td className="mono">{j.job_id.slice(0, 12)}…</td>
+              <td>{j.user_id}{j.agent_id ? ` via ${j.agent_id}` : ""}</td>
+              <td>{j.capability}</td><td>{j.state}</td><td>{j.attempts}</td>
+              <td>{j.error_code ?? ""}</td><td>{when(j.created_at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function ApprovalsView({ canDecide }: { canDecide: boolean }) {
+  const { data, error, reload } = useLoad<{ approvals: Approval[] }>("api/v1/approvals");
+  const [message, setMessage] = useState<string | null>(null);
+  const decide = (id: string, decision: "approved" | "denied") => {
+    setMessage(null);
+    post(`api/v1/approvals/${encodeURIComponent(id)}/decision`, { decision }).then(
+      () => { setMessage(`Request ${decision}.`); reload(); },
+      (e: unknown) => setMessage(describe(e)),
+    );
+  };
+  if (error) return <p role="alert">{error}</p>;
+  if (!data) return <p>Loading…</p>;
+  return (
+    <section>
+      {message && <p role="status">{message}</p>}
+      <table>
+        <thead>
+          <tr><th>Request</th><th>Person</th><th>Scope</th><th>Expires</th><th>Decision</th><th></th></tr>
+        </thead>
+        <tbody>
+          {data.approvals.map((a) => (
+            <tr key={a.approval_id} data-approval={a.approval_id}>
+              <td className="mono">{a.approval_id.slice(0, 12)}…</td>
+              <td>{a.user_id}</td>
+              <td className="mono">{JSON.stringify(a.scope)}</td>
+              <td>{when(a.expires_at)}</td>
+              <td>{a.decision ? `${a.decision} by ${a.decided_by ?? "?"}` : a.pending ? "pending" : "expired"}</td>
+              <td>
+                {a.pending && canDecide && !a.yours && (
+                  <>
+                    <button onClick={() => decide(a.approval_id, "approved")}>Approve</button>{" "}
+                    <button onClick={() => decide(a.approval_id, "denied")}>Deny</button>
+                  </>
+                )}
+                {a.pending && a.yours && <span className="muted">your own request</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function AuditView() {
+  const { data, error } = useLoad<Audit>("api/v1/audit");
+  if (error) return <p role="alert">{error}</p>;
+  if (!data) return <p>Loading…</p>;
+  return (
+    <section>
+      <p>
+        Audit chain {data.chain_intact ? "verified intact" : "BROKEN"} ({data.chain_length} events).
+        Showing your tenant's latest {data.events.length}.
+      </p>
+      <table>
+        <thead>
+          <tr><th>When</th><th>Who</th><th>Action</th><th>Outcome</th><th>Reason</th></tr>
+        </thead>
+        <tbody>
+          {data.events.map((e, i) => (
+            <tr key={i}>
+              <td>{when(e.at ?? null)}</td><td>{e.user_id ?? "—"}</td>
+              <td>{e.capability ?? e.action}</td><td>{e.outcome}</td><td>{e.reason ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function PlaygroundView() {
+  const [form, setForm] = useState({
+    check: "allow_execution", capability: "compute_privately", roles: "financial_analyst",
+    recipient_profile: "external_safe", device_enrolled: true, agent: false, purpose: "",
+    resource: "", operation: "", release_format: "aggregate",
+  });
+  const [result, setResult] = useState<string | null>(null);
+  const set = (key: string, value: string | boolean) => setForm({ ...form, [key]: value });
+  const run = () => {
+    const body: Record<string, unknown> = {
+      check: form.check, capability: form.capability.trim(),
+      roles: form.roles.split(",").map((r) => r.trim()).filter(Boolean),
+      recipient_profile: form.recipient_profile, device_enrolled: form.device_enrolled,
+      agent: form.agent,
+    };
+    if (form.purpose) body.purpose = form.purpose;
+    if (form.resource) body.resource = form.resource;
+    if (form.operation) body.operation = form.operation;
+    if (form.check === "allow_release") body.release_format = form.release_format;
+    post<{ allowed: boolean; reason: string; policy_id: string | null }>("api/v1/policy/simulate", body).then(
+      (r) => setResult(`${r.allowed ? "ALLOWED" : "DENIED"} — ${r.reason}${r.policy_id ? ` (${r.policy_id})` : ""}`),
+      (e: unknown) => setResult(describe(e)),
+    );
+  };
+  return (
+    <section>
+      <p className="muted">Simulates a hypothetical request against the loaded policies. It never changes enforcement and stores nothing.</p>
+      <div className="form">
+        <label>Check
+          <select value={form.check} onChange={(e) => set("check", e.target.value)}>
+            {["allow_execution", "authorize_read", "allow_release", "allow_artifact_access", "authorize_effect"].map((c) => <option key={c}>{c}</option>)}
+          </select>
+        </label>
+        <label>Capability <input value={form.capability} onChange={(e) => set("capability", e.target.value)} /></label>
+        <label>Roles (comma-separated) <input value={form.roles} onChange={(e) => set("roles", e.target.value)} /></label>
+        <label>Recipient
+          <select value={form.recipient_profile} onChange={(e) => set("recipient_profile", e.target.value)}>
+            {["external_safe", "managed_viewer", "local_private"].map((c) => <option key={c}>{c}</option>)}
+          </select>
+        </label>
+        <label>Purpose <input value={form.purpose} onChange={(e) => set("purpose", e.target.value)} /></label>
+        <label>Resource <input value={form.resource} onChange={(e) => set("resource", e.target.value)} /></label>
+        <label>Operation <input value={form.operation} onChange={(e) => set("operation", e.target.value)} /></label>
+        <label><input type="checkbox" checked={form.device_enrolled} onChange={(e) => set("device_enrolled", e.target.checked)} /> Enrolled device</label>
+        <label><input type="checkbox" checked={form.agent} onChange={(e) => set("agent", e.target.checked)} /> Through an agent</label>
+        <button onClick={run}>Simulate</button>
+      </div>
+      {result && <p role="status" className="result">{result}</p>}
+    </section>
+  );
+}
+
+function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [state, setState] = useState<"loading" | "signed_out" | "ready" | "error">("loading");
+  const [tab, setTab] = useState<TabKey>("status");
+  useEffect(() => {
+    get<Session>("api/v1/session").then(
+      (s) => { setCsrf(s.csrf); setSession(s); setState("ready"); },
+      (e: unknown) => setState(e instanceof ApiError && e.status === 401 ? "signed_out" : "error"),
+    );
+  }, []);
+  const signOut = () => post("auth/logout", {}).finally(() => { setCsrf(null); setSession(null); setState("signed_out"); });
+
+  if (state === "loading") return <main><p>Loading…</p></main>;
+  if (state === "error") return <main><p role="alert">The console server could not be reached.</p></main>;
+  if (state === "signed_out" || !session)
+    return (
+      <main className="center">
+        <h1>MCP-PEL console</h1>
+        <p>Operators only. Sign in with your MCP-PEL account.</p>
+        <a className="button" href="auth/login">Sign in</a>
+      </main>
+    );
+  const tabs = TABS.filter((t) => session.allowed.includes(t.action));
+  const current = tabs.find((t) => t.key === tab) ?? tabs[0];
+  return (
+    <main>
+      <header>
+        <h1>MCP-PEL console</h1>
+        <span className="muted">{session.user_id} · {session.roles.join(", ") || "no roles"}</span>
+        <button onClick={signOut}>Sign out</button>
+      </header>
+      {tabs.length === 0 ? (
+        <p role="alert">Your account has no console permissions.</p>
+      ) : (
+        <>
+          <nav>
+            {tabs.map((t) => (
+              <button key={t.key} aria-current={current?.key === t.key} onClick={() => setTab(t.key)}>{t.label}</button>
+            ))}
+          </nav>
+          {current?.key === "status" && <StatusView />}
+          {current?.key === "jobs" && <JobsView />}
+          {current?.key === "approvals" && <ApprovalsView canDecide={session.allowed.includes("console_decide")} />}
+          {current?.key === "audit" && <AuditView />}
+          {current?.key === "playground" && <PlaygroundView />}
+        </>
+      )}
+    </main>
+  );
+}
+
+const root = document.getElementById("root");
+if (root) createRoot(root).render(<StrictMode><App /></StrictMode>);

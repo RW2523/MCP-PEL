@@ -1,0 +1,31 @@
+// Browser tests for the console and the managed viewer (P8), against the real local stack.
+// The harness serves the gateway (with the viewer) and the console and seeds synthetic data.
+// The browser is the Chromium already cached on this Spark (PEL_BROWSER overrides it), so no
+// browser is downloaded.
+import os from "node:os";
+import { defineConfig } from "@playwright/test";
+
+const browser =
+  process.env.PEL_BROWSER ??
+  `${os.homedir()}/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux-arm64/chrome-headless-shell`;
+
+export default defineConfig({
+  testDir: "tests",
+  timeout: 60_000,
+  workers: 1,
+  reporter: [["list"]],
+  use: {
+    headless: true,
+    launchOptions: { executablePath: browser },
+    trace: "off",
+    screenshot: "off",
+  },
+  webServer: {
+    command: "cd .. && uv run python tools/browser_harness.py console/.harness/fixture.json",
+    url: "http://127.0.0.1:8766/api/v1/session",
+    timeout: 120_000,
+    reuseExistingServer: false,
+    stdout: "ignore",
+    stderr: "pipe",
+  },
+});

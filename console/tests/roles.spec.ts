@@ -1,0 +1,171 @@
+// P8 browser tests, per role, through the real Keycloak sign-in. Synthetic identities only.
+// What the UI shows is never the control: each test also calls the API directly as the wrong
+// role, without the CSRF token, or after sign-out, and expects the server to refuse.
+import { readFileSync } from "node:fs";
+import os from "node:os";
+import { expect, type Page, test } from "@playwright/test";
+
+type Fixture = {
+  console: string;
+  viewer: string;
+  image: string;
+  hostile_text: string;
+  approval: string;
+  hostile_approval: string;
+  hostile: string;
+};
+const identities = JSON.parse(
+  readFileSync(`${os.homedir()}/.config/mcp-pel/secrets/dev-identities.json`, "utf8"),
+) as { passwords: Record<string, string> };
+const fixture = (): Fixture => JSON.parse(readFileSync(".harness/fixture.json", "utf8")) as Fixture;
+
+async function signIn(page: Page, base: string, user: string): Promise<void> {
+  await page.goto(`${base}/`);
+  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.locator("#username").fill(user);
+  await page.locator("#password").fill(identities.passwords[user] ?? "");
+  await page.locator("#kc-login").click();
+  await page.waitForURL(`${base}/`);
+}
+
+async function noTokensInTheBrowser(page: Page): Promise<void> {
+  const stored = await page.evaluate(() => ({
+    local: window.localStorage.length,
+    session: window.sessionStorage.length,
+    cookies: document.cookie,
+  }));
+  expect(stored).toEqual({ local: 0, session: 0, cookies: "" }); // the session cookie is HttpOnly
+}
+
+function failOnDialog(page: Page): void {
+  page.on("dialog", (dialog) => {
+    throw new Error(`a script ran: ${dialog.message()}`);
+  });
+}
+
+test("an operator signs in, sees measured status and decides an approval", async ({ page }) => {
+  const f = fixture();
+  failOnDialog(page);
+  await signIn(page, f.console, "operator-a");
+  await expect(page.getByText("user-operator-a")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Status" })).toBeVisible();
+  await expect(page.getByText(/GiB available of/)).toBeVisible();
+  await expect(page.getByText(/^Measured /)).toBeVisible();
+  await noTokensInTheBrowser(page);
+
+  await page.getByRole("button", { name: "Approvals" }).click();
+  const row = page.locator(`tr[data-approval="${f.approval}"]`);
+  await expect(row).toContainText("pending");
+  await row.getByRole("button", { name: "Approve" }).click();
+  await expect(page.getByRole("status")).toHaveText("Request approved.");
+  await expect(row).toContainText("approved by user-operator-a");
+
+  // Hostile text in a request's scope is shown as text, never run.
+  const hostile = page.locator(`tr[data-approval="${f.hostile_approval}"]`);
+  await expect(hostile).toContainText("<script>");
+  expect(await page.locator("img[src='x']").count()).toBe(0);
+});
+
+test("a write without the CSRF token is refused even for an operator", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.console, "operator-a");
+  const status = await page.evaluate(async (id) => {
+    const r = await fetch(`api/v1/approvals/${id}/decision`, {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision: "denied" }),
+    });
+    return r.status;
+  }, f.hostile_approval);
+  expect(status).toBe(403);
+});
+
+test("the policy playground answers and changes nothing", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.console, "operator-a");
+  await page.getByRole("button", { name: "Policy playground" }).click();
+  await page.getByRole("button", { name: "Simulate" }).click();
+  await expect(page.getByRole("status")).toContainText("DENIED"); // execution alone is not enough without a purpose
+  await page.getByLabel("Purpose").fill("financial_reporting");
+  await page.getByRole("button", { name: "Simulate" }).click();
+  await expect(page.getByRole("status")).toContainText("ALLOWED");
+});
+
+test("a person with a data role gets no console, in the UI or at the API", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.console, "analyst-a");
+  await expect(page.getByText("Your account has no console permissions.")).toBeVisible();
+  for (const path of ["api/v1/status", "api/v1/jobs", "api/v1/approvals", "api/v1/audit"]) {
+    const status = await page.evaluate(async (p) => (await fetch(p)).status, path);
+    expect(status, path).toBe(403);
+  }
+  const decided = await page.evaluate(async (id) => {
+    const session = (await (await fetch("api/v1/session")).json()) as { csrf: string };
+    const r = await fetch(`api/v1/approvals/${id}/decision`, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-PEL-CSRF": session.csrf },
+      body: JSON.stringify({ decision: "approved" }),
+    });
+    return r.status;
+  }, f.hostile_approval);
+  expect(decided).toBe(403);
+});
+
+test("signing out ends the session at the server", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.console, "operator-a");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  const status = await page.evaluate(async () => (await fetch("api/v1/status")).status);
+  expect(status).toBe(401);
+});
+
+test("a person sees their own image and text in the viewer, text as text", async ({ page }) => {
+  const f = fixture();
+  failOnDialog(page);
+  await signIn(page, f.viewer, "analyst-a");
+  await noTokensInTheBrowser(page);
+  await page.getByRole("button", { name: /^Image/ }).first().click();
+  const image = page.locator("img.artifact");
+  await expect(image).toBeVisible();
+  expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+
+  const hostileButton = page.getByRole("button", { name: new RegExp(f.hostile_text.slice(0, 16)) });
+  await hostileButton.click();
+  await expect(page.locator("pre.artifact")).toHaveText(f.hostile);
+  expect(await page.locator("img[src='x']").count()).toBe(0);
+});
+
+test("another person cannot see someone else's file, even by asking directly", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.viewer, "employee-a");
+  await expect(page.getByText("Nothing stored yet.")).toBeVisible();
+  const statuses = await page.evaluate(async (ids) => {
+    const out: number[] = [];
+    for (const id of ids) out.push((await fetch(`api/artifacts/${id}/content`)).status);
+    return out;
+  }, [f.image, f.hostile_text]);
+  expect(statuses).toEqual([404, 404]);
+});
+
+test("an operator has no viewer access", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.viewer, "operator-a");
+  const status = await page.evaluate(async (id) => (await fetch(`api/artifacts/${id}/content`)).status, f.image);
+  expect(status).toBe(403);
+});
+
+test("an ended viewer session is refused", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.viewer, "analyst-a");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  const status = await page.evaluate(async (id) => (await fetch(`api/artifacts/${id}/content`)).status, f.image);
+  expect(status).toBe(401);
+});
+
+test("the console's pages carry a strict content security policy", async ({ page }) => {
+  const f = fixture();
+  const response = await page.goto(`${f.console}/`);
+  const csp = response?.headers()["content-security-policy"] ?? "";
+  expect(csp).toContain("script-src 'self'");
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(csp).not.toContain("unsafe-inline");
+});

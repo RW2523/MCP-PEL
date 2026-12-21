@@ -1,0 +1,52 @@
+// Talks only to this page's own server. The session lives in an HttpOnly cookie the page cannot
+// read; the CSRF token is kept in memory for this page only. Nothing is ever written to
+// localStorage, sessionStorage or IndexedDB, and no token ever reaches this code.
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(`${status} ${code}`);
+  }
+}
+
+let csrf: string | null = null;
+
+export function setCsrf(token: string | null): void {
+  csrf = token;
+}
+
+async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (method === "POST") {
+    headers["Content-Type"] = "application/json";
+    if (csrf !== null) headers["X-PEL-CSRF"] = csrf;
+  }
+  const init: RequestInit = { method, headers, credentials: "same-origin", cache: "no-store" };
+  if (body !== undefined) init.body = JSON.stringify(body);
+  const response = await fetch(path, init);
+  const data: unknown = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const code =
+      typeof data === "object" && data !== null && "error" in data
+        ? String((data as { error: unknown }).error)
+        : "error";
+    throw new ApiError(response.status, code);
+  }
+  return data as T;
+}
+
+export const get = <T>(path: string): Promise<T> => call<T>("GET", path);
+export const post = <T>(path: string, body: unknown): Promise<T> => call<T>("POST", path, body);
+
+export function describe(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return "Your session has ended. Sign in again.";
+    if (error.status === 403) return "You are not allowed to do that.";
+    if (error.status === 404) return "Not found.";
+    if (error.status === 409) return "That request is no longer pending.";
+    return `The server refused the request (${error.code}).`;
+  }
+  return "The server could not be reached.";
+}

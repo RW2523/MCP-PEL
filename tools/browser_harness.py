@@ -1,0 +1,125 @@
+"""Serve the gateway (with the managed viewer) and the operator console for the browser tests.
+
+    uv run python tools/browser_harness.py <fixture.json>
+
+Seeds synthetic data through the real paths (artifacts stored through the MCP gateway as
+analyst-a; approval requests as the gateway would record them), writes their ids to
+<fixture.json>, prints READY and serves until it is stopped. Synthetic identities and data only;
+loopback only; needs ``make stack-up``.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import secrets
+import signal
+import sys
+import threading
+import time
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx2
+import uvicorn
+from sqlalchemy import text
+
+from pel_core.clock import utc_now
+from pel_core.console.server import build_console
+from pel_core.db.engine import make_engine
+from pel_core.gateway.app import build_real_gateway
+from pel_core.settings import Settings
+
+ROOT = Path(__file__).resolve().parents[1]
+HOSTILE = "<script>alert('xss')</script><img src=x onerror=alert(1)>"
+PNG = base64.b64decode(  # 2x2 red: tests/pngtools.solid(2, 2, (200, 30, 30))
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGM4IScHRAwQCgAfJgQRoo8irwAAAABJRU5ErkJggg=="
+)
+
+
+def _serve(app: Any, port: int) -> uvicorn.Server:
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
+    )
+    threading.Thread(target=server.run, daemon=True).start()
+    deadline = time.monotonic() + 20
+    while not server.started:
+        if time.monotonic() > deadline:
+            raise SystemExit(f"server on {port} did not start")
+        time.sleep(0.05)
+    return server
+
+
+def _mcp(url: str, token: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": name, "arguments": arguments}}  # fmt: skip
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream"}
+    response = httpx2.post(url, json=body, timeout=30, headers=headers)
+    result: dict[str, Any] = response.json()["result"]
+    if result.get("isError"):
+        raise SystemExit(f"{name} failed: {result}")
+    return dict(result["structuredContent"])
+
+
+def main() -> int:
+    fixture_path = Path(sys.argv[1])
+    fixture_path.parent.mkdir(parents=True, exist_ok=True)
+    settings = Settings.from_operator_file().model_copy(
+        update={"enable_viewer": True, "policy_dir": ROOT / "policies"}
+    )
+    identities = json.loads((settings.secrets_dir / "dev-identities.json").read_text())
+    gateway = build_real_gateway(settings)
+    console = build_console(settings)
+    servers = [_serve(gateway.app, settings.port), _serve(console.app, settings.console_port)]
+
+    token = httpx2.post(identities["token_endpoint"], data={
+        "grant_type": "password", "client_id": "pel-test-runner",
+        "client_secret": identities["clients"]["pel-test-runner"]["secret"],
+        "username": "analyst-a", "password": identities["passwords"]["analyst-a"],
+        "scope": "openid"}).json()["access_token"]  # fmt: skip
+    image = _mcp(settings.resource_url, token, "store_artifact", {
+        "media_type": "image/png", "content_base64": base64.b64encode(PNG).decode()})  # fmt: skip
+    hostile = _mcp(settings.resource_url, token, "store_artifact", {
+        "media_type": "text/plain",
+        "content_base64": base64.b64encode(HOSTILE.encode()).decode()})  # fmt: skip
+
+    migrator = make_engine(settings, "migrator", pool_size=1)
+    approvals = {}
+    now = utc_now()
+    with migrator.begin() as db:
+        for key, scope in (("plain", {"workflow": "department_brief_reviewed_v1"}),
+                           ("hostile", {"workflow": HOSTILE})):  # fmt: skip
+            approval_id = f"apr-{secrets.token_hex(16)}"
+            db.execute(text(
+                "INSERT INTO pel.approvals (id, tenant_id, user_id, plan_digest, scope, "
+                "requested_at, expires_at) VALUES (:id, 'tenant-synth-a', 'user-analyst-a', :d, "
+                "CAST(:s AS jsonb), :now, :until)"
+            ), {"id": approval_id, "d": secrets.token_hex(32), "s": json.dumps(scope),
+                "now": now, "until": now + timedelta(minutes=30)})  # fmt: skip
+            approvals[key] = approval_id
+    migrator.dispose()
+
+    fixture_path.write_text(json.dumps({
+        "console": f"http://127.0.0.1:{settings.console_port}",
+        "viewer": f"http://127.0.0.1:{settings.port}/viewer",
+        "image": image["artifact_id"], "hostile_text": hostile["artifact_id"],
+        "approval": approvals["plain"], "hostile_approval": approvals["hostile"],
+        "hostile": HOSTILE,
+    }))  # fmt: skip
+    print("READY", flush=True)
+
+    stopped = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stopped.set())
+    signal.signal(signal.SIGINT, lambda *_: stopped.set())
+    stopped.wait()
+    for server in servers:
+        server.should_exit = True
+    time.sleep(0.5)
+    gateway.close()
+    console.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

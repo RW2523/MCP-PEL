@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: openshell-verify openshell-start openshell-stop help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
+.PHONY: console-install console-build console-run test-browser openshell-verify openshell-start openshell-stop help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
         stack-secrets stack-up stack-stop stack-status test-services check-all bench-check spark-smoke \
         secrets-scan check spark-preflight fixtures-summary
 
@@ -71,6 +71,18 @@ stack-stop:  ## Stop the MCP-PEL services; containers and data are kept
 
 stack-status:  ## Show the MCP-PEL services and the addresses they listen on
 	$(COMPOSE) ps --format 'table {{.Name}}\t{{.Status}}\t{{.Ports}}'
+
+console-install:  ## Install the console's pinned npm packages (no install scripts run)
+	cd console && npm ci --ignore-scripts
+
+console-build:  ## Type-check and build the console and viewer pages into console/dist
+	cd console && npm run build
+
+console-run:  ## Run the operator console on 127.0.0.1:8766 (needs make stack-up)
+	$(UV) run python -m pel_core.console
+
+test-browser:  ## Browser tests per role for the console and viewer (needs make stack-up, console-build)
+	cd console && npx playwright test
 
 openshell-verify:  ## Check MCP-PEL's OpenShell install (binaries, images, keys, config, gateway)
 	$(UV) run python tools/openshell_setup.py verify
