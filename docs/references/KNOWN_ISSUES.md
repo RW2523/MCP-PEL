@@ -182,3 +182,45 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   CI runners), the runner falls back to the rlimit-only sandbox; the fork-cap test is skipped there.
 - **Two workers share one model app**: two generations can queue on the same Ollama; the lifecycle
   lease keeps the app up while either holds it.
+
+## OpenShell and agent workers (P7, 2026-12-21)
+
+- **OpenShell v0.1.13 cannot run Docker sandboxes.** Its Docker driver was removed from the
+  release and the gateway image, and is not published anywhere yet (ai-openshell/openshell#6705).
+  The gateway fails with `compute driver binary openshell-driver-docker not found`. Workaround in
+  use: v0.1.12, the previous stable release, which ships the ARM64 driver. Move up once a release
+  publishes the driver again.
+- **v0.1.13's `config preflight` reports `category=malformed`** for any file naming a compute
+  driver, because the driver binary is missing; the message points at the schema-2 migration,
+  which is not the cause.
+- **Sandbox names are at most 19 characters** (`name exceeds maximum length`).
+- **`sandbox create -- <cmd>` with data on standard input hangs** and leaves the sandbox running.
+  MCP-PEL uploads files instead and never forwards standard input.
+- **A directory upload lands somewhere other than the destination given**; upload single files
+  to explicit paths.
+- **`sandbox exec --timeout` reports a timeout as exit status 124.**
+- **OpenShell answers names outside the policy with REFUSED or a 198.18.0.0/15 placeholder.**
+  Reading the 0.1.12 source showed no upstream query is made. Its supervisor logs those names
+  locally, so agent code can put data into those log lines; they stay in MCP-PEL's own state folder.
+  Never add a wildcard host to an agent policy.
+- **Agent code can see that `/.openshell/...` exists** (stat); listing and reading are denied by
+  Landlock.
+
+## Outside DNS from MCP-PEL's containers (found and fixed 2026-12-21)
+
+- **Masquerade off did not stop DNS.** Containers on `mcp-pel-noegress` and `mcp-pel-backend`
+  could not open outbound connections, but Docker's resolver still forwarded outside names through
+  the host. A lookup could carry data out. Fixed: every container gets a dead resolver
+  (`--dns 127.0.0.1`; compose `dns: [127.0.0.1]`). Container names still resolve; checked on this
+  Spark for Keycloak → `postgres`. Regression test: `tests/unit/test_no_outside_dns.py`.
+- **The Qwen3.6 fallback profile (`deploy/model-profiles/qwen36-35b-a3b-fp8.sh`) is the
+  unhardened step-A script**: Docker's default bridge (full outbound access), root, no `--cap-drop`.
+  Nothing runs it. Harden it like the Qwen4 profile and device-test it before any use.
+
+## Declared result schemas (2026-12-21)
+
+- **`get_job_result` declares only some result shapes.** Its `oneOf` lists the mock, text, ask,
+  image and agent results, but not workflow, document or generated-image… results. Every result is
+  still re-typed field by field before it leaves (`_public_result`), but an MCP client that checks
+  results against the declared schema could reject a workflow or document result. Fix with the
+  next change to job results.

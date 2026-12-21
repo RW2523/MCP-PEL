@@ -194,3 +194,20 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - Column-level grants must cover INSERT too, not just UPDATE, or a role can insert a row that
   already holds a decision.
 - Tests that share a database must not share plan digests; give each its own input.
+
+## P7 (2026-12-21)
+
+- Check that the release actually contains every part a component needs before planning around
+  it: OpenShell 0.1.13's notes look complete, but its Docker driver is gone. Search the issue
+  tracker for the exact error message first.
+- "No outbound route" is not "no outbound channel": test DNS separately. Masquerade off still let
+  Docker resolve outside names. A dead resolver (`--dns 127.0.0.1`) closes it and keeps container
+  names working.
+- A synthetic DNS answer is not proof of no upstream query. Read the resolver code, or watch the
+  upstream, before relying on it.
+- Keep private inputs off command lines: argv lands in process lists, container metadata and the
+  sandbox manager's own records. Upload files instead.
+- A killed CLI client can leave its sandbox running. Delete in `finally`, and reap by name prefix
+  at start-up.
+- When a fake model's script runs out, its default reply can be a valid answer. Make the script
+  long enough that the test checks what it claims.

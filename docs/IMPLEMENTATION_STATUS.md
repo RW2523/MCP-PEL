@@ -13,12 +13,13 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 |---|---|
 | P0 Foundation | done |
 | P1 Synthetic vertical slice | done except A12 (manual Mac test, not run) |
-| P2 Identity, policy, ledger, receipts | **in progress** |
+| P2 Identity, policy, ledger, receipts | **done** except P2.8 (waits on the owner's two Tailscale steps) |
 | P3 Registry, lifecycle, jobs, artifacts | **done** (P3.1–P3.7); exit gate met on mock and local services, see `docs/STATUS.md` |
 | P4 Real inference adapters | **done** (P4.1–P4.5 device-verified: Ollama, `generate_text`, saved state and retention, hardened vLLM planner with eviction, planner connected to execution via `ask`). TensorRT-LLM deferred (blueprint: later) |
 | P5 Media, vision and private knowledge | **done** (P5.1–P5.4; exit gate met on this Spark) |
 | P6 Workflows, PCAD, scheduling, benchmarks | **done** (P6.1–P6.4; exit gate met, see docs/BENCHMARKS.md) |
-| P7–P9 | proposed |
+| P7 Agent workers (training, quantization skipped by the owner; txt2kg deferred) | **done** (P7.1–P7.3; OpenShell agent sandbox device-verified, ADR-0017) |
+| P8–P9 | proposed |
 
 ## P2 slices
 
@@ -103,8 +104,20 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 | G10 benchmark with repeated trials, intervals, canary counts, failure cases | met (docs/BENCHMARKS.md) |
 | Exit gate: real numbers from this Spark, including where PEL is slower or refuses | met |
 
+## P7 slices
+
+| Slice | State |
+|---|---|
+| P7.1 OpenShell 0.1.12 installed from pinned, checksum-verified ARM64 binaries (0.1.13 has no Docker driver, #6705); gateway as a user service on 127.0.0.1 with mTLS (client certificate from MCP-PEL's CA), telemetry off, no bind mounts, images by digest; reviewed sandbox policy (no network rules, Landlock required, UID 1500); `tools/openshell_setup.py`, `make openshell-verify` | **done, device-verified** (9 boundary tests from inside the sandbox) |
+| P7.2 Agent runner (`run_agent`, `list_agents`): reviewed profiles, one validated action per turn, every call authorized for the owner (re-resolved per call; gateway or child grant via the shared `StepRunner`), denial, turn and time budgets, `compute` by reference in OpenShell, grounded answers, releasable-label ceiling (ADR-0017) | **done**: mock-tested (32), service-tested (8, real stack), device-verified with the real Qwen4 |
+| P7.3 Found in passing: outside DNS from MCP-PEL's own containers (masquerade off did not stop it) → dead resolver for every model container and stack service | **done**, verified on the Spark; regression tests |
+| Training (Unsloth), quantization (Model Optimizer) | deferred: owner skipped them in P7 |
+| txt2kg knowledge graph | deferred: Qdrant + Ollama cover the need |
+
 ## Next unfinished task
 
-P7 (blueprint): training and quantization jobs, isolated agent workers (OpenShell), and a wider
-application catalog. Read the blueprint's P7 sections first; model downloads and training runs
-need the owner's approval. P2.8 still waits on the owner's two Tailscale steps.
+P8 (blueprint): operator console, approval console, policy playground and the authorized managed
+viewer. React/TypeScript, backed only by authenticated APIs; every UI action re-checked at the
+API; approvals bound to plan digest and expiry, no self-approval; the playground never changes
+enforcement. Installing frontend packages (npm) is a download and needs the owner's approval.
+P2.8 still waits on the owner's two Tailscale steps.

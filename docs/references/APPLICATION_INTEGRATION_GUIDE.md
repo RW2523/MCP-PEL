@@ -150,3 +150,29 @@ template `deploy/comfyui/templates/txt2img-sd15-v1.json` (SHA-256 pinned in the 
 /system_stats` (health), `GET /models/checkpoints` (identity), `POST /prompt`, `GET
 /history/{id}`, `GET /view` (history-named outputs only), `GET /queue`, `POST /queue` (delete own),
 `POST /interrupt` (own running prompt only).
+
+### NVIDIA OpenShell (P7, device-verified; ADR-0017)
+Playbook `nvidia/openshell` read 2026-12-21 (dgx-spark-playbooks @ c2de3cef), plus the OpenShell
+docs at v0.1.12/v0.1.13 (architecture, gateway configuration, sandbox runtimes, policy schema,
+default policy, security best practices) and the 0.1.12 `policy_dns` source.
+- **Version:** v0.1.12, Apache-2.0; v0.1.13 has no Docker driver (#6705). Pins in
+  `deploy/openshell/openshell.lock.json`: tarball and binary SHA-256s, images by digest
+  (supervisor, sandbox runtime, workload `python:3.12-alpine`).
+- **Install (operator):** download the five ARM64 tarballs, check them against the release
+  checksum files, unpack into `~/.local/share/mcp-pel/openshell/{bin,libexec}`, pull the three
+  images by digest, then `uv run python tools/openshell_setup.py install`. That command creates
+  the PKI and renders `deploy/openshell/gateway.toml.in`, copies the CLI client certificate and
+  installs `deploy/openshell/mcp-pel-openshell-gateway.service` (user unit, not enabled).
+- **Start, stop, health:** `make openshell-start`, `make openshell-stop`; `make openshell-verify`
+  checks binaries, images, key modes, config, unit, policy hash and the live gateway (`openshell
+  status`: Connected, mTLS, 0.1.12).
+- **Gateway:** 127.0.0.1:17670, TLS, client certificate from MCP-PEL's CA required, telemetry off,
+  no bind mounts, `image_pull_policy = "never"`, 64 processes per sandbox.
+- **API used (CLI, fixed argv):** `sandbox create --detach --no-tty --no-auto-providers --policy
+  … --memory 256Mi --cpu 1 -- sleep N`, `sandbox upload <name> <file> <path>`, `sandbox exec
+  --name … --timeout T -- python3 -I /sandbox/in/main.py`, `sandbox delete`, `sandbox list`,
+  `status`. Adapter: `pel_core.agents.openshell`.
+- **Policy:** `deploy/openshell/agent-compute-policy.yaml`, no network rules, Landlock hard
+  requirement, UID 1500. Pinned by SHA-256 in the adapter.
+- **Measured:** about 1.3–1.7 s per computation. Device tests:
+  `tests/spark/test_p7_openshell_device.py` (9) and `tests/services/test_p7_agents_device.py`.

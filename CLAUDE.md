@@ -96,3 +96,9 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - Record research, references, compatibility findings, benchmark results and decisions in `docs/references/MODEL_SELECTION.md`. **PEL-Bench** compares candidate models on representative MCP-PEL workflows, security tests, latency, memory and task completion.
 - Never label a model or integration hardware-verified until real tests have passed.
 - **Decision (owner, 2026-12-20, after steps A and B):** use **Qwen4-35B-A3B-FP8** as the planning model (vLLM nightly, text-only, `reasoning_effort` set per task, reviewed profile `deploy/model-profiles/qwen4-35b-a3b-fp8.sh`). Qwen3.6-35B-A3B-FP8 is the fallback. Its verification covers PEL-Bench only until the planner is wired into the gateway and tested end to end.
+
+## P7 decisions (owner, 2026-12-21)
+
+- **Agent workers use NVIDIA OpenShell v0.1.12**, pinned binaries (never the `curl | sh` installer), gateway as a user service on 127.0.0.1 with mTLS. v0.1.13 is unusable until upstream publishes its Docker driver again (ai-openshell/openshell#6705). Design and limits: ADR-0017; setup: `tools/openshell_setup.py`, `make openshell-verify`.
+- **Training (Unsloth) and quantization (Model Optimizer) were skipped by the owner; txt2kg is deferred** (Qdrant + Ollama already cover document search). Ask again before building any of them.
+- Every MCP-PEL container gets a dead resolver (`--dns 127.0.0.1`): masquerade off alone still let DNS out.

@@ -9,12 +9,12 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 |---|---|---|
 | P0 | Repository, decisions, schemas, fixtures, CI | **Complete** on the DGX Spark; see verification below |
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
-| P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
+| P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (Tailscale HTTPS, chosen by the owner) is prepared and tested on loopback; it waits on the owner's two Tailscale steps |
 | P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **Complete** (P3.1–P3.7). Exit gate G03 (on mock), G08, adapter half of G09: met, see below |
 | P4 | Ollama and vLLM adapters, hardware smoke tests | **Done**: P4.1–P4.5 device-verified (Ollama, `generate_text`, saved state and retention, hardened vLLM planner with eviction, `ask` connects the planner to execution) |
-| P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
-| P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
-| P7 | Training, quantization, agent workers | Not started |
+| P5 | ComfyUI template, local VLM, RAG | **Done**: P5.1–P5.4 device-verified (managed artifacts, `analyze_image`, document search with citations, `generate_image`). Video deferred (D7) |
+| P6 | Bounded DAG, PCAD, scheduling, benchmarks | **Done**: P6.1–P6.4; exit gate met (G06, G07, G10), see docs/BENCHMARKS.md |
+| P7 | Training, quantization, agent workers | **Done as scoped by the owner**: OpenShell agent workers device-verified (ADR-0017). Training and quantization skipped by the owner, txt2kg deferred |
 | P8 | Operator console, approvals, managed viewer | Not started |
 | P9 | Hardening, Spark verification, release | Not started |
 
@@ -179,6 +179,37 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G03 approved application lifecycle: cold start, readiness, idempotent concurrent start, stop, idle unload, recovery | `test_adapter_lifecycle.py`: 50 concurrent `ensure_ready` start one instance; idle stop only without leases; health loss restarts; bounded back-off to `failed`; incompatible never starts; reservations before start | **Met on the mock adapter** (real applications: P4) |
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
+
+## What P7 added (agent workers in OpenShell, ADR-0017) — P7 done as the owner scoped it
+
+| Component | State | Evidence |
+|---|---|---|
+| OpenShell 0.1.12, pinned ARM64 binaries (SHA-256 against the release checksums and `deploy/openshell/openshell.lock.json`), images by digest | Installed; gateway as a user service on 127.0.0.1:17670 with mTLS; telemetry off | `make openshell-verify`: all checks passed |
+| Gateway authentication | no certificate → `UNAUTHENTICATED`; a certificate from another CA → TLS handshake refused; MCP-PEL's certificate → accepted | raw gRPC calls, 2026-12-21 |
+| Sandbox boundary (`tests/spark/test_p7_openshell_device.py`) | **9/9 passed** on this Spark | see below |
+| `run_agent` / `list_agents`, profiles `analyst_v1`, `researcher_v1` | mock-tested (32), service-tested (8, real Keycloak, PostgreSQL, Cedar, ledger) | `tests/unit/test_agent_runner.py`, `tests/services/test_p7_agents.py` |
+| Real Qwen4 planner + real OpenShell through the gateway | **passed**: finished in 3 turns with a grounded answer (release with receipt → sandboxed division, label L1); hostile goal ran no tool; no sandbox left | `tests/services/test_p7_agents_device.py`, 153 s incl. cold start |
+| Outside DNS from MCP-PEL's containers | **fixed**: dead resolver for every model container and stack service; stack recreated and healthy; Keycloak still resolves `postgres`, `example.com` no longer resolves | `tests/unit/test_no_outside_dns.py` |
+| Mutation check (8 deliberate breakages) | **8/8 caught** | throwaway script |
+
+Sandbox boundary, measured from inside, as agent code:
+- **Network:** every TCP connection refused, loopback, the stack ports and the metadata address
+  included. Outside names come back REFUSED or as a 198.18.x placeholder, never a real address.
+- **Identity and access:**
+  - environment: no credential-like variables;
+  - UID 1500 with no capabilities;
+  - host home, Docker socket, CA key and `/etc/shadow` unreadable; `/.openshell` not listable;
+  - writes only to `/tmp` and the workspace.
+- **Limits:** a fork bomb stops before 64 processes; 1 GiB is killed at the 256 MiB cap; a sleep
+  is stopped at the time limit.
+
+Two defects found by the real model and fixed, with regression tests:
+- **Label hole:** the model typed a released value into its code instead of passing it by
+  reference, and the output was labeled L0. Now a computation takes the most restrictive label of
+  everything the job has seen.
+- **Answers wrongly refused:** answers using the goal's own numbers ("divide by 12") were rejected
+  as ungrounded. Now goal numbers count as facts, and a refusal tells the model which numbers it
+  could not trace.
 
 ## What P6.4 added (baselines, G10) — P6 exit gate met
 
@@ -348,30 +379,29 @@ deferred with a reason and a target phase.
 
 ## Adapter status
 
-Labels: `proposed` · `mock-tested` · `device-verified` · `unsupported` · `deferred`.
-One adapter exists: the synthetic aggregate, which is a mock. Nothing has touched a model, a GPU or
-a real data source, so nothing is `device-verified`.
+Labels: `proposed` · `mock-tested` · `service-tested` · `device-verified` · `unsupported` ·
+`deferred`. Updated 2026-12-21; the evidence for each is in the sections above.
 
-| Adapter | Capability | Planned phase | Status |
+| Adapter | Capability | Phase | Status |
 |---|---|---|---|
-| Private aggregate (synthetic SQL template, in-memory SQLite) | `compute_privately` | P1 | **mock-tested** |
-| Private aggregate (PostgreSQL function, synthetic data) | `compute_privately` | P2 | **service-tested** (real local PostgreSQL; synthetic data; no GPU involved) |
+| Private aggregate (synthetic SQL template, in-memory SQLite) | `compute_privately` (test mode) | P1 | **mock-tested** |
+| Private aggregate and predicate (PostgreSQL functions, synthetic data) | `compute_privately`, `compare_privately` | P2, P6.3 | **service-tested** (no GPU involved) |
 | Mock application (`adapters/manifests/mock-app.toml`) | lifecycle contract | P3 | **mock-tested** |
-| Ollama 0.40.25 (own container) with `qwen4:35b-a3b` and `nomic-embed-text` | adapter operations `ollama.chat`, `ollama.embed` | P4.1, P4.2 | **device-verified** (2026-12-20, `make spark-smoke`); `generate_text` exposed through the gateway when `PEL_ENABLE_LOCAL_INFERENCE=true`; embeddings not yet exposed |
-| vLLM serving Qwen3.6-35B-A3B-FP8 (planning model, text-only) | PEL-Bench planning | P4 (early) | **device-verified for PEL-Bench only** (2026-12-20; vLLM 0.19.2rc1; see MODEL_SELECTION.md). Not connected to the gateway |
-| vLLM serving Qwen4-35B-A3B-FP8 (planning model, text-only) | PEL-Bench planning | P4 (early) | **device-verified for PEL-Bench only** (2026-12-20; vLLM 0.36.0rc1 nightly). Not connected to the gateway |
-| vLLM serving Qwen4-35B-A3B NVFP4 (NVIDIA or RedHat) | planning model | P4 | proposed |
-| vLLM (single device) | `generate_text` | P4 | proposed |
+| Ollama 0.40.25 (own container) with `qwen4:35b-a3b` and `nomic-embed-text` | `generate_text`, `analyze_image`, embeddings | P4.1, P4.2, P5.2 | **device-verified** |
+| vLLM 0.36.0rc1, Qwen4-35B-A3B-FP8, hardened profile (planner) | `ask`, workflows, `run_agent` | P4.4, P4.5, P7 | **device-verified** |
+| vLLM 0.19.2rc1, Qwen3.6-35B-A3B-FP8 (fallback planner) | PEL-Bench only | P4 (early) | **device-verified for PEL-Bench only**; its profile is not hardened (KNOWN_ISSUES) |
+| vLLM, Qwen4-35B-A3B NVFP4 | planner | P4 | proposed (step C not approved) |
+| Qdrant 1.20.4 + Ollama embeddings | `index_document`, `search_documents`, `answer_from_documents` | P5.3 | **device-verified** |
+| ComfyUI 0.28.2, DreamShaper 8, one reviewed template | `generate_image` | P5.4 | **device-verified** |
+| NVIDIA OpenShell 0.1.12 (agent sandbox) | `run_agent` → `compute` | P7 | **device-verified** (ADR-0017) |
+| NVIDIA OpenShell 0.1.13 | — | P7 | **unsupported** (no Docker driver published) |
 | System telemetry (read-only) | `get_system_status` | P4 | proposed |
 | TensorRT-LLM | `generate_text` | after P4 | deferred |
-| ComfyUI (approved templates) | `generate_image` | P5 | proposed |
-| Local VLM | `analyze_image` | P5 | proposed |
-| Qdrant + local embeddings | `search_documents`, `analyze_document` | P5 | proposed |
 | ComfyUI video | `generate_video` | P5 or later | deferred (decision D7) |
-| Unsloth | `submit_training_job` | P7 | proposed |
-| Model Optimizer | `quantize_model` | P7 | proposed |
-| txt2kg | `build_knowledge_graph` | P7 | proposed |
-| OpenShell agent worker | `submit_code_task` | P7 | proposed |
+| Unsloth | `submit_training_job` | P7 | **deferred** (owner skipped training) |
+| Model Optimizer | `quantize_model` | P7 | **deferred** (owner skipped quantization) |
+| txt2kg | `build_knowledge_graph` | P7 | **deferred** (Qdrant + Ollama cover the need, lighter and faster) |
+| NVIDIA NOCA | desktop/browser automation | later | proposed (no task needs GUI automation yet) |
 | Every other entry in blueprint sections 19–20 | — | unscheduled | proposed (inventory only) |
 
 ## P1 verification

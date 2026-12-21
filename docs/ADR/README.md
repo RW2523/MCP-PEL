@@ -23,3 +23,4 @@ the implementer.
 | [0014](0014-comfyui-image-generation.md) | Private image generation with ComfyUI | Accepted (P5.4) |
 | [0015](0015-workflows.md) | Bounded multi-step workflows | Accepted (P6.1) |
 | [0016](0016-pcad-and-approvals.md) | PCAD ranking, predicate releases and digest-bound approvals | Accepted (P6.3) |
+| [0017](0017-agent-workers-openshell.md) | Bounded agent workers with OpenShell-sandboxed computation | Accepted (P7) |

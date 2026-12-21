@@ -101,7 +101,7 @@ entries; this index supersedes it for names and paths.
 | `playbook-nim-llm` | playbook- prefix | candidate inference backend; NGC credentials needed | not read |
 | `playbook-nvfp4-pretraining` | playbook- prefix | unmapped | not read |
 | `station-nvfp4-pretraining` | Station | unmapped | not read |
-| `nvfp4-quantization` | Spark | P7 — `quantize_model` | not read |
+| `nvfp4-quantization` | Spark | P7 — `quantize_model` | **read** (2026-12-21); **deferred, owner skipped** quantization in P7. Needs Qwen3.6 BF16 (~70 GB) and a gated calibration set |
 | `playbook-nvfp4-quantization` | playbook- prefix | P7 — `quantize_model` | not read |
 | `station-nvfp4-quantization` | Station | P7 — `quantize_model` | not read |
 | `ollama` | Spark | P4 — `generate_text`, `generate_embeddings` (first inference adapter; D6) | not read |
@@ -109,7 +109,7 @@ entries; this index supersedes it for names and paths.
 | `playbook-open-webui` | playbook- prefix | inventory only (a chat UI; MCP-PEL is not a chat UI) | not read |
 | `openclaw` | Spark | P7 candidate (agent) | not read |
 | `playbook-openclaw` | playbook- prefix | P7 candidate (agent) | not read |
-| `openshell` | Spark | P7 — isolated agent worker (`submit_code_task`) | not read |
+| `openshell` | Spark | P7 — agent sandbox (`run_agent` → `compute`) | **read** (2026-12-21); adapted: pinned v0.1.12 binaries (not `curl \| sh`), loopback mTLS gateway, no OpenClaw or vLLM-on-0.0.0.0. **device-verified** (ADR-0017) |
 | `playbook-openshell` | playbook- prefix | P7 — isolated agent worker (`submit_code_task`) | not read |
 | `station-openshell` | Station | P7 — isolated agent worker (`submit_code_task`) | not read |
 | `playbook-pair` | playbook- prefix | unmapped | not read |
@@ -144,9 +144,9 @@ entries; this index supersedes it for names and paths.
 | `trt-llm` | Spark | after P4 — TensorRT-LLM (deferred) | not read |
 | `playbook-txt2kg` | playbook- prefix | P7 — `build_knowledge_graph` | not read |
 | `station-txt2kg` | Station | P7 — `build_knowledge_graph` | not read |
-| `txt2kg` | Spark | P7 — `build_knowledge_graph` | not read |
+| `txt2kg` | Spark | P7 — `build_knowledge_graph` | **read** (2026-12-21); **deferred**: adds ArangoDB, its own Ollama and a web UI; Qdrant + Ollama already cover document search, lighter and faster |
 | `playbook-unsloth` | playbook- prefix | P7 — `submit_training_job` | not read |
-| `unsloth` | Spark | P7 — `submit_training_job` | not read |
+| `unsloth` | Spark | P7 — `submit_training_job` | **read** (2026-12-21); **deferred, owner skipped** training in P7. Needs the NGC PyTorch image (~9.5 GB) and a base model |
 | `playbook-vibe-coding` | playbook- prefix | unmapped | not read |
 | `vibe-coding` | Spark | unmapped | not read |
 | `playbook-video-gen-guide` | playbook- prefix | P5 or later — `generate_video` (D7) | not read |

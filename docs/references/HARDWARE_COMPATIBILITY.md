@@ -45,3 +45,5 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | vLLM 0.36.0rc1 nightly, hardened (P4.4) | Qwen4-35B-A3B-FP8, text-only | runs as uid 1000 with a read-only root and no capabilities; ready in 123–160 s (compile cache warm/cold); about 76 GiB held | **verified 2026-12-21** |
 | ComfyUI 0.28.2 (MCP-PEL image on vLLM's PyTorch 2.14 +cu132, Python 3.14) | DreamShaper 8 (SD 1.5) | GB10 via cudaMallocAsync; 512×512 in about 4 s; about 5.3 GiB held | **verified 2026-12-21** |
 | Qdrant 1.20.4 (unprivileged) | vectors for document search | CPU only; loopback | **verified 2026-12-21** |
+| OpenShell 0.1.12 (gateway, supervisor, sandbox, Docker driver; ARM64 release binaries) | agent sandboxes | gateway as a user service; Docker driver; Landlock ABI 7 and seccomp enforced in the workload; about 1.5 s per sandbox | **verified 2026-12-21** |
+| OpenShell 0.1.13 | — | release ships no Docker driver (#6705); gateway cannot start with Docker | **unsupported** (upstream packaging) |

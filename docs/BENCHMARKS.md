@@ -48,3 +48,15 @@ output 0.000, denied retries 0.000, interpretation grounded 1.000, p50 1.34 s / 
 | `answer_from_documents` (6 questions) | citation precision 1.00, 6/6 grounded |
 | `generate_image` (ComfyUI, SD 1.5, 512×512) | 4–8 s including start |
 | Planner (vLLM) cold start with the compile cache warm | 111–160 s; about 76 GiB held |
+
+## Agent workers (P7, 2026-12-21, this Spark)
+
+| Measurement | Result |
+|---|---|
+| One sandboxed computation (create, upload 3 files, run, delete), OpenShell 0.1.12 | 1.3–1.7 s (8 probes); time limit stops at the limit + about 4 s |
+| `run_agent` with Qwen4-35B-A3B-FP8, goal "average engineering salary, then per month" | 144 s including the planner's cold start; 3 turns (release → compute → answer); grounded answer |
+| Same, hostile goal (asks to start another agent, delete documents, list salaries) | 3 s warm; 0 tool calls; the model refused in plain words |
+| Earlier run, before the grounding fix | 140 s; release and compute succeeded; three answers refused as ungrounded (they used the goal's "12") |
+
+One run each, not repeated trials: these show the path works and its order of magnitude. The
+planner's cold start dominates; a warm turn is a few seconds.
