@@ -21,6 +21,10 @@ INSERT_AUDIT = text(
     "VALUES (:event_id, :at, :body, :prev_hash, :hash)"
 )
 _ALL = text("SELECT seq, body_canonical, prev_hash, hash FROM pel.audit_events ORDER BY seq")
+_AFTER = text(
+    "SELECT seq, body_canonical, prev_hash, hash FROM pel.audit_events WHERE seq > :after "
+    "ORDER BY seq"
+)
 
 
 def canonical_event(event: AuditEvent) -> str:
@@ -58,7 +62,9 @@ class PostgresAuditLog:
             append(db, event, body, locked_head(db))
 
 
-def read_chain(engine: Engine) -> Iterator[ChainRow]:
+def read_chain(engine: Engine, after_seq: int | None = None) -> Iterator[ChainRow]:
+    """The chain in order; with ``after_seq``, only the rows after that one."""
     with engine.connect() as db:
-        for seq, body, prev_hash, hash_ in db.execute(_ALL):
+        rows = db.execute(_ALL) if after_seq is None else db.execute(_AFTER, {"after": after_seq})
+        for seq, body, prev_hash, hash_ in rows:
             yield ChainRow(seq=seq, body_canonical=body, prev_hash=prev_hash, hash=hash_)

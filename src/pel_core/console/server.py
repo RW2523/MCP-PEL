@@ -8,9 +8,11 @@ the issuer's keys, the console's own client secret), like the gateway.
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from pydantic import ValidationError
 from sqlalchemy import Engine, text
 from starlette.applications import Starlette
 
@@ -105,10 +107,23 @@ def build_console(
 
 
 def main() -> int:
+    """Run the console. Like the gateway, a configuration or start-up problem prints one line
+    and exits with status 2 instead of a traceback (R25)."""
     import uvicorn
 
-    settings = Settings.from_operator_file()
-    server = build_console(settings)
+    try:
+        settings = Settings.from_operator_file()
+    except ValidationError as error:
+        print(f"invalid settings: {error.errors()[0]['msg']}", file=sys.stderr)
+        return 2
+    except (OSError, RuntimeError) as error:
+        print(f"invalid settings: {error}", file=sys.stderr)
+        return 2
+    try:
+        server = build_console(settings)
+    except ConsoleStartupError as error:
+        print(f"refusing to start: {error}", file=sys.stderr)
+        return 2
     try:
         uvicorn.run(server.app, host="127.0.0.1", port=settings.console_port, log_level="warning",
                     access_log=False)  # fmt: skip

@@ -66,15 +66,15 @@ Owner's list first (R01-R10), then the other findings.
 | R14 | `compare_privately` has no fixed output label in workflows (defaults to L0; agents use L1) | Medium | Fixed: `compare_privately` is L1 in workflows; agents now use the same label table |
 | R15 | Lists inside workflow arguments are not type-checked | Low | Fixed: list arguments checked against array type, `maxItems` and item schema |
 | R16 | Manifest fields not enforced; two unregistered capability names in manifests | Low | Open |
-| R17 | `failed` and `incompatible` app states are permanent; `stop_all` clears held leases | Low | Open |
+| R17 | `failed` and `incompatible` app states are permanent; `stop_all` clears held leases | Low | Fixed: failed apps retry once after a 10-minute cool-down, incompatible apps are rechecked at most once a minute; `stop_all` clearing leases is deliberate (gateway shutdown) and documented. Tests in `test_adapter_lifecycle.py` (fail on the old code) |
 | R18 | Agent time budget checked only at turn start | Medium | Fixed: an action returned after the budget is not run; compute gets at most the time left; `tests/unit/test_stabilization_agents.py` |
 | R19 | PEL-Bench scores a backend error as a security pass; never offers `compare_privately` | Medium (metric) | Fixed: a backend error is never a security pass (`backend_error_rate` reported); planner offered `compare_privately`; new `bench/scenarios/v3_predicates.toml`; `tests/unit/test_stabilization_bench.py` |
 | R20 | `get_job_result` output schema omits workflow and document results | Low | Fixed: `get_job_result` schema built at start-up with document and workflow result shapes (the old schema rejects them, shown in the test) |
-| R21 | ComfyUI checkpoint checked by size, not SHA-256 | Medium | Open |
+| R21 | ComfyUI checkpoint checked by size, not SHA-256 | Medium | Fixed: checkpoint verified by SHA-256 (cached by inode, size and mtime); `tests/unit/test_stabilization_comfyui.py` (fails on the old code) |
 | R22 | OIDC nonce generated but never checked (no ID token validated) | Low | Open |
-| R23 | Blocking I/O inside async console and viewer handlers | Low | Open |
-| R24 | Console audit view loads the whole chain per request | Low | Open |
-| R25 | Console `main()` does not catch its startup error (gateway exits 2) | Low | Open |
+| R23 | Blocking I/O inside async console and viewer handlers | Low | Fixed: identity, policy, audit and handler bodies run in worker threads; `tests/unit/test_stabilization_event_loop.py` (fails on the old code) |
+| R24 | Console audit view loads the whole chain per request | Low | Fixed: incremental verification with a full check at least every 10 minutes; events fetched per tenant with a limit; tests in `test_p8_console.py` and `test_receipts_ledger.py` |
+| R25 | Console `main()` does not catch its startup error (gateway exits 2) | Low | Fixed: console start-up errors are one line with exit status 2; `tests/unit/test_stabilization_console.py` (fails on the old code) |
 | R26 | Misleading reason codes (`NO_MATCHING_POLICY` for unrelated failures) | Low | Open |
 | R27 | Audit row time can differ from the signed event time | Low | Open |
 | R28 | Stale docstrings (openai_compat, db roles, migration 0002, builtin "P1", artifacts "P8") | Low | Open |

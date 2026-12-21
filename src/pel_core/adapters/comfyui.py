@@ -48,6 +48,10 @@ TEMPLATE_SHA256 = (
 CHECKPOINTS = Path.home() / ".local" / "share" / "mcp-pel" / "comfyui" / "models" / "checkpoints"
 CHECKPOINT = "DreamShaper_8_pruned.safetensors"
 CHECKPOINT_BYTES = 2_132_625_894
+CHECKPOINT_SHA256 = (
+    "879db523c30d3b9017143d56705015e15a2cb5628762c11d086fed9538abd7fd"  # pragma: allowlist secret
+)
+"""From ``deploy/model-profiles/comfyui-models.lock.json``; a test keeps the two equal."""
 OUTPUT_NODE = "9"
 MAX_IMAGE_BYTES = 16 * 1024 * 1024
 _LOOPBACK = re.compile(r"^http://127\.0\.0\.1:(\d{4,5})$")
@@ -109,6 +113,30 @@ class ComfyUIAdapter:
         self._transport = transport
         self._poll = poll
         self._timeout = timeout_seconds
+        self._verified: tuple[int, int, int] | None = None
+        """(inode, size, mtime) of the checkpoint file last verified by SHA-256."""
+
+    def _checkpoint_verified(self) -> bool:
+        """The reviewed checkpoint, by SHA-256 (R21; size alone before). Hashing 2 GB takes a few
+        seconds, so a verified file is remembered until its inode, size or mtime changes."""
+        path = self._checkpoints / CHECKPOINT
+        try:
+            info = path.stat()
+        except OSError:
+            return False
+        if not path.is_file() or info.st_size != CHECKPOINT_BYTES:
+            return False
+        key = (info.st_ino, info.st_size, info.st_mtime_ns)
+        if self._verified == key:
+            return True
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+                digest.update(block)
+        if digest.hexdigest() != CHECKPOINT_SHA256:
+            return False
+        self._verified = key
+        return True
 
     def _http(self) -> httpx2.Client:
         return httpx2.Client(transport=self._transport, timeout=30.0, follow_redirects=False)
@@ -133,8 +161,7 @@ class ComfyUIAdapter:
         reasons = []
         if not self._profile.is_file():
             reasons.append("profile_missing")
-        checkpoint = self._checkpoints / CHECKPOINT
-        if not checkpoint.is_file() or checkpoint.stat().st_size != CHECKPOINT_BYTES:
+        if not self._checkpoint_verified():
             reasons.append("checkpoint_missing")
         try:
             load_template()

@@ -341,3 +341,20 @@ def test_receipt_is_bound_to_the_response(gateway: Any, context_for: Any) -> Non
     keys = {committer.signer.key_id: committer.signer.public_key}
     assert not verify_receipt(receipt, keys, envelope=tampered).ok
     assert isinstance(gateway.audit, AuditLog)
+
+
+def test_a_chain_can_be_verified_in_parts() -> None:
+    """Stabilization R24: continuing from a verified head gives the same answer as a full pass,
+    and a bad row after that head is still caught."""
+    rows, prev = [], GENESIS
+    for seq in range(1, 6):
+        body = f'{{"n":{seq}}}'
+        digest = chain_hash(prev, body)
+        rows.append(ChainRow(seq=seq, body_canonical=body, prev_hash=prev, hash=digest))
+        prev = digest
+    whole = verify_chain(rows)
+    first = verify_chain(rows[:3])
+    rest = verify_chain(rows[3:], after=first.head, counted=first.rows)
+    assert (rest.ok, rest.rows, rest.head) == (whole.ok, whole.rows, whole.head)
+    forged = ChainRow(seq=6, body_canonical='{"n":6}', prev_hash=GENESIS, hash="f" * 64)
+    assert not verify_chain([forged], after=whole.head, counted=whole.rows).ok

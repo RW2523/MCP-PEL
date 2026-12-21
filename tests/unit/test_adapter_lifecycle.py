@@ -88,10 +88,17 @@ def test_failing_starts_back_off_then_fail_for_good(clock: Any) -> None:
     with pytest.raises(NotReady, match="failed"):
         lifecycle.ensure_ready("mock-app", "a")  # third failure exceeds max_restarts = 2
     assert lifecycle.state("mock-app") is AppState.FAILED
-    clock.advance(hours=1)
+    clock.advance(minutes=9)
     with pytest.raises(NotReady, match="failed"):
         lifecycle.ensure_ready("mock-app", "a")
-    assert adapter.start_calls == 3  # never restarted endlessly
+    assert adapter.start_calls == 3  # nothing during the cool-down
+    clock.advance(minutes=2)  # R17: one more start after the cool-down, not a crash loop
+    with pytest.raises(NotReady, match="failed"):
+        lifecycle.ensure_ready("mock-app", "a")
+    assert adapter.start_calls == 4
+    with pytest.raises(NotReady, match="failed"):
+        lifecycle.ensure_ready("mock-app", "a")
+    assert adapter.start_calls == 4
 
 
 def test_a_start_that_recovers_resets_the_failure_count(clock: Any) -> None:
@@ -110,6 +117,32 @@ def test_an_incompatible_application_is_never_started(clock: Any) -> None:
             lifecycle.ensure_ready("mock-app", "a")
     assert adapter.start_calls == 0
     assert lifecycle.state("mock-app") is AppState.INCOMPATIBLE
+
+
+def test_a_failed_application_recovers_after_its_cool_down(clock: Any) -> None:
+    """R17: before the fix a failed application stayed failed until the gateway restarted."""
+    lifecycle, _adapter = manager(clock, fail_starts=3)
+    for seconds in (0, 2, 4):
+        clock.advance(seconds=seconds)
+        with pytest.raises(NotReady):
+            lifecycle.ensure_ready("mock-app", "a")
+    assert lifecycle.state("mock-app") is AppState.FAILED
+    clock.advance(minutes=11)
+    assert lifecycle.ensure_ready("mock-app", "a").app_id == "mock-app"  # the fourth start works
+    assert lifecycle.state("mock-app") is AppState.READY
+
+
+def test_an_incompatible_application_is_checked_again_later(clock: Any) -> None:
+    """R17: fixing the cause (say, restoring a checkpoint) no longer needs a gateway restart."""
+    lifecycle, adapter = manager(clock, compatible=False)
+    with pytest.raises(NotReady, match="incompatible"):
+        lifecycle.ensure_ready("mock-app", "a")
+    adapter._compatible = True  # the operator fixed it
+    with pytest.raises(NotReady, match="incompatible"):
+        lifecycle.ensure_ready("mock-app", "a")  # not re-checked within the minute
+    clock.advance(seconds=61)
+    assert lifecycle.ensure_ready("mock-app", "a").app_id == "mock-app"
+    assert adapter.start_calls == 1
 
 
 def test_health_loss_triggers_a_restart_on_next_use(clock: Any) -> None:

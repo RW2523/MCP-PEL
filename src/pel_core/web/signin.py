@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+import anyio
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
@@ -24,6 +26,11 @@ SECURITY_HEADERS = {
 }
 
 Refusal = Callable[[TrustedContext, str], None]
+Handler = (
+    Callable[[Request, TrustedContext], Awaitable[Response]]
+    | Callable[[Request, TrustedContext], Response]
+)
+"""A guarded handler: async (reads the body itself) or plain (run in a worker thread)."""
 """Called when a signed-in caller is refused (audit): (caller, why)."""
 
 
@@ -51,7 +58,7 @@ class SignIn:
         response.set_cookie(name, value, max_age=max_age, path=path, httponly=True,
                             secure=self.secure_cookies, samesite=same_site)  # fmt: skip
 
-    async def login(self, request: Request) -> Response:
+    def login(self, request: Request) -> Response:
         state, url = self.sessions.begin()
         response = RedirectResponse(url, status_code=302, headers=SECURITY_HEADERS)
         # Lax, and only on the callback path: the callback is a top-level navigation back from
@@ -60,7 +67,7 @@ class SignIn:
                      path=f"{self.prefix}/auth", same_site="lax")  # fmt: skip
         return response
 
-    async def callback(self, request: Request) -> Response:
+    def callback(self, request: Request) -> Response:
         code, state = request.query_params.get("code"), request.query_params.get("state")
         if not code or not state:
             return error("sign_in_failed", 400)
@@ -73,7 +80,7 @@ class SignIn:
                      path=f"{self.prefix}/", same_site="strict")  # fmt: skip
         return response
 
-    async def logout(self, request: Request) -> Response:
+    def logout(self, request: Request) -> Response:
         found = self.sessions.identify(request.cookies.get(self.session_cookie))
         if found is not None:
             session, _ = found
@@ -97,27 +104,28 @@ class SignIn:
         refused: Refusal,
         *,
         writes: bool = False,
-    ) -> Callable[
-        [Callable[[Request, TrustedContext], Awaitable[Response]]],
-        Callable[[Request], Awaitable[Response]],
-    ]:
-        """Session → registry identity → ``allowed`` (Cedar); CSRF and Origin for writes."""
+    ) -> Callable[[Handler], Callable[[Request], Awaitable[Response]]]:
+        """Session → registry identity → ``allowed`` (Cedar); CSRF and Origin for writes.
 
-        def wrap(
-            handler: Callable[[Request, TrustedContext], Awaitable[Response]],
-        ) -> Callable[[Request], Awaitable[Response]]:
+        Identity lookup, the policy check, refusal audit and a plain (non-async) handler run in
+        a worker thread: they touch the database, Keycloak or files, and must not block the
+        event loop, which the viewer shares with the MCP gateway (R23)."""
+
+        def wrap(handler: Handler) -> Callable[[Request], Awaitable[Response]]:
             async def endpoint(request: Request) -> Response:
-                found = self.identify(request)
+                found = await anyio.to_thread.run_sync(self.identify, request)
                 if found is None:
                     return error("sign_in_required", 401)
                 session, ctx = found
                 if writes and not self.writes_ok(request, session):
-                    refused(ctx, "csrf")
+                    await anyio.to_thread.run_sync(refused, ctx, "csrf")
                     return error("csrf", 403)
-                if not allowed(ctx):
-                    refused(ctx, "forbidden")
+                if not await anyio.to_thread.run_sync(allowed, ctx):
+                    await anyio.to_thread.run_sync(refused, ctx, "forbidden")
                     return error("forbidden", 403)
-                return await handler(request, ctx)
+                if inspect.iscoroutinefunction(handler):
+                    return await handler(request, ctx)  # type: ignore[no-any-return]
+                return await anyio.to_thread.run_sync(handler, request, ctx)  # type: ignore[arg-type]
 
             return endpoint
 

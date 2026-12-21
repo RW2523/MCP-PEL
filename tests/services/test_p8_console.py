@@ -334,3 +334,29 @@ def test_agent_simulations_use_the_sponsors_roles(
         "check": "allow_execution", "capability": "list_capabilities", "roles": ["employee"],
         "sponsor_roles": ["employee"]})  # fmt: skip
     assert person.status_code == 400
+
+
+def test_the_audit_view_reads_only_new_rows_between_full_checks(
+    server: ConsoleServer, identities: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stabilization R24: the view used to read and verify the whole chain on every request."""
+    from pel_core.console import app as console_app
+
+    reads: list[int | None] = []
+    real = console_app.read_chain
+
+    def spy(engine: Any, after_seq: int | None = None) -> Any:
+        reads.append(after_seq)
+        return real(engine, after_seq=after_seq)
+
+    monkeypatch.setattr(console_app, "read_chain", spy)
+    server.console._audit_verified = None
+    operator = Browser(server, identities, "operator-a")
+    first = operator.http.get("/api/v1/audit").json()
+    second = operator.http.get("/api/v1/audit").json()
+    assert first["chain_intact"] is True
+    assert second["chain_intact"] is True
+    assert second["chain_length"] >= first["chain_length"]
+    assert reads[0] is None  # the first view checks everything
+    assert reads[1] is not None  # the next one only what was added since
+    assert len(second["events"]) <= 100

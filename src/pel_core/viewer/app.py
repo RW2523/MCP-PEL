@@ -77,14 +77,14 @@ class Viewer:
             )
         )  # fmt: skip
 
-    async def session(self, request: Request) -> Response:
+    def session(self, request: Request) -> Response:
         found = self.signin.identify(request)
         if found is None:
             return error("sign_in_required", 401)
         session, ctx = found
         return json_response({"user_id": ctx.user_id, "csrf": session.csrf})
 
-    async def list_artifacts(self, request: Request, ctx: TrustedContext) -> Response:
+    def list_artifacts(self, request: Request, ctx: TrustedContext) -> Response:
         records = self.artifacts.list_for_owner(ctx, limit=100)
         return json_response({"artifacts": [
             {"artifact_id": r.id, "media_type": r.media_type, "size_bytes": r.size_bytes,
@@ -92,7 +92,7 @@ class Viewer:
              "expires_at": r.expires_at.isoformat()} for r in records
         ]})  # fmt: skip
 
-    async def content(self, request: Request) -> Response:
+    def content(self, request: Request) -> Response:
         found = self.signin.identify(request)
         if found is None:
             return error("sign_in_required", 401)

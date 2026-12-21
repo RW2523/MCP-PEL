@@ -33,9 +33,14 @@ if TYPE_CHECKING:
 
 _logger = logging.getLogger("pel.lifecycle")
 APP_RESERVATION = timedelta(minutes=10)
+"""Reservation lifetime for a running application; renewed while it runs."""
 EVICTION_RETRIES = 10
 EVICTION_WAIT_SECONDS = 2.0
-"""Reservation lifetime for a running application; renewed while it runs."""
+FAILED_COOLDOWN = timedelta(minutes=10)
+"""A failed application gets one more start after this long (R17), never a crash loop."""
+INCOMPATIBLE_RECHECK = timedelta(seconds=60)
+"""An incompatible application is checked again at most this often (R17), e.g. after a missing
+checkpoint is restored, instead of only after a gateway restart."""
 
 
 class AppState(StrEnum):
@@ -57,6 +62,9 @@ _ALLOWED = MappingProxyType(
         AppState.READY: frozenset({AppState.STOPPING, AppState.UNHEALTHY}),
         AppState.UNHEALTHY: frozenset({AppState.STARTING, AppState.STOPPING, AppState.FAILED}),
         AppState.STOPPING: frozenset({AppState.STOPPED, AppState.FAILED}),
+        # R17: neither is permanent any more; both are retried, rarely and deliberately.
+        AppState.INCOMPATIBLE: frozenset({AppState.STARTING}),
+        AppState.FAILED: frozenset({AppState.STARTING}),
     }
 )
 
@@ -152,6 +160,10 @@ class LifecycleManager:
         # instance (a failed write must never leave it in a state it cannot leave).
         app.history.append((source, target))
         app.state = target
+        if target is AppState.FAILED:
+            app.not_before = self._clock() + FAILED_COOLDOWN
+        elif target is AppState.INCOMPATIBLE:
+            app.not_before = self._clock() + INCOMPATIBLE_RECHECK
         self._persist(app, source, target, reason or f"to_{target.value}")
 
     def _persist(self, app: _App, source: AppState | None, target: AppState, reason: str) -> None:
@@ -219,15 +231,25 @@ class LifecycleManager:
 
     def _start(self, app: _App) -> None:
         manifest = app.adapter.manifest()
-        if app.state in (AppState.FAILED, AppState.INCOMPATIBLE):
-            raise NotReady(app.state.value)
         now = self._clock()
-        if app.not_before is not None and now < app.not_before:
+        if app.state in (AppState.FAILED, AppState.INCOMPATIBLE):
+            if app.not_before is not None and now < app.not_before:
+                raise NotReady(app.state.value)
+            if app.state is AppState.FAILED:
+                # One more start after the cool-down: clear any leftover first, and allow no
+                # further restarts if this one fails too.
+                self._stop_quietly(app)
+                app.failures = manifest.lifecycle.max_restarts
+        elif app.not_before is not None and now < app.not_before:
             raise NotReady("backing_off")
-        if app.state in (AppState.REGISTERED, AppState.STOPPED):
+        if app.state in (AppState.REGISTERED, AppState.STOPPED, AppState.INCOMPATIBLE,
+                         AppState.FAILED):  # fmt: skip
             report = app.adapter.check_compatibility()
             if not report.compatible:
-                self._move(app, AppState.INCOMPATIBLE)
+                if app.state is AppState.INCOMPATIBLE:
+                    app.not_before = now + INCOMPATIBLE_RECHECK
+                else:
+                    self._move(app, AppState.INCOMPATIBLE)
                 raise NotReady("incompatible")
         if self._resources is not None and app.reservation is None:
             need = max(1, int(manifest.resources.peak_memory_gib * 1024))

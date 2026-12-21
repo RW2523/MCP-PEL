@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
+import anyio
 from pydantic import Field, ValidationError
 from sqlalchemy import Engine, text
 from starlette.applications import Starlette
@@ -30,7 +32,7 @@ from starlette.responses import FileResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from pel_core.audit.chain import verify_chain
+from pel_core.audit.chain import ChainCheck, verify_chain
 from pel_core.audit.log import AuditEvent, new_event_id
 from pel_core.audit.postgres import PostgresAuditLog, read_chain
 from pel_core.clock import Clock, utc_now
@@ -46,13 +48,15 @@ from pel_core.schemas import (
 )
 from pel_core.web.failclosed import FailClosed
 from pel_core.web.session import SessionStore
-from pel_core.web.signin import SECURITY_HEADERS, SignIn, error, json_response
+from pel_core.web.signin import SECURITY_HEADERS, Handler, SignIn, error, json_response
 
 _logger = logging.getLogger("pel.console")
 
 SESSION_COOKIE = "pel_console_session"
 STATE_COOKIE = "pel_console_state"
 JOB_LIMIT = 100
+AUDIT_FULL_CHECK = timedelta(minutes=10)
+"""The console re-verifies the whole audit chain at least this often (R24)."""
 ACTIONS = ("console_status", "console_jobs", "console_audit", "console_approvals",
            "console_decide", "console_simulate")  # fmt: skip
 
@@ -114,6 +118,9 @@ class Console:
     audit: PostgresAuditLog
     clock: Clock = utc_now
     static_dir: Path | None = None
+    _audit_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _audit_verified: tuple[int, str, int, datetime] | None = field(default=None, repr=False)
+    """(last verified seq, its hash, rows verified, time of the last full check)."""
 
     @property
     def sessions(self) -> SessionStore:
@@ -137,10 +144,7 @@ class Console:
 
     def guarded(
         self, action: str, *, writes: bool = False
-    ) -> Callable[
-        [Callable[[Request, TrustedContext], Awaitable[Response]]],
-        Callable[[Request], Awaitable[Response]],
-    ]:
+    ) -> Callable[[Handler], Callable[[Request], Awaitable[Response]]]:
         """Session → registry identity → Cedar for ``action``; CSRF and Origin for writes.
         Every refusal of a signed-in caller is audited."""
 
@@ -156,7 +160,7 @@ class Console:
             lambda ctx: self.policy.allow_execution(ctx, action).allowed, refused, writes=writes
         )
 
-    async def session(self, request: Request) -> Response:
+    def session(self, request: Request) -> Response:
         found = self.signin.identify(request)
         if found is None:
             return _error("sign_in_required", 401)
@@ -174,7 +178,7 @@ class Console:
 
     # --- operator views -------------------------------------------------------------------------
 
-    async def status(self, request: Request, ctx: TrustedContext) -> Response:
+    def status(self, request: Request, ctx: TrustedContext) -> Response:
         with self.engine.connect() as db:
             apps = db.execute(text(
                 "SELECT app_id, state, failures, updated_at FROM pel.app_instances ORDER BY app_id"
@@ -200,7 +204,7 @@ class Console:
             "jobs_last_24h": {j.state: j.n for j in jobs},
         })  # fmt: skip
 
-    async def jobs(self, request: Request, ctx: TrustedContext) -> Response:
+    def jobs(self, request: Request, ctx: TrustedContext) -> Response:
         with self.engine.connect() as db:
             rows = db.execute(text(
                 "SELECT id, user_id, agent_id, capability, state, "
@@ -215,7 +219,7 @@ class Console:
              "updated_at": _iso(r.updated_at)} for r in rows
         ]})  # fmt: skip
 
-    async def approvals(self, request: Request, ctx: TrustedContext) -> Response:
+    def approvals(self, request: Request, ctx: TrustedContext) -> Response:
         with self.engine.connect() as db:
             rows = db.execute(text(
                 "SELECT id, user_id, agent_id, scope, requested_at, expires_at, decision, "
@@ -233,9 +237,13 @@ class Console:
         ]})  # fmt: skip
 
     async def decide(self, request: Request, ctx: TrustedContext) -> Response:
+        raw = await request.body()
+        return await anyio.to_thread.run_sync(self._decide, request, ctx, raw)
+
+    def _decide(self, request: Request, ctx: TrustedContext, raw: bytes) -> Response:
         approval_id = request.path_params["approval_id"]
         try:
-            body = Decision.model_validate_json(await request.body())
+            body = Decision.model_validate_json(raw)
         except ValidationError:
             return _error("invalid_input", 400)
         with self.engine.begin() as db:
@@ -261,20 +269,43 @@ class Console:
         self._record(ctx, "console_decide", "allowed")
         return _json({"approval_id": approval_id, "decision": body.decision})
 
-    async def audit_view(self, request: Request, ctx: TrustedContext) -> Response:
-        rows = list(read_chain(self.engine))
-        intact = verify_chain(rows)
+    def audit_view(self, request: Request, ctx: TrustedContext) -> Response:
+        intact = self._audit_check()
+        with self.engine.connect() as db:
+            rows = db.execute(text(
+                "SELECT body_canonical FROM pel.audit_events "
+                "WHERE (body_canonical::jsonb ->> 'tenant_id') = :t ORDER BY seq DESC LIMIT 100"
+            ), {"t": ctx.tenant_id}).all()  # fmt: skip
         events: list[dict[str, Any]] = []
-        for row in reversed(rows):
+        for row in rows:  # only this operator's tenant, newest first
             body: Mapping[str, Any] = json.loads(row.body_canonical)
-            if body.get("tenant_id") != ctx.tenant_id:
-                continue  # another tenant's events are not this operator's to see
             events.append({key: body.get(key) for key in (
                 "at", "action", "outcome", "user_id", "client_id", "capability", "error_code",
                 "reason", "release_format", "receipt_id")})  # fmt: skip
-            if len(events) >= 100:
-                break
         return _json({"chain_intact": intact.ok, "chain_length": intact.rows, "events": events})
+
+    def _audit_check(self) -> ChainCheck:
+        """The chain's integrity without re-reading all of it per request (R24): new rows are
+        verified from the last verified head, and the whole chain again at least every
+        ``AUDIT_FULL_CHECK`` (an edit to an old row is still found then, and always by
+        ``pelctl verify-audit``)."""
+        with self._audit_lock:
+            now = self.clock()
+            last = self._audit_verified
+            if last is None or now - last[3] >= AUDIT_FULL_CHECK:
+                rows = list(read_chain(self.engine))
+                check = verify_chain(rows)
+                checked_at = now
+            else:
+                rows = list(read_chain(self.engine, after_seq=last[0]))
+                check = verify_chain(rows, after=last[1], counted=last[2])
+                checked_at = last[3]
+            if check.ok:
+                seq = rows[-1].seq if rows else (last[0] if last else 0)
+                self._audit_verified = (seq, check.head, check.rows, checked_at)
+            else:
+                self._audit_verified = None  # check everything again next time
+            return check
 
     async def simulate(self, request: Request, ctx: TrustedContext) -> Response:
         try:

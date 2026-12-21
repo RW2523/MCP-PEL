@@ -35,9 +35,11 @@ class ChainCheck:
     head: str = GENESIS
 
 
-def verify_chain(rows: Iterable[ChainRow]) -> ChainCheck:
-    expected_prev = GENESIS
-    count = 0
+def verify_chain(rows: Iterable[ChainRow], *, after: str = GENESIS, counted: int = 0) -> ChainCheck:
+    """Verify ``rows`` in order. To continue a chain already verified up to head ``after``
+    (``counted`` rows), pass the rows that follow it."""
+    expected_prev = after
+    count = counted
     for row in rows:
         count += 1
         if (
