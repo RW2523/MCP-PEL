@@ -20,7 +20,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P6 Workflows, PCAD, scheduling, benchmarks | **done** (P6.1–P6.4; exit gate met, see docs/BENCHMARKS.md) |
 | P7 Agent workers (training, quantization skipped by the owner; txt2kg deferred) | **done** (P7.1–P7.3; OpenShell agent sandbox device-verified, ADR-0017) |
 | P8 Operator console, approvals, playground, managed viewer | **done** (P8.1–P8.5; ADR-0018) |
-| P9 | in progress |
+| P9 Hardening and release | **done as far as this project can take it** (P9.1–P9.5); open gates in `docs/RELEASE_GATES.md` |
 
 ## P2 slices
 
@@ -125,9 +125,23 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 | P8.4 React/TypeScript console and viewer (no inline script or style) | **done**, built |
 | P8.5 Browser tests per role through the real sign-in; every UI check backed by a direct API call | **done** (10/10; mutation-checked) |
 
+## P9 slices
+
+| Slice | State |
+|---|---|
+| P9.1 The blueprint's ten security families mapped to tests (read from the code); new tests for the gaps: spoofed identity headers, key rotation, workflow cancellation, logs, idle viewer, playground against real decisions | **done** (`docs/SECURITY_TESTS.md`) |
+| P9.2 SBOM (CycloneDX 1.6, 151 components) and licence report from the pinned locks, drift-checked | **done**; vulnerability scan waits on the owner's choice |
+| P9.3 Encrypted backup and restore drill; failure drills (PostgreSQL, OpenShell, Keycloak); fixed 503 for any unhandled error (found by the drills) | **done**, drills and backup PASSED on this Spark |
+| P9.4 Install guide, compatibility matrix, limitations, threat model, README, `.env.example` | **done** |
+| P9.5 Release demonstration, steps 1-5, recorded with the models on the GPU | **done** (`docs/DEMO_2026-12-21.md`) |
+
 ## Next unfinished task
 
-P9 (blueprint): hardening and release. The adversarial suite across the blueprint's ten families,
-dependency, licence and secret scans, an SBOM, failure-recovery and backup-restore drills, the
-compatibility matrix, the Mac + Spark installation guide, the threat model and limitations, and
-the six-step release demonstration. P2.8 still waits on the owner's two Tailscale steps.
+Waiting on the owner:
+1. the two Tailscale steps (P2.8), then the Mac test (A12) with a real MCP host;
+2. a choice of dependency vulnerability scan (it needs a download or an outside query);
+3. an independent security review before any sensitive use.
+
+Optional later work, each needing the owner's decision: training and quantization, txt2kg,
+NVFP4 (step C), hardening the Qwen3.6 fallback profile, OpenShell above 0.1.12 once its Docker
+driver ships, and declaring every result shape in `get_job_result`.
