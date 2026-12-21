@@ -28,7 +28,10 @@ from pel_core.schemas.capability import CapabilityName
 DocumentId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{2,63}$")]
 Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
 
-_NOT_YET_PERMITTABLE = frozenset({PolicyCheck.EFFECT})
+_WRITES_ONLY_ALONE = frozenset({PolicyCheck.EFFECT})
+"""An effect (write) permit carries no other check: write authority is granted on its own, so
+it can be given or withheld independently of execution, reads and releases (stabilization R05).
+"""
 VIEW_ARTIFACT = "view_artifact"
 """The one action an artifact-access permit may name (P8, the managed viewer)."""
 OPERATOR_ROLE = "pel_operator"
@@ -76,8 +79,10 @@ class PolicyDocument(Contract):
     def _check_permit(self) -> None:
         if not (self.roles and self.capabilities and self.recipient_profiles):
             raise ValueError("a permit must name roles, capabilities and recipient_profiles")
-        if self.checks & _NOT_YET_PERMITTABLE:
-            raise ValueError("effects cannot be permitted in this phase")
+        if self.checks & _WRITES_ONLY_ALONE and self.checks != _WRITES_ONLY_ALONE:
+            raise ValueError("an effect permit carries no other check")
+        if PolicyCheck.EFFECT in self.checks and (self.resources or self.operations):
+            raise ValueError("an effect permit names capabilities, not resources or operations")
         if PolicyCheck.ARTIFACT_ACCESS in self.checks and (
             self.checks != {PolicyCheck.ARTIFACT_ACCESS}
             or self.capabilities != {VIEW_ARTIFACT}

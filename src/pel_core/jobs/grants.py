@@ -104,6 +104,10 @@ class GrantIssuer:
         decision = self._policy.allow_execution(owner, public_name)
         if not decision.allowed:
             return None
+        # Every job capability creates private state (a job, its result, possibly an artifact or
+        # an index entry), so each attempt also needs write authority, re-checked now (R05).
+        if not self._policy.authorize_effect(owner, public_name).allowed:
+            return None
         now = self._clock()
         expires = min(now + min(lease, MAX_GRANT_LIFETIME), job.deadline, owner.expires_at)
         if expires <= now:

@@ -42,6 +42,7 @@ from pel_core.schemas import (
     PolicyDecision,
     ReasonCode,
     ReleaseFormat,
+    SideEffectClass,
     TrustedContext,
 )
 
@@ -167,6 +168,10 @@ class GatewayService:
             definition
             for definition in self._registry.all()
             if self._policy.allow_execution(ctx, definition.name).allowed
+            and (
+                definition.side_effect is SideEffectClass.NONE
+                or self._policy.authorize_effect(ctx, definition.name).allowed
+            )
         )
 
     # --- calls -------------------------------------------------------------
@@ -209,6 +214,14 @@ class GatewayService:
         execution = trace.note(self._policy.allow_execution(ctx, definition.name))
         if not execution.allowed:
             raise PelError(ErrorCode.POLICY_DENIED, execution.reason)
+        if definition.side_effect is not SideEffectClass.NONE:
+            # Writes are authorized on their own, apart from execution (R05). Only private
+            # writes exist in this release; any other effect class is refused outright.
+            if definition.side_effect is not SideEffectClass.PRIVATE_WRITE:
+                raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.EXPLICIT_DENY)
+            effect = trace.note(self._policy.authorize_effect(ctx, definition.name))
+            if not effect.allowed:
+                raise PelError(ErrorCode.POLICY_DENIED, effect.reason)
 
         handler = self._handlers.get(definition.name)
         if handler is None:

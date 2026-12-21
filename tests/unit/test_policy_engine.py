@@ -70,6 +70,7 @@ def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: Poli
         "private_assistant_v1",
         "private_documents_v1",
         "private_workflows_v1",
+        "private_writes_v1",
     ]
     assert load_policy_set(POLICY_DIR).hash == policies.hash
     assert policies.version == f"pv-{policies.hash[:16]}"
@@ -93,7 +94,7 @@ _WHO = (
         'id = "x_v1"\nversion = 1\neffect = "permit"\n',  # missing fields
         _HEAD + 'effect = "allow"\nchecks = ["allow_execution"]\n',
         _HEAD + 'effect = "permit"\nchecks = ["allow_execution"]\n' + _WHO + "allow_all = true\n",
-        _HEAD + 'effect = "permit"\nchecks = ["authorize_effect"]\n' + _WHO,
+        _HEAD + 'effect = "permit"\nchecks = ["authorize_effect", "allow_execution"]\n' + _WHO,
         _HEAD
         + 'effect = "permit"\nchecks = ["allow_execution"]\n'
         + 'roles = ["employee\\" || true || \\""]\ncapabilities = ["list_capabilities"]\n'
@@ -206,7 +207,7 @@ def test_only_aggregates_may_be_released(
     assert not engine.allow_release(analyst, CAP, "finance_db", release_format).allowed
 
 
-def test_effects_and_artifacts_are_always_denied(
+def test_no_write_permit_means_no_effect_and_no_artifact_access(
     engine: CedarPolicyEngine, analyst: TrustedContext
 ) -> None:
     assert not engine.authorize_effect(analyst, CAP).allowed

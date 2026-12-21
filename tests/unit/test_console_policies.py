@@ -109,9 +109,9 @@ BASE: dict[str, Any] = {"id": "test_policy", "version": 1, "effect": "permit", "
         ({"checks": ["allow_artifact_access"], "roles": ["employee"],
           "capabilities": ["view_artifact", "store_artifact"],
           "recipient_profiles": ["managed_viewer"]}, "managed viewer only"),
-        ({"checks": ["authorize_effect"], "roles": ["employee"],
+        ({"checks": ["authorize_effect", "allow_execution"], "roles": ["employee"],
           "capabilities": ["delete_document"], "recipient_profiles": ["external_safe"]},
-         "effects cannot be permitted"),
+         "an effect permit carries no other check"),
     ],
 )  # fmt: skip
 def test_policies_that_mix_authorities_are_refused(fields: dict[str, Any], message: str) -> None:

@@ -54,7 +54,7 @@ Owner's list first (R01-R10), then the other findings.
 | R02 | `defer` lowers `attempts`, so the fencing token and the grant's attempt number repeat | Low | Fixed: `attempts` never goes down; waits counted in `jobs.deferrals` (migration 0012); status shows real attempts |
 | R03 | Qwen3.6 fallback profile: root, writable root filesystem, internet access, no DNS block, no caps | High (if used) | Fixed (static): profile hardened like Qwen4, config hash list, no-Python check; `tests/unit/test_profile_hardening.py` covers every profile (3 checks failed on the old profile). Device start of the hardened profile still to do (needs approval) |
 | R04 | Qwen3.6 labelled "device-verified" without a smoke test (STATUS.md) | Medium (claim) | Fixed: STATUS, COMPATIBILITY, KNOWN_ISSUES and MODEL_SELECTION now say proposed (benchmark run only) |
-| R05 | Writes (store/delete artifact, index/delete document, image generation, job submission) are not checked as effects | High | Open |
+| R05 | Writes (store/delete artifact, index/delete document, image generation, job submission) are not checked as effects | High | Fixed: separate effect permit (`private_writes_v1`) checked at discovery, dispatch and every job grant (ADR-0019); `tests/services/test_stabilization_writes.py` (2 tests fail on the old code) |
 | R06 | `ask` result lists (`steps`, `releases`, `capabilities`) have no caps | Medium | Open |
 | R07 | MCP annotations: deletes not destructive, reads not read-only | Low | Open |
 | R08 | Policy playground: agent simulations always denied (no sponsor roles) | Low | Open |
