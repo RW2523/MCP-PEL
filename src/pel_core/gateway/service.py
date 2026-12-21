@@ -108,6 +108,7 @@ class GatewayService:
             for name in (
                 "submit_mock_task",
                 "generate_text",
+                "ask",
                 "get_job_status",
                 "cancel_job",
                 "get_job_result",

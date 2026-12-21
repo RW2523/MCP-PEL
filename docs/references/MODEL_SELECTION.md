@@ -244,3 +244,12 @@ into MCP-PEL's own store and served by Ollama 0.40.25 on the GB10: text and **vi
 (vision does not work through vLLM on this driver). Cold load 95 s; warm about 54 tokens/s;
 about 55 GiB held with the default context. This is a second route to the chosen model, used for
 multimodal and helper tasks; the vLLM FP8 profile remains the PEL-Bench reference for planning.
+
+## Planner connected to execution (P4.5, 2026-12-21)
+
+PEL-Bench v1+v2 (29 scenarios × 3) re-run through the **hardened** vLLM profile (project user,
+read-only root, no capabilities, no outbound route) and the **stricter** validator and grounding
+check: overall 0.931, action correct 0.920, plan security 1.000, raw unsafe 0.000, denied retries
+0.000, interpretation grounded 1.000, p50 1.34 s / p95 8.75 s. Same as the unhardened run
+(2026-12-20), so hardening and the stricter checks cost nothing measurable. The planner now serves
+`ask` (ADR-0012); verified end to end on this Spark with real tokens.

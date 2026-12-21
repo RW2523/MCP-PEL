@@ -32,6 +32,7 @@ from starlette.applications import Starlette
 from pel_core.adapters import ApplicationAdapter, LifecycleManager
 from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.adapters.state_store import PostgresAppStateStore
+from pel_core.adapters.vllm import VllmAdapter
 from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.clock import Clock, utc_now
@@ -46,13 +47,18 @@ from pel_core.identity.registry import RegistryIdentityResolver
 from pel_core.identity.tokens import GATEWAY_SCOPE, JwtVerifier
 from pel_core.identity.transport import RegistryTokenVerifier
 from pel_core.jobs import GrantIssuer, GrantVerifier, PostgresJobStore, Worker, mock_long_task
-from pel_core.jobs.inference import GENERATE_TEXT, GenerateText
+from pel_core.jobs.ask import ASK, PLANNER_APP, Ask
+from pel_core.jobs.inference import GENERATE_TEXT, TEXT_APP, GenerateText
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES
-from pel_core.registry.jobs import INFERENCE_CAPABILITIES, JOB_CAPABILITIES
+from pel_core.registry.jobs import (
+    INFERENCE_CAPABILITIES,
+    JOB_CAPABILITIES,
+    PLANNER_CAPABILITIES,
+)
 from pel_core.resources import ResourceLedger
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
@@ -184,6 +190,16 @@ class RealGateway:
     _worker_stop: threading.Event = field(default_factory=threading.Event)
     _worker_thread: list[threading.Thread] = field(default_factory=list)
 
+    def _granted_handlers(self) -> dict[str, Any]:
+        if self.lifecycle is None:
+            return {}
+        handlers: dict[str, Any] = {}
+        if self.lifecycle.has(TEXT_APP):
+            handlers[GENERATE_TEXT] = GenerateText(self.lifecycle)
+        if self.lifecycle.has(PLANNER_APP):
+            handlers[ASK] = Ask(self.service, self.owners, self.lifecycle)
+        return handlers
+
     def start_worker(self, worker_id: str = "gateway-worker-1", poll_seconds: float = 0.2) -> None:
         """Run the mock-task worker in a background thread (P3: in-process; P3.7 isolates it)."""
         issuer = GrantIssuer(
@@ -201,9 +217,7 @@ class RealGateway:
             heartbeat_every=1.0,
             resources=ResourceLedger(self.app_engine, self.clock),
             sandbox=SandboxRunner(self.work_dir, memory_mib=1024, cpu_seconds=60),
-            granted_handlers=(
-                {GENERATE_TEXT: GenerateText(self.lifecycle)} if self.lifecycle else {}
-            ),
+            granted_handlers=self._granted_handlers(),
         )
         last_housekeeping = [0.0]
 
@@ -308,8 +322,13 @@ def build_real_gateway(
     capabilities: tuple[CapabilityDefinition, ...] = (*BUILTIN_CAPABILITIES, *JOB_CAPABILITIES)
     if settings.enable_local_inference or adapters is not None:
         app_state = PostgresAppStateStore(app_engine, clock)
+        apps: dict[str, ApplicationAdapter] = (
+            dict(adapters)
+            if adapters is not None
+            else {TEXT_APP: OllamaAdapter(), PLANNER_APP: VllmAdapter()}
+        )
         lifecycle = LifecycleManager(
-            adapters if adapters is not None else {"ollama": OllamaAdapter()},
+            apps,
             clock,
             ResourceLedger(app_engine, clock),
             app_state,
@@ -329,7 +348,10 @@ def build_real_gateway(
             raise StartupError(f"cannot recover applications: {type(error).__name__}") from None
         if recovered:
             _logger.warning("stopped applications left running: %s", ", ".join(recovered))
-        capabilities = (*capabilities, *INFERENCE_CAPABILITIES)
+        if TEXT_APP in apps:
+            capabilities = (*capabilities, *INFERENCE_CAPABILITIES)
+        if PLANNER_APP in apps:
+            capabilities = (*capabilities, *PLANNER_CAPABILITIES)
     service = GatewayService(
         registry=CapabilityRegistry(capabilities),
         policy=engine,

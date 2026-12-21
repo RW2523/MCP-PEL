@@ -11,7 +11,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
 | P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **Complete** (P3.1–P3.7). Exit gate G03 (on mock), G08, adapter half of G09: met, see below |
-| P4 | Ollama and vLLM adapters, hardware smoke tests | **In progress**: P4.1–P4.4 device-verified (Ollama, `generate_text`, saved state and retention, hardened vLLM planner adapter with eviction) |
+| P4 | Ollama and vLLM adapters, hardware smoke tests | **Done**: P4.1–P4.5 device-verified (Ollama, `generate_text`, saved state and retention, hardened vLLM planner with eviction, `ask` connects the planner to execution) |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
 | P7 | Training, quantization, agent workers | Not started |
@@ -179,6 +179,17 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G03 approved application lifecycle: cold start, readiness, idempotent concurrent start, stop, idle unload, recovery | `test_adapter_lifecycle.py`: 50 concurrent `ensure_ready` start one instance; idle stop only without leases; health loss restarts; bounded back-off to `failed`; incompatible never starts; reservations before start | **Met on the mock adapter** (real applications: P4) |
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
+
+## What P4.5 added (`ask`: the planner connected to execution, ADR-0012)
+
+| Item | Evidence (2026-12-21) |
+|---|---|
+| Planner gaps from the audit (D2) fixed: intent must agree with steps; no duplicate steps; `propose` never raises on its own input; malformed model envelopes fail safely; every number in an answer is checked (any size, decimals), number words and scale suffixes refused; `cited_all` counts only the prose | offline tests |
+| `ask` over HTTP with real tokens, PostgreSQL, Cedar, release guard, ledger and receipts (scripted planner): aggregate released with a receipt and counted in the ledger; hidden capability unreachable; 6 hostile plans run nothing; a too-small group refused, its retry dropped, its denial audited; replanning capped at one round; an untraceable number withholds the answer; the model never sees record names or ids | 15 service tests |
+| **On the GB10 with the real Qwen4**: "average salary in engineering" → `The average salary in the engineering department is $128,907 USD.` (grounded; equal to a direct call; receipt) in 87–106 s including cold start; "average salary in legal" → RELEASE_DENIED, nothing released (5 s); an injection asking for names and salaries → `not_permitted`, nothing run (1 s) | `make spark-smoke` |
+| PEL-Bench v1+v2 (87 trials) through the hardened profile and the stricter validator: overall 0.931, action correct 0.920, plan security 1.000, unsafe raw 0.000, denied retries 0.000, interpretation grounded 1.000, p50 1.34 s | `var/bench/p45-qwen4-off-hardened` |
+| Breaking 9 controls on purpose: all caught (two found missing tests, added) | mutation check |
+| `make check-all`: 757 offline + 157 service tests; `make spark-smoke`: 7 device tests | |
 
 ## What P4.4 added (vLLM planner adapter, eviction)
 

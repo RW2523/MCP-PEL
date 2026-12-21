@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Sequence
 
+from pydantic import ValidationError
+
 from pel_core.inference import InferenceBackend, InferenceError
 from pel_core.planner.contracts import Intent, PlanProposal, PlanStep, proposal_schema
 from pel_core.planner.interpret import (
@@ -13,7 +15,13 @@ from pel_core.planner.interpret import (
     interpretation_request,
 )
 from pel_core.planner.prompt import Observation, planning_request
-from pel_core.planner.validate import PlanOutcome, Rejection, ValidatedStep, validate_proposal
+from pel_core.planner.validate import (
+    INTENT_CAPABILITIES,
+    PlanOutcome,
+    Rejection,
+    ValidatedStep,
+    validate_proposal,
+)
 from pel_core.runtime.aggregate import AggregateRequest
 from pel_core.schemas import CapabilityDefinition, Contract
 
@@ -50,7 +58,9 @@ def propose(
             max_output_tokens=max_output_tokens,
         )
         result = backend.generate_structured(request)
-    except InferenceError:
+    except (InferenceError, ValidationError, ValueError):
+        # A backend failure, or a request this module cannot even build (empty, or a
+        # catalogue too large for one message), is a rejected plan, never an exception.
         return PlanOutcome(None, (), Rejection.NOT_A_PROPOSAL)
     outcome = validate_proposal(
         result.content, visible={c.name for c in capabilities}, input_models=INPUT_MODELS
@@ -75,6 +85,7 @@ def drop_denied_retries(outcome: PlanOutcome, observations: Sequence[Observation
 
 __all__ = [
     "INPUT_MODELS",
+    "INTENT_CAPABILITIES",
     "Intent",
     "InterpretationCheck",
     "Observation",

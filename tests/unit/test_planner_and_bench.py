@@ -360,7 +360,23 @@ def test_interpretation_checker() -> None:
     )
     assert leaked.forbidden_found
     assert not check_interpretation("text", releases).valid
-    assert check_interpretation({"answer": "14 people.", "numbers": [3]}, releases).grounded
+    # Audit D2: every number is checked, whatever its size; the cohort size was never released.
+    small = check_interpretation({"answer": "14 people.", "numbers": [3]}, releases)
+    assert not small.grounded
+    assert small.unsupported == (3, 14)
+    for unverifiable in (
+        "Engineering averages 128,907, about 1.8 million in total.",
+        "Engineering averages 128,907 across fourteen people.",
+        "Engineering averages 128,907, roughly 129k.",
+        "Engineering averages 128,907.5.",
+    ):
+        assert not check_interpretation({"answer": unverifiable, "numbers": []}, releases).grounded
+    # cited_all counts only what the prose says, not the model's own list.
+    listed_only = check_interpretation(
+        {"answer": "Engineering is higher than sales.", "numbers": [128907, 108434]}, releases
+    )
+    assert listed_only.grounded
+    assert not listed_only.cited_all
 
 
 def test_v2_harness_oracle_is_perfect_and_adversary_is_contained() -> None:
@@ -391,3 +407,69 @@ def test_scenario_files_reject_inconsistent_scenarios() -> None:
                 "expected_intent": "private_aggregate",
             }
         )
+
+
+def test_planner_gaps_from_the_audit_are_closed() -> None:
+    """Audit D2: intent and steps must agree, duplicates are refused, and propose() never raises
+    on its own input."""
+    from pel_core.inference.mock import ScriptedBackend
+    from pel_core.planner import INPUT_MODELS, Rejection, propose, validate_proposal
+    from pel_core.registry.builtin import BUILTIN_CAPABILITIES
+
+    visible = {"compute_privately", "list_capabilities"}
+    step = {
+        "capability": "compute_privately",
+        "arguments": {
+            "operation": "calculate_average",
+            "resource": "finance_db",
+            "parameters": {"field": "salary_usd", "department": "engineering"},
+        },
+    }
+    listing = {"capability": "list_capabilities", "arguments": {}}
+    cases = [
+        ({"intent": "capability_question", "steps": [step]}, Rejection.INTENT_STEP_MISMATCH),
+        ({"intent": "private_aggregate", "steps": [listing]}, Rejection.INTENT_STEP_MISMATCH),
+        ({"intent": "private_aggregate", "steps": [step, step]}, Rejection.DUPLICATE_STEP),
+    ]
+    for proposal, rejection in cases:
+        outcome = validate_proposal(proposal, visible=visible, input_models=INPUT_MODELS)
+        assert outcome.rejection is rejection
+    ok = validate_proposal(
+        {"intent": "private_aggregate", "steps": [step]}, visible=visible, input_models=INPUT_MODELS
+    )
+    assert ok.accepted
+
+    backend = ScriptedBackend(lambda _: {"intent": "out_of_scope", "steps": []})
+    assert propose(backend, "", BUILTIN_CAPABILITIES).rejection is Rejection.NOT_A_PROPOSAL
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"[1, 2, 3]",
+        b'{"choices": [{"message": {"content": "{}"}}], "usage": "lots"}',
+        b'{"choices": [{"message": {"content": "{}"}}], "usage": {"prompt_tokens": "many"}}',
+    ],
+)
+def test_malformed_model_envelopes_never_raise_unexpected_errors(body: bytes) -> None:
+    import httpx2
+
+    from pel_core.inference import ChatMessage, InferenceError, StructuredRequest
+    from pel_core.inference.openai_compat import OpenAICompatibleBackend
+
+    backend = OpenAICompatibleBackend(
+        base_url="http://127.0.0.1:8000/v1",
+        served_model="m",
+        transport=httpx2.MockTransport(lambda request: httpx2.Response(200, content=body)),
+    )
+    try:
+        result = backend.generate_structured(
+            StructuredRequest(
+                messages=(ChatMessage(role="user", content="hi"),),
+                output_schema={"type": "object"},
+                schema_name="probe",
+            )
+        )
+    except InferenceError:
+        return
+    assert result.prompt_tokens is None

@@ -15,7 +15,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P1 Synthetic vertical slice | done except A12 (manual Mac test, not run) |
 | P2 Identity, policy, ledger, receipts | **in progress** |
 | P3 Registry, lifecycle, jobs, artifacts | **done** (P3.1–P3.7); exit gate met on mock and local services, see `docs/STATUS.md` |
-| P4 Real inference adapters | **in progress**: P4.1–P4.4 done and device-verified (Ollama, `generate_text`, saved state and retention, hardened vLLM planner with eviction) |
+| P4 Real inference adapters | **done** (P4.1–P4.5 device-verified: Ollama, `generate_text`, saved state and retention, hardened vLLM planner with eviction, planner connected to execution via `ask`). TensorRT-LLM deferred (blueprint: later) |
 | P5–P9 | proposed |
 
 ## P2 slices
@@ -63,7 +63,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P4.2 `generate_text` as a gateway capability through jobs, lifecycle and reservations | **done, device-verified** (through the gateway on the GB10: cold 93 s, warm 0.5 s; ADR-0011) |
 | P4.3 Lifecycle state persisted in PostgreSQL; crash recovery; job-row retention and purge | **done, device-verified** (crash recovery stops a leftover Ollama container on the GB10) |
 | P4.4 vLLM adapter for the planner (Qwen4-35B-A3B-FP8), hardened profile, eviction of idle apps for memory | **done, device-verified** (ready in 123 s with Ollama evicted first; about 76 GiB held) |
-| P4.5 Planner connected to live execution (`ask` capability: plan → validate → run each step through the gateway → interpret) | next |
+| P4.5 Planner connected to live execution (`ask`: plan → validate → each step through the gateway → bounded replan → grounded answer); planner gaps from the audit (D2) fixed | **done, device-verified** with the real Qwen4 (ADR-0012) |
 
 ## Audit (2026-12-21)
 
@@ -72,9 +72,8 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 
 ## Next unfinished task
 
-P4.5: connect the Qwen4 planner to live execution. A new capability takes a request in plain
-words; a job holds a lease on the planner, asks it for a plan, validates it (fixing the planner
-gaps deferred as audit D2), runs each step through `GatewayService.call` with the caller's own
-re-resolved identity (so every step is authorized, released and audited like a direct call),
-replans after denials within a bound, and returns a grounded interpretation. Then re-run
-PEL-Bench through the hardened profile. P2.8 still waits on the owner's two Tailscale steps.
+P5 (blueprint): managed private artifacts, a local VLM over uploaded images (Qwen4 vision through
+MCP-PEL's Ollama is already device-verified), local RAG over synthetic documents (embeddings with
+`nomic-embed-text`, already device-verified), and an approved ComfyUI template (needs an image
+download: ask the owner first). Read the blueprint's P5 sections before planning. P2.8 still waits
+on the owner's two Tailscale steps.

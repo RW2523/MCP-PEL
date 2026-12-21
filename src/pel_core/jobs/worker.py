@@ -24,7 +24,7 @@ from pel_core.sandbox.runner import SandboxFailed, SandboxRunner
 
 _logger = logging.getLogger("pel.jobs")
 
-JOB_MEMORY_MIB = {"mock_long_task": 64, "generate_text": 64}
+JOB_MEMORY_MIB = {"mock_long_task": 64, "generate_text": 64, "ask": 64}
 """Memory each job reserves for itself (estimates until measured on this Spark). An
 application's own memory is reserved by the lifecycle manager when it starts."""
 

@@ -22,7 +22,12 @@ from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 
 MOCK_CAPABILITY = "mock_long_task"
 TEXT_CAPABILITY = "generate_text"
-JOB_POLICY_NAMES = {MOCK_CAPABILITY: "submit_mock_task", TEXT_CAPABILITY: "generate_text"}
+ASK_CAPABILITY = "ask"
+JOB_POLICY_NAMES = {
+    MOCK_CAPABILITY: "submit_mock_task",
+    TEXT_CAPABILITY: "generate_text",
+    ASK_CAPABILITY: "ask",
+}
 """Which public capability's policy governs each internal job capability (for grants)."""
 Payload = dict[str, JsonValue]
 _SAFE_CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
@@ -55,6 +60,16 @@ class GenerateTextRequest(Contract):
     idempotency_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")] | None = None
 
 
+class AskRequest(Contract):
+    request: Annotated[str, Field(min_length=1, max_length=2000)]
+    wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
+    idempotency_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")] | None = None
+
+
+ASK_ARGUMENT_BYTES = 16_000
+"""2,000 characters escaped at up to 6 bytes each, plus the other fields."""
+
+
 class JobRef(Contract):
     job_id: Annotated[str, Field(pattern=r"^job-[0-9a-f]{32}$")]
 
@@ -72,7 +87,44 @@ def _public_result(job: Job) -> Payload:
             "model": str(result["model"]),
             "completion_tokens": int(result["completion_tokens"]),
         }
+    if job.capability == ASK_CAPABILITY:
+        return _public_ask(result)
     return {"value": int(result["value"])}
+
+
+def _public_ask(result: dict[str, Any]) -> Payload:
+    """Rebuild an ask result field by field from what the handler stored (closed schema)."""
+
+    def release(r: dict[str, Any]) -> Payload:
+        value, receipt = r["result"], r["release"]
+        return {
+            "status": "succeeded",
+            "result": {
+                "department": str(value["department"]),
+                "field": str(value["field"]),
+                "operation": str(value["operation"]),
+                "value": int(value["value"]),
+            },
+            "release": {
+                "format": "aggregate",
+                "policy_id": str(receipt["policy_id"]),
+                "receipt_id": None if receipt["receipt_id"] is None else str(receipt["receipt_id"]),
+            },
+        }
+
+    answer = result.get("answer")
+    return {
+        "intent": None if result.get("intent") is None else str(result["intent"]),
+        "rejection": None if result.get("rejection") is None else str(result["rejection"]),
+        "answer": None if answer is None else str(answer)[:600],
+        "grounded": bool(result.get("grounded", False)),
+        "steps": [
+            {"capability": str(s["capability"]), "outcome": str(s["outcome"])}
+            for s in result.get("steps", [])
+        ],
+        "releases": [release(r) for r in result.get("releases", [])],
+        "capabilities": [str(c) for c in result.get("capabilities", [])],
+    }
 
 
 def _not_yours() -> PelError:
@@ -98,19 +150,35 @@ class JobTools:
         request = parse_arguments(
             GenerateTextRequest, arguments, max_bytes=GENERATE_TEXT_ARGUMENT_BYTES
         )
+        return self._submit_and_wait(
+            ctx,
+            TEXT_CAPABILITY,
+            {"prompt": request.prompt, "max_tokens": request.max_tokens},
+            request.idempotency_key,
+            request.wait_seconds,
+        )
+
+    def _submit_and_wait(
+        self,
+        ctx: TrustedContext,
+        capability: str,
+        arguments: dict[str, Any],
+        idempotency_key: str | None,
+        wait_seconds: int,
+    ) -> Payload:
         try:
             job = self.store.submit(
                 ctx,
-                TEXT_CAPABILITY,
-                {"prompt": request.prompt, "max_tokens": request.max_tokens},
+                capability,
+                arguments,
                 side_effect="none",
-                idempotency_key=request.idempotency_key,
+                idempotency_key=idempotency_key,
                 timeout=timedelta(minutes=10),
                 max_attempts=2,
             )
         except JobConflict:
             raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT) from None
-        deadline = self._monotonic() + request.wait_seconds
+        deadline = self._monotonic() + wait_seconds
         while not job.terminal and self._monotonic() < deadline:
             self._sleep(self._poll)
             latest = self.store.get_for_owner(ctx, job.id)
@@ -124,6 +192,17 @@ class JobTools:
             code = job.error_code
             payload["error_code"] = code if _SAFE_CODE.fullmatch(code) else "failed"
         return payload
+
+    def ask(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """Queue a planning job, then wait briefly for it (the planner may need a cold start)."""
+        request = parse_arguments(AskRequest, arguments, max_bytes=ASK_ARGUMENT_BYTES)
+        return self._submit_and_wait(
+            ctx,
+            ASK_CAPABILITY,
+            {"request": request.request},
+            request.idempotency_key,
+            request.wait_seconds,
+        )
 
     def submit_mock_task(self, ctx: TrustedContext, arguments: Any) -> Payload:
         request = parse_arguments(MockTaskRequest, arguments)

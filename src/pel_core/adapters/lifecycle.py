@@ -121,6 +121,9 @@ class LifecycleManager:
 
     # --- inspection ----------------------------------------------------------------
 
+    def has(self, app_id: str) -> bool:
+        return app_id in self._apps
+
     def adapter(self, app_id: str) -> ApplicationAdapter:
         """The registered adapter. Use it only while holding a lease from ``ensure_ready``."""
         app = self._apps.get(app_id)

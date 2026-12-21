@@ -1,0 +1,10 @@
+id = "private_assistant_v1"
+version = 1
+effect = "permit"
+description = """People may ask in plain words. The local planner proposes steps over the capabilities \
+the person can already see; each step is authorized, released and audited on its own exactly like a \
+direct call, so this permits nothing beyond what the person could do directly."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["ask"]
+recipient_profiles = ["external_safe"]

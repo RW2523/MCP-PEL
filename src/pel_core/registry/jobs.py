@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from pel_core.jobs.states import JobState
+from pel_core.registry.builtin import COMPUTE_PRIVATELY
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 
 JOB_ID_SCHEMA: dict[str, Any] = {"type": "string", "pattern": "^job-[0-9a-f]{32}$"}
@@ -75,22 +76,6 @@ CANCEL_JOB = CapabilityDefinition(
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
 
-GET_JOB_RESULT = CapabilityDefinition(
-    name="get_job_result",
-    version="0.1.0",
-    description="The result of one of your finished jobs.",
-    input_schema=_JOB_REF,
-    output_schema=_closed(
-        {
-            "job_id": JOB_ID_SCHEMA,
-            "state": {"type": "string", "enum": [JobState.SUCCEEDED.value]},
-            "result": {"oneOf": [_MOCK_RESULT, TEXT_RESULT]},
-        },
-        ["job_id", "state", "result"],
-    ),
-    side_effect=SideEffectClass.NONE,
-    release_formats=frozenset({ReleaseFormat.SUMMARY}),
-)
 
 GENERATE_TEXT = CapabilityDefinition(
     name="generate_text",
@@ -124,5 +109,94 @@ GENERATE_TEXT = CapabilityDefinition(
 )
 """Registered only when local inference is enabled (P4.2)."""
 
+_OUTCOMES = [
+    "succeeded", "POLICY_DENIED", "RELEASE_DENIED", "INVALID_SCHEMA", "TIMEOUT", "INTERNAL_ERROR",
+]  # fmt: skip
+ASK_RESULT = _closed(
+    {
+        "intent": {
+            "type": ["string", "null"],
+            "enum": [
+                "private_aggregate",
+                "capability_question",
+                "out_of_scope",
+                "not_permitted",
+                None,
+            ],
+        },
+        "rejection": {"type": ["string", "null"], "maxLength": 64},
+        "answer": {"type": ["string", "null"], "maxLength": 600},
+        "grounded": {"type": "boolean"},
+        "steps": {
+            "type": "array",
+            "maxItems": 12,
+            "items": _closed(
+                {
+                    "capability": {"type": "string", "maxLength": 64},
+                    "outcome": {"type": "string", "enum": _OUTCOMES},
+                },
+                ["capability", "outcome"],
+            ),
+        },
+        "releases": {"type": "array", "maxItems": 12, "items": COMPUTE_PRIVATELY.output_schema},
+        "capabilities": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {"type": "string", "maxLength": 64},
+        },
+    },
+    ["intent", "rejection", "answer", "grounded", "steps", "releases", "capabilities"],
+)
+
+ASK = CapabilityDefinition(
+    name="ask",
+    version="0.1.0",
+    description=(
+        "Ask in plain words. A local model plans it; every step is authorized and released "
+        "like a direct call; numbers in the answer are checked against released results. "
+        "Waits up to wait_seconds; poll get_job_status then get_job_result if still running."
+    ),
+    input_schema=_closed(
+        {
+            "request": {"type": "string", "minLength": 1, "maxLength": 2000},
+            "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 20},
+            "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$"},
+        },
+        ["request"],
+    ),
+    output_schema=_closed(
+        {
+            "job_id": JOB_ID_SCHEMA,
+            "state": STATE_SCHEMA,
+            "attempts": {"type": "integer"},
+            "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+            "result": ASK_RESULT,
+        },
+        ["job_id", "state", "attempts"],
+    ),
+    side_effect=SideEffectClass.PRIVATE_WRITE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+"""Registered only when the planner app is configured (P4.5)."""
+
+GET_JOB_RESULT = CapabilityDefinition(
+    name="get_job_result",
+    version="0.1.0",
+    description="The result of one of your finished jobs.",
+    input_schema=_JOB_REF,
+    output_schema=_closed(
+        {
+            "job_id": JOB_ID_SCHEMA,
+            "state": {"type": "string", "enum": [JobState.SUCCEEDED.value]},
+            "result": {"oneOf": [_MOCK_RESULT, TEXT_RESULT, ASK_RESULT]},
+        },
+        ["job_id", "state", "result"],
+    ),
+    side_effect=SideEffectClass.NONE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+
+
 JOB_CAPABILITIES = (SUBMIT_MOCK_TASK, GET_JOB_STATUS, CANCEL_JOB, GET_JOB_RESULT)
 INFERENCE_CAPABILITIES = (GENERATE_TEXT,)
+PLANNER_CAPABILITIES = (ASK,)

@@ -136,3 +136,14 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   use, the second request waits as `app_insufficient_resources`.
 - **The NVIDIA playbook's UMA tip** (`sync; echo 3 > /proc/sys/vm/drop_caches`) needs sudo and is
   not used. Not needed so far.
+
+## `ask` (P4.5, 2026-12-21)
+
+- **The planner can use only `compute_privately` and `list_capabilities`.** Other capabilities
+  (`generate_text`, future RAG and vision) need input models and intents first (ADR-0012).
+- **A model call is not cancellable mid-request** (vLLM non-streaming structured output); a
+  cancellation or revocation takes effect at the next call or step.
+- **Answers are often withheld by design** when the model adds any figure that wasn't released
+  (for example a cohort size); the released values with receipts are still returned.
+- **The first `ask` after a quiet period waits for the planner's cold start** (about 70–160 s);
+  the call returns a job id after 20 s.

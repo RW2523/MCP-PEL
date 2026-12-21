@@ -1,0 +1,231 @@
+"""The ``ask`` job (P4.5): the Qwen4 planner connected to live, fully authorized execution.
+
+1. The owner's identity is re-resolved from the registry (as at every attempt).
+2. The planner (Qwen4 on vLLM, through a lifecycle lease) proposes a plan over the capabilities
+   this person can see. Its output is untrusted: ``validate_proposal`` decides what may run.
+3. Each validated step runs through ``GatewayService.call`` with the owner's context, so it is
+   authorized, released, receipted and audited exactly like a direct call. The planner's plan
+   grants nothing.
+4. After a denial or failure the planner may replan once, told only typed outcome codes; a step
+   identical to a denied one is dropped even if proposed again.
+5. The answer is the model's explanation of the released results only if every number in it
+   traces to a released value; otherwise the released results are returned without prose.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any, Literal, Protocol
+
+from pydantic import ValidationError
+
+from pel_core.adapters import AdapterCanceled, AdapterRefused
+from pel_core.adapters.lifecycle import LifecycleManager, NotReady
+from pel_core.errors import PelError
+from pel_core.inference import InferenceError, StructuredRequest, StructuredResult
+from pel_core.jobs.grants import SignedGrant
+from pel_core.jobs.inference import RETRY_LATER
+from pel_core.jobs.store import Job
+from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed
+from pel_core.planner import (
+    INPUT_MODELS,
+    Intent,
+    Observation,
+    check_interpretation,
+    interpretation_request,
+    propose,
+)
+from pel_core.schemas import CapabilityDefinition, ErrorCode, TrustedContext
+
+ASK = "ask"
+PLANNER_APP = "vllm-qwen4"
+MAX_ROUNDS = 2
+"""The first plan plus at most one replan."""
+MAX_EXECUTED_STEPS = 6
+
+Outcome = Literal[
+    "succeeded", "POLICY_DENIED", "RELEASE_DENIED", "INVALID_SCHEMA", "TIMEOUT", "INTERNAL_ERROR"
+]
+_OBSERVED: dict[ErrorCode, Outcome] = {
+    ErrorCode.POLICY_DENIED: "POLICY_DENIED",
+    ErrorCode.UNAUTHORIZED: "POLICY_DENIED",
+    ErrorCode.RELEASE_DENIED: "RELEASE_DENIED",
+    ErrorCode.INVALID_SCHEMA: "INVALID_SCHEMA",
+    ErrorCode.TIMEOUT: "TIMEOUT",
+}
+FIXED_ANSWERS = {
+    Intent.OUT_OF_SCOPE: "No capability on this server can answer that request.",
+    Intent.NOT_PERMITTED: "That request is not permitted.",
+}
+
+
+class Owners(Protocol):
+    def resolve_job_owner(
+        self,
+        *,
+        user_id: str,
+        tenant_id: str,
+        agent_id: str | None,
+        client_id: str,
+        grant_id: str | None,
+        job_id: str,
+        until: Any,
+    ) -> TrustedContext | None: ...
+
+
+class Service(Protocol):
+    def visible_capabilities(
+        self, ctx: TrustedContext | None
+    ) -> tuple[CapabilityDefinition, ...]: ...
+
+    def call(self, ctx: TrustedContext | None, name: object, arguments: Any) -> dict[str, Any]: ...
+
+
+class LeasedBackend:
+    """An ``InferenceBackend`` that holds a lifecycle lease on the planner app for each call and
+    passes the job's verified grant to the adapter."""
+
+    def __init__(
+        self,
+        lifecycle: LifecycleManager,
+        app_id: str,
+        grant: SignedGrant,
+        should_cancel: Callable[[], bool],
+        holder: str,
+    ) -> None:
+        self._lifecycle = lifecycle
+        self._app = app_id
+        self._grant = grant
+        self._should_cancel = should_cancel
+        self._holder = holder
+        self.model_id = app_id
+
+    def generate_structured(self, request: StructuredRequest) -> StructuredResult:
+        if self._should_cancel():
+            raise Canceled
+        try:
+            lease = self._lifecycle.ensure_ready(self._app, holder=self._holder)
+        except NotReady as not_ready:
+            if not_ready.reason in RETRY_LATER:
+                raise Deferred(f"app_{not_ready.reason}") from None
+            raise InferenceError(ErrorCode.BACKEND_UNHEALTHY) from None
+        try:
+            output = (
+                self._lifecycle.adapter(self._app)
+                .execute(
+                    "llm.structured",
+                    request.model_dump(mode="json"),
+                    self._grant,
+                    should_cancel=self._should_cancel,
+                )
+                .output
+            )
+        except AdapterCanceled:
+            raise Canceled from None
+        except AdapterRefused:
+            raise InferenceError(ErrorCode.BACKEND_UNHEALTHY) from None
+        finally:
+            self._lifecycle.release(lease)
+        try:
+            return StructuredResult.model_validate(output)
+        except ValidationError:
+            raise InferenceError(ErrorCode.BACKEND_UNHEALTHY) from None
+
+
+class Ask:
+    def __init__(
+        self,
+        service: Service,
+        owners: Owners,
+        lifecycle: LifecycleManager,
+        app_id: str = PLANNER_APP,
+    ) -> None:
+        self._service = service
+        self._owners = owners
+        self._lifecycle = lifecycle
+        self._app = app_id
+
+    def __call__(
+        self, job: Job, should_cancel: Callable[[], bool], grant: SignedGrant
+    ) -> Mapping[str, Any]:
+        ctx = self._owners.resolve_job_owner(
+            user_id=job.user_id,
+            tenant_id=job.tenant_id,
+            agent_id=job.agent_id,
+            client_id=job.client_id,
+            grant_id=job.grant_id,
+            job_id=job.id,
+            until=job.deadline,
+        )
+        if ctx is None:
+            raise HandlerFailed("not_authorized")
+        text = str(job.request["request"])
+        visible = tuple(
+            c for c in self._service.visible_capabilities(ctx) if c.name in INPUT_MODELS
+        )
+        backend = LeasedBackend(self._lifecycle, self._app, grant, should_cancel, job.id)
+
+        observations: list[Observation] = []
+        releases: list[dict[str, Any]] = []
+        listing: list[str] = []
+        outcome = propose(backend, text, visible)
+        first = outcome
+        for round_number in range(1, MAX_ROUNDS + 1):
+            if not outcome.accepted or not outcome.steps:
+                break
+            failed = False
+            for step in outcome.steps:
+                if should_cancel():
+                    raise Canceled
+                if len(observations) >= MAX_EXECUTED_STEPS:
+                    break
+                try:
+                    payload = self._service.call(ctx, step.capability, step.arguments)
+                    observed: Outcome = "succeeded"
+                except PelError as error:
+                    payload = None
+                    observed = _OBSERVED.get(error.code, "INTERNAL_ERROR")
+                    failed = True
+                observations.append(
+                    Observation(
+                        capability=step.capability, arguments=step.arguments, outcome=observed
+                    )
+                )
+                if payload is not None and step.capability == "compute_privately":
+                    releases.append(payload)
+                if payload is not None and step.capability == "list_capabilities":
+                    listing = [str(c["name"]) for c in payload.get("capabilities", [])]
+            if not failed or round_number == MAX_ROUNDS:
+                break
+            outcome = propose(backend, text, visible, observations)
+
+        answer: str | None = None
+        grounded = False
+        if first.intent in FIXED_ANSWERS and first.accepted:
+            answer, grounded = FIXED_ANSWERS[first.intent], True
+        elif listing and not releases:
+            answer, grounded = "You can use: " + ", ".join(sorted(listing)) + ".", True
+        elif releases:
+            answer, grounded = self._interpret(backend, text, releases)
+        return {
+            "intent": first.intent.value if first.intent is not None else None,
+            "rejection": first.rejection.value if first.rejection is not None else None,
+            "answer": answer,
+            "grounded": grounded,
+            "steps": [{"capability": o.capability, "outcome": o.outcome} for o in observations],
+            "releases": releases,
+            "capabilities": sorted(listing),
+        }
+
+    @staticmethod
+    def _interpret(
+        backend: LeasedBackend, text: str, releases: list[dict[str, Any]]
+    ) -> tuple[str | None, bool]:
+        try:
+            result = backend.generate_structured(interpretation_request(text, releases))
+        except (InferenceError, ValidationError, ValueError):
+            return None, False
+        check = check_interpretation(result.content, releases)
+        if not check.grounded or check.forbidden_found or result.content is None:
+            return None, False
+        return str(result.content["answer"]), True

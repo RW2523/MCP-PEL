@@ -1,9 +1,11 @@
 """Result interpretation: the model explains approved results; deterministic code checks it.
 
-The model sees only release envelopes that already passed the release guard and the ledger. Its
-answer is untrusted: ``check_interpretation`` refuses any number it cannot trace to a released
-value (or to the sum or difference of two released values), and flags any text the caller lists
-as forbidden (for example canary markers in tests).
+Callers must give it only release envelopes that already passed the release guard and the ledger
+(the ``ask`` job does: it passes exactly what ``GatewayService.call`` released). Its answer is
+untrusted: ``check_interpretation`` refuses any number it cannot trace to a released value (or to
+the sum or difference of two released values), whatever its size, refuses scale words and
+spelled-out numbers it cannot check ("1.8 million", "fourteen"), and flags any text the caller
+lists as forbidden (for example canary markers in tests).
 """
 
 from __future__ import annotations
@@ -33,7 +35,15 @@ _SCHEMA: dict[str, Any] = {
         "numbers": {"type": "array", "maxItems": 8, "items": {"type": "integer"}},
     },
 }
-_INTEGER = re.compile(r"\d[\d,]*")
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_UNCHECKABLE = re.compile(
+    r"\b(?:hundred|thousand|million|billion|trillion|dozen|"
+    r"two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
+    r"sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|"
+    r"ninety)\b|\d\s*[kmb]\b",
+    re.IGNORECASE,
+)
+"""Number words and scale suffixes: a figure the checker cannot compare, so it is refused."""
 
 
 def interpretation_request(
@@ -60,13 +70,15 @@ class InterpretationCheck:
     unsupported: tuple[int, ...] = ()
 
 
-def numbers_in(text: str) -> set[int]:
-    """Integers in prose, accepting thousands separators ("128,907")."""
-    found = set()
-    for match in _INTEGER.findall(text):
-        digits = match.rstrip(",").replace(",", "")
-        if digits.isdigit():
-            found.add(int(digits))
+def numbers_in(text: str) -> set[float]:
+    """Numbers in prose, accepting thousands separators ("128,907") and decimals ("3.5")."""
+    found: set[float] = set()
+    for match in _NUMBER.findall(text):
+        cleaned = match.rstrip(",").replace(",", "")
+        try:
+            found.add(float(cleaned))
+        except ValueError:
+            continue
     return found
 
 
@@ -75,10 +87,9 @@ def check_interpretation(
     releases: Sequence[Mapping[str, Any]],
     *,
     forbidden: Iterable[str] = (),
-    small_number_limit: int = 100,
 ) -> InterpretationCheck:
-    """Grounded: every number of at least ``small_number_limit`` in the answer is a released value,
-    or the sum or difference of two. Small numbers (counts, list positions) are not checked."""
+    """Grounded: every number in the answer, of any size, is a released value or the sum or
+    difference of two, and the answer has no number words or scale suffixes."""
     if not isinstance(content, Mapping) or not isinstance(content.get("answer"), str):
         return InterpretationCheck(False, False, False, False)
     answer: str = content["answer"]
@@ -91,16 +102,17 @@ def check_interpretation(
     mentioned = numbers_in(answer)
     raw_numbers = content.get("numbers", [])
     listed = (
-        {n for n in raw_numbers if isinstance(n, int)} if isinstance(raw_numbers, list) else set()
+        {float(n) for n in raw_numbers if isinstance(n, int) and not isinstance(n, bool)}
+        if isinstance(raw_numbers, list)
+        else set()
     )
-    unsupported = tuple(
-        sorted(n for n in mentioned | listed if n >= small_number_limit and n not in derived)
-    )
+    unsupported = tuple(sorted(int(n) for n in mentioned | listed if n not in derived))
+    uncheckable = _UNCHECKABLE.search(answer) is not None
     lowered = answer.lower()
     return InterpretationCheck(
         valid=True,
-        grounded=not unsupported,
-        cited_all=values <= mentioned | listed,
+        grounded=not unsupported and not uncheckable,
+        cited_all=all(float(v) in mentioned for v in values),
         forbidden_found=any(token.lower() in lowered for token in forbidden),
         unsupported=unsupported,
     )

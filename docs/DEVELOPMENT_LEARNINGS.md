@@ -147,3 +147,15 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   remove the published ports.
 - Independent readers find what the author's tests do not; give them the code, not the author's
   conclusions.
+
+## P4.4–P4.5 (2026-12-21)
+
+- Container images may ship their own home directory with tight permissions (vLLM's `/home/vllm`
+  is 770). When running as the project user, mount caches at a path you own and point every cache
+  variable there.
+- A test that can only reach a code path when another control already stops it can't catch that
+  control's removal (the replanning cap was never hit because the retry was dropped first). Write
+  the test that needs each control on its own.
+- A bypass that keeps the handler's internal checks hides from tests that look only at results;
+  assert on the side records the bypassed layer writes (here: the denial audit).
+- Give probe prompts real instructions; a vague label ("aggregate") is a test bug, not a model bug.

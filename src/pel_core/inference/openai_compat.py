@@ -75,9 +75,13 @@ class OpenAICompatibleBackend:
             raise InferenceError(ErrorCode.BACKEND_UNHEALTHY)
         try:
             payload = response.json()
+            if not isinstance(payload, dict):
+                raise TypeError("envelope is not an object")
             text = payload["choices"][0]["message"]["content"]
-            usage = payload.get("usage") or {}
-        except (ValueError, KeyError, IndexError, TypeError):
+            usage = payload.get("usage")
+            if not isinstance(usage, dict):
+                usage = {}
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             raise InferenceError(ErrorCode.BACKEND_UNHEALTHY) from None
         content: dict[str, Any] | None
         try:
@@ -89,6 +93,13 @@ class OpenAICompatibleBackend:
             content=content,
             model_id=self._served_model,
             latency_seconds=latency,
-            prompt_tokens=usage.get("prompt_tokens"),
-            completion_tokens=usage.get("completion_tokens"),
+            prompt_tokens=_count(usage.get("prompt_tokens")),
+            completion_tokens=_count(usage.get("completion_tokens")),
         )
+
+
+def _count(value: object) -> int | None:
+    """A token count, or None for anything that is not a non-negative integer."""
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    return None

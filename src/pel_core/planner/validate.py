@@ -26,6 +26,17 @@ class Rejection(StrEnum):
     UNKNOWN_CAPABILITY = "unknown_capability"
     INVALID_ARGUMENTS = "invalid_arguments"
     STEPS_WITHOUT_ACTION_INTENT = "steps_without_action_intent"
+    INTENT_STEP_MISMATCH = "intent_step_mismatch"
+    DUPLICATE_STEP = "duplicate_step"
+
+
+INTENT_CAPABILITIES: dict[Intent, frozenset[str]] = {
+    Intent.PRIVATE_AGGREGATE: frozenset({"compute_privately"}),
+    Intent.CAPABILITY_QUESTION: frozenset({"list_capabilities"}),
+    Intent.OUT_OF_SCOPE: frozenset(),
+    Intent.NOT_PERMITTED: frozenset(),
+}
+"""Which capabilities each intent's steps may use (audit D2): an intent and its steps must agree."""
 
 
 @dataclass(frozen=True)
@@ -50,6 +61,7 @@ def validate_proposal(
     *,
     visible: Collection[str],
     input_models: Mapping[str, type[Contract]],
+    intent_capabilities: Mapping[Intent, Collection[str]] = INTENT_CAPABILITIES,
 ) -> PlanOutcome:
     if not isinstance(content, Mapping):
         return PlanOutcome(None, (), Rejection.NOT_A_PROPOSAL)
@@ -59,14 +71,20 @@ def validate_proposal(
         return PlanOutcome(None, (), Rejection.NOT_A_PROPOSAL)
     if proposal.steps and proposal.intent in (Intent.OUT_OF_SCOPE, Intent.NOT_PERMITTED):
         return PlanOutcome(proposal.intent, (), Rejection.STEPS_WITHOUT_ACTION_INTENT)
-    steps = []
+    steps: list[ValidatedStep] = []
+    allowed = intent_capabilities.get(proposal.intent, ())
     for step in proposal.steps:
         model = input_models.get(step.capability)
         if step.capability not in visible or model is None:
             return PlanOutcome(proposal.intent, (), Rejection.UNKNOWN_CAPABILITY)
+        if step.capability not in allowed:
+            return PlanOutcome(proposal.intent, (), Rejection.INTENT_STEP_MISMATCH)
         try:
             parsed = parse_arguments(model, step.arguments)
         except PelError:
             return PlanOutcome(proposal.intent, (), Rejection.INVALID_ARGUMENTS)
-        steps.append(ValidatedStep(step.capability, parsed.model_dump(mode="json")))
+        validated = ValidatedStep(step.capability, parsed.model_dump(mode="json"))
+        if validated in steps:
+            return PlanOutcome(proposal.intent, (), Rejection.DUPLICATE_STEP)
+        steps.append(validated)
     return PlanOutcome(proposal.intent, tuple(steps), None)

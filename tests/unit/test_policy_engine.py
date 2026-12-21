@@ -59,6 +59,7 @@ def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: Poli
         "financial_reporting_v1",
         "local_inference_v1",
         "mock_jobs_v1",
+        "private_assistant_v1",
     ]
     assert load_policy_set(POLICY_DIR).hash == policies.hash
     assert policies.version == f"pv-{policies.hash[:16]}"
