@@ -188,7 +188,9 @@ def serve(gateway: RealGateway, real_settings: Settings) -> Generator[LiveReal, 
         assert time.monotonic() < deadline, "gateway did not start"
         time.sleep(0.02)
     try:
-        yield LiveReal(gateway=gateway, url=real_settings.resource_url)
+        # Always over loopback, where the gateway is bound: the public name (a Tailscale name
+        # once P2.8 is on) need not resolve on the Spark itself. Tokens still carry its audience.
+        yield LiveReal(gateway=gateway, url=f"http://127.0.0.1:{real_settings.port}/mcp")
     finally:
         server.should_exit = True
         thread.join(timeout=10)

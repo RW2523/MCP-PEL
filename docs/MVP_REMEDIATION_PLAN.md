@@ -21,7 +21,7 @@ redefined silently: anything moved out of the MVP says why, and the owner decide
 
 | Req | Requirement (short) | Status at start | Evidence or gap | Plan |
 |---|---|---|---|---|
-| G01 | One MCP endpoint, authenticated Mac-to-Spark access | Blocked | Gateway and Keycloak auth verified on the Spark (identity matrix); Tailscale HTTPS prepared; no real Mac host test | R30: owner's Tailscale steps, then the Mac test |
+| G01 | One MCP endpoint, authenticated Mac-to-Spark access | Verified (2026-12-21) | Gateway and Keycloak auth verified on the Spark (identity matrix); Tailscale HTTPS prepared; no real Mac host test | R30: owner's Tailscale steps, then the Mac test |
 | G02 | Capability registry and adapter SDK; two inference adapters plus one non-inference adapter on one contract | Partial | Contract suite passes for Ollama, vLLM, ComfyUI, mock; manifest fields `startup_mode`, `network_mode`, `health.path`, `image_digest`, `support` are never read; two manifest capability names are not registered | R16 |
 | G03 | Lifecycle: cold start, readiness, concurrent start, stop, idle unload, recovery | Partial | Device-verified for Ollama, vLLM, ComfyUI; `failed` and `incompatible` states have no way out short of a restart; `stop_all` drops held leases | R17 |
 | G04 | Role, time, device, purpose and destination control at ingress and egress | Defective | Deny matrix verified; write operations are not checked as effects (only as execution) | R05 |
@@ -104,7 +104,7 @@ Owner's list first (R01-R10), then the other findings.
 
 | ID | Item | Why it waits |
 |---|---|---|
-| R30 | Mac MCP host test over Tailscale HTTPS | Owner's Tailscale steps and a real Mac |
+| R30 | Mac host over Tailscale HTTPS | **Done 2026-12-21**: Claude Code on the owner's Mac, all checks passed (acceptance report section 11) |
 | R31 | Device enrollment, grant and revocation management in the console | **Revocation done**: registry view and revoke grant or device (migration 0013 grants only `revoked_at`); service and browser tests. **Grant issuance and enrolment: owner decision** on who may issue grants (a data-owner act), until then `pelctl` and scripts |
 | R32 | `/healthz` and `/readyz` | **Done**: minimal, unauthenticated, loopback only (`test_stabilization_writes.py::test_health_and_readiness_answer_with_one_word`) |
 | R33 | Alert an administrator on severe violations | **Partly done**: the console overview shows 24-hour releases and refusals by reason (`test_p8_console.py`); no push alert |

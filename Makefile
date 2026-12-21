@@ -94,7 +94,7 @@ console-run:  ## Run the operator console on 127.0.0.1:8766 (needs make stack-up
 	$(UV) run python -m pel_core.console
 
 test-browser:  ## Browser tests per role for the console and viewer (needs make stack-up, console-build)
-	cd console && npx playwright test
+	cd console && BROWSER_HOST_RULES="$$(cd .. && $(UV) run python tools/host_rules.py)" npx playwright test
 
 openshell-verify:  ## Check MCP-PEL's OpenShell install (binaries, images, keys, config, gateway)
 	$(UV) run python tools/openshell_setup.py verify

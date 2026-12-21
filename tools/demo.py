@@ -47,7 +47,7 @@ class Demo:
     def __init__(self, settings: Settings, identities: dict[str, Any]) -> None:
         self.settings = settings
         self.ids = identities
-        self.url = settings.resource_url
+        self.url = f"http://127.0.0.1:{settings.port}/mcp"  # loopback, where the gateway is bound
         self.lines: list[str] = []
 
     def say(self, line: str = "") -> None:

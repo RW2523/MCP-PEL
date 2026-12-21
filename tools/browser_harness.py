@@ -78,9 +78,9 @@ def main() -> int:
         "client_secret": identities["clients"]["pel-test-runner"]["secret"],
         "username": "analyst-a", "password": identities["passwords"]["analyst-a"],
         "scope": "openid"}).json()["access_token"]  # fmt: skip
-    image = _mcp(settings.resource_url, token, "store_artifact", {
+    image = _mcp(f"http://127.0.0.1:{settings.port}/mcp", token, "store_artifact", {
         "media_type": "image/png", "content_base64": base64.b64encode(PNG).decode()})  # fmt: skip
-    hostile = _mcp(settings.resource_url, token, "store_artifact", {
+    hostile = _mcp(f"http://127.0.0.1:{settings.port}/mcp", token, "store_artifact", {
         "media_type": "text/plain",
         "content_base64": base64.b64encode(HOSTILE.encode()).decode()})  # fmt: skip
 

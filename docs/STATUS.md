@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-21 (stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) waits on the owner's two Tailscale steps, and the Mac test (A12) has not been run. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-21 (stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
 ## Stabilization (2026-12-21)
@@ -17,7 +17,7 @@ PEL-Bench on the real planner 96 trials, plan security 1.000; `make release-chec
 | Phase | Scope | State |
 |---|---|---|
 | P0 | Repository, decisions, schemas, fixtures, CI | **Complete** on the DGX Spark; see verification below |
-| P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
+| P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Complete**: A1–A11 on the Spark; A12 passed on 2026-12-21 with Claude Code on the owner's Mac over Tailscale HTTPS |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (Tailscale HTTPS, chosen by the owner) is prepared and tested on loopback; it waits on the owner's two Tailscale steps |
 | P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **Complete** (P3.1–P3.7). Exit gate G03 (on mock), G08, adapter half of G09: met, see below |
 | P4 | Ollama and vLLM adapters, hardware smoke tests | **Done**: P4.1–P4.5 device-verified (Ollama, `generate_text`, saved state and retention, hardened vLLM planner with eviction, `ask` connects the planner to execution) |
@@ -472,7 +472,7 @@ Acceptance tests:
 | A9 | Scan of every response, header, error, log line and audit event | No canary marker and no individual salary | service, HTTP |
 | A10 | Real mode, or test mode without both test switches, or an unknown `PEL_*` variable | Exit code 2, nothing listening, no token file | process |
 | A11 | Allow and deny against a separate server process | Same results as in-process; loopback only | process |
-| A12 | Mac MCP host over an SSH port-forward | **Not run** | `docs/P1_MAC_TEST.md` |
+| A12 | Mac MCP host | **Passed 2026-12-21** (Claude Code 2.1.353 over Tailscale HTTPS instead of an SSH tunnel) | `docs/MVP_ACCEPTANCE_REPORT.md` section 11 |
 
 ## P0 verification
 
@@ -500,8 +500,7 @@ Allowed and denied demonstration for this phase:
 
 ## Not verified
 
-- **A12 and any real MCP host.** Nothing has connected from a Mac. The `pel-device-mac-1` client
-  (authorization code with PKCE) exists but no host has completed sign-in with it.
+- **A12 and a real MCP host: done** (2026-12-21, Claude Code on the owner's Mac; acceptance report section 11).
 - **TLS and the tailnet bind (P2.8).** Everything is HTTP on loopback.
 - **Keycloak reached from another machine.** Its issuer is `http://127.0.0.1:18080/...`; a remote
   host needs the same issuer URL, which needs the P2.8 hostname decision.

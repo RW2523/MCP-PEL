@@ -148,8 +148,9 @@ issuance (`pelctl issue-grant` only, R31/R47, done), the OSV dependency scan (do
 Qwen3.6 device run (done, 3/3). Still waiting on the owner: the Tailscale steps and the Mac test,
 encryption at rest on the Spark (R37), an independent review, and whether to publish.
 
-Next unfinished task: the Mac test (A12) once the Tailscale steps are done. Extended product
-requirements stay on the roadmap until the owner approves the acceptance report.
+The Mac test (A12) passed on 2026-12-21 and the owner approved the baseline: tagged `v0.1.0`.
+Next unfinished task: extended phase E1 (resource manager and observability), per
+`docs/EXTENDED_ROADMAP.md`.
 
 Optional later work, each needing the owner's decision: training and quantization, txt2kg,
 NVFP4 (step C), and OpenShell above 0.1.12 once its Docker driver ships.

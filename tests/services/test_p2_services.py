@@ -64,7 +64,11 @@ def expected_average(tenant: str, department: str) -> int:
 
 @pytest.fixture(scope="module")
 def keys(real_settings: Settings) -> IssuerKeys:
-    issuer_keys = IssuerKeys(str(real_settings.issuer_url).rstrip("/"))
+    # Keys over loopback (issuer_keys_url), as the gateway fetches them; the issuer name may be
+    # the Tailscale one, which need not resolve on the Spark itself.
+    issuer_keys = IssuerKeys(
+        str(real_settings.issuer_keys_url or real_settings.issuer_url).rstrip("/")
+    )
     issuer_keys.refresh()
     return issuer_keys
 
@@ -623,7 +627,7 @@ def test_real_mode_process_starts_serves_and_stops(
         }
         with httpx2.Client(timeout=30) as http:
             reply = http.post(
-                real_settings.resource_url,
+                f"http://127.0.0.1:{real_settings.port}/mcp",  # loopback, where it is bound
                 json=body,
                 headers={
                     "Accept": "application/json, text/event-stream",

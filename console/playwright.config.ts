@@ -16,7 +16,12 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     headless: true,
-    launchOptions: { executablePath: browser },
+    // With the Tailscale name on (P2.8), sign-in pages live at a name the Spark does not
+    // resolve itself; `make test-browser` passes a mapping for this browser only.
+    launchOptions: {
+      executablePath: browser,
+      args: process.env.BROWSER_HOST_RULES ? [`--host-resolver-rules=${process.env.BROWSER_HOST_RULES}`] : [],
+    },
     trace: "off",
     screenshot: "off",
   },

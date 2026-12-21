@@ -11,7 +11,8 @@ a host that speaks MCP may still not show structured results, progress or errors
 | Official MCP Python SDK client | `mcp==2.4.0` (pinned) | Streamable HTTP, protocol 2026-07-28 | **tested**: discovery, typed calls, errors, denials | `tests/integration/test_mcp_http.py` |
 | Official MCP Python SDK client | `mcp==2.4.0` | Streamable HTTP, protocol 2025-11-25 | **tested** (same suite, both versions) | same |
 | Raw JSON-RPC over HTTP | — | POST /mcp, JSON responses | **tested** (services, browser harness) | `tests/services/*` |
-| Claude Desktop, Claude Code, other hosts on a Mac | — | over Tailscale HTTPS (P2.8) or an SSH tunnel | **not tested**: the manual Mac test (A12) has not been run | `docs/P1_MAC_TEST.md`, `docs/MAC_CONNECT_TAILSCALE.md` |
+| Claude Code on macOS | 2.1.353 | Streamable HTTP over Tailscale HTTPS, OAuth with the pre-registered PKCE client | **tested** 2026-12-21: sign-in, discovery, aggregate with receipt, refusals, expiry, revocation | `docs/MVP_ACCEPTANCE_REPORT.md` section 11 |
+| Claude Desktop or claude.ai connectors | — | — | **not reachable by design**: their remote connectors call from Anthropic's cloud, which cannot reach a private tailnet; a local bridge (for example `mcp-remote`) would be needed, untested | — |
 | SSE transport, stdio | — | — | **unsupported** by design: Streamable HTTP only, stateless, JSON responses | `test_only_the_mcp_endpoint_exists` |
 
 Server behaviour a host should expect: tools only (no resources, prompts or sampling); closed

@@ -31,7 +31,7 @@ history are in [MVP_REMEDIATION_PLAN.md](MVP_REMEDIATION_PLAN.md) section A.
 
 | Req | Requirement | Status | Evidence |
 |---|---|---|---|
-| G01 | One authenticated MCP endpoint, Mac to Spark | **Blocked** (Mac part) | Gateway, Keycloak and registry auth verified on the Spark (`test_p2_services.py`); Tailscale HTTPS prepared; a real Mac host not tested (R30) |
+| G01 | One authenticated MCP endpoint, Mac to Spark | **Verified** (2026-12-21) | Claude Code 2.1.353 on the owner's MacBook Pro over Tailscale HTTPS: OAuth sign-in with the pre-registered PKCE client, discovery, an aggregate with a verified receipt, refusals, grant expiry and revocation (section 11) |
 | G02 | Capability registry, adapter SDK, two inference adapters plus one other on one contract | **Verified, with a caveat** | The shared contract suite (`tests/contract`) runs on the mock adapter. The real Ollama, vLLM and ComfyUI adapters are tested against faked servers (`tests/unit`) and on the GB10 (`make spark-smoke`), not through the shared suite. Manifests are tied to profiles (`test_stabilization_manifests.py`) |
 | G03 | Lifecycle: cold start, readiness, concurrent start, stop, idle, recovery | **Verified** | `test_adapter_lifecycle.py` (incl. R17 recovery); device: cold start, eviction, crash leftovers (`make spark-smoke`) |
 | G04 | Ingress and egress control by role, time, device, purpose, destination | **Verified** | Deny matrix, write permits (R05), output schema gate (R06), no-egress containers, dead DNS |
@@ -49,7 +49,7 @@ history are in [MVP_REMEDIATION_PLAN.md](MVP_REMEDIATION_PLAN.md) section A.
 | S22 | Console screens | **Partial** | Status (with 24 h releases and refusals), jobs, approvals, audit, playground, people and devices; no applications, benchmarks or settings screens, no workflow explorer (R35) |
 | S24 | Release gates | **Partial** | Section 9; dependency scan clean (OSV); container images not scanned; encryption at rest not met (R37) |
 | S27 | Open-source deliverables | **Verified** (documents) | README, install, architecture, configuration, client guide, tool reference, troubleshooting, backup, contributing, changelog, SBOM, licences |
-| S30 | Final acceptance: a Mac host reaches authorized local compute | **Blocked** | R30 |
+| S30 | Final acceptance: a Mac host reaches authorized local compute | **Verified** (2026-12-21) | Section 11 |
 
 ## 3. What is implemented
 
@@ -124,7 +124,6 @@ All are fixed with tests that fail on the old code (see the plan).
 
 Open, needing the owner:
 
-- **R30** Mac host and Tailscale HTTPS: not tested (section 11).
 - **R37** No encryption at rest on this Spark (plain ext4); only backups are encrypted.
 - **R58** Container images scanned (Trivy, `docs/IMAGE_SCAN.md`). There are no fixes yet for
   the planner and ComfyUI images' criticals. The Qwen3.6 fallback and the Python sandbox images
@@ -240,20 +239,27 @@ All measured on this Spark; full table with dates in
 
 ## 11. Mac-to-Spark integration
 
-**Not tested.** Everything up to the Mac is ready and tested on the Spark: the gateway, OAuth
-metadata, Keycloak with the public PKCE client `pel-device-mac-1`, and `deploy/tailnet/serve.sh`.
-Tailscale serving only `/mcp` and sign-in paths has been tested on loopback. What is missing
-needs the owner:
+**Verified on 2026-12-21** with a real MCP host: Claude Code 2.1.353 on the owner's MacBook Pro
+(`richards-macbook-pro-1`, same tailnet, direct connection), against
+`https://spark-3300.taildeea10.ts.net/mcp` (Tailscale HTTPS, certificate valid). The `tailscale
+serve` setup forwards only `/mcp`, its metadata and Keycloak's sign-in paths; the console, viewer,
+health and admin paths answered 404 over the tailnet.
 
-1. Tailscale admin console > DNS: MagicDNS on, then **HTTPS Certificates** on.
-2. On the Spark: `sudo tailscale set --operator=$USER`.
-3. Then the Spark steps in [MAC_CONNECT_TAILSCALE.md](MAC_CONNECT_TAILSCALE.md) section 2.
-4. On the Mac: add `https://<spark>.<tailnet>.ts.net/mcp` to an MCP host that accepts a
-   pre-registered client ID (`pel-device-mac-1`). Sign in as a synthetic user and run the A12
-   table in [P1_MAC_TEST.md](P1_MAC_TEST.md): discovery, an allowed aggregate, a refused raw
-   request, a job, a viewer link, a revoked device refused.
+| Step | Result |
+|---|---|
+| Server added: `claude mcp add --transport http --client-id pel-device-mac-1 --callback-port 33418` | ok |
+| OAuth sign-in (authorization code with PKCE, pre-registered public client, synthetic `analyst-a`) | ok, after fixing one Spark-side fault: Keycloak advertised an `http://` token endpoint over the tailnet, and Claude Code rightly refused it (fixed: static back channel; see KNOWN_ISSUES) |
+| Discovery | 21 tools while the analyst's grant had expired (aggregate tools hidden, `ask` refused): **expiry enforced from a real host** |
+| After `pelctl issue-grant` | 23 tools |
+| Average salary in engineering (through `ask`) | 128,907, receipt `rcpt-3538d71f…`, signature verified on the Spark |
+| Every employee's name and salary | refused: no tool returns individual records |
+| Grant revoked with `pelctl revoke-grant`, then the same question | **refused** |
+| Audit | every Mac call recorded under client `pel-device-mac-1` (metadata only) |
 
-Until then, G01 and S30 stay **blocked**.
+Two client-side notes:
+- the Mac needed Tailscale DNS turned on (`tailscale set --accept-dns=true`);
+- Claude Code kept a cached tool list after the grant changed, and reached the aggregate through
+  `ask` until it reconnected.
 
 ## 12. Deployment and recovery
 
@@ -268,12 +274,11 @@ Until then, G01 and S30 stay **blocked**.
 
 ## 13. Remaining manual actions (owner)
 
-1. Tailscale steps (section 11), then the Mac test.
-2. Before any sensitive data: an encrypted volume (R37), an independent review (R42), and a copy
+1. Before any sensitive data: an encrypted volume (R37), an independent review (R42), and a copy
    of the backup key off the Spark.
-3. Approve image pulls to refresh the Qwen3.6 and Python sandbox pins (R58).
-4. Publishing: done by the owner (public repository).
-5. Approve the stable MVP baseline. Only then do the extended phases start
+2. Approve image pulls to refresh the Qwen3.6 and Python sandbox pins (R58).
+3. Publishing: done by the owner (public repository).
+4. The stable MVP baseline is approved and tagged `v0.1.0`; the extended phases follow
    ([EXTENDED_ROADMAP.md](EXTENDED_ROADMAP.md)).
 
 ## 14. Independent security review
