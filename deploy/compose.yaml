@@ -49,6 +49,7 @@ services:
     ports:
       - "127.0.0.1:54329:5432"
     networks: [backend]
+    dns: [127.0.0.1]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     mem_limit: 2g
@@ -82,6 +83,7 @@ services:
     ports:
       - "127.0.0.1:18080:8080"
     networks: [backend]
+    dns: [127.0.0.1]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     mem_limit: 2g
@@ -121,6 +123,7 @@ services:
     ports:
       - "127.0.0.1:6333:6333"
     networks: [backend]
+    dns: [127.0.0.1]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     mem_limit: 4g
@@ -141,7 +144,9 @@ services:
 networks:
   backend:
     name: mcp-pel-backend
-    # No outbound route: neither service needs the internet. Published loopback ports still
-    # work (inbound), and the two services still reach each other on this bridge.
+    # No outbound route: no service needs the internet. Published loopback ports still work
+    # (inbound), and the services still reach each other on this bridge. Each service also sets
+    # dns: [127.0.0.1], a dead resolver, so outside names do not resolve either (P7 finding:
+    # without it Docker forwarded lookups through the host, a channel that can carry data out).
     driver_opts:
       com.docker.network.bridge.enable_ip_masquerade: "false"

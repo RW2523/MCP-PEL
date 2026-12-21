@@ -18,6 +18,9 @@ CHECKPOINTS="$HOME/.local/share/mcp-pel/comfyui/models/checkpoints"
 NETWORK=mcp-pel-noegress
 PORT=8188
 
+# No outbound route (masquerade off) and no outside DNS: each container's resolver is a dead
+# address (--dns 127.0.0.1), so Docker's resolver answers container names but forwards nothing.
+# Without it, names still resolved through the host and DNS could carry data out (P7 finding).
 ensure_network() {
   if ! docker network inspect "$NETWORK" >/dev/null 2>&1; then
     docker network create --driver bridge \
@@ -33,6 +36,7 @@ case "${1:-}" in
     docker run -d --rm --name "$NAME" \
       --gpus all \
       --network "$NETWORK" \
+      --dns 127.0.0.1 \
       -p "127.0.0.1:${PORT}:8188" \
       --user "$(id -u):$(id -g)" \
       --read-only \

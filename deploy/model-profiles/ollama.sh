@@ -19,6 +19,9 @@ MODELS="$HOME/.local/share/mcp-pel/ollama/models"
 NETWORK=mcp-pel-noegress
 PORT=11435
 
+# No outbound route (masquerade off) and no outside DNS: each container's resolver is a dead
+# address (--dns 127.0.0.1), so Docker's resolver answers container names but forwards nothing.
+# Without it, names still resolved through the host and DNS could carry data out (P7 finding).
 ensure_network() {
   if ! docker network inspect "$NETWORK" >/dev/null 2>&1; then
     docker network create --driver bridge \
@@ -34,6 +37,7 @@ case "${1:-}" in
     docker run -d --rm --name "$NAME" \
       --gpus all \
       --network "$NETWORK" \
+      --dns 127.0.0.1 \
       -p "127.0.0.1:${PORT}:11434" \
       --read-only \
       --user "$(id -u):$(id -g)" \
@@ -61,7 +65,7 @@ case "${1:-}" in
     [ -d "$MODELS/manifests" ] || { echo "model store not found: $MODELS" >&2; exit 1; }
     ensure_network
     docker run -d --rm --name "${NAME}-migrate" \
-      --network "$NETWORK" -p "127.0.0.1:${PORT}:11434" \
+      --network "$NETWORK" --dns 127.0.0.1 -p "127.0.0.1:${PORT}:11434" \
       --read-only --user "$(id -u):$(id -g)" \
       --tmpfs "/home/ollama:rw,size=64m,mode=0700,uid=$(id -u),gid=$(id -g)" \
       --tmpfs /tmp:rw,size=1g -e HOME=/home/ollama \
