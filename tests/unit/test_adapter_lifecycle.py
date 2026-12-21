@@ -217,3 +217,65 @@ def test_a_failed_state_write_never_wedges_the_lifecycle(clock: Any) -> None:
     assert lifecycle.state("mock-app") is AppState.READY  # memory matches the running instance
     lifecycle.release(lifecycle.ensure_ready("mock-app", "h"))  # no IllegalAppTransition
     assert adapter.start_calls == 1
+
+
+# --- eviction for memory (P4.4) -----------------------------------------------------------
+
+
+class TightLedger(FakeLedger):
+    """Room for one application at a time."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.held: set[str] = set()
+
+    def reserve(self, kind: str, holder_id: str, memory_mib: int, ttl: Any) -> Any:
+        if self.held - {holder_id}:
+            return None
+        reservation = super().reserve(kind, holder_id, memory_mib, ttl)
+        self.held.add(holder_id)
+        return reservation
+
+    def release(self, reservation: Any, reason: str = "released") -> None:
+        super().release(reservation, reason)
+        self.held.discard(reservation.holder_id)
+
+
+def two_apps(clock: Any) -> tuple[LifecycleManager, MockAdapter, MockAdapter, TightLedger]:
+    from pel_core.adapters.manifests import load_manifest
+    from pel_core.adapters.mock import MANIFEST
+
+    base = load_manifest(MANIFEST)
+    resources = base.resources.model_copy(update={"memory_gib": 1.0, "peak_memory_gib": 1.0})
+    first = MockAdapter(manifest=base.model_copy(update={"resources": resources}))
+    second = MockAdapter(
+        manifest=base.model_copy(update={"id": "mock-app-two", "resources": resources})
+    )
+    ledger = TightLedger()
+    lifecycle = LifecycleManager(
+        {"mock-app": first, "mock-app-two": second},
+        clock,
+        ledger,  # type: ignore[arg-type]
+    )
+    return lifecycle, first, second, ledger
+
+
+def test_an_idle_application_is_stopped_to_make_room(clock: Any, monkeypatch: Any) -> None:
+    monkeypatch.setattr("pel_core.adapters.lifecycle.EVICTION_WAIT_SECONDS", 0.0)
+    lifecycle, first, second, _ = two_apps(clock)
+    lifecycle.release(lifecycle.ensure_ready("mock-app", "h1"))
+    lifecycle.release(lifecycle.ensure_ready("mock-app-two", "h2"))
+    assert lifecycle.state("mock-app") is AppState.STOPPED
+    assert not first.running
+    assert second.running
+
+
+def test_an_application_in_use_is_never_evicted(clock: Any, monkeypatch: Any) -> None:
+    monkeypatch.setattr("pel_core.adapters.lifecycle.EVICTION_WAIT_SECONDS", 0.0)
+    lifecycle, first, second, _ = two_apps(clock)
+    held = lifecycle.ensure_ready("mock-app", "h1")
+    with pytest.raises(NotReady, match="insufficient_resources"):
+        lifecycle.ensure_ready("mock-app-two", "h2")
+    assert first.running
+    assert not second.running
+    lifecycle.release(held)

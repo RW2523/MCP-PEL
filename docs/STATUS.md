@@ -11,7 +11,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
 | P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **Complete** (P3.1–P3.7). Exit gate G03 (on mock), G08, adapter half of G09: met, see below |
-| P4 | Ollama and vLLM adapters, hardware smoke tests | **In progress**: P4.1 Ollama adapter, P4.2 `generate_text`, P4.3 saved state and retention device-verified (D6: own instance, own model copy) |
+| P4 | Ollama and vLLM adapters, hardware smoke tests | **In progress**: P4.1–P4.4 device-verified (Ollama, `generate_text`, saved state and retention, hardened vLLM planner adapter with eviction) |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
 | P7 | Training, quantization, agent workers | Not started |
@@ -179,6 +179,18 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G03 approved application lifecycle: cold start, readiness, idempotent concurrent start, stop, idle unload, recovery | `test_adapter_lifecycle.py`: 50 concurrent `ensure_ready` start one instance; idle stop only without leases; health loss restarts; bounded back-off to `failed`; incompatible never starts; reservations before start | **Met on the mock adapter** (real applications: P4) |
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
+
+## What P4.4 added (vLLM planner adapter, eviction)
+
+| Item | Evidence on this Spark (2026-12-21) |
+|---|---|
+| Playbook `nvidia/playbook-vllm` read (pinned commit): health `/health`, `/v1/models`; keep vLLM, FlashInfer and Triton caches between starts; UMA cache-flush tip needs sudo, not used | read |
+| Hardened profile `qwen4-35b-a3b-fp8.sh` (audit D1): project user, read-only root, all capabilities dropped, no-new-privileges, 4096 processes, 100 GiB memory cap, no outbound route, owner-only compile cache; start refuses unless code, config and tokenizer files match reviewed SHA-256 lists (18 files) | inside the container: uid 1000, `/usr` read-only, outbound connect to 1.1.1.1:443 **blocked** |
+| First hardened start failed: the image's own `/home/vllm` is mode 770 for its `vllm` user; cache moved to `/pel-cache` | fixed, recorded in KNOWN_ISSUES |
+| `VllmAdapter`: loopback only, identity = exactly the reviewed model at the reviewed path, one operation `llm.structured` with a grant, thinking off by default | 14 offline tests |
+| Lifecycle eviction: when memory can't be reserved, idle applications nobody holds are stopped first; applications in use never are; busy ones are skipped, not waited for | offline tests; **device test: Ollama evicted, vLLM ready in 123 s, about 75.8 GiB held, structured answer correct in 1.1 s** |
+| Breaking 5 controls on purpose (eviction, eviction of leased apps, identity, grant, loopback): all caught | mutation check |
+| `make check-all`: 753 offline + 142 service tests | |
 
 ## End-to-end audit fixes (2026-12-21)
 

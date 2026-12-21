@@ -123,3 +123,16 @@ See `docs/AUDIT_2026-12-21.md`, table "Deferred": vLLM profile hardening (P4.4),
 gaps (P4.5), sandbox process caps (P6), per-field budget lock (before a second field), attempt
 reuse on defer (P6), append-only by grants only (P9), JWKS periodic refresh (P9), unused manifest
 fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
+
+## vLLM hardened profile (P4.4, 2026-12-21)
+
+- **The vLLM image's `/home/vllm` is mode 770, owned by its `vllm` user.** Running as the project
+  user (uid 1000), anything under it is unreadable, and torch fails creating its cache. Mount the
+  cache at its own path (`/pel-cache`) and point `HOME`, `XDG_CACHE_HOME`, `VLLM_CACHE_ROOT`,
+  `TRITON_CACHE_DIR`, `TORCHINDUCTOR_CACHE_DIR` and `HF_HOME` there; set `USER`/`LOGNAME` so
+  `getpass.getuser()` works without a passwd entry.
+- **Ollama with Qwen4 (about 55 GiB) and vLLM with Qwen4 (about 76 GiB) don't fit together** in the
+  reservation budget (MemTotal − 16 GiB). The lifecycle stops whichever is idle; if both are in
+  use, the second request waits as `app_insufficient_resources`.
+- **The NVIDIA playbook's UMA tip** (`sync; echo 3 > /proc/sys/vm/drop_caches`) needs sudo and is
+  not used. Not needed so far.

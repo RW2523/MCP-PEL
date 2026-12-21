@@ -98,7 +98,15 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
             http_users.append(name)
         if "import subprocess" in source:
             process_users.append(name)
-    assert http_users == ["adapters/ollama.py", "identity/jwks.py", "inference/openai_compat.py"]
+    assert http_users == [
+        "adapters/ollama.py",
+        "adapters/vllm.py",
+        "identity/jwks.py",
+        "inference/openai_compat.py",
+    ]
+    vllm = (SRC / "adapters" / "vllm.py").read_text()
+    assert r"^http://127\.0\.0\.1:(\d{4,5})$" in vllm
+    assert "follow_redirects=False" in vllm
     ollama = (SRC / "adapters" / "ollama.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{4,5})$" in ollama
     assert "follow_redirects=False" in ollama
@@ -108,8 +116,14 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     # preflight: read-only inventory commands. sandbox/runner: starts our own executor module with
     # a fixed argument list, an empty environment and a new session.
     # adapters/ollama: runs its reviewed profile script with a fixed [profile, start|stop] argv.
-    assert process_users == ["adapters/ollama.py", "preflight.py", "sandbox/runner.py"]
-    assert "shell=True" not in (SRC / "adapters" / "ollama.py").read_text()
+    assert process_users == [
+        "adapters/ollama.py",
+        "adapters/vllm.py",
+        "preflight.py",
+        "sandbox/runner.py",
+    ]
+    for adapter in ("ollama.py", "vllm.py"):
+        assert "shell=True" not in (SRC / "adapters" / adapter).read_text()
     runner = (SRC / "sandbox" / "runner.py").read_text()
     assert '"-m", "pel_core.sandbox.executor"' in runner
     assert "shell=True" not in runner

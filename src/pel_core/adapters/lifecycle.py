@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import secrets
 import threading
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
 
 _logger = logging.getLogger("pel.lifecycle")
 APP_RESERVATION = timedelta(minutes=10)
+EVICTION_RETRIES = 10
+EVICTION_WAIT_SECONDS = 2.0
 """Reservation lifetime for a running application; renewed while it runs."""
 
 
@@ -226,6 +229,16 @@ class LifecycleManager:
         if self._resources is not None and app.reservation is None:
             need = max(1, int(manifest.resources.peak_memory_gib * 1024))
             app.reservation = self._resources.reserve("app", manifest.id, need, APP_RESERVATION)
+            if app.reservation is None and self._evict_idle(keep=app):
+                # Unified memory is shared: applications nobody holds make room. Freed memory
+                # can take a moment to show in MemAvailable after a container exits.
+                for _ in range(EVICTION_RETRIES):
+                    app.reservation = self._resources.reserve(
+                        "app", manifest.id, need, APP_RESERVATION
+                    )
+                    if app.reservation is not None:
+                        break
+                    time.sleep(EVICTION_WAIT_SECONDS)
             if app.reservation is None:
                 raise NotReady("insufficient_resources")
         self._move(app, AppState.STARTING)
@@ -249,6 +262,29 @@ class LifecycleManager:
         self._move(app, AppState.UNHEALTHY)
         app.not_before = now + self._backoff(app.failures)
         raise NotReady("start_failed")
+
+    def _evict_idle(self, keep: _App) -> list[str]:
+        """Stop other applications that nobody holds, to make memory for ``keep``. An
+        application busy in another thread (its lock taken) is skipped, never waited for, so
+        two starts can't deadlock on each other."""
+        evicted = []
+        for app_id, other in self._apps.items():
+            if other is keep or not other.lock.acquire(blocking=False):
+                continue
+            try:
+                if other.leases or other.state not in (AppState.READY, AppState.UNHEALTHY):
+                    continue
+                self._move(other, AppState.STOPPING, "evicted_for_memory")
+                try:
+                    other.adapter.stop()
+                    self._move(other, AppState.STOPPED, "evicted_for_memory")
+                except Exception:
+                    self._move(other, AppState.FAILED, "stop_failed")
+                self._release(other)
+                evicted.append(app_id)
+            finally:
+                other.lock.release()
+        return evicted
 
     def release(self, lease: Lease) -> None:
         app = self._apps[lease.app_id]

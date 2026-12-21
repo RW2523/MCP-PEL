@@ -121,6 +121,11 @@ and its cleanup removes images, so neither is used as is). Deployment profile:
 `deploy/model-profiles/qwen36-35b-a3b-fp8.sh` (start, stop, status). Health: `GET /health`. API: OpenAI
 chat completions with `response_format: json_schema`. Integration through `OpenAICompatibleBackend`.
 Status: **device-verified for PEL-Bench** with Qwen3.6-35B-A3B-FP8 (see `MODEL_SELECTION.md`).
+P4.4 (2026-12-21): playbook `nvidia/playbook-vllm` read. Planner adapter `pel_core.adapters.vllm`
+(manifest `adapters/manifests/vllm-qwen4.toml`), hardened profile
+`deploy/model-profiles/qwen4-35b-a3b-fp8.sh` with reviewed hash lists `.code.sha256` and
+`.config.sha256`; managed by the lifecycle with eviction. Status: **device-verified** (start,
+identity, structured output, eviction). Device test: `tests/services/test_p4_vllm_device.py`.
 
 ### Ollama (P4.1, device-verified)
 Playbook `nvidia/ollama` read 2026-12-20 (install script and NVIDIA Sync access; not used as is).

@@ -1,0 +1,46 @@
+# MCP-PEL's planning model (owner decision 2026-12-20): Qwen4-35B-A3B-FP8 on vLLM nightly,
+# text-only. Hardened profile deploy/model-profiles/qwen4-35b-a3b-fp8.sh (P4.4).
+id = "vllm-qwen4"
+display_name = "vLLM serving Qwen4-35B-A3B-FP8 (planner)"
+category = "inference"
+version = "0.36.0"  # pre-release 0.36.0rc1 nightly; the image digest pins the exact build
+source = "https://github.com/vllm-project/vllm"
+license = "Apache-2.0"
+support = "device-verified"
+
+[platform]
+architecture = "aarch64"
+accelerator = "nvidia_gb10"
+
+[runtime]
+type = "container"
+profile = "model-profiles.qwen4-35b-a3b-fp8"
+image_digest = "sha256:edd92a635129b3a31b1594a7a29f607dd15dd2714e1b1af6061ccfdd2e4ff662"
+
+[lifecycle]
+startup_mode = "on_demand"
+startup_timeout_seconds = 1200
+idle_timeout_seconds = 900
+max_restarts = 2
+
+[health]
+method = "GET"
+path = "/health"
+
+[[capabilities]]
+name = "plan_request"
+operation = "llm.structured"
+
+[security]
+network_mode = "restricted"
+allow_user_supplied_commands = false
+allow_custom_nodes = false
+approved_workflows_only = true
+
+[resources]
+# Measured on this Spark 2026-12-21 with the hardened profile (device test, 3 runs): MemAvailable
+# fell by 74.4-75.8 GiB while serving (utilization 0.6, 32K context, NVFP4 KV cache). Peak keeps
+# headroom for start-up.
+memory_gib = 76.0
+peak_memory_gib = 82.0
+measured = true

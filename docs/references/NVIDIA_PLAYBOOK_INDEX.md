@@ -152,7 +152,7 @@ entries; this index supersedes it for names and paths.
 | `playbook-video-gen-guide` | playbook- prefix | P5 or later — `generate_video` (D7) | not read |
 | `playbook-video-producer` | playbook- prefix | unmapped | not read |
 | `playbook-visual-gen-ai` | playbook- prefix | P5 candidate | not read |
-| `playbook-vllm` | playbook- prefix | P4 — `generate_text` (single device) | not read |
+| `playbook-vllm` | playbook- prefix | P4 — planner serving. **Read 2026-12-21** (Advanced path: settings, caches, health checks, troubleshooting, UMA note) | read |
 | `station-vllm` | Station | P4 — `generate_text` (single device) | not read |
 | `vllm` | Spark | P4 — `generate_text` (single device). **Read 2026-12-20** (Qwen3.6 section used for step A) | read |
 | `playbook-vllm-cluster` | playbook- prefix | later — multi-node; needs a second Spark | not read |

@@ -41,3 +41,5 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | Qwen3.6-35B-A3B-FP8 on vLLM 0.19.2rc1 | revision `c653bba4` | served on the GB10, utilization 0.5: 33.4 GiB weights, 24.0 GiB KV cache, about 62 GiB held in total | **verified 2026-12-20** (PEL-Bench) |
 | vLLM nightly image | 0.36.0rc1, PyTorch 2.14 / CUDA 13.2, digest `sha256:edd92a63…` | pulled 2026-12-20; ran on driver R580 (CUDA 13.0) text-only without errors | **verified 2026-12-20** for text-only serving |
 | Qwen4-35B-A3B-FP8 on vLLM 0.36.0rc1 | revision `96ea0a85` | GB10, utilization 0.6: 35.7 GiB weights, 15.6 GiB NVFP4 KV cache, N-gram table in host memory, about 75 GiB held | **verified 2026-12-20** (PEL-Bench) |
+
+| vLLM 0.36.0rc1 nightly, hardened (P4.4) | Qwen4-35B-A3B-FP8, text-only | runs as uid 1000 with a read-only root and no capabilities; ready in 123–160 s (compile cache warm/cold); about 76 GiB held | **verified 2026-12-21** |
