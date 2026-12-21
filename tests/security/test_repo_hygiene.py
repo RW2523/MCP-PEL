@@ -26,7 +26,6 @@ REQUIRED_IGNORE_PATTERNS = (
 )  # fmt: skip
 
 
-
 def _pyproject() -> dict[str, object]:
     return tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
 
