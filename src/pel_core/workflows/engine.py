@@ -212,7 +212,12 @@ class WorkflowEngine:
             if node.fallback is None:
                 raise HandlerFailed("workflow_step_failed") from None
             fallback = template.node(node.fallback)
-            entry = self._node(template, fallback, run, standing_for=node.id)
+            try:
+                entry = self._node(template, fallback, run, standing_for=node.id)
+            except Unavailable:
+                # A fallback that is itself unavailable ends the run like any failed step (R13);
+                # before, the error escaped the handler.
+                raise HandlerFailed("workflow_step_failed") from None
             return [{"node": node.id, "capability": node.capability, "outcome": "unavailable",
                      "label": None}, entry], True  # fmt: skip
 

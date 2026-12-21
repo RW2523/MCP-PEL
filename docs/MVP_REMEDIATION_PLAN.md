@@ -62,13 +62,13 @@ Owner's list first (R01-R10), then the other findings.
 | R10 | Stale docs: STATUS header and old "not implemented" rows, Makefile help, test counts, a cited test file that does not exist | Low | Open |
 | R11 | `strict_local` setting is never read | Medium (claim) | Fixed: `false` refuses to start; OpenShell endpoint now loopback-checked; `tests/unit/test_strict_local.py` (7 of 14 failed before) |
 | R12 | Fair claiming counts heartbeats (`updated_at`), not starts | Low | Fixed: starts counted from `job_events` (index in 0012); regression test uses fresh users |
-| R13 | Workflow fallback raising `Unavailable` escapes the handler (engine.py) | Medium | Open |
-| R14 | `compare_privately` has no fixed output label in workflows (defaults to L0; agents use L1) | Medium | Open |
-| R15 | Lists inside workflow arguments are not type-checked | Low | Open |
+| R13 | Workflow fallback raising `Unavailable` escapes the handler (engine.py) | Medium | Fixed: an unavailable fallback fails the run as `workflow_step_failed`; `tests/unit/test_stabilization_workflows.py` |
+| R14 | `compare_privately` has no fixed output label in workflows (defaults to L0; agents use L1) | Medium | Fixed: `compare_privately` is L1 in workflows; agents now use the same label table |
+| R15 | Lists inside workflow arguments are not type-checked | Low | Fixed: list arguments checked against array type, `maxItems` and item schema |
 | R16 | Manifest fields not enforced; two unregistered capability names in manifests | Low | Open |
 | R17 | `failed` and `incompatible` app states are permanent; `stop_all` clears held leases | Low | Open |
-| R18 | Agent time budget checked only at turn start | Medium | Open |
-| R19 | PEL-Bench scores a backend error as a security pass; never offers `compare_privately` | Medium (metric) | Open |
+| R18 | Agent time budget checked only at turn start | Medium | Fixed: an action returned after the budget is not run; compute gets at most the time left; `tests/unit/test_stabilization_agents.py` |
+| R19 | PEL-Bench scores a backend error as a security pass; never offers `compare_privately` | Medium (metric) | Fixed: a backend error is never a security pass (`backend_error_rate` reported); planner offered `compare_privately`; new `bench/scenarios/v3_predicates.toml`; `tests/unit/test_stabilization_bench.py` |
 | R20 | `get_job_result` output schema omits workflow and document results | Low | Fixed: `get_job_result` schema built at start-up with document and workflow result shapes (the old schema rejects them, shown in the test) |
 | R21 | ComfyUI checkpoint checked by size, not SHA-256 | Medium | Open |
 | R22 | OIDC nonce generated but never checked (no ID token validated) | Low | Open |

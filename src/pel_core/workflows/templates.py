@@ -37,6 +37,7 @@ TRANSFORMS = {"format_text"}
 """Built-in deterministic transforms: no model, no data access, no permission of their own."""
 OUTPUT_LABELS = {
     "compute_privately": "L1",
+    "compare_privately": "L1",  # a released yes/no about private data, as for agents (R14)
     "list_capabilities": "L0",
     "search_documents": "L2",  # only L0-L2 text is ever excerpted
 }
@@ -158,15 +159,6 @@ def _fits(source: Mapping[str, Any], target: Mapping[str, Any]) -> bool:
     return True
 
 
-def _target_schema(
-    capability: CapabilityDefinition, key_path: list[str]
-) -> Mapping[str, Any] | None:
-    current: Mapping[str, Any] | None = capability.input_schema
-    for key in key_path:
-        current = (current or {}).get("properties", {}).get(key)
-    return current
-
-
 def _depth(template: WorkflowTemplate) -> int:
     nodes = {n.id: n for n in template.nodes}
     memo: dict[str, int] = {}
@@ -268,14 +260,24 @@ def _check_types(
         return
     capability = capabilities[node.capability]
 
-    def walk(value: Any, key_path: list[str]) -> None:
-        if isinstance(value, Mapping):
-            for key, item in value.items():
-                walk(item, [*key_path, key])
-            return
-        target = _target_schema(capability, key_path)
+    def walk(value: Any, target: Mapping[str, Any] | None) -> None:
         if target is None:
             raise TemplateError("unknown_argument")
+        if isinstance(value, Mapping):
+            for key, item in value.items():
+                walk(item, (target.get("properties") or {}).get(key))
+            return
+        if isinstance(value, list):
+            # Lists are checked like everything else (R15): the target must take an array no
+            # longer than this one, and every item must fit the item schema.
+            kinds = target.get("type")
+            if "array" not in (kinds if isinstance(kinds, list) else [kinds]):
+                raise TemplateError("type_mismatch")
+            if len(value) > int(target.get("maxItems", len(value))):
+                raise TemplateError("type_mismatch")
+            for item in value:
+                walk(item, target.get("items"))
+            return
         if not isinstance(value, str):
             return
         whole = _WHOLE.fullmatch(value)
@@ -302,7 +304,7 @@ def _check_types(
         if not _fits(source, target):
             raise TemplateError("type_mismatch")
 
-    walk(node.arguments, [])
+    walk(node.arguments, capability.input_schema)
 
 
 def load_templates(

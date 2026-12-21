@@ -44,16 +44,12 @@ from pel_core.jobs.worker import Canceled, HandlerFailed
 from pel_core.schemas import ErrorCode, TrustedContext
 from pel_core.workflows.engine import FINAL
 from pel_core.workflows.steps import StepRunner, Unavailable
-from pel_core.workflows.templates import LABEL_ORDER, RELEASABLE
+from pel_core.workflows.templates import LABEL_ORDER, OUTPUT_LABELS, RELEASABLE
 
 RUN_AGENT = "run_agent"
-AGENT_LABELS = {
-    "compute_privately": "L1",
-    "compare_privately": "L1",
-    "list_capabilities": "L0",
-    "search_documents": "L2",  # only L0-L2 text is ever excerpted
-}
-"""Labels of tool outputs. ``compute`` takes the most restrictive label of its inputs."""
+AGENT_LABELS = OUTPUT_LABELS
+"""Labels of tool outputs, the same table workflows use (R14). ``compute`` takes the most
+restrictive label of everything the agent has seen."""
 MAX_RESULT_CHARS = 2_000
 """A tool result as the model sees it, after this many characters, is cut."""
 MAX_ANSWER_CHARS = 800
@@ -265,6 +261,10 @@ class AgentRunner:
                 content = backend.generate_structured(request).content
             except InferenceError:
                 raise HandlerFailed("model_unavailable") from None
+            if self._monotonic() > deadline:
+                # A slow model call used up the budget: its action is not carried out (R18).
+                stopped = "time_limit"
+                break
             parsed = _parse(content, profile)
             call_id = f"c{len(calls) + 1}"
             if parsed is None:
@@ -284,7 +284,7 @@ class AgentRunner:
                 else:
                     ctx = self._steps.owner(job)  # before every call
                     call = self._call(
-                        ctx, job, profile, call_id, tool, arguments, calls, should_cancel
+                        ctx, job, profile, call_id, tool, arguments, calls, should_cancel, deadline
                     )
                     calls.append(call)
                     if call.outcome in ("POLICY_DENIED", "INVALID_ACTION"):
@@ -328,6 +328,7 @@ class AgentRunner:
         arguments: dict[str, Any],
         calls: list[_Call],
         should_cancel: Callable[[], bool],
+        deadline: float,
     ) -> _Call:
         if tool not in profile.tools:
             # Outside the reviewed tool set (another agent, a workflow, a write): never run.
@@ -336,7 +337,7 @@ class AgentRunner:
             )
             return _Call(call_id, tool[:40] or "none", "POLICY_DENIED")
         if tool == COMPUTE:
-            return self._compute(ctx, profile, call_id, arguments, calls, should_cancel)
+            return self._compute(ctx, profile, call_id, arguments, calls, should_cancel, deadline)
         if tool in self._steps.handlers:
             try:
                 result = self._steps.adapter_call(ctx, job, tool, arguments, should_cancel)
@@ -374,6 +375,7 @@ class AgentRunner:
         arguments: dict[str, Any],
         calls: list[_Call],
         should_cancel: Callable[[], bool],
+        deadline: float,
     ) -> _Call:
         code, references = arguments.get("code"), arguments.get("inputs", {})
         done = {c.id: c for c in calls if c.outcome == "succeeded"}
@@ -405,10 +407,12 @@ class AgentRunner:
         if self._sandbox is None:  # checked when the job started; never reached
             raise HandlerFailed("sandbox_unavailable")
         try:
+            # Never longer than what is left of the agent's time budget (R18).
+            remaining = int(deadline - self._monotonic())
+            timeout = max(1, min(profile.compute_timeout_seconds, remaining))
             outcome = self._sandbox.run(
-                code, inputs, timeout_seconds=profile.compute_timeout_seconds,
-                should_cancel=should_cancel,
-            )  # fmt: skip
+                code, inputs, timeout_seconds=timeout, should_cancel=should_cancel
+            )
         except SandboxCanceled:
             raise Canceled from None
         except SandboxError:

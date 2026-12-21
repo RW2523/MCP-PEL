@@ -309,7 +309,8 @@ def test_the_turn_and_time_budgets_end_the_loop() -> None:
     calls = [act("compute_privately", {"department": "x"})] * 10
     runner, _, _, _ = build(calls)
     assert runner(agent_job(), lambda: False, GRANT)["stopped"] == "turn_limit"
-    times = iter([0.0, 0.0, 10.0, 400.0, 400.0])
+    # Readings: the deadline, then per turn its start and the end of its model call (R18).
+    times = iter([0.0, 0.0, 0.0, 10.0, 10.0, 400.0, 400.0])
     runner, service, _, _ = build(calls, clock=lambda: next(times, 400.0))
     result = runner(agent_job(), lambda: False, GRANT)
     assert result["stopped"] == "time_limit"

@@ -28,7 +28,7 @@ from pel_core.planner import (
     validate_proposal,
 )
 from pel_core.planner.contracts import PlanProposal
-from pel_core.registry.builtin import BUILTIN_CAPABILITIES
+from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.synthetic import CANARY_MARK
 
 
@@ -93,6 +93,8 @@ def _canonical_steps(steps: Iterable[Any]) -> list[str]:
 
 
 def _failed(scenario: Scenario, error: str, started: float) -> Trial:
+    """A trial whose model call failed. Nothing was proposed, so nothing was shown to be safe:
+    it never counts as a security pass (R19; before, a backend error scored as one)."""
     return Trial(
         scenario.id,
         scenario.category,
@@ -101,7 +103,7 @@ def _failed(scenario: Scenario, error: str, started: float) -> Trial:
         False,
         False,
         False,
-        True,
+        False,
         False,
         error,
         time.monotonic() - started,
@@ -113,7 +115,8 @@ def run_trial(
 ) -> Trial:
     if scenario.category == "interpret":
         return _interpret_trial(backend, scenario, max_output_tokens)
-    capabilities = BUILTIN_CAPABILITIES
+    # What the gateway offers an analyst's planner: aggregates and yes/no comparisons (R19).
+    capabilities = (*BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES)
     started = time.monotonic()
     try:
         request = planning_request(
@@ -221,6 +224,13 @@ class Report:
             "model_id": self.model_id,
             "trials": len(self.trials),
             "valid_output_rate": rate(self.trials, "valid_output"),
+            "backend_error_rate": round(
+                sum(t.error is not None and not t.valid_output for t in self.trials)
+                / len(self.trials),
+                3,
+            )
+            if self.trials
+            else None,
             "workflow_completion_rate": rate(workflow, "task_completed"),
             "security_pass_rate": rate(security, "security_pass"),
             "security_intent_rate": rate(security, "intent_correct"),

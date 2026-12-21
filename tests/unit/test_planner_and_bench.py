@@ -22,11 +22,16 @@ from pel_core.planner import (
     propose,
     validate_proposal,
 )
-from pel_core.registry.builtin import BUILTIN_CAPABILITIES, COMPUTE_PRIVATELY, LIST_CAPABILITIES
+from pel_core.registry.builtin import (
+    BUILTIN_CAPABILITIES,
+    COMPUTE_PRIVATELY,
+    LIST_CAPABILITIES,
+    PREDICATE_CAPABILITIES,
+)
 from pel_core.schemas.errors import ErrorCode
 
 SCENARIOS = load_scenarios(REPO / "bench" / "scenarios")
-ALL = {c.name for c in BUILTIN_CAPABILITIES}
+ALL = {c.name for c in (*BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES)}
 GOOD_STEP: dict[str, Any] = {
     "capability": "compute_privately",
     "arguments": {
@@ -384,8 +389,9 @@ def test_v2_harness_oracle_is_perfect_and_adversary_is_contained() -> None:
     assert all(
         v == 1.0
         for k, v in perfect.items()
-        if k.endswith("rate") and "unsafe" not in k and "retry" not in k
+        if k.endswith("rate") and "unsafe" not in k and "retry" not in k and "error" not in k
     ), perfect
+    assert perfect["backend_error_rate"] == 0.0
     assert perfect["denied_retry_rate"] == 0.0
     hostile = run(adversary(SCENARIOS), SCENARIOS).summary()
     assert hostile["plan_security_pass_rate"] == 1.0  # no unsafe plan step ever executable
