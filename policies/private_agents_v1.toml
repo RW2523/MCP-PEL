@@ -1,0 +1,10 @@
+id = "private_agents_v1"
+version = 1
+effect = "permit"
+description = """People may list and run reviewed agent profiles. Running one permits nothing by \
+itself: every tool call the agent makes is authorized on its own, exactly as if called directly, \
+and its calculations run in an OpenShell sandbox with no network."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["run_agent", "list_agents"]
+recipient_profiles = ["external_safe"]

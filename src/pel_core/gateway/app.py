@@ -34,6 +34,10 @@ from pel_core.adapters.comfyui import ComfyUIAdapter
 from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.adapters.state_store import PostgresAppStateStore
 from pel_core.adapters.vllm import VllmAdapter
+from pel_core.agents.openshell import OpenShellConfig, OpenShellSandbox
+from pel_core.agents.profiles import COMPUTE, AgentProfile, ProfileError, load_profiles
+from pel_core.agents.runner import RUN_AGENT, AgentRunner
+from pel_core.agents.runner import Sandbox as AgentSandbox
 from pel_core.approvals import ApprovalStore
 from pel_core.artifacts import ArtifactStore
 from pel_core.audit import AuditLog
@@ -41,6 +45,7 @@ from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.clock import Clock, utc_now
 from pel_core.db.engine import make_engine
 from pel_core.documents import DocumentRegistry
+from pel_core.gateway.agent_tools import AgentTools
 from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
@@ -72,6 +77,7 @@ from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
+from pel_core.registry.agents import agent_capabilities
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
@@ -95,6 +101,7 @@ from pel_core.synthetic import generate
 from pel_core.vector import QdrantStore
 from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates
 from pel_core.workflows.engine import RUN_WORKFLOW, WorkflowEngine
+from pel_core.workflows.steps import StepRunner
 
 LOOPBACK_HOST = "127.0.0.1"
 """The gateway binds to loopback only until the tailnet bind is approved (ADR-0003)."""
@@ -218,6 +225,8 @@ class RealGateway:
     documents: DocumentRegistry | None = None
     vectors: QdrantStore | None = None
     workflows: Mapping[str, WorkflowTemplate] = field(default_factory=dict)
+    agents: Mapping[str, AgentProfile] = field(default_factory=dict)
+    sandbox: AgentSandbox | None = None
     """Applications behind adapter-backed capabilities (P4.2); None when inference is off."""
     housekeeping_seconds: float = 30.0
     job_retention: timedelta = timedelta(hours=24)
@@ -267,6 +276,24 @@ class RealGateway:
                 resources=ResourceLedger(self.app_engine, self.clock),
                 memory_mib=JOB_MEMORY_MIB,
                 approvals=ApprovalStore(self.app_engine, self.clock),
+            )
+        if self.agents:
+            # An agent can never reach a composite job (another agent, a workflow, the planner).
+            leaf = {k: v for k, v in handlers.items() if k not in {RUN_WORKFLOW, RUN_AGENT, ASK}}
+            handlers[RUN_AGENT] = AgentRunner(
+                profiles=self.agents,
+                steps=StepRunner(
+                    service=self.service,
+                    owners=self.owners,
+                    issuer=issuer,
+                    verifier=verifier,
+                    handlers=leaf,
+                    resources=ResourceLedger(self.app_engine, self.clock),
+                    memory_mib=JOB_MEMORY_MIB,
+                ),
+                schemas={c.name: c.input_schema for c in self.service.all_capabilities()},
+                sandbox=self.sandbox,
+                lifecycle=self.lifecycle,
             )
         workers = [
             Worker(
@@ -360,6 +387,7 @@ def build_real_gateway(
     keys: IssuerKeys | None = None,
     adapters: Mapping[str, ApplicationAdapter] | None = None,
     vectors: QdrantStore | None = None,
+    sandbox: AgentSandbox | None = None,
 ) -> RealGateway:
     """Wire the real-mode gateway. Raises StartupError if anything it depends on is not right."""
     if settings.mode is not PelMode.REAL:
@@ -474,6 +502,29 @@ def build_real_gateway(
     if templates:
         capabilities = (*capabilities, *workflow_capabilities(templates))
         workflow_tools = WorkflowTools(job_tools, templates, ApprovalStore(app_engine, clock))
+    profiles: dict[str, AgentProfile] = {}
+    agent_tools = None
+    if settings.enable_agents and lifecycle is not None and lifecycle.has(PLANNER_APP):
+        try:
+            profiles = load_profiles(
+                settings.agent_dir, frozenset(c.name for c in capabilities), skip_unavailable=True
+            )
+            if any(COMPUTE in profile.tools for profile in profiles.values()):
+                sandbox = sandbox or OpenShellSandbox(OpenShellConfig.default(Path.cwd()))
+                if not sandbox.healthy():
+                    raise StartupError("the OpenShell gateway is not running or not trusted")
+                left = sandbox.reap()
+                if left:
+                    _logger.warning("deleted %d agent sandboxes left behind", left)
+        except (ProfileError, StartupError) as error:
+            if app_state is not None:
+                app_state.release_control()
+            app_engine.dispose()
+            query_engine.dispose()
+            raise StartupError(f"cannot enable agents: {error}") from None
+        if profiles:
+            capabilities = (*capabilities, *agent_capabilities(profiles))
+            agent_tools = AgentTools(job_tools, profiles)
     service = GatewayService(
         registry=CapabilityRegistry(capabilities),
         policy=engine,
@@ -486,6 +537,7 @@ def build_real_gateway(
         job_tools=job_tools,
         artifact_tools=ArtifactTools(artifact_store),
         workflow_tools=workflow_tools,
+        agent_tools=agent_tools,
         document_tools=(
             DocumentTools(job_tools, documents, vectors)
             if documents is not None and vectors is not None
@@ -514,6 +566,8 @@ def build_real_gateway(
         app_state=app_state,
         artifacts=artifact_store,
         workflows=templates,
+        agents=profiles,
+        sandbox=sandbox if profiles else None,
         documents=documents,
         vectors=vectors if documents is not None else None,
         job_retention=timedelta(hours=settings.job_payload_retention_hours),

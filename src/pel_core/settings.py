@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     enable_image_generation: bool = False
     """Real mode, with local inference: generate_image through MCP-PEL's ComfyUI (P5.4)."""
 
+    enable_agents: bool = False
+    """Real mode, with the planner: run_agent, reviewed agent profiles whose calculations run in
+    MCP-PEL's OpenShell sandbox (P7). Needs the OpenShell gateway user service running."""
+
     enable_documents: bool = False
     """Real mode, with local inference: document search over Qdrant (P5.3). Needs the stack's
     Qdrant service and MCP-PEL's Ollama for embeddings."""
@@ -114,6 +118,9 @@ class Settings(BaseSettings):
 
     workflow_dir: Path = Path("workflows")
     """Reviewed workflow templates (P6.1)."""
+
+    agent_dir: Path = Path("agents")
+    """Reviewed agent profiles (P7)."""
 
     issuer_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:18080/realms/mcp-pel")
     """The one token issuer the gateway accepts (Keycloak realm), exactly as it appears in `iss`."""

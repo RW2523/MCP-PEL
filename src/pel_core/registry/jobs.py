@@ -275,6 +275,42 @@ ASK = CapabilityDefinition(
 )
 """Registered only when the planner app is configured (P4.5)."""
 
+_AGENT_LABELS = ["L0", "L1", "L2", "L3", "L4"]
+AGENT_STOPPED = ["finished", "turn_limit", "time_limit", "denial_limit", "not_releasable"]
+
+"""How an agent job ended (P7)."""
+AGENT_RESULT: dict[str, Any] = _closed(
+    {
+        "profile": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$"},
+        "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "answer": {"type": ["string", "null"], "maxLength": 800},
+        "stopped": {"type": "string", "enum": AGENT_STOPPED},
+        "label": {"type": "string", "enum": _AGENT_LABELS},
+        "turns": {"type": "integer", "minimum": 0, "maximum": 12},
+        "steps": {
+            "type": "array",
+            "maxItems": 12,
+            "items": _closed(
+                {
+                    "id": {"type": "string", "pattern": "^c[0-9]{1,2}$"},
+                    "tool": {"type": "string", "maxLength": 40},
+                    "outcome": {"type": "string", "pattern": "^[A-Za-z_]{1,48}$"},
+                    "label": {"type": ["string", "null"], "enum": [*_AGENT_LABELS, None]},
+                    "receipt_id": {"type": "string", "maxLength": 64},
+                    "document_ids": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "items": {"type": "string", "pattern": "^doc-[0-9a-f]{32}$"},
+                    },
+                },
+                ["id", "tool", "outcome", "label"],
+            ),
+        },
+    },
+    ["profile", "digest", "answer", "stopped", "label", "turns", "steps"],
+)
+
+
 GET_JOB_RESULT = CapabilityDefinition(
     name="get_job_result",
     version="0.1.0",
@@ -291,6 +327,7 @@ GET_JOB_RESULT = CapabilityDefinition(
                     ASK_RESULT,
                     IMAGE_RESULT,
                     GENERATED_IMAGE_RESULT,
+                    AGENT_RESULT,
                 ]
             },
         },

@@ -18,24 +18,22 @@ its capability's label or the most restrictive label of its inputs.
 from __future__ import annotations
 
 import re
-import secrets
 import threading
-import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any, Protocol
+from typing import Any
 
 from pel_core.approvals import ApprovalStore, plan_digest
 from pel_core.errors import PelError
 from pel_core.jobs.ask import Owners
 from pel_core.jobs.grants import GrantIssuer, GrantVerifier, SignedGrant
-from pel_core.jobs.states import JobState
-from pel_core.jobs.store import Job, request_digest
-from pel_core.jobs.worker import Canceled, Deferred, GrantedHandler, HandlerFailed
+from pel_core.jobs.store import Job
+from pel_core.jobs.worker import Canceled, GrantedHandler, HandlerFailed
 from pel_core.resources import ResourceLedger
 from pel_core.schemas import ErrorCode, TrustedContext
+from pel_core.workflows.steps import Service, StepRunner, Unavailable
 from pel_core.workflows.templates import (
     _INLINE,
     _WHOLE,
@@ -50,23 +48,7 @@ RUN_WORKFLOW = "run_workflow"
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 FINAL = frozenset({ErrorCode.POLICY_DENIED, ErrorCode.UNAUTHORIZED, ErrorCode.RELEASE_DENIED})
 """Outcomes that stop a workflow outright. Everything else may use a fallback."""
-RESERVATION_WAIT_SECONDS = 60.0
-
-
-class Service(Protocol):
-    def call(self, ctx: TrustedContext | None, name: object, arguments: Any) -> dict[str, Any]: ...
-
-    def record_step(
-        self,
-        ctx: TrustedContext | None,
-        capability: str,
-        outcome: str,
-        error_code: ErrorCode | None = None,
-    ) -> None: ...
-
-
-class Unavailable(Exception):
-    """A node could not produce a usable result; its fallback, if any, may run."""
+__all__ = ["FINAL", "RUN_WORKFLOW", "Unavailable", "WorkflowEngine", "grounded", "render"]
 
 
 @dataclass
@@ -145,13 +127,19 @@ class WorkflowEngine:
         self._approvals = approvals
         self._templates = templates
         self._service = service
-        self._owners = owners
-        self._issuer = issuer
-        self._verifier = verifier
-        self._handlers = {k: v for k, v in handlers.items() if k not in {RUN_WORKFLOW, "ask"}}
-        self._resources = resources
-        self._memory = dict(memory_mib or {})
-        self._lease = lease
+        self._handlers = {
+            k: v for k, v in handlers.items() if k not in {RUN_WORKFLOW, "ask", "run_agent"}
+        }
+        self._steps = StepRunner(
+            service=service,
+            owners=owners,
+            issuer=issuer,
+            verifier=verifier,
+            handlers=self._handlers,
+            resources=resources,
+            memory_mib=memory_mib,
+            lease=lease,
+        )
 
     # --- the job handler ------------------------------------------------------------------
 
@@ -228,27 +216,12 @@ class WorkflowEngine:
             return [{"node": node.id, "capability": node.capability, "outcome": "unavailable",
                      "label": None}, entry], True  # fmt: skip
 
-    def _owner(self, run: _Run) -> TrustedContext:
-        job = run.job
-        ctx = self._owners.resolve_job_owner(
-            user_id=job.user_id,
-            tenant_id=job.tenant_id,
-            agent_id=job.agent_id,
-            client_id=job.client_id,
-            grant_id=job.grant_id,
-            job_id=job.id,
-            until=job.deadline,
-        )
-        if ctx is None:
-            raise HandlerFailed("not_authorized")
-        return ctx
-
     def _node(
         self, template: WorkflowTemplate, node: NodeSpec, run: _Run, standing_for: str | None = None
     ) -> dict[str, Any]:
         if run.should_cancel():
             raise Canceled
-        ctx = self._owner(run)  # before every node: revocation and expiry apply mid-run
+        ctx = self._steps.owner(run.job)  # before every node: revocation and expiry apply
         if node.requires_approval:
             self._check_approval(template, run, ctx)
         with run.lock:
@@ -296,47 +269,9 @@ class WorkflowEngine:
     def _adapter_node(
         self, ctx: TrustedContext, node: NodeSpec, run: _Run, arguments: dict[str, Any]
     ) -> dict[str, Any]:
-        parent = run.job
-        child = Job(
-            id=f"job-{secrets.token_hex(16)}",
-            tenant_id=parent.tenant_id,
-            user_id=parent.user_id,
-            agent_id=parent.agent_id,
-            client_id=parent.client_id,
-            grant_id=parent.grant_id,
-            request_digest=request_digest(node.capability, arguments),
-            capability=node.capability,
-            side_effect="none",
-            state=JobState.RUNNING,
-            attempts=1,
-            max_attempts=1,
-            lease_owner=parent.lease_owner,
-            lease_expires_at=parent.lease_expires_at,
-            not_before=parent.not_before,
-            deadline=parent.deadline,
-            request=arguments,
-            result=None,
-            error_code=None,
+        result = self._steps.adapter_call(
+            ctx, run.job, node.capability, arguments, run.should_cancel
         )
-        # A child grant for this node only: owner and this capability's policy, re-checked now.
-        child_grant = self._issuer.issue(child, self._lease)
-        if not self._verifier.verify(child_grant, child) or child_grant is None:
-            self._service.record_step(ctx, node.capability, "denied", ErrorCode.POLICY_DENIED)
-            raise HandlerFailed("not_authorized")
-        reservation = self._reserve(child)
-        try:
-            result = dict(self._handlers[node.capability](child, run.should_cancel, child_grant))
-        except HandlerFailed as failure:
-            self._service.record_step(ctx, node.capability, "error", ErrorCode.BACKEND_UNHEALTHY)
-            if failure.code == "not_authorized":
-                raise
-            raise Unavailable from None
-        except Deferred:
-            self._service.record_step(ctx, node.capability, "error", ErrorCode.RESOURCE_QUEUED)
-            raise Unavailable from None
-        finally:
-            if reservation is not None and self._resources is not None:
-                self._resources.release(reservation)
         if node.capability == "generate_text" and not grounded(
             str(result.get("text", "")), str(arguments.get("prompt", ""))
         ):
@@ -344,16 +279,3 @@ class WorkflowEngine:
             raise Unavailable
         self._service.record_step(ctx, node.capability, "allowed")
         return {"result": result}
-
-    def _reserve(self, child: Job) -> Any:
-        if self._resources is None:
-            return None
-        need = self._memory.get(child.capability, 64)
-        deadline = time.monotonic() + RESERVATION_WAIT_SECONDS
-        while True:
-            reservation = self._resources.reserve("job", child.id, need, self._lease * 2)
-            if reservation is not None:
-                return reservation
-            if time.monotonic() > deadline:
-                raise Unavailable
-            time.sleep(0.5)

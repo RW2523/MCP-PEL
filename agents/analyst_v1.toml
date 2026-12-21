@@ -1,0 +1,10 @@
+# A reviewed agent profile (P7). Immutable: a change is a new version (analyst_v2).
+# The agent proposes one action per turn; MCP-PEL authorizes and runs it. The profile only narrows
+# what the owner may already do: a tool listed here still needs the owner's own permission.
+key = "analyst_v1"
+description = "Answers a question from released aggregates and yes/no comparisons, with sandboxed arithmetic over those results."
+tools = ["compute_privately", "compare_privately", "compute"]
+max_turns = 6
+max_seconds = 300
+compute_timeout_seconds = 20
+max_denials = 2

@@ -24,6 +24,7 @@ from pydantic import JsonValue
 from pel_core.audit.log import AuditEvent, AuditSink, identity_fields, new_event_id
 from pel_core.clock import Clock
 from pel_core.errors import PelError
+from pel_core.gateway.agent_tools import AgentTools
 from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.job_tools import JobTools
@@ -97,6 +98,7 @@ class GatewayService:
         artifact_tools: ArtifactTools | None = None,
         document_tools: DocumentTools | None = None,
         workflow_tools: WorkflowTools | None = None,
+        agent_tools: AgentTools | None = None,
     ) -> None:
         self._registry = registry
         self._policy = policy
@@ -114,6 +116,9 @@ class GatewayService:
         if workflow_tools is not None:
             for name in ("run_workflow", "list_workflows"):
                 self._handlers[name] = _job_handler(getattr(workflow_tools, name))
+        if agent_tools is not None:
+            for name in ("run_agent", "list_agents"):
+                self._handlers[name] = _job_handler(getattr(agent_tools, name))
         if document_tools is not None:
             for name in (
                 "index_document",
@@ -140,6 +145,10 @@ class GatewayService:
                 self._handlers[name] = _job_handler(getattr(job_tools, name))
 
     # --- discovery ---------------------------------------------------------
+
+    def all_capabilities(self) -> tuple[CapabilityDefinition, ...]:
+        """Every registered capability (for typed tool descriptions; grants nothing)."""
+        return tuple(self._registry.all())
 
     def visible_capabilities(self, ctx: TrustedContext | None) -> tuple[CapabilityDefinition, ...]:
         """The capabilities this caller may see. Never raises; when in doubt, returns nothing."""

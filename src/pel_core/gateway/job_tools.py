@@ -28,6 +28,7 @@ ASK_CAPABILITY = "ask"
 IMAGE_CAPABILITY = "analyze_image"
 JOB_POLICY_NAMES = {
     "run_workflow": "run_workflow",
+    "run_agent": "run_agent",
     IMAGE_CAPABILITY: "analyze_image",
     "generate_image": "generate_image",
     "index_document": "index_document",
@@ -103,6 +104,34 @@ def _status(job: Job) -> Payload:
     return {"job_id": job.id, "state": job.state.value, "attempts": job.attempts}
 
 
+def _public_agent(result: dict[str, Any]) -> Payload:
+    """An agent job's declared fields only: the answer, its label and the steps' outcomes. Tool
+    results themselves never leave in this form."""
+    steps: list[JsonValue] = []
+    for entry in result.get("steps", [])[:12]:
+        item: dict[str, JsonValue] = {
+            "id": str(entry["id"]),
+            "tool": str(entry["tool"])[:40],
+            "outcome": str(entry["outcome"])[:48],
+            "label": None if entry.get("label") is None else str(entry["label"]),
+        }
+        if entry.get("receipt_id"):
+            item["receipt_id"] = str(entry["receipt_id"])
+        if entry.get("document_ids"):
+            item["document_ids"] = list[JsonValue](str(d) for d in entry["document_ids"][:10])
+        steps.append(item)
+    answer = result.get("answer")
+    return {
+        "profile": str(result["profile"]),
+        "digest": str(result["digest"]),
+        "answer": None if answer is None else str(answer)[:800],
+        "stopped": str(result["stopped"]),
+        "label": str(result["label"]),
+        "turns": int(result["turns"]),
+        "steps": steps,
+    }
+
+
 def _public_result(job: Job) -> Payload:
     """Only the declared fields of a finished job's result, re-typed. Never the request."""
     result = job.result or {}
@@ -142,6 +171,8 @@ def _public_result(job: Job) -> Payload:
             "lineage": lineage,
             "fallbacks_used": list[JsonValue](str(f) for f in result.get("fallbacks_used", [])[:8]),
         }
+    if job.capability == "run_agent":
+        return _public_agent(result)
     if job.capability == "generate_image":
         return {
             "artifact_id": str(result["artifact_id"]),
@@ -282,10 +313,16 @@ class JobTools:
         )
 
     def submit_job(
-        self, ctx: TrustedContext, capability: str, arguments: dict[str, Any], wait_seconds: int
+        self,
+        ctx: TrustedContext,
+        capability: str,
+        arguments: dict[str, Any],
+        wait_seconds: int,
+        *,
+        idempotency_key: str | None = None,
     ) -> Payload:
         """Queue a job for one of the adapter-backed capabilities and wait briefly for it."""
-        return self._submit_and_wait(ctx, capability, arguments, None, wait_seconds)
+        return self._submit_and_wait(ctx, capability, arguments, idempotency_key, wait_seconds)
 
     def cancel(self, ctx: TrustedContext, job_id: str) -> None:
         self.store.request_cancel(ctx, job_id)

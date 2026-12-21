@@ -1,0 +1,10 @@
+# A reviewed agent profile (P7). Immutable: a change is a new version (researcher_v2).
+# Registered only when document search is on. Excerpts are L0-L2 text; the answer takes the most
+# restrictive label of what it used.
+key = "researcher_v1"
+description = "Answers a question from your indexed documents, citing what it found, with sandboxed processing of the excerpts."
+tools = ["search_documents", "compute"]
+max_turns = 6
+max_seconds = 300
+compute_timeout_seconds = 20
+max_denials = 2
