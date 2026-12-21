@@ -73,6 +73,8 @@ from pel_core.jobs.documents import (
 )
 from pel_core.jobs.images import GENERATE_IMAGE, IMAGE_APP, GenerateImage
 from pel_core.jobs.inference import GENERATE_TEXT, TEXT_APP, GenerateText
+from pel_core.jobs.pools import JOB_CAPABILITIES as POOLED_CAPABILITIES
+from pel_core.jobs.pools import PoolError, load_pools
 from pel_core.jobs.store import JobLimits
 from pel_core.jobs.vision import ANALYZE_IMAGE, AnalyzeImage
 from pel_core.jobs.worker import JOB_MEMORY_MIB
@@ -98,7 +100,7 @@ from pel_core.registry.jobs import (
     job_result_capability,
 )
 from pel_core.registry.workflows import workflow_capabilities, workflow_result_schema
-from pel_core.resources import ResourceLedger
+from pel_core.resources import DEFAULT_HEADROOM_MIB, ResourceLedger, meminfo_mib
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
 from pel_core.sandbox.runner import SandboxRunner
@@ -125,6 +127,8 @@ MAX_REQUEST_BODY_BYTES = 6 * 1024 * 1024
 arguments much lower (2 KiB by default)."""
 
 _logger = logging.getLogger("pel.gateway")
+POOL_POLL_SECONDS = 0.5
+"""Idle poll interval of pool workers (E2): more workers, so each polls less often."""
 
 _NO_ISSUER = AnyHttpUrl("http://issuer.invalid")
 """Test mode has no authorization server; the SDK still requires an issuer URL."""
@@ -271,6 +275,7 @@ class RealGateway:
     housekeeping_seconds: float = 30.0
     job_retention: timedelta = timedelta(hours=24)
     worker_count: int = 2
+    """Generic workers, used only when the job store has no pool file (tests, dev mode)."""
     _worker_stop: threading.Event = field(default_factory=threading.Event)
     _worker_thread: list[threading.Thread] = field(default_factory=list)
 
@@ -335,10 +340,14 @@ class RealGateway:
                 sandbox=self.sandbox,
                 lifecycle=self.lifecycle,
             )
-        workers = [
-            Worker(
+
+        def worker(name: str, pool: str | None = None, min_free_mib: int = 0) -> Worker:
+            def memory_floor_met() -> bool:
+                return meminfo_mib("MemAvailable") - DEFAULT_HEADROOM_MIB >= min_free_mib
+
+            return Worker(
                 self.jobs,
-                f"{worker_id}-{index}" if self.worker_count > 1 else worker_id,
+                name,
                 {MOCK_CAPABILITY: mock_long_task},
                 issuer=issuer,
                 verifier=verifier,
@@ -346,9 +355,23 @@ class RealGateway:
                 resources=ResourceLedger(self.app_engine, self.clock),
                 sandbox=SandboxRunner(self.work_dir, memory_mib=1024, cpu_seconds=60),
                 granted_handlers=handlers,
+                pool=pool,
+                can_claim=memory_floor_met if min_free_mib else None,
             )
-            for index in range(1, self.worker_count + 1)
-        ]
+
+        if self.jobs.pools is not None:
+            # One set of workers per pool (E2, ADR-0021); each claims only its own pool's jobs.
+            workers = [
+                worker(f"{worker_id}-{name}-{index}", name, spec.min_free_mib)
+                for name, spec in self.jobs.pools.pools.items()
+                for index in range(1, spec.workers + 1)
+            ]
+            poll_seconds = max(poll_seconds, POOL_POLL_SECONDS)
+        else:
+            workers = [
+                worker(f"{worker_id}-{index}" if self.worker_count > 1 else worker_id)
+                for index in range(1, self.worker_count + 1)
+            ]
         last_housekeeping = [0.0]
 
         def housekeeping() -> None:
@@ -466,10 +489,17 @@ def build_real_gateway(
         resolver,
         settings.resource_url,
     )
+    try:
+        pools = load_pools(settings.pool_file, POOLED_CAPABILITIES)
+    except PoolError as error:
+        app_engine.dispose()
+        query_engine.dispose()
+        raise StartupError(f"invalid worker pool file: {error}") from None
     job_store = PostgresJobStore(
         app_engine,
         clock,
         JobLimits(per_user=settings.job_limit_per_user, per_tenant=settings.job_limit_per_tenant),
+        pools,
     )
     lifecycle = None
     app_state = None
@@ -651,5 +681,4 @@ def build_real_gateway(
         documents=documents,
         vectors=vectors if documents is not None else None,
         job_retention=timedelta(hours=settings.job_payload_retention_hours),
-        worker_count=settings.worker_count,
     )

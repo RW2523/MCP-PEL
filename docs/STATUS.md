@@ -3,6 +3,15 @@
 Last updated 2026-12-21 (stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## E2 worker pools (2026-12-21, ADR-0021)
+
+| Part | Label | Evidence |
+|---|---|---|
+| Pool file, loading, caller cannot choose | mock-tested | `tests/unit/test_e2_pools.py` (13) |
+| Priorities with aging, caps under 8 concurrent claimers, backpressure, independence, fenced checkpoints, crash without duplicate effect, memory floor, revocation in a pool, real gateway stamping and refusal of a bad file | service-tested | `tests/services/test_e2_pools.py` (11) |
+| Throughput per pool | device-measured | `tools/measure_pools.py` on this GB10: CPU pool 3.48 jobs/s alone, 2.98 jobs/s while the LLM pool ran 4 Qwen4 text jobs (0.88 s each warm); `docs/BENCHMARKS.md` |
+| Regression: pool file path independent of the working directory | mock-tested | `tests/unit/test_e2_pools.py::test_the_default_pool_file_does_not_depend_on_the_working_directory` (the real-mode process test caught it) |
+
 ## E1 resource manager and observability (2026-12-21, ADR-0020)
 
 | Part | Label | Evidence |

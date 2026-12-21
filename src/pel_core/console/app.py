@@ -242,14 +242,15 @@ class Console:
     def jobs(self, request: Request, ctx: TrustedContext) -> Response:
         with self.engine.connect() as db:
             rows = db.execute(text(
-                "SELECT id, user_id, agent_id, capability, state, "
+                "SELECT id, user_id, agent_id, capability, pool, priority, state, "
                 "attempts - deferrals AS attempts, error_code, "
                 "created_at, updated_at FROM pel.jobs WHERE tenant_id = :t "
                 "ORDER BY created_at DESC LIMIT :n"
             ), {"t": ctx.tenant_id, "n": JOB_LIMIT}).all()  # fmt: skip
         return _json({"jobs": [
             {"job_id": r.id, "user_id": r.user_id, "agent_id": r.agent_id,
-             "capability": r.capability, "state": r.state, "attempts": r.attempts,
+             "capability": r.capability, "pool": r.pool, "priority": r.priority,
+             "state": r.state, "attempts": r.attempts,
              "error_code": r.error_code, "created_at": _iso(r.created_at),
              "updated_at": _iso(r.updated_at)} for r in rows
         ]})  # fmt: skip

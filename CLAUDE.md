@@ -145,6 +145,10 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   operator views, alerts and loopback `/metrics` live in the console only; operator commands
   (unload, clean-up) are recorded by the console and carried out by the gateway, never directly.
   Artifact quotas return `QUOTA_EXCEEDED`.
+- E2 is done (ADR-0021): job pools and priorities come only from `pools/worker_pools_v1.toml`
+  (every job capability must be mapped, or the gateway refuses to start); never let a caller
+  choose them. A new job capability goes in `JOB_CAPABILITIES` and the pool file together.
+  Long handlers may call `pel_core.jobs.worker.save_checkpoint()`.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry

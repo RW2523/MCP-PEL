@@ -184,7 +184,8 @@ def main() -> int:
         results["job_throughput"] = {
             "jobs": len(submitted), "succeeded": states.count("succeeded"),
             "seconds": round(elapsed, 2), "jobs_per_second": round(len(submitted) / elapsed, 2),
-            "workers": gateway.worker_count, "job_duration_ms": 200,
+            "workers": (sum(p.workers for p in gateway.jobs.pools.pools.values())
+                        if gateway.jobs.pools else gateway.worker_count), "job_duration_ms": 200,
         }  # fmt: skip
 
         # Revocation: the grant is revoked, then the very next call.

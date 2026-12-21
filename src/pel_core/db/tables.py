@@ -6,7 +6,17 @@ They mirror the Alembic migrations, which remain the source of truth for the sch
 
 from __future__ import annotations
 
-from sqlalchemy import BigInteger, Column, DateTime, Integer, MetaData, String, Table, Text
+from sqlalchemy import (
+    BigInteger,
+    Column,
+    DateTime,
+    Integer,
+    MetaData,
+    SmallInteger,
+    String,
+    Table,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 metadata = MetaData(schema="pel")
@@ -38,6 +48,9 @@ jobs = Table(
     Column("result", JSONB),
     Column("error_code", Text),
     Column("purged_at", DateTime(timezone=True)),
+    Column("pool", Text, nullable=False),
+    Column("priority", SmallInteger, nullable=False),
+    Column("checkpoint", JSONB),
 )
 
 job_events = Table(

@@ -24,16 +24,20 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from pel_core.clock import Clock
 from pel_core.db.tables import job_events, jobs
+from pel_core.jobs.pools import DEFAULT_POOL, DEFAULT_PRIORITY, MAX_PRIORITY, PoolConfig
 from pel_core.jobs.states import TERMINAL, JobState, check_transition
 from pel_core.receipts.canonical import canonical_json
 from pel_core.schemas import TrustedContext
 
 MAX_BACKOFF = timedelta(minutes=5)
+MAX_CHECKPOINT_BYTES = 64 * 1024
+_HOLDING = (JobState.RUNNING.value, JobState.CANCEL_REQUESTED.value)
+"""States that occupy a worker in a pool."""
 _FIELDS = (
     "id", "tenant_id", "user_id", "agent_id", "client_id", "grant_id", "request_digest",
     "capability", "side_effect", "state", "attempts", "max_attempts", "deferrals",
     "lease_owner", "lease_expires_at", "not_before", "deadline", "request",
-    "result", "error_code", "purged_at",
+    "result", "error_code", "purged_at", "pool", "priority", "checkpoint",
 )  # fmt: skip
 _SELECTED = tuple(jobs.c[name] for name in _FIELDS)
 
@@ -87,6 +91,11 @@ class Job:
     """Set once the request and result were erased after the retention period (P4.3)."""
     deferrals: int = 0
     """Claims given back to wait for memory. ``attempts`` (the fencing token) counts them too."""
+    pool: str = DEFAULT_POOL
+    """Worker pool, stamped at submit from the reviewed pool file (E2, ADR-0021)."""
+    priority: int = DEFAULT_PRIORITY
+    checkpoint: dict[str, Any] | None = None
+    """What an earlier attempt saved to resume from (E2); None if nothing was saved."""
 
     @property
     def terminal(self) -> bool:
@@ -113,10 +122,17 @@ def backoff(attempt: int) -> timedelta:
 
 
 class PostgresJobStore:
-    def __init__(self, engine: Engine, clock: Clock, limits: JobLimits | None = None) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        clock: Clock,
+        limits: JobLimits | None = None,
+        pools: PoolConfig | None = None,
+    ) -> None:
         self._engine = engine
         self._clock = clock
         self._limits = limits
+        self.pools = pools
 
     # --- writes inside one transaction -------------------------------------
 
@@ -190,6 +206,8 @@ class PostgresJobStore:
         digest = request_digest(capability, arguments)
         now = self._clock()
         job_id = f"job-{secrets.token_hex(16)}"
+        pool = self.pools.pool_for(capability) if self.pools else DEFAULT_POOL
+        priority = self.pools.priority_for(capability) if self.pools else DEFAULT_PRIORITY
         key = idempotency_key or f"auto-{digest[:32]}-{job_id[4:20]}"
         statement = (
             pg_insert(jobs)
@@ -212,6 +230,8 @@ class PostgresJobStore:
                 deadline=now + timeout,
                 created_at=now,
                 updated_at=now,
+                pool=pool,
+                priority=priority,
             )
             .on_conflict_do_nothing(constraint="jobs_owner_idempotency_key_key")
             .returning(*_SELECTED)
@@ -232,10 +252,9 @@ class PostgresJobStore:
                 db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(scope, 5))))
             # Admission only for a genuinely new job: a repeat (same key, or an identical
             # unfinished request) creates nothing and is never refused.
-            if self._limits is not None and not (
-                idempotency_key is not None and self._key_exists(db, ctx, key)
-            ):
-                self._admit(db, ctx)
+            if not (idempotency_key is not None and self._key_exists(db, ctx, key)):
+                self._admit(db, ctx)  # per person and tenant, when limits are set
+                self._admit_pool(db, pool)  # per pool, when a pool file is set (E2)
             row = db.execute(statement).mappings().first()
             if row is not None:
                 self._event(db, job_id, None, JobState.QUEUED, "submitted")
@@ -290,6 +309,20 @@ class PostgresJobStore:
         ).scalar_one()
         if per_user >= self._limits.per_user:
             raise JobRefused("user_limit")
+
+    def _admit_pool(self, db: Connection, pool: str) -> None:
+        """Backpressure (E2): refuse a new job while its pool already holds ``max_queued``
+        unfinished jobs. Serialized per pool, so parallel submits cannot both slip in."""
+        if self.pools is None or pool not in self.pools.pools:
+            return
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"pool|{pool}", 8))))
+        unfinished = db.execute(
+            select(func.count()).where(
+                jobs.c.pool == pool, jobs.c.state.not_in([s.value for s in TERMINAL])
+            )
+        ).scalar_one()
+        if unfinished >= self.pools.pools[pool].max_queued:
+            raise JobRefused("pool_full")
 
     def _in_flight(self, db: Connection, ctx: TrustedContext, digest: str) -> Job | None:
         """An unfinished identical job for this principal, if any."""
@@ -353,21 +386,63 @@ class PostgresJobStore:
             .scalar_subquery()
         )
 
-    def claim(self, worker_id: str, capabilities: Sequence[str], lease: timedelta) -> Job | None:
+    def _effective_priority(self, now: datetime) -> Any:
+        """Base priority plus one per ``aging_seconds`` waited, capped at 9 (E2): a low-priority
+        job reaches the top in bounded time, so priorities cannot starve anyone."""
+        if self.pools is None:
+            return jobs.c.priority
+        waited = func.extract("epoch", now - jobs.c.created_at)
+        return func.least(
+            MAX_PRIORITY, jobs.c.priority + func.floor(waited / self.pools.aging_seconds)
+        )
+
+    def running_in_pool(self, pool: str) -> int:
+        with self._engine.connect() as db:
+            return int(db.execute(select(func.count()).where(
+                jobs.c.pool == pool, jobs.c.state.in_(_HOLDING))).scalar_one())  # fmt: skip
+
+    def claim(
+        self,
+        worker_id: str,
+        capabilities: Sequence[str],
+        lease: timedelta,
+        *,
+        pool: str | None = None,
+    ) -> Job | None:
+        """Claim the next job: highest effective priority, then the person with the fewest recent
+        starts, then the oldest. With ``pool``, only that pool's jobs, and never more running at
+        once than the pool's ``max_running`` (counted under a per-pool lock)."""
         now = self._clock()
+        conditions = [
+            jobs.c.state.in_([JobState.QUEUED.value, JobState.RETRY_WAIT.value]),
+            jobs.c.not_before <= now,
+            jobs.c.deadline > now,
+            jobs.c.capability.in_(list(capabilities)),
+        ]
+        if pool is not None:
+            conditions.append(jobs.c.pool == pool)
         statement = (
             select(*_SELECTED)
-            .where(
-                jobs.c.state.in_([JobState.QUEUED.value, JobState.RETRY_WAIT.value]),
-                jobs.c.not_before <= now,
-                jobs.c.deadline > now,
-                jobs.c.capability.in_(list(capabilities)),
+            .where(*conditions)
+            .order_by(
+                self._effective_priority(now).desc(),
+                self._recent_starts(now),
+                jobs.c.created_at,
+                jobs.c.id,
             )
-            .order_by(self._recent_starts(now), jobs.c.created_at, jobs.c.id)
             .limit(1)
             .with_for_update(skip_locked=True, of=jobs)
         )
         with self._engine.begin() as db:
+            if pool is not None and self.pools is not None and pool in self.pools.pools:
+                db.execute(
+                    select(func.pg_advisory_xact_lock(func.hashtextextended(f"pool|{pool}", 9)))
+                )
+                running = db.execute(
+                    select(func.count()).where(jobs.c.pool == pool, jobs.c.state.in_(_HOLDING))
+                ).scalar_one()
+                if running >= self.pools.pools[pool].max_running:
+                    return None
             row = db.execute(statement).mappings().first()
             if row is None:
                 return None
@@ -501,9 +576,28 @@ class PostgresJobStore:
                         jobs.c.state.in_([s.value for s in TERMINAL]),
                         jobs.c.updated_at <= now - older_than,
                     )
-                    .values(request={}, result=None, purged_at=now)
+                    .values(request={}, result=None, checkpoint=None, purged_at=now)
                 ).rowcount
             )
+
+    def save_checkpoint(self, job: Job, worker_id: str, data: Mapping[str, Any]) -> bool:
+        """Save a checkpoint for a later attempt (E2). Only the worker holding this attempt's
+        lease can write it: a worker whose lease was lost gets False and writes nothing."""
+        body = dict(data)
+        if len(canonical_json(body)) > MAX_CHECKPOINT_BYTES:
+            raise ValueError("checkpoint too large")
+        with self._engine.begin() as db:
+            changed = db.execute(
+                update(jobs)
+                .where(
+                    jobs.c.id == job.id,
+                    jobs.c.state == JobState.RUNNING.value,
+                    jobs.c.lease_owner == worker_id,
+                    jobs.c.attempts == job.attempts,
+                )
+                .values(checkpoint=body, updated_at=self._clock())
+            ).rowcount
+        return bool(changed)
 
     def reconcile(self) -> int:
         """Recover after crashes: expired leases and passed deadlines. Returns rows changed."""

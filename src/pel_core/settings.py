@@ -63,9 +63,6 @@ class Settings(BaseSettings):
 
     job_limit_per_tenant: Annotated[int, Field(ge=1, le=1000)] = 32
 
-    worker_count: Annotated[int, Field(ge=1, le=4)] = 2
-    """Job workers in the gateway process, so one long job does not block short ones."""
-
     job_payload_retention_hours: Annotated[int, Field(ge=1, le=720)] = 24
     """Finished jobs' requests (such as prompts) and results are erased after this long."""
 
@@ -139,6 +136,9 @@ class Settings(BaseSettings):
 
     agent_dir: Path = Path("agents")
     """Reviewed agent profiles (P7)."""
+
+    pool_file: Path = Path(__file__).resolve().parents[2] / "pools" / "worker_pools_v1.toml"
+    """Reviewed worker pools and job priorities (E2, ADR-0021). Any error refuses to start."""
 
     issuer_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:18080/realms/mcp-pel")
     """The one token issuer the gateway accepts (Keycloak realm), exactly as it appears in `iss`."""

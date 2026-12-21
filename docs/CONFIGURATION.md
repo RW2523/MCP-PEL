@@ -46,7 +46,7 @@ The bind address is always 127.0.0.1 and is not a setting.
 | `PEL_ENABLE_AGENTS` | false | `run_agent` (needs the planner and the OpenShell gateway) |
 | `PEL_ENABLE_VIEWER` | false | The managed viewer at `/viewer` |
 | `PEL_JOB_LIMIT_PER_USER`, `PEL_JOB_LIMIT_PER_TENANT` | 8, 32 | Unfinished jobs allowed at once |
-| `PEL_WORKER_COUNT` | 2 | Job workers in the gateway |
+| `PEL_POOL_FILE` | `pools/worker_pools_v1.toml` | Reviewed worker pools and job priorities (E2, ADR-0021); an invalid file refuses to start. Replaces `PEL_WORKER_COUNT`, which is now refused |
 | `PEL_JOB_PAYLOAD_RETENTION_HOURS` | 24 | Job requests and results are erased after this |
 | `PEL_ENABLE_TEST_IDENTITY`, `PEL_ENABLE_MOCK_ADAPTERS`, `PEL_DEV_TOKEN_FILE` | off | Test mode only |
 

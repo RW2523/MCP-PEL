@@ -135,8 +135,19 @@ def test_job_metadata_only_and_only_this_tenant(
     operator = Browser(server, identities, "operator-a")
     jobs = operator.http.get("/api/v1/jobs").json()["jobs"]
     for job in jobs:
-        assert set(job) == {"job_id", "user_id", "agent_id", "capability", "state", "attempts",
-                            "error_code", "created_at", "updated_at"}  # fmt: skip
+        assert set(job) == {
+            "job_id",
+            "user_id",
+            "agent_id",
+            "capability",
+            "pool",
+            "priority",
+            "state",
+            "attempts",
+            "error_code",
+            "created_at",
+            "updated_at",
+        }  # fmt: skip  (E2 added pool and priority)
     with migrator.connect() as db:
         tenant_b = set(db.execute(text(
             "SELECT id FROM pel.jobs WHERE tenant_id = 'tenant-synth-b'")).scalars())  # fmt: skip

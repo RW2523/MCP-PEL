@@ -155,13 +155,14 @@ The Mac test (A12) passed on 2026-12-21 and the owner approved the baseline: tag
 | Phase | State |
 |---|---|
 | E1 Unified resource manager and observability (ADR-0020) | **done**: E1.1 collector device-verified on the GB10; E1.2 console system view, alerts, `/metrics` service- and browser-tested; E1.3 storage quotas and operator commands (unload, clean-up) service- and browser-tested |
-| E2 Worker pools on the existing job system | next |
-| E3–E7 | proposed (`docs/EXTENDED_ROADMAP.md`) |
+| E2 Worker pools on the existing job system (ADR-0021) | **done**: pools and priorities from the reviewed `pools/worker_pools_v1.toml` (migration 0015), claims by priority with aging then fairness then age, per-pool caps under a lock, pool backpressure, memory floor before claiming, fenced checkpoints; service-tested, throughput measured on the GB10 |
+| E3 Sandbox backends (OpenShell as an option) | next |
+| E4–E7 | proposed (`docs/EXTENDED_ROADMAP.md`) |
 
 Not adopted in E1: Prometheus, Grafana, Node Exporter and a GPU exporter (each a download and a
 service: owner approval needed). `/metrics` is ready for any of them.
 
-Next unfinished task: extended phase E2 (worker pools), per `docs/EXTENDED_ROADMAP.md`.
+Next unfinished task: extended phase E3 (sandbox backends), per `docs/EXTENDED_ROADMAP.md`.
 
 Optional later work, each needing the owner's decision: training and quantization, txt2kg,
 NVFP4 (step C), and OpenShell above 0.1.12 once its Docker driver ships.

@@ -1,0 +1,100 @@
+"""E2: the reviewed pool file loads, covers every job, and refuses anything ambiguous (ADR-0021)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pel_core.agents.runner import RUN_AGENT
+from pel_core.gateway.job_tools import MOCK_CAPABILITY
+from pel_core.jobs.ask import ASK
+from pel_core.jobs.documents import ANSWER_FROM_DOCUMENTS, INDEX_DOCUMENT, SEARCH_DOCUMENTS
+from pel_core.jobs.images import GENERATE_IMAGE
+from pel_core.jobs.inference import GENERATE_TEXT
+from pel_core.jobs.pools import JOB_CAPABILITIES, PoolConfig, PoolError, load_pools
+from pel_core.jobs.vision import ANALYZE_IMAGE
+from pel_core.registry.jobs import SUBMIT_MOCK_TASK
+from pel_core.workflows.engine import RUN_WORKFLOW
+
+SHIPPED = Path("pools/worker_pools_v1.toml")
+
+
+def test_the_job_list_is_every_handler_capability() -> None:
+    assert {
+        MOCK_CAPABILITY, GENERATE_TEXT, ASK, ANALYZE_IMAGE, GENERATE_IMAGE, INDEX_DOCUMENT,
+        SEARCH_DOCUMENTS, ANSWER_FROM_DOCUMENTS, RUN_WORKFLOW, RUN_AGENT,
+    } == JOB_CAPABILITIES  # fmt: skip
+
+
+def test_the_shipped_file_loads_and_keeps_gpu_pools_to_one_job() -> None:
+    config = load_pools(SHIPPED, JOB_CAPABILITIES)
+    for gpu in ("llm", "embeddings", "vision"):
+        assert config.pools[gpu].max_running == 1
+    assert config.pool_for("ask") == "llm"
+    assert config.priority_for("ask") > config.priority_for("index_document")
+    assert config.aging_seconds == 300
+
+
+def base() -> dict[str, Any]:
+    return {
+        "id": "worker_pools_v1", "version": 1,
+        "pools": {"cpu": {"workers": 1, "max_running": 1}, "llm": {"workers": 1, "max_running": 1}},
+        "capabilities": {c: {"pool": "cpu"} for c in JOB_CAPABILITIES} | {"ask": {"pool": "llm"}},
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda d: d["capabilities"].pop("ask"), "without a pool"),
+        (lambda d: d["capabilities"].__setitem__("drop_tables", {"pool": "cpu"}), "not jobs"),
+        (lambda d: d["capabilities"].__setitem__("ask", {"pool": "vision"}), "undefined pool"),
+        (lambda d: d["pools"]["llm"].__setitem__("workers", 0), "no workers"),
+        (lambda d: d["pools"].__setitem__("audio", {"workers": 1, "max_running": 1}), "no capab"),
+        (lambda d: d["pools"]["cpu"].update(workers=2, max_running=1), "below its worker count"),
+    ],
+)
+def test_ambiguous_files_are_refused(change: Any, message: str) -> None:
+    data = base()
+    change(data)
+    with pytest.raises(PoolError, match=message):
+        PoolConfig.model_validate(data).check(JOB_CAPABILITIES)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda d: d["pools"].__setitem__("gpu_turbo", {"workers": 1, "max_running": 1}),
+        lambda d: d["capabilities"].__setitem__("ask", {"pool": "llm", "priority": 10}),
+        lambda d: d["pools"]["cpu"].__setitem__("shell", "/bin/sh"),
+    ],
+)
+def test_unknown_pools_out_of_range_priorities_and_extra_keys_do_not_parse(change: Any) -> None:
+    data = base()
+    change(data)
+    with pytest.raises(ValueError):  # noqa: PT011 - pydantic's ValidationError
+        PoolConfig.model_validate(data)
+
+
+def test_a_caller_cannot_choose_a_pool_or_priority() -> None:
+    schema = SUBMIT_MOCK_TASK.input_schema
+    assert schema.get("additionalProperties") is False
+    properties = schema.get("properties", {})
+    assert isinstance(properties, dict)
+    assert not {"pool", "priority"} & set(properties)
+
+
+def test_the_default_pool_file_does_not_depend_on_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: a gateway started from another folder refused to start (relative path)."""
+    from pel_core.settings import Settings
+
+    monkeypatch.chdir(tmp_path)
+    for key in [k for k in __import__("os").environ if k.startswith("PEL_")]:
+        monkeypatch.delenv(key)
+    pool_file = Settings().pool_file
+    assert pool_file.is_absolute()
+    load_pools(pool_file, JOB_CAPABILITIES)

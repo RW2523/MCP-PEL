@@ -108,6 +108,9 @@ exhaustion, recovery, revocation, cross-user, benchmarks and a GB10 run.
 
 ### E2: Worker pools on the existing job system
 
+**Status: done (2026-12-21), ADR-0021.** Evidence in `docs/STATUS.md`; throughput per pool in
+`docs/BENCHMARKS.md`.
+
 - **Scope:**
   - `pool` (llm, embeddings, ocr, vision, audio, video, analytics, training, agent, simulation,
     cpu) and `priority` on jobs, through a migration;

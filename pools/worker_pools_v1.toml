@@ -1,0 +1,51 @@
+id = "worker_pools_v1"
+version = 1
+description = """Worker pools for the durable job queue (E2, ADR-0021). GPU-backed pools run one \
+job at a time on the GB10; the CPU pool runs two. Priorities: interactive questions first, bulk \
+indexing last; a waiting job rises one step every five minutes, so nothing starves."""
+aging_seconds = 300
+
+[pools.llm]
+workers = 1
+max_running = 1
+max_queued = 64
+min_free_mib = 4096
+
+[pools.embeddings]
+workers = 1
+max_running = 1
+max_queued = 128
+min_free_mib = 2048
+
+[pools.vision]
+workers = 1
+max_running = 1
+max_queued = 32
+min_free_mib = 4096
+
+[pools.agent]
+workers = 1
+max_running = 1
+max_queued = 16
+
+[pools.analytics]
+workers = 1
+max_running = 1
+max_queued = 32
+
+[pools.cpu]
+workers = 2
+max_running = 2
+max_queued = 256
+
+[capabilities]
+ask = { pool = "llm", priority = 7 }
+generate_text = { pool = "llm", priority = 6 }
+answer_from_documents = { pool = "llm", priority = 6 }
+search_documents = { pool = "embeddings", priority = 6 }
+index_document = { pool = "embeddings", priority = 3 }
+analyze_image = { pool = "vision", priority = 5 }
+generate_image = { pool = "vision", priority = 4 }
+run_agent = { pool = "agent", priority = 4 }
+run_workflow = { pool = "analytics", priority = 5 }
+mock_long_task = { pool = "cpu", priority = 5 }

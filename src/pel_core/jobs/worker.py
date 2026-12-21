@@ -12,6 +12,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
@@ -34,6 +35,24 @@ application's own memory is reserved by the lifecycle manager when it starts."""
 
 Handler = Callable[[Job, Callable[[], bool]], Mapping[str, Any]]
 GrantedHandler = Callable[[Job, Callable[[], bool], SignedGrant], Mapping[str, Any]]
+
+_SAVER: ContextVar[Callable[[Mapping[str, Any]], bool] | None] = ContextVar(
+    "pel_checkpoint", default=None
+)
+
+
+def save_checkpoint(data: Mapping[str, Any]) -> bool:
+    """Save a checkpoint for the job attempt running in this thread (E2, ADR-0021).
+
+    A long handler that can resume calls this between units of work and reads
+    ``job.checkpoint`` when it starts. False means the attempt no longer holds its lease and
+    nothing was written; outside a job attempt it raises."""
+    saver = _SAVER.get()
+    if saver is None:
+        raise RuntimeError("save_checkpoint called outside a job attempt")
+    return saver(data)
+
+
 """A handler that calls an adapter, which needs the verified grant (P4)."""
 
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
@@ -82,9 +101,17 @@ class Worker:
     granted_handlers: Mapping[str, GrantedHandler] = field(default_factory=dict)
     """Adapter-backed handlers. They run in this process (they only call loopback adapters
     through typed operations) and receive the verified grant."""
+    pool: str | None = None
+    """Claim only this pool's jobs, under the pool's running cap (E2, ADR-0021)."""
+    can_claim: Callable[[], bool] | None = None
+    """Asked before each claim; False while the pool's memory floor is not met (E2)."""
 
     def run_once(self) -> Job | None:
-        job = self.store.claim(self.worker_id, [*self.handlers, *self.granted_handlers], self.lease)
+        if self.can_claim is not None and not self.can_claim():
+            return None
+        job = self.store.claim(
+            self.worker_id, [*self.handlers, *self.granted_handlers], self.lease, pool=self.pool
+        )
         if job is None:
             return None
         reservation = None
@@ -168,14 +195,22 @@ class Worker:
         try:
             if grant is None:  # verified above; keeps the type checker honest
                 raise RuntimeError("missing grant")
-            if job.capability in self.granted_handlers:
-                result: Mapping[str, Any] = self.granted_handlers[job.capability](
-                    job, cancel.is_set, grant
-                )
-            elif self.sandbox is not None:
-                result = self.sandbox.run(job, grant, self.issuer.public_key, cancel.is_set)
-            else:
-                result = self.handlers[job.capability](job, cancel.is_set)
+
+            def save(data: Mapping[str, Any]) -> bool:
+                return self.store.save_checkpoint(job, self.worker_id, data)
+
+            token = _SAVER.set(save)
+            try:
+                if job.capability in self.granted_handlers:
+                    result: Mapping[str, Any] = self.granted_handlers[job.capability](
+                        job, cancel.is_set, grant
+                    )
+                elif self.sandbox is not None:
+                    result = self.sandbox.run(job, grant, self.issuer.public_key, cancel.is_set)
+                else:
+                    result = self.handlers[job.capability](job, cancel.is_set)
+            finally:
+                _SAVER.reset(token)
             outcome, payload, error = JobState.SUCCEEDED, dict(result), None
         except Deferred as wait:
             deferred = wait.reason

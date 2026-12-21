@@ -107,3 +107,20 @@ The three planner misses were the same intent-labelling cases as before (`v2_r3`
 
 Most of the time is the 0.25 s CPU sample interval and three `nvidia-smi` calls. The console reuses
 a snapshot for 15 s, so it measures at most once every 15 s however many pages are open.
+
+## E2 worker pools (2026-12-21, this Spark)
+
+`tools/measure_pools.py`: the real gateway over loopback HTTP, the shipped pool file (llm 1, cpu 2,
+GPU pools capped at one running job), MCP-PEL's own Ollama with Qwen4 35B for text jobs.
+
+| Case | Result |
+|---|---|
+| CPU pool alone: 16 mock jobs of 200 ms (sandboxed) from two people | 4.59 s, 3.48 jobs/s, 16/16 succeeded |
+| LLM pool: first text job, including the model load | 96.5 s |
+| LLM pool warm: 4 text jobs (48 tokens), cap 1, in series | 3.53 s, 0.88 s per job, 4/4 |
+| Both at once: 12 mock jobs while 4 text jobs run | CPU 2.98 jobs/s (12/12); all done in 4.11 s; text 4/4 |
+
+With one shared worker set, a text job would hold a worker the CPU jobs need. With pools the CPU
+pool keeps its own two workers. The CPU jobs' rate dropped by 14% during text generation, from
+shared CPU and from submitting the text jobs first, but they never waited behind the GPU. Idle
+pool workers poll every 0.5 s.
