@@ -177,7 +177,7 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | ollama/nomic-embed-text:latest | 970aa74c0a90 | see model license layer |  |
 | ollama/qwen4:35b-a3b | daea797ee6a0 | see model license layer |  |
 | comfyui/DreamShaper_8_pruned.safetensors | 879db523c30d | CreativeML-OpenRAIL-M (inferred) |  |
-| huggingface/Qwen3.6-35B-A3B-FP8 | see profile | Apache-2.0 |  |
+| huggingface/Qwen3.6-35B-A3B-FP8 | c653bba4 | Apache-2.0 |  |
 | huggingface/Qwen4-35B-A3B-FP8 | see profile | Apache-2.0 |  |
 
 ## Review of the flags (2026-12-21)

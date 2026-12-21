@@ -51,7 +51,7 @@ def test_model_clients_refuse_non_loopback(url: str) -> None:
         ComfyUIAdapter(base_url=url)
     with pytest.raises(ValueError, match="loopback"):
         QdrantStore(api_key="k", base_url=url)  # pragma: allowlist secret
-    with pytest.raises(ValueError, match="127.0.0.1"):
+    with pytest.raises(ValueError, match=r"127\.0\.0\.1"):
         OpenAICompatibleBackend(base_url=f"{url}/v1", served_model="m")
 
 
