@@ -15,7 +15,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P5 | ComfyUI template, local VLM, RAG | **Done**: P5.1–P5.4 device-verified (managed artifacts, `analyze_image`, document search with citations, `generate_image`). Video deferred (D7) |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | **Done**: P6.1–P6.4; exit gate met (G06, G07, G10), see docs/BENCHMARKS.md |
 | P7 | Training, quantization, agent workers | **Done as scoped by the owner**: OpenShell agent workers device-verified (ADR-0017). Training and quantization skipped by the owner, txt2kg deferred |
-| P8 | Operator console, approvals, managed viewer | Not started |
+| P8 | Operator console, approvals, managed viewer | **Done**: separate console process (admin authority only), managed viewer in the gateway, React UI, browser tests per role (ADR-0018) |
 | P9 | Hardening, Spark verification, release | Not started |
 
 ## What exists after P1
@@ -179,6 +179,19 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G03 approved application lifecycle: cold start, readiness, idempotent concurrent start, stop, idle unload, recovery | `test_adapter_lifecycle.py`: 50 concurrent `ensure_ready` start one instance; idle stop only without leases; health loss restarts; bounded back-off to `failed`; incompatible never starts; reservations before start | **Met on the mock adapter** (real applications: P4) |
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
+
+## What P8 added (console and managed viewer, ADR-0018) — P8 done
+
+| Component | State | Evidence |
+|---|---|---|
+| `pel_console` database role (migrations 0010, 0011) | Created on this Spark (`tools/stack_roles.py`); 11 forbidden operations refused | `tests/services/test_p8_console.py::test_the_console_role_holds_no_data_authority` |
+| Keycloak clients `pel-console`, `pel-viewer` (code + PKCE S256) and their test clients; `operator-a` | Created; each token carries only its own audience and scope | token claims checked; service tests |
+| Policy loader rules: operator role and console actions apart from data; artifact access only `view_artifact` for the managed viewer | Enforced at load (fail closed) | `tests/unit/test_console_policies.py` (12) |
+| Operator console process (status, jobs, approvals, audit, playground) | service-tested (17) | `tests/services/test_p8_console.py` |
+| Managed viewer in the gateway (`PEL_ENABLE_VIEWER`) | service-tested (8) | `tests/services/test_p8_viewer.py` |
+| React/TypeScript console and viewer (`console/`) | built (233 KB of assets, no inline script or style) | `make console-build` |
+| Browser tests per role, real Keycloak sign-in | **10/10 passed**; 2 deliberate breakages caught | `make test-browser` |
+| `make check-all` | **905 + 253 passed** | 2026-12-21 |
 
 ## What P7 added (agent workers in OpenShell, ADR-0017) — P7 done as the owner scoped it
 

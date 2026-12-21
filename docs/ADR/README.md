@@ -24,3 +24,4 @@ the implementer.
 | [0015](0015-workflows.md) | Bounded multi-step workflows | Accepted (P6.1) |
 | [0016](0016-pcad-and-approvals.md) | PCAD ranking, predicate releases and digest-bound approvals | Accepted (P6.3) |
 | [0017](0017-agent-workers-openshell.md) | Bounded agent workers with OpenShell-sandboxed computation | Accepted (P7) |
+| [0018](0018-console-and-managed-viewer.md) | Operator console and managed viewer | Accepted (P8) |

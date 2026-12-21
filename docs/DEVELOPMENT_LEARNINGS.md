@@ -211,3 +211,14 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   at start-up.
 - When a fake model's script runs out, its default reply can be a valid answer. Make the script
   long enough that the test checks what it claims.
+
+## P8 (2026-12-21)
+
+- Keep admin and data authority in different processes and database roles, and make the
+  policy loader refuse a policy that mixes them: then a mistake fails at start-up, not in use.
+- Keycloak binds refresh tokens to the client that received them; a test that refreshes another
+  client's token fails for the right reason. Test refresh with the same client.
+- Playwright empties its `test-results` folder at start: keep harness files elsewhere.
+- A textual "who imports httpx" check also sees type-only imports; export the type from the
+  module that really makes the requests.
+- Build the UI without inline scripts or styles, so the CSP never needs `unsafe-inline`.

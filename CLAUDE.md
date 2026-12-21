@@ -102,3 +102,8 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - **Agent workers use NVIDIA OpenShell v0.1.12**, pinned binaries (never the `curl | sh` installer), gateway as a user service on 127.0.0.1 with mTLS. v0.1.13 is unusable until upstream publishes its Docker driver again (ai-openshell/openshell#6705). Design and limits: ADR-0017; setup: `tools/openshell_setup.py`, `make openshell-verify`.
 - **Training (Unsloth) and quantization (Model Optimizer) were skipped by the owner; txt2kg is deferred** (Qdrant + Ollama already cover document search). Ask again before building any of them.
 - Every MCP-PEL container gets a dead resolver (`--dns 127.0.0.1`): masquerade off alone still let DNS out.
+
+## P8 decisions (owner, 2026-12-21)
+
+- The console and viewer UI uses the owner-approved npm packages (React 19.3, Vite 8.4, TypeScript 7.1, Playwright Test 1.66), pinned in `console/package-lock.json` and installed with `--ignore-scripts`. Ask before adding any other npm package (for example `@types/node`) or downloading a browser.
+- Admin authority (operator console, separate process, `pel_console` role) and data authority (gateway, viewer) stay apart; the policy loader enforces it. Design: ADR-0018.

@@ -224,3 +224,18 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   still re-typed field by field before it leaves (`_public_result`), but an MCP client that checks
   results against the declared schema could reject a workflow or document result. Fix with the
   next change to job results.
+
+## Console and viewer (P8, 2026-12-21)
+
+- **Playwright 1.66 expects Chromium 161 (build 1260); the tests use the cached Chromium 156**
+  (build 1248, ARM64) by path, to avoid a browser download. All 10 tests pass. Set `PEL_BROWSER`
+  to use another build, or download build 1260 with the owner's approval.
+- **`@types/node` is not installed** (not in the approved package list), so the browser test
+  files are compiled by Playwright without a separate type check; the app's sources are
+  type-checked by `npm run build`.
+- **The console's `node_modules` is 98 MB** (TypeScript 7's native compiler, Rolldown and
+  lightningcss binaries for ARM64), above the 60–90 MB estimate given when asking.
+- **Sessions are in memory**: restarting the console or the gateway signs everyone out, and two
+  console processes would not share sessions.
+- **psql does not substitute variables inside `DO $$ … $$`**; `tools/stack_roles.py` generates
+  the statement and runs it with `\gexec`.

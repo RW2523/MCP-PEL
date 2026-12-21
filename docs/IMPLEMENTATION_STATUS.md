@@ -19,7 +19,8 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P5 Media, vision and private knowledge | **done** (P5.1–P5.4; exit gate met on this Spark) |
 | P6 Workflows, PCAD, scheduling, benchmarks | **done** (P6.1–P6.4; exit gate met, see docs/BENCHMARKS.md) |
 | P7 Agent workers (training, quantization skipped by the owner; txt2kg deferred) | **done** (P7.1–P7.3; OpenShell agent sandbox device-verified, ADR-0017) |
-| P8–P9 | proposed |
+| P8 Operator console, approvals, playground, managed viewer | **done** (P8.1–P8.5; ADR-0018) |
+| P9 | in progress |
 
 ## P2 slices
 
@@ -114,10 +115,19 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 | Training (Unsloth), quantization (Model Optimizer) | deferred: owner skipped them in P7 |
 | txt2kg knowledge graph | deferred: Qdrant + Ollama cover the need |
 
+## P8 slices
+
+| Slice | State |
+|---|---|
+| P8.1 Authority split: `pel_console` role (registry, job metadata, app state, audit; approval decisions only), Keycloak web clients with their own audiences, operator identity, policy-loader rules keeping admin and data apart, artifact access only for the managed viewer | **done**, service-tested |
+| P8.2 Console process: OIDC code + PKCE sessions held server-side, CSRF and Origin on writes, Cedar per action, tenant scoping; status (measured), jobs (metadata), approvals (no self-approval), audit (chain verified), policy playground (changes nothing) | **done**, service-tested (17) |
+| P8.3 Managed viewer in the gateway: own client, cookie and recipient profile; Cedar and ownership on every read; audited; sandboxed content headers | **done**, service-tested (8) |
+| P8.4 React/TypeScript console and viewer (no inline script or style) | **done**, built |
+| P8.5 Browser tests per role through the real sign-in; every UI check backed by a direct API call | **done** (10/10; mutation-checked) |
+
 ## Next unfinished task
 
-P8 (blueprint): operator console, approval console, policy playground and the authorized managed
-viewer. React/TypeScript, backed only by authenticated APIs; every UI action re-checked at the
-API; approvals bound to plan digest and expiry, no self-approval; the playground never changes
-enforcement. Installing frontend packages (npm) is a download and needs the owner's approval.
-P2.8 still waits on the owner's two Tailscale steps.
+P9 (blueprint): hardening and release. The adversarial suite across the blueprint's ten families,
+dependency, licence and secret scans, an SBOM, failure-recovery and backup-restore drills, the
+compatibility matrix, the Mac + Spark installation guide, the threat model and limitations, and
+the six-step release demonstration. P2.8 still waits on the owner's two Tailscale steps.
