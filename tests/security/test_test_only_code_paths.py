@@ -138,9 +138,23 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         "adapters/vllm.py",
         "agents/openshell.py",
         "preflight.py",
+        "sandbox/compute.py",
         "sandbox/runner.py",
+        "sandbox/scope.py",
         "system/telemetry.py",
     ]
+    # sandbox/compute (E3, ADR-0022): starts our own module with a fixed argument list; the agent
+    # code is executed only in that process, and only after confinement succeeded.
+    compute = (SRC / "sandbox" / "compute.py").read_text()
+    assert '"-I", "-m", "pel_core.sandbox.compute"' in compute
+    assert "shell=True" not in compute
+    body = compute[compute.index("def main(") :]
+    assert body.index("confine(") < body.index("read_text()") < body.index("exec(compile(")
+    assert compute.count("exec(compile(") == 1
+    # sandbox/scope: systemd-run at a fixed path, to create a capped scope.
+    scope = (SRC / "sandbox" / "scope.py").read_text()
+    assert 'SYSTEMD_RUN = "/usr/bin/systemd-run"' in scope
+    assert "shell=True" not in scope
     telemetry = (SRC / "system" / "telemetry.py").read_text()
     assert 'NVIDIA_SMI = "/usr/bin/nvidia-smi"' in telemetry
     assert 'DOCKER = "/usr/bin/docker"' in telemetry

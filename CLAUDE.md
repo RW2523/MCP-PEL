@@ -149,6 +149,10 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   (every job capability must be mapped, or the gateway refuses to start); never let a caller
   choose them. A new job capability goes in `JOB_CAPABILITIES` and the pool file together.
   Long handlers may call `pel_core.jobs.worker.save_checkpoint()`.
+- E3 (ADR-0022): agent computation runs in OpenShell (default) or MCP-PEL's confined backend
+  (`PEL_AGENT_SANDBOX`); both must pass `tests/sandbox_boundary.py`. Never add a network
+  allowlist before the E5b egress ADR. The coder profile and switching the default are the
+  owner's decisions.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry

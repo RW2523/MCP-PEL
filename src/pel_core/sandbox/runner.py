@@ -28,6 +28,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from pel_core.jobs.grants import SignedGrant
 from pel_core.jobs.store import Job
+from pel_core.sandbox.scope import ENV, SYSTEMD_RUN
+from pel_core.sandbox.scope import session_environment as _session_environment
+from pel_core.sandbox.scope import user_scopes_available as user_scopes_available
 
 MAX_OUTPUT_BYTES = 256 * 1024
 _SCALARS = (str, int, float, bool, type(None))
@@ -192,35 +195,3 @@ def _check_scalars(value: Any) -> bool:
     if isinstance(value, list):
         return all(_check_scalars(v) for v in value)
     return isinstance(value, _SCALARS)
-
-
-SYSTEMD_RUN = "/usr/bin/systemd-run"
-ENV = "/usr/bin/env"
-
-
-def _session_environment() -> dict[str, str]:
-    """Only what systemd-run needs to reach this user's systemd manager."""
-    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-    return {
-        "XDG_RUNTIME_DIR": runtime,
-        "DBUS_SESSION_BUS_ADDRESS": os.environ.get(
-            "DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus"
-        ),
-    }
-
-
-def user_scopes_available() -> bool:
-    """True when a systemd user scope with a pids limit can be created here."""
-    if not (Path(SYSTEMD_RUN).is_file() and Path(ENV).is_file()):
-        return False
-    try:
-        probe = subprocess.run(  # noqa: S603 - fixed argv
-            [SYSTEMD_RUN, "--user", "--scope", "--quiet", "-p", "TasksMax=4", "--", "/bin/true"],
-            env={"PATH": "/usr/bin:/bin", **_session_environment()},
-            capture_output=True,
-            timeout=10,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return probe.returncode == 0

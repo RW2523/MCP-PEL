@@ -137,6 +137,10 @@ class Settings(BaseSettings):
     agent_dir: Path = Path("agents")
     """Reviewed agent profiles (P7)."""
 
+    agent_sandbox: Literal["openshell", "confined"] = "openshell"
+    """Backend for agents' sandboxed computation (E3, ADR-0022). If it is not healthy, a gateway
+    with agents enabled refuses to start; it never falls back to another backend."""
+
     pool_file: Path = Path(__file__).resolve().parents[2] / "pools" / "worker_pools_v1.toml"
     """Reviewed worker pools and job priorities (E2, ADR-0021). Any error refuses to start."""
 

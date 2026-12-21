@@ -90,6 +90,7 @@ class Sandbox(Protocol):
         *,
         timeout_seconds: int,
         should_cancel: Callable[[], bool] = ...,
+        memory_mib: int | None = ...,
     ) -> ComputeResult: ...
 
 
@@ -434,8 +435,9 @@ class AgentRunner:
             remaining = int(deadline - self._monotonic())
             timeout = max(1, min(profile.compute_timeout_seconds, remaining))
             outcome = self._sandbox.run(
-                code, inputs, timeout_seconds=timeout, should_cancel=should_cancel
-            )
+                code, inputs, timeout_seconds=timeout, should_cancel=should_cancel,
+                memory_mib=profile.compute_memory_mib,
+            )  # fmt: skip
         except SandboxCanceled:
             raise Canceled from None
         except SandboxError:

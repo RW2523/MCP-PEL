@@ -108,6 +108,20 @@ The three planner misses were the same intent-labelling cases as before (`v2_r3`
 Most of the time is the 0.25 s CPU sample interval and three `nvidia-smi` calls. The console reuses
 a snapshot for 15 s, so it measures at most once every 15 s however many pages are open.
 
+## E3 agent sandbox backends (2026-12-21, this Spark)
+
+`tools/measure_sandboxes.py`, 10 runs each; both backends pass the same boundary suite.
+
+| Backend | Case | Median | Max |
+|---|---|---|---|
+| OpenShell 0.1.12 | `result = 1` | 1.565 s | 1.905 s |
+| OpenShell 0.1.12 | mean of 10,000 numbers | 1.543 s | 1.912 s |
+| Confined (Landlock + seccomp + rlimits, systemd scope) | `result = 1` | 0.077 s | 0.092 s |
+| Confined | mean of 10,000 numbers | 0.083 s | 0.093 s |
+
+OpenShell's cost is creating and deleting a container per computation; the computation itself is
+negligible in both.
+
 ## E2 worker pools (2026-12-21, this Spark)
 
 `tools/measure_pools.py`: the real gateway over loopback HTTP, the shipped pool file (llm 1, cpu 2,

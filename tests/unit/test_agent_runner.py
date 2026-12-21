@@ -80,8 +80,10 @@ class Sandbox:
         *,
         timeout_seconds: int,
         should_cancel: Callable[[], bool] = lambda: False,
+        memory_mib: int | None = None,
     ) -> ComputeResult:
         self.runs.append((code, inputs))
+        self.memory = memory_mib
         if self.fail == "sandbox":
             raise SandboxError("create_failed")
         if self.fail:

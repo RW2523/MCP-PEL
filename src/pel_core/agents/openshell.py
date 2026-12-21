@@ -213,7 +213,11 @@ class OpenShellSandbox:
         *,
         timeout_seconds: int,
         should_cancel: Callable[[], bool] = lambda: False,
+        memory_mib: int | None = None,
     ) -> ComputeResult:
+        memory = f"{memory_mib}Mi" if memory_mib is not None else self._config.memory
+        if memory_mib is not None and not 64 <= memory_mib <= 4096:
+            raise SandboxError("bad_limits")
         code_bytes = code.encode()
         input_bytes = json.dumps(inputs, allow_nan=False).encode()
         if len(code_bytes) > MAX_CODE_BYTES or len(input_bytes) > MAX_INPUT_BYTES:
@@ -239,7 +243,7 @@ class OpenShellSandbox:
             created = self._cli(
                 "sandbox", "create", "--name", name, "--detach", "--no-tty",
                 "--no-auto-providers", "--policy", str(self._config.policy),
-                "--memory", self._config.memory, "--cpu", self._config.cpu,
+                "--memory", memory, "--cpu", self._config.cpu,
                 "--timeout", "60", "--", "sleep", str(timeout_seconds + 60),
                 timeout=90,
             )  # fmt: skip

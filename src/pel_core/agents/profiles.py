@@ -25,7 +25,7 @@ AGENT_TOOLS = frozenset(
 _KEY = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 _FIELDS = frozenset(
     {"key", "description", "tools", "max_turns", "max_seconds", "compute_timeout_seconds",
-     "max_denials"}
+     "max_denials", "compute_memory_mib"}
 )  # fmt: skip
 
 
@@ -43,6 +43,8 @@ class AgentProfile:
     compute_timeout_seconds: int
     max_denials: int
     digest: str
+    compute_memory_mib: int = 256
+    """Memory for each sandboxed computation (E3, ADR-0022); enforced by either backend."""
 
 
 def _int(raw: Mapping[str, Any], name: str, low: int, high: int) -> int:
@@ -82,6 +84,9 @@ def parse_profile(
         compute_timeout_seconds=_int(raw, "compute_timeout_seconds", 1, 60),
         max_denials=_int(raw, "max_denials", 0, 4),
         digest=digest,
+        compute_memory_mib=(
+            _int(raw, "compute_memory_mib", 128, 1024) if "compute_memory_mib" in raw else 256
+        ),
     )
 
 

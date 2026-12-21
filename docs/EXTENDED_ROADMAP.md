@@ -129,6 +129,9 @@ exhaustion, recovery, revocation, cross-user, benchmarks and a GB10 run.
 
 ### E3: Sandbox backends (OpenShell as an option)
 
+**Status: done except the coder profile (2026-12-21), ADR-0022.** Both backends pass one
+boundary suite on the device; the coder profile waits on the owner's decision.
+
 - **Scope:**
   - a `SandboxBackend` interface over today's confined executor and OpenShell;
   - task-specific policies (filesystem, process, CPU, memory, time, network allowlist,

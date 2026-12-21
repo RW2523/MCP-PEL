@@ -103,6 +103,7 @@ from pel_core.registry.workflows import workflow_capabilities, workflow_result_s
 from pel_core.resources import DEFAULT_HEADROOM_MIB, ResourceLedger, meminfo_mib
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
+from pel_core.sandbox.compute import ConfinedSandbox
 from pel_core.sandbox.runner import SandboxRunner
 from pel_core.schemas import CapabilityDefinition
 from pel_core.schemas._base import stable_json
@@ -593,9 +594,14 @@ def build_real_gateway(
                 settings.agent_dir, frozenset(c.name for c in capabilities), skip_unavailable=True
             )
             if any(COMPUTE in profile.tools for profile in profiles.values()):
-                sandbox = sandbox or OpenShellSandbox(OpenShellConfig.default(Path.cwd()))
+                if sandbox is None:
+                    sandbox = (
+                        ConfinedSandbox(Path.home() / ".local/share/mcp-pel/work/compute")
+                        if settings.agent_sandbox == "confined"
+                        else OpenShellSandbox(OpenShellConfig.default(Path.cwd()))
+                    )
                 if not sandbox.healthy():
-                    raise StartupError("the OpenShell gateway is not running or not trusted")
+                    raise StartupError(f"the {settings.agent_sandbox} agent sandbox is not healthy")
                 left = sandbox.reap()
                 if left:
                     _logger.warning("deleted %d agent sandboxes left behind", left)

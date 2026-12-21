@@ -83,8 +83,10 @@ class FakeSandbox:
         *,
         timeout_seconds: int,
         should_cancel: Callable[[], bool] = lambda: False,
+        memory_mib: int | None = None,
     ) -> ComputeResult:
         self.runs.append((code, inputs))
+        self.memory = memory_mib
         return ComputeResult(True, inputs["v"] * 2, None, 0.01)
 
 

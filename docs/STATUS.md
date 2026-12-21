@@ -3,6 +3,16 @@
 Last updated 2026-12-21 (stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## E3 sandbox backends (2026-12-21, ADR-0022)
+
+| Part | Label | Evidence |
+|---|---|---|
+| Confined backend (`pel_core.sandbox.compute`) | device-verified | boundary suite 10/10 in the regular tier on this aarch64 machine (`tests/unit/test_e3_confined_sandbox.py`, 16 incl. failure paths) and on the device |
+| OpenShell backend with per-task memory | device-verified | `tests/spark/test_e3_boundary_device.py` 20/20 (both backends); `tests/spark/test_p7_openshell_device.py` 9/9; `tests/services/test_p7_agents_device.py` 1/1 (real planner) |
+| Per-profile limits, backend setting | mock-tested | `tests/unit/test_e3_profiles.py`; gateway refuses to start on an unhealthy backend |
+| Comparison | device-measured | OpenShell 1.57 s, confined 0.08 s per computation (`docs/BENCHMARKS.md`); default stays OpenShell |
+| Coder profile (`start_coding_session`) | proposed | awaiting the owner's decision (ADR-0022) |
+
 ## E2 worker pools (2026-12-21, ADR-0021)
 
 | Part | Label | Evidence |
