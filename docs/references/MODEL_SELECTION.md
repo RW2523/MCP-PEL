@@ -182,7 +182,8 @@ decompositions, replanning after a denial, result interpretation) before this de
   (56 files, sizes checked; no Python code, no `auto_map`), served by the existing image
   `vllm/vllm-openai:cu130-nightly` (vLLM 0.19.2rc1, CUDA 13.0, digest `sha256:3dbe092e…`) with the
   reviewed profile `deploy/model-profiles/qwen36-35b-a3b-fp8.sh`: text-only, utilization 0.5, 32K context,
-  4 sequences, loopback only, no `--privileged`, offline, usage reporting off. The image tagged
+  4 sequences, loopback only, no `--privileged`, offline, usage reporting off (not otherwise
+  hardened then; brought up to the Qwen4 profile's hardening on 2026-12-21, R03). The image tagged
   `latest` on this machine is vLLM 0.15.1, below the recipe's 0.17.0 minimum, so it was not used.
   No image was pulled.
 - **Start:** healthy after about 405 s (weights 269 s, compile and warm-up 104 s). Weights 33.38 GiB,

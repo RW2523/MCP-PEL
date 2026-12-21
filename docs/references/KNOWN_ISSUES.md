@@ -213,9 +213,13 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   the host. A lookup could carry data out. Fixed: every container gets a dead resolver
   (`--dns 127.0.0.1`; compose `dns: [127.0.0.1]`). Container names still resolve; checked on this
   Spark for Keycloak → `postgres`. Regression test: `tests/unit/test_no_outside_dns.py`.
-- **The Qwen3.6 fallback profile (`deploy/model-profiles/qwen36-35b-a3b-fp8.sh`) is the
-  unhardened step-A script**: Docker's default bridge (full outbound access), root, no `--cap-drop`.
-  Nothing runs it. Harden it like the Qwen4 profile and device-test it before any use.
+- **Fixed 2026-12-21 (R03): the Qwen3.6 fallback profile was the unhardened step-A script**
+  (Docker's default bridge with full outbound access, root, no `--cap-drop`). It now has the Qwen4
+  profile's hardening, a SHA-256 list of its configuration files (checked against the download
+  records of revision c653bba4) and refuses Python files in the model directory. Regression test:
+  `tests/unit/test_profile_hardening.py`, which covers every profile. Still open: the hardened
+  profile has not been started on the device, so Qwen3.6 stays "proposed". Its old named volume
+  `mcp-pel-vllm-cache` (root-owned cache from step A) is no longer used and can be removed.
 
 ## Declared result schemas (2026-12-21)
 

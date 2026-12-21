@@ -52,15 +52,15 @@ Owner's list first (R01-R10), then the other findings.
 |---|---|---|---|
 | R01 | Cancel during a memory wait: `defer` moves `cancel_requested` to `retry_wait`, an illegal transition; the job only ends at lease expiry (worker.py, store.py) | Medium | Fixed: `defer` ends a cancel-requested job as canceled (`test_stabilization_jobs.py`, store and worker tests; both failed before the fix) |
 | R02 | `defer` lowers `attempts`, so the fencing token and the grant's attempt number repeat | Low | Fixed: `attempts` never goes down; waits counted in `jobs.deferrals` (migration 0012); status shows real attempts |
-| R03 | Qwen3.6 fallback profile: root, writable root filesystem, internet access, no DNS block, no caps | High (if used) | Open |
-| R04 | Qwen3.6 labelled "device-verified" without a smoke test (STATUS.md) | Medium (claim) | Open |
+| R03 | Qwen3.6 fallback profile: root, writable root filesystem, internet access, no DNS block, no caps | High (if used) | Fixed (static): profile hardened like Qwen4, config hash list, no-Python check; `tests/unit/test_profile_hardening.py` covers every profile (3 checks failed on the old profile). Device start of the hardened profile still to do (needs approval) |
+| R04 | Qwen3.6 labelled "device-verified" without a smoke test (STATUS.md) | Medium (claim) | Fixed: STATUS, COMPATIBILITY, KNOWN_ISSUES and MODEL_SELECTION now say proposed (benchmark run only) |
 | R05 | Writes (store/delete artifact, index/delete document, image generation, job submission) are not checked as effects | High | Open |
 | R06 | `ask` result lists (`steps`, `releases`, `capabilities`) have no caps | Medium | Open |
 | R07 | MCP annotations: deletes not destructive, reads not read-only | Low | Open |
 | R08 | Policy playground: agent simulations always denied (no sponsor roles) | Low | Open |
 | R09 | `cryptography` and `pyjwt` imported directly but not declared | Low | Open |
 | R10 | Stale docs: STATUS header and old "not implemented" rows, Makefile help, test counts, a cited test file that does not exist | Low | Open |
-| R11 | `strict_local` setting is never read | Medium (claim) | Open |
+| R11 | `strict_local` setting is never read | Medium (claim) | Fixed: `false` refuses to start; OpenShell endpoint now loopback-checked; `tests/unit/test_strict_local.py` (7 of 14 failed before) |
 | R12 | Fair claiming counts heartbeats (`updated_at`), not starts | Low | Fixed: starts counted from `job_events` (index in 0012); regression test uses fresh users |
 | R13 | Workflow fallback raising `Unavailable` escapes the handler (engine.py) | Medium | Open |
 | R14 | `compare_privately` has no fixed output label in workflows (defaults to L0; agents use L1) | Medium | Open |

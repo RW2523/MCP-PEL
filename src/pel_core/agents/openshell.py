@@ -81,6 +81,9 @@ class ComputeResult:
     seconds: float
 
 
+_LOOPBACK_GATEWAY = re.compile(r"https://127\.0\.0\.1:[1-9][0-9]{3,4}")
+
+
 @dataclass(frozen=True)
 class OpenShellConfig:
     binary: Path
@@ -90,6 +93,10 @@ class OpenShellConfig:
     memory: str = "256Mi"
     cpu: str = "1"
     policy_sha256: str = POLICY_SHA256
+
+    def __post_init__(self) -> None:
+        if _LOOPBACK_GATEWAY.fullmatch(self.endpoint) is None:
+            raise ValueError("the OpenShell gateway is reached on loopback only")
 
     @classmethod
     def default(cls, repo_root: Path) -> OpenShellConfig:

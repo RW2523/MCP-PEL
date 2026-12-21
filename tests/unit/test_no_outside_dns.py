@@ -3,8 +3,8 @@
 Masquerade off removes the outbound route, but Docker's resolver still forwarded outside names
 through the host, so a lookup of ``<data>.attacker.example`` could carry data out. Each container
 therefore gets a dead resolver (``--dns 127.0.0.1``): container names still resolve, outside names
-do not. These checks read the reviewed profiles and the compose file; the device check is in
-tests/services/test_p7_no_outside_dns.py.
+do not. These checks read the reviewed profiles and the compose file; the device check (a lookup
+and a direct-IP connect from inside ``mcp-pel-noegress``) is in tests/spark/test_ollama_device.py.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PROFILES = ("ollama.sh", "comfyui.sh", "qwen4-35b-a3b-fp8.sh")
+PROFILES = ("ollama.sh", "comfyui.sh", "qwen4-35b-a3b-fp8.sh", "qwen36-35b-a3b-fp8.sh")
 
 
 def _docker_runs(script: str) -> list[str]:
@@ -31,7 +31,7 @@ def test_every_networked_container_start_has_a_dead_resolver() -> None:
             assert '--network "$NETWORK"' in run, (name, run)
             assert "--dns 127.0.0.1" in run, (name, run)
             checked += 1
-    assert checked == 4  # ollama start and migrate, comfyui, vllm-qwen4
+    assert checked == 5  # ollama start and migrate, comfyui, vllm-qwen4, vllm-qwen36 (R03)
 
 
 def _compose_services(text: str) -> dict[str, list[str]]:

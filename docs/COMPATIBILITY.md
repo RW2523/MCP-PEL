@@ -40,7 +40,7 @@ in `docs/STATUS.md` (adapter status) and `docs/references/HARDWARE_COMPATIBILITY
 | PostgreSQL, Keycloak, Qdrant | 18.7, 26.8.3, 1.20.4 (ARM64, by digest) | running, service-tested |
 | Ollama with Qwen4-35B-A3B and nomic-embed-text | 0.40.25 | device-verified |
 | vLLM with Qwen4-35B-A3B-FP8 (planner), text-only | 0.36.0rc1 nightly | device-verified; vision needs driver R595+ (unsupported here) |
-| vLLM with Qwen3.6-35B-A3B-FP8 (fallback) | 0.19.2rc1 | PEL-Bench only; its profile is not hardened |
+| vLLM with Qwen3.6-35B-A3B-FP8 (fallback) | 0.19.2rc1 | Proposed: PEL-Bench ran with the old profile; the hardened profile (2026-12-21) has not been run on the device |
 | ComfyUI with DreamShaper 8 | 0.28.2 | device-verified |
 | NVIDIA OpenShell | 0.1.12 | device-verified; 0.1.13 unsupported (no Docker driver) |
 | Console and viewer UI | React 19.3, Vite 8.4, TypeScript 7.1 | built; browser-tested on Chromium 156 (ARM64) |

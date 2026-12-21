@@ -91,7 +91,11 @@ class Settings(BaseSettings):
     Off by default; turning it on lets permitted callers start the model (about 55 GiB)."""
 
     strict_local: bool = True
-    """No external model or network fallback. Turning this off is a policy decision."""
+    """No external model or network fallback. This release has no fallback to turn on, so
+    ``false`` is refused at start-up rather than silently ignored (stabilization R11). It is
+    enforced where data could leave: every model, vector-store and sandbox client accepts only a
+    loopback address (adapters, ``OpenAICompatibleBackend``, ``QdrantStore``, ``OpenShellConfig``),
+    and the model containers have no outbound route and no outside DNS."""
 
     port: Annotated[int, Field(ge=1024, le=65535)] = 8765
     """Loopback port for the gateway. The bind address is not configurable in this phase."""
@@ -162,6 +166,15 @@ class Settings(BaseSettings):
         keys = self.issuer_keys_url
         if keys is not None and (keys.host != "127.0.0.1" or keys.scheme != "http"):
             raise ValueError("issuer_keys_url must be a loopback http address")
+        return self
+
+    @model_validator(mode="after")
+    def _strict_local_only(self) -> Self:
+        if not self.strict_local:
+            raise ValueError(
+                "refusing to start: PEL_STRICT_LOCAL=false is not supported; this release has no "
+                "external model or network fallback"
+            )
         return self
 
     @model_validator(mode="after")
