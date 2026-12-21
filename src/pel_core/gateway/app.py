@@ -81,15 +81,21 @@ from pel_core.registry import CapabilityRegistry
 from pel_core.registry.agents import agent_capabilities
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
-from pel_core.registry.documents import DOCUMENT_CAPABILITIES
+from pel_core.registry.documents import (
+    ANSWER_RESULT,
+    DOCUMENT_CAPABILITIES,
+    INDEX_RESULT,
+    SEARCH_RESULT,
+)
 from pel_core.registry.jobs import (
     IMAGE_GENERATION_CAPABILITIES,
     INFERENCE_CAPABILITIES,
     JOB_CAPABILITIES,
     PLANNER_CAPABILITIES,
     VISION_CAPABILITIES,
+    job_result_capability,
 )
-from pel_core.registry.workflows import workflow_capabilities
+from pel_core.registry.workflows import workflow_capabilities, workflow_result_schema
 from pel_core.resources import ResourceLedger
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
@@ -532,6 +538,16 @@ def build_real_gateway(
         if profiles:
             capabilities = (*capabilities, *agent_capabilities(profiles))
             agent_tools = AgentTools(job_tools, profiles)
+    # get_job_result declares every result shape enabled here (R20).
+    extra_results: list[dict[str, Any]] = []
+    if documents is not None:
+        extra_results += [INDEX_RESULT, SEARCH_RESULT, ANSWER_RESULT]
+    if templates:
+        extra_results.append(workflow_result_schema(templates))
+    capabilities = tuple(
+        job_result_capability(*extra_results) if c.name == "get_job_result" else c
+        for c in capabilities
+    )
     service = GatewayService(
         registry=CapabilityRegistry(capabilities),
         policy=engine,

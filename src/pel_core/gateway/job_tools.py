@@ -20,6 +20,13 @@ from pel_core.errors import PelError
 from pel_core.guard import parse_arguments
 from pel_core.jobs import Job, JobConflict, JobState, PostgresJobStore
 from pel_core.jobs.store import JobRefused
+from pel_core.registry.jobs import (
+    ASK_INTENTS,
+    ASK_MAX_LISTED,
+    ASK_MAX_RELEASES,
+    ASK_MAX_STEPS,
+    ASK_OUTCOMES,
+)
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 
 MOCK_CAPABILITY = "mock_long_task"
@@ -260,21 +267,29 @@ def _public_ask(result: dict[str, Any]) -> Payload:
         }
 
     answer = result.get("answer")
+    intent = result.get("intent")
+    pcad = result.get("pcad") or {}
+    chosen = str(pcad.get("chosen", "planned"))
+    # Every list and string is capped here to the declared schema (R06); the gateway's egress
+    # check then validates the whole result again before it leaves.
     return {
-        "intent": None if result.get("intent") is None else str(result["intent"]),
-        "rejection": None if result.get("rejection") is None else str(result["rejection"]),
+        "intent": str(intent) if intent in ASK_INTENTS else None,
+        "rejection": None if result.get("rejection") is None else str(result["rejection"])[:64],
         "answer": None if answer is None else str(answer)[:600],
         "grounded": bool(result.get("grounded", False)),
         "steps": [
-            {"capability": str(s["capability"]), "outcome": str(s["outcome"])}
-            for s in result.get("steps", [])
+            {
+                "capability": str(s["capability"])[:64],
+                "outcome": str(s["outcome"]) if s["outcome"] in ASK_OUTCOMES else "INTERNAL_ERROR",
+            }
+            for s in result.get("steps", [])[:ASK_MAX_STEPS]
         ],
-        "releases": [release(r) for r in result.get("releases", [])],
-        "capabilities": [str(c) for c in result.get("capabilities", [])],
+        "releases": [release(r) for r in result.get("releases", [])[:ASK_MAX_RELEASES]],
+        "capabilities": [str(c)[:64] for c in result.get("capabilities", [])[:ASK_MAX_LISTED]],
         "pcad": {
-            "candidates": int((result.get("pcad") or {}).get("candidates", 1)),
-            "feasible": int((result.get("pcad") or {}).get("feasible", 0)),
-            "chosen": str((result.get("pcad") or {}).get("chosen", "planned")),
+            "candidates": max(int(pcad.get("candidates", 1)), 1),
+            "feasible": max(int(pcad.get("feasible", 0)), 0),
+            "chosen": chosen if chosen in {"planned", "predicate"} else "planned",
         },
     }
 

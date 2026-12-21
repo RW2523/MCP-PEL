@@ -196,6 +196,13 @@ IMAGE_GENERATION_CAPABILITIES = (GENERATE_IMAGE,)
 _OUTCOMES = [
     "succeeded", "POLICY_DENIED", "RELEASE_DENIED", "INVALID_SCHEMA", "TIMEOUT", "INTERNAL_ERROR",
 ]  # fmt: skip
+ASK_OUTCOMES = frozenset(_OUTCOMES)
+ASK_INTENTS = frozenset(
+    {"private_aggregate", "capability_question", "out_of_scope", "not_permitted"}
+)
+ASK_MAX_STEPS = 12
+ASK_MAX_RELEASES = 12
+ASK_MAX_LISTED = 64
 ASK_RESULT = _closed(
     {
         "intent": {
@@ -213,7 +220,7 @@ ASK_RESULT = _closed(
         "grounded": {"type": "boolean"},
         "steps": {
             "type": "array",
-            "maxItems": 12,
+            "maxItems": ASK_MAX_STEPS,
             "items": _closed(
                 {
                     "capability": {"type": "string", "maxLength": 64},
@@ -224,7 +231,7 @@ ASK_RESULT = _closed(
         },
         "releases": {
             "type": "array",
-            "maxItems": 12,
+            "maxItems": ASK_MAX_RELEASES,
             "items": {"oneOf": [COMPUTE_PRIVATELY.output_schema, COMPARE_PRIVATELY.output_schema]},
         },
         "pcad": _closed(
@@ -237,7 +244,7 @@ ASK_RESULT = _closed(
         ),
         "capabilities": {
             "type": "array",
-            "maxItems": 64,
+            "maxItems": ASK_MAX_LISTED,
             "items": {"type": "string", "maxLength": 64},
         },
     },
@@ -311,31 +318,42 @@ AGENT_RESULT: dict[str, Any] = _closed(
 )
 
 
-GET_JOB_RESULT = CapabilityDefinition(
-    name="get_job_result",
-    version="0.1.0",
-    description="The result of one of your finished jobs.",
-    input_schema=_JOB_REF,
-    output_schema=_closed(
-        {
-            "job_id": JOB_ID_SCHEMA,
-            "state": {"type": "string", "enum": [JobState.SUCCEEDED.value]},
-            "result": {
-                "oneOf": [
-                    _MOCK_RESULT,
-                    TEXT_RESULT,
-                    ASK_RESULT,
-                    IMAGE_RESULT,
-                    GENERATED_IMAGE_RESULT,
-                    AGENT_RESULT,
-                ]
+def job_result_capability(*extra_results: dict[str, Any]) -> CapabilityDefinition:
+    """``get_job_result``, declaring every result shape this gateway can return.
+
+    Document and workflow results depend on what is enabled at start-up (the workflow shape lists
+    the loaded templates' outputs), so the gateway passes them in; the fixed shapes are always
+    listed. The gateway validates every result against this schema before it leaves (R06, R20).
+    """
+    return CapabilityDefinition(
+        name="get_job_result",
+        version="0.2.0",
+        description="The result of one of your finished jobs.",
+        input_schema=_JOB_REF,
+        output_schema=_closed(
+            {
+                "job_id": JOB_ID_SCHEMA,
+                "state": {"type": "string", "enum": [JobState.SUCCEEDED.value]},
+                "result": {
+                    "oneOf": [
+                        _MOCK_RESULT,
+                        TEXT_RESULT,
+                        ASK_RESULT,
+                        IMAGE_RESULT,
+                        GENERATED_IMAGE_RESULT,
+                        AGENT_RESULT,
+                        *extra_results,
+                    ]
+                },
             },
-        },
-        ["job_id", "state", "result"],
-    ),
-    side_effect=SideEffectClass.NONE,
-    release_formats=frozenset({ReleaseFormat.SUMMARY}),
-)
+            ["job_id", "state", "result"],
+        ),
+        side_effect=SideEffectClass.NONE,
+        release_formats=frozenset({ReleaseFormat.SUMMARY}),
+    )
+
+
+GET_JOB_RESULT = job_result_capability()
 
 
 JOB_CAPABILITIES = (SUBMIT_MOCK_TASK, GET_JOB_STATUS, CANCEL_JOB, GET_JOB_RESULT)

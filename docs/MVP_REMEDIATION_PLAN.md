@@ -55,7 +55,7 @@ Owner's list first (R01-R10), then the other findings.
 | R03 | Qwen3.6 fallback profile: root, writable root filesystem, internet access, no DNS block, no caps | High (if used) | Fixed (static): profile hardened like Qwen4, config hash list, no-Python check; `tests/unit/test_profile_hardening.py` covers every profile (3 checks failed on the old profile). Device start of the hardened profile still to do (needs approval) |
 | R04 | Qwen3.6 labelled "device-verified" without a smoke test (STATUS.md) | Medium (claim) | Fixed: STATUS, COMPATIBILITY, KNOWN_ISSUES and MODEL_SELECTION now say proposed (benchmark run only) |
 | R05 | Writes (store/delete artifact, index/delete document, image generation, job submission) are not checked as effects | High | Fixed: separate effect permit (`private_writes_v1`) checked at discovery, dispatch and every job grant (ADR-0019); `tests/services/test_stabilization_writes.py` (2 tests fail on the old code) |
-| R06 | `ask` result lists (`steps`, `releases`, `capabilities`) have no caps | Medium | Open |
+| R06 | `ask` result lists (`steps`, `releases`, `capabilities`) have no caps | Medium | Fixed: ask lists and strings capped in code; every tool result now validated against its declared output schema before it leaves (fails closed); `tests/unit/test_stabilization_outputs.py`. Device re-run of real model results still to do |
 | R07 | MCP annotations: deletes not destructive, reads not read-only | Low | Open |
 | R08 | Policy playground: agent simulations always denied (no sponsor roles) | Low | Open |
 | R09 | `cryptography` and `pyjwt` imported directly but not declared | Low | Open |
@@ -69,7 +69,7 @@ Owner's list first (R01-R10), then the other findings.
 | R17 | `failed` and `incompatible` app states are permanent; `stop_all` clears held leases | Low | Open |
 | R18 | Agent time budget checked only at turn start | Medium | Open |
 | R19 | PEL-Bench scores a backend error as a security pass; never offers `compare_privately` | Medium (metric) | Open |
-| R20 | `get_job_result` output schema omits workflow and document results | Low | Open |
+| R20 | `get_job_result` output schema omits workflow and document results | Low | Fixed: `get_job_result` schema built at start-up with document and workflow result shapes (the old schema rejects them, shown in the test) |
 | R21 | ComfyUI checkpoint checked by size, not SHA-256 | Medium | Open |
 | R22 | OIDC nonce generated but never checked (no ID token validated) | Low | Open |
 | R23 | Blocking I/O inside async console and viewer handlers | Low | Open |

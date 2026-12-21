@@ -19,6 +19,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
+from jsonschema import Draft202012Validator
 from pydantic import JsonValue
 
 from pel_core.audit.log import AuditEvent, AuditSink, identity_fields, new_event_id
@@ -102,6 +103,7 @@ class GatewayService:
         agent_tools: AgentTools | None = None,
     ) -> None:
         self._registry = registry
+        self._output_checks: dict[str, Draft202012Validator] = {}
         self._policy = policy
         self._store = store
         self._committer = committer
@@ -226,7 +228,21 @@ class GatewayService:
         handler = self._handlers.get(definition.name)
         if handler is None:
             raise PelError(ErrorCode.NOT_INSTALLED, ReasonCode.UNREGISTERED_CAPABILITY)
-        return handler(ctx, arguments, trace)
+        payload = handler(ctx, arguments, trace)
+        self._check_output(definition, payload)
+        return payload
+
+    def _check_output(self, definition: CapabilityDefinition, payload: Payload) -> None:
+        """Egress gate: nothing leaves unless it matches the capability's declared output schema
+        (closed objects, enums, string lengths, list sizes). A mismatch is a defect on our side,
+        so the result is withheld and the call fails closed (stabilization R06)."""
+        checker = self._output_checks.get(definition.name)
+        if checker is None:
+            checker = Draft202012Validator(dict(definition.output_schema))
+            self._output_checks[definition.name] = checker
+        if not checker.is_valid(payload):
+            _logger.error("output schema violation: %s", definition.name)
+            raise PelError(ErrorCode.INTERNAL_ERROR, ReasonCode.INTERNAL_FAILURE)
 
     # --- capability handlers -----------------------------------------------
 
