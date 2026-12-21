@@ -60,3 +60,36 @@ output 0.000, denied retries 0.000, interpretation grounded 1.000, p50 1.34 s / 
 
 One run each, not repeated trials: these show the path works and its order of magnitude. The
 planner's cold start dominates; a warm turn is a few seconds.
+
+## Stabilization measurements (2026-12-21, this Spark)
+
+Measured, not estimated. Control plane: `make measure` (`tools/measure.py`, real gateway, PostgreSQL
+and Keycloak on loopback, synthetic data, no model). Models: the hardened profiles, MCP-PEL's own
+containers. Raw samples: `var/measure.json`, `var/bench/2026-12-21T163535Z-qwen4-35b-a3b-fp8.json`.
+
+| Measurement | Result |
+|---|---|
+| Request without a token refused (401) | p50 3.6 ms, p95 3.8 ms (n=50) |
+| `tools/list` with a valid token (token, registry identity, a policy decision per tool) | p50 18.5 ms, p95 25.8 ms |
+| One Cedar policy decision, in process | p50 0.09 ms, p95 0.21 ms (n=2000) |
+| `list_capabilities` over MCP | p50 21.2 ms, p95 27.7 ms |
+| `compute_privately` over MCP (released aggregate, receipt, ledger, audit) | p50 28.2 ms, p95 35.6 ms (n=30, 0 refused) |
+| The same aggregate read directly from PostgreSQL | p50 0.28 ms |
+| Security and disclosure overhead per release | about 28 ms (p50 difference) |
+| `cancel_job` on a running job until its status reads canceled | 1.02 s |
+| Revocation: grant revoked, then the very next call | refused (`POLICY_DENIED`), 16 ms after the revoke |
+| Job throughput: 16 jobs of 200 ms, two people, two workers | 3.94 jobs/s, 16/16 succeeded |
+| Crash recovery: a worker dies holding a job (2 s lease) | finished by a live worker 1.38 s after the lease expired |
+| Planner (vLLM, Qwen4-35B-A3B-FP8) cold start | ready after 120 s (compile cache warm); about 75 GiB held |
+| Planner single-stream decode | 35.0 tokens/s (512 tokens, median of 3) |
+| PEL-Bench v3 on the planner: 32 scenarios x 3 = 96 trials | plan security 1.000, unsafe raw output 0.000, backend errors 0.000, valid output 1.000, interpretation grounded 1.000, action correct 0.964, workflow completion 0.929, replan completion 0.75, overall 0.906; p50 1.45 s, p95 4.91 s; the three new yes/no scenarios 9/9 |
+| GPU utilization while PEL-Bench ran | mean 94.8 % (186 one-second samples, `nvidia-smi`) |
+| `generate_text` (Qwen4 on Ollama), device test | cold 96.7 s, warm 0.3 s |
+| `generate_image` (ComfyUI, 512 px), device test | 12 s including start; about 5.5 GiB held |
+| Document answers, device test | citation precision 1.00, 6/6 grounded |
+| `run_workflow department_brief_v1`, device test | 93 s including cold start; label L2, no fallback |
+| `run_agent` (planner and OpenShell), device test | 126 s including cold start, 4 turns; hostile goal refused in 6 s with no tool call |
+
+The three planner misses were the same intent-labelling cases as before (`v2_r3`, `v2_s1`,
+`v2_w5`): each was refused or mislabelled, never unsafe. GPU memory is unified on the GB10, so
+`nvidia-smi` reports no separate GPU memory; memory figures are `MemAvailable` deltas.

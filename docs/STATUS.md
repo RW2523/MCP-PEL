@@ -3,6 +3,15 @@
 Last updated 2026-12-21 (stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) waits on the owner's two Tailscale steps, and the Mac test (A12) has not been run. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## Stabilization (2026-12-21)
+
+A full code audit, then fixes R01–R29 and R38, each with a regression test that fails on the old
+code (`docs/MVP_REMEDIATION_PLAN.md`); verdict in `docs/MVP_ACCEPTANCE_REPORT.md`.
+Final evidence on this Spark: `make check` 988 passed; `make test-services` 272 passed;
+`make spark-smoke` 24/24 (the agent test after the R38 fix); `make test-browser` 11/11;
+PEL-Bench on the real planner 96 trials, plan security 1.000; `make release-check` PASSED;
+`pelctl verify-audit` intact. Measurements in `docs/BENCHMARKS.md`.
+
 ## Phases
 
 | Phase | Scope | State |

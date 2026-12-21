@@ -142,6 +142,13 @@ Waiting on the owner:
 2. a choice of dependency vulnerability scan (it needs a download or an outside query);
 3. an independent security review before any sensitive use.
 
+Stabilization (2026-12-21) is done as far as it can go without the owner: see
+`docs/MVP_ACCEPTANCE_REPORT.md`. Also waiting on the owner: the yes/no cap scope (R36), who may
+issue grants (R31), encryption at rest on the Spark (R37), a device run of the hardened Qwen3.6
+profile, and whether to publish.
+
+Next unfinished task: the Mac test (A12) once the Tailscale steps are done. Extended product
+requirements stay on the roadmap until the owner approves the acceptance report.
+
 Optional later work, each needing the owner's decision: training and quantization, txt2kg,
-NVFP4 (step C), hardening the Qwen3.6 fallback profile, OpenShell above 0.1.12 once its Docker
-driver ships, and declaring every result shape in `get_job_result`.
+NVFP4 (step C), and OpenShell above 0.1.12 once its Docker driver ships.

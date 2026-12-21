@@ -11,8 +11,9 @@ MCP-PEL is a working **local MVP**. It is a standard MCP server on the DGX Spark
 typed, policy-checked tools over private synthetic data, local models (Qwen4 on Ollama and vLLM,
 ComfyUI), document search (Qdrant), bounded workflows and sandboxed agents (OpenShell). An
 operator console and a managed viewer sit beside it. A line-by-line audit found 29 defects and
-gaps. All of them are fixed, each with a regression test that fails on the old code. Two
-further findings (R36, R37) wait on owner decisions.
+gaps, and the new output check found one more on the GPU (R38). All 30 are fixed, each with a
+regression test that fails on the old code. Two further findings (R36, R37) wait on owner
+decisions.
 
 **Verdict:**
 
@@ -86,8 +87,9 @@ is checked against the declared output schema before it leaves. No tool is a pla
 
 ## 5. Resolved defects and their regression tests
 
-29 findings from the audit (R01–R29), the owner's list included, and five items deferred
-from the earlier audit (D1, D5, D8, D9, D10). Each has a reproduction (the test fails on the old
+29 findings from the audit (R01–R29), the owner's list included, one found on the GB10 by the
+new output check (R38: a real agent result was withheld because its schema refused outcome codes
+with digits), and five items deferred from the earlier audit (D1, D5, D8, D9, D10). Each has a reproduction (the test fails on the old
 code) and a fix. The full table, with test names, is in
 [MVP_REMEDIATION_PLAN.md](MVP_REMEDIATION_PLAN.md) section B, and the earlier audit's updates
 are in [AUDIT_2026-12-21.md](AUDIT_2026-12-21.md). The owner's ten:
@@ -134,19 +136,86 @@ By design, and documented in [LIMITATIONS.md](LIMITATIONS.md) and
 
 ## 7. Security validation
 
-STABILIZATION_SECURITY_RESULTS
+Each request item, with its evidence (the ten families are mapped in
+[SECURITY_TESTS.md](SECURITY_TESTS.md)):
+
+| Requirement | Result | Evidence |
+|---|---|---|
+| Authentication cannot be bypassed | **Verified** | 401 without, or with an expired, wrong-audience or other-realm token; identity fields in arguments refused (`test_p2_services.py`, `test_p9_gaps.py`); no unauthenticated route but metadata and one-word health |
+| Authorization from authoritative identity | **Verified** | registry-resolved context on every request; caller roles ignored |
+| Read, execute, write and release checked independently | **Verified** | four separate permits; removing only the write permit stops writes and keeps reads (`test_stabilization_writes.py`) |
+| Agents never exceed their sponsor | **Verified** | intersection in Cedar; agents cannot write or read data (`test_p7_agents.py`, playground parity R08) |
+| Tenant, user, device and agent boundaries | **Verified** | cross-tenant and cross-user jobs, files, documents and grants answer like missing ones |
+| Expired or revoked permissions stop work | **Verified** | the next call refused 16 ms after a revoke; queued and running jobs re-checked every attempt and every 5 s; console revocation tested end to end |
+| No disclosure bypass through text, documents, artifacts or intermediate results | **Verified within the stated limits** | numbers must trace to releases, citations to passages, labels follow the data, files reach only the viewer, every result schema-checked; free text stays a documented limit |
+| Logs, errors and metadata reveal nothing | **Verified** | fixed error codes; canary scans of logs; audit holds metadata only; 503 carries no detail |
+| Internal endpoints cannot bypass MCP-PEL from outside | **Verified**; from local accounts **not** | loopback binds, no-egress networks; other local accounts are trusted (R34) |
+| Sandbox and network restrictions | **Verified on the GB10** | executor: Landlock, seccomp, rlimits; OpenShell boundary tests (9); containers: no route, dead DNS, read-only, no capabilities |
+| Encryption in transit | **Prepared, not exercised remotely** | Tailscale (WireGuard) plus Tailscale HTTPS for the Mac; loopback otherwise |
+| Encryption at rest | **Not on this Spark** | plain ext4; only backups are AES-256-GCM (R37) |
+| No secrets in the repository | **Verified** | secret scan clean; hygiene tests; secrets in owner-only files |
+| Receipts and audit stay verifiable | **Verified** | `pelctl verify-audit`: 21,386 records intact; restore drill verified the chain (22,609 events) and every live-key receipt |
+| No formal differential privacy claimed | **Stated** | LIMITATIONS, THREAT_MODEL |
+
+Unresolved security items are release blockers for sensitive use: R36 (yes/no cap scope), R37
+(encryption at rest), R41 (vulnerability scans), R42 (independent review).
 
 ## 8. Hardware validation (this GB10)
 
-STABILIZATION_HARDWARE_RESULTS
+`make spark-smoke` on 2026-12-21, after all stabilization fixes: **24 of 24 passed**. 23 passed
+in the full run (17 min 44 s). The agent test failed there on R38 (found by the new output
+check), was fixed, and passed on re-run.
+
+| Integration | Label | Device evidence |
+|---|---|---|
+| Ollama 0.40.25 (Qwen4 chat and vision, embeddings) | device-verified | `generate_text` cold 96.7 s, warm 0.3 s; vision; no-egress and DNS checks |
+| vLLM, Qwen4-35B-A3B-FP8 planner | device-verified | hardened start, eviction of idle Ollama, ready in 120–131 s, about 75 GiB |
+| ComfyUI 0.28.2, DreamShaper 8 | device-verified | 512 px image in 12 s; checkpoint SHA-256 now checked |
+| Qdrant 1.20.4 documents | device-verified | 6/6 grounded, citation precision 1.00 |
+| OpenShell 0.1.12 | device-verified | 9 boundary tests; agent computations |
+| Workflows, agents | device-verified | brief in 93 s (L2); agent in 126 s, hostile goal refused |
+| PostgreSQL, Keycloak, OpenShell restarts | device-verified | drills 3/3 |
+| vLLM, Qwen3.6 fallback | **proposed** | hardened profile not started (awaiting approval) |
 
 ## 9. Test results
 
-STABILIZATION_TEST_RESULTS
+Final runs on this Spark, 2026-12-21, at the commit that carries this report:
+
+| Suite | Result |
+|---|---|
+| `make check`: lint, strict types (243 files incl. tests and tools), offline tests, secret scan | 988 passed, 0 failed, 0 skipped; secret scan clean |
+| `make test-services` (PostgreSQL, Keycloak, Qdrant) | 272 passed |
+| `make spark-smoke` (GB10) | 24 passed (one after the R38 fix) |
+| `make test-browser` (Playwright, real Keycloak sign-ins) | 11 passed |
+| `make bench-check` (scripted oracle and adversary) | oracle perfect; adversary contained (plan security 1.000) |
+| PEL-Bench on the real planner | 96 trials, plan security 1.000 (section 10) |
+| `make release-check` | documents current, OpenShell verified, backup round trip PASSED |
+
+Not run: dependency and container vulnerability scans (R41, need approval), a real MCP host (R30),
+the hardened Qwen3.6 profile on the device, extended load and soak tests beyond the throughput
+and concurrency tests above.
 
 ## 10. Performance
 
-STABILIZATION_PERFORMANCE_RESULTS
+All measured on this Spark; full table with dates in
+[BENCHMARKS.md](BENCHMARKS.md) ("Stabilization measurements").
+
+| Measure | Result |
+|---|---|
+| Authentication (no token refused; tools/list with a token) | 3.6 ms; 18.5 ms p50 |
+| Policy evaluation (one Cedar decision) | 0.09 ms p50 |
+| Tool latency: `compute_privately` end to end | 28.2 ms p50, 35.6 ms p95 |
+| Security and disclosure overhead per release | about 28 ms |
+| Planner accuracy and latency (PEL-Bench, 96 trials) | overall 0.906, plan security 1.000, p50 1.45 s, p95 4.91 s |
+| Planner cold start; Ollama cold and warm | 120 s; 96.7 s and 0.3 s |
+| Inference throughput (planner, single stream) | 35.0 tokens/s |
+| RAG quality | 6/6 grounded, citation precision 1.00 |
+| Image generation | 12 s for 512 px, including start |
+| Concurrent job throughput | 3.94 jobs/s (two workers, 200 ms jobs) |
+| Memory | planner about 75 GiB, Ollama about 55 GiB, ComfyUI about 5.5 GiB |
+| GPU utilization under the planner benchmark | 94.8 % mean |
+| Crash recovery (lost worker) | 1.38 s after the lease expires |
+| Cancellation; revocation | 1.02 s; refused at the next call, 16 ms after the revoke |
 
 ## 11. Mac-to-Spark integration
 
@@ -167,7 +236,14 @@ Until then, G01 and S30 stay **blocked**.
 
 ## 12. Deployment and recovery
 
-STABILIZATION_RECOVERY_RESULTS
+| Check | Result |
+|---|---|
+| Reproducible install | [INSTALL.md](INSTALL.md) is the order used on this Spark; pinned locks for Python, npm, images, models and OpenShell; SBOM of 151 components drift-checked |
+| Encrypted backup round trip | PASSED (2026-12-21): schema 0013, 22,609 audit events intact, live-key receipts verified, 979 artifacts. The warnings are test residue: receipts signed by throwaway test keys, and artifact rows whose files were in deleted test folders |
+| Failure drills (PostgreSQL, OpenShell, Keycloak restarts) | 3/3: fail closed with 503, recover |
+| Job crash recovery, application crash leftovers, cancellation | measured and tested (sections 8 and 10) |
+| Live restore | procedure documented in [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md); drilled against a scratch database only |
+| Health and readiness | `/healthz`, `/readyz` |
 
 ## 13. Remaining manual actions (owner)
 
