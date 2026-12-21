@@ -147,3 +147,13 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   (for example a cohort size); the released values with receipts are still returned.
 - **The first `ask` after a quiet period waits for the planner's cold start** (about 70–160 s);
   the call returns a job id after 20 s.
+
+## Artifacts and vision (P5.1–P5.2, 2026-12-21)
+
+- **Captions can quote text written inside an image** (by design: describing it is the task). An
+  MCP host's own LLM should treat captions as data. MCP-PEL never acts on a caption.
+- **Uploads are PNG and UTF-8 text only**; JPEG and PDF need their own checks first.
+- **The HTTP body cap is now 6 MiB** to allow one upload; every capability still bounds its own
+  arguments (2 KiB by default, about 4.4 MiB of raw bytes for `store_artifact`).
+- **PNG pixel data is not decoded by MCP-PEL** (no image library); Ollama decodes it inside its own
+  container, which has no internet route.

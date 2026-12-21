@@ -159,3 +159,10 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - A bypass that keeps the handler's internal checks hides from tests that look only at results;
   assert on the side records the bypassed layer writes (here: the denial audit).
 - Give probe prompts real instructions; a vague label ("aggregate") is a test bug, not a model bug.
+
+## P5.1–P5.2 (2026-12-21)
+
+- PNG metadata can be removed without an image library by rebuilding the file from an allowlist
+  of display chunks; check every CRC and refuse animation chunks.
+- To test text inside images without dependencies, a 5×7 bitmap font scaled ×6 is legible to
+  Qwen4 vision.

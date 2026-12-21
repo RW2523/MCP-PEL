@@ -70,10 +70,20 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 An end-to-end read of the whole codebase found 17 defects, all fixed with regression tests, and
 11 findings deferred with reasons (`docs/AUDIT_2026-12-21.md`).
 
+## P5 slices
+
+| Slice | State |
+|---|---|
+| P5.1 Managed private artifacts: `store_artifact` (PNG and UTF-8 text; PNG structure, checksums, limits, no animation, all metadata stripped; text without hidden control characters), `list_artifacts`, `delete_artifact`; handles and metadata only, never bytes; owner-scoped; periodic sweep | **done, mock-tested** (real PostgreSQL, Keycloak and store) |
+| P5.2 `analyze_image`: Qwen4 vision through MCP-PEL's Ollama over the owner's PNG artifacts; labels L3+ refused; closed output (caption, objects, visible-text flag); output validated | **done, device-verified** (red image described; written instructions described as text, nothing else ran) |
+| P5.3 Document search with citations (local embeddings + Qdrant, tenant filter and service-side ACL) | needs the Qdrant image (approval gate) |
+| P5.4 ComfyUI template (private image generation) | needs ComfyUI and its models (approval gate) |
+| Artifact read API for the managed viewer | P8 (with the viewer) |
+
 ## Next unfinished task
 
-P5 (blueprint): managed private artifacts, a local VLM over uploaded images (Qwen4 vision through
-MCP-PEL's Ollama is already device-verified), local RAG over synthetic documents (embeddings with
-`nomic-embed-text`, already device-verified), and an approved ComfyUI template (needs an image
-download: ask the owner first). Read the blueprint's P5 sections before planning. P2.8 still waits
-on the owner's two Tailscale steps.
+P5.3 and P5.4 need the owner's approval for downloads (Qdrant image; ComfyUI image and an image
+model). Once approved: P5.3 indexes synthetic text artifacts with `nomic-embed-text` into Qdrant
+with a tenant filter and a server-side ACL, and `search_documents` returns approved excerpts with
+citations; P5.4 adds one reviewed ComfyUI workflow template whose output is a private artifact.
+P2.8 still waits on the owner's two Tailscale steps.

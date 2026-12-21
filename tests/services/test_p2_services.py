@@ -312,6 +312,9 @@ def test_real_mode_end_to_end(
         "get_job_status",
         "cancel_job",
         "get_job_result",
+        "store_artifact",
+        "list_artifacts",
+        "delete_artifact",
     ]
 
     result = live_real.call(analyst, "compute_privately", args())

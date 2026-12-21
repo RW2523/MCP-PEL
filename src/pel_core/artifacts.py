@@ -167,6 +167,35 @@ class ArtifactStore:
         )
         return record, row["storage_name"]
 
+    def list_for_owner(self, owner: TrustedContext, limit: int = 100) -> list[ArtifactRecord]:
+        """The owner's live artifacts, newest first. Metadata only."""
+        statement = (
+            select(artifacts)
+            .where(
+                artifacts.c.tenant_id == owner.tenant_id,
+                artifacts.c.user_id == owner.user_id,
+                artifacts.c.agent_id.is_not_distinct_from(owner.agent_id),
+                artifacts.c.deleted_at.is_(None),
+                artifacts.c.expires_at > self._clock(),
+            )
+            .order_by(artifacts.c.created_at.desc())
+            .limit(limit)
+        )
+        with self._engine.connect() as db:
+            rows = db.execute(statement).mappings().all()
+        return [
+            ArtifactRecord(
+                id=row["id"],
+                media_type=row["media_type"],
+                size_bytes=row["size_bytes"],
+                sha256=row["sha256"],
+                label=row["label"],
+                created_at=row["created_at"],
+                expires_at=row["expires_at"],
+            )
+            for row in rows
+        ]
+
     def describe(self, owner: TrustedContext, artifact_id: str) -> ArtifactRecord | None:
         found = self._owned(owner, artifact_id)
         return None if found is None else found[0]

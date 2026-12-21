@@ -33,10 +33,12 @@ from pel_core.adapters import ApplicationAdapter, LifecycleManager
 from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.adapters.state_store import PostgresAppStateStore
 from pel_core.adapters.vllm import VllmAdapter
+from pel_core.artifacts import ArtifactStore
 from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.clock import Clock, utc_now
 from pel_core.db.engine import make_engine
+from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
 from pel_core.gateway.service import GatewayService
@@ -49,15 +51,18 @@ from pel_core.identity.transport import RegistryTokenVerifier
 from pel_core.jobs import GrantIssuer, GrantVerifier, PostgresJobStore, Worker, mock_long_task
 from pel_core.jobs.ask import ASK, PLANNER_APP, Ask
 from pel_core.jobs.inference import GENERATE_TEXT, TEXT_APP, GenerateText
+from pel_core.jobs.vision import ANALYZE_IMAGE, AnalyzeImage
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
+from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES
 from pel_core.registry.jobs import (
     INFERENCE_CAPABILITIES,
     JOB_CAPABILITIES,
     PLANNER_CAPABILITIES,
+    VISION_CAPABILITIES,
 )
 from pel_core.resources import ResourceLedger
 from pel_core.runtime.aggregate import SyntheticFinanceStore
@@ -72,7 +77,9 @@ LOOPBACK_HOST = "127.0.0.1"
 """The gateway binds to loopback only until the tailnet bind is approved (ADR-0003)."""
 
 MCP_PATH = "/mcp"
-MAX_REQUEST_BODY_BYTES = 128 * 1024
+MAX_REQUEST_BODY_BYTES = 6 * 1024 * 1024
+"""Large enough for one artifact upload (about 4.4 MiB); every capability bounds its own
+arguments much lower (2 KiB by default)."""
 
 _logger = logging.getLogger("pel.gateway")
 
@@ -184,6 +191,7 @@ class RealGateway:
     """Owner-only parent of per-job sandbox work directories (P3.7)."""
     lifecycle: LifecycleManager | None = None
     app_state: PostgresAppStateStore | None = None
+    artifacts: ArtifactStore | None = None
     """Applications behind adapter-backed capabilities (P4.2); None when inference is off."""
     housekeeping_seconds: float = 30.0
     job_retention: timedelta = timedelta(hours=24)
@@ -196,6 +204,8 @@ class RealGateway:
         handlers: dict[str, Any] = {}
         if self.lifecycle.has(TEXT_APP):
             handlers[GENERATE_TEXT] = GenerateText(self.lifecycle)
+            if self.artifacts is not None:
+                handlers[ANALYZE_IMAGE] = AnalyzeImage(self.lifecycle, self.artifacts, self.owners)
         if self.lifecycle.has(PLANNER_APP):
             handlers[ASK] = Ask(self.service, self.owners, self.lifecycle)
         return handlers
@@ -229,6 +239,8 @@ class RealGateway:
                 return
             last_housekeeping[0] = now
             self.jobs.purge_payloads(self.job_retention)
+            if self.artifacts is not None:
+                self.artifacts.sweep()  # expired, orphaned and interrupted artifacts
             if self.lifecycle is not None:
                 self.lifecycle.reap_idle()
                 self.lifecycle.renew_reservations()
@@ -319,7 +331,12 @@ def build_real_gateway(
     job_store = PostgresJobStore(app_engine, clock)
     lifecycle = None
     app_state = None
-    capabilities: tuple[CapabilityDefinition, ...] = (*BUILTIN_CAPABILITIES, *JOB_CAPABILITIES)
+    capabilities: tuple[CapabilityDefinition, ...] = (
+        *BUILTIN_CAPABILITIES,
+        *JOB_CAPABILITIES,
+        *ARTIFACT_CAPABILITIES,
+    )
+    artifact_store = ArtifactStore(app_engine, settings.artifact_dir, clock)
     if settings.enable_local_inference or adapters is not None:
         app_state = PostgresAppStateStore(app_engine, clock)
         apps: dict[str, ApplicationAdapter] = (
@@ -349,7 +366,7 @@ def build_real_gateway(
         if recovered:
             _logger.warning("stopped applications left running: %s", ", ".join(recovered))
         if TEXT_APP in apps:
-            capabilities = (*capabilities, *INFERENCE_CAPABILITIES)
+            capabilities = (*capabilities, *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES)
         if PLANNER_APP in apps:
             capabilities = (*capabilities, *PLANNER_CAPABILITIES)
     service = GatewayService(
@@ -361,7 +378,8 @@ def build_real_gateway(
         audit=PostgresAuditLog(app_engine),
         clock=clock,
         policy_hash=policies.hash,
-        job_tools=JobTools(job_store),
+        job_tools=JobTools(job_store, artifacts=artifact_store),
+        artifact_tools=ArtifactTools(artifact_store),
     )
     auth = AuthSettings(
         issuer_url=AnyHttpUrl(issuer),
@@ -383,5 +401,6 @@ def build_real_gateway(
         clock=clock,
         lifecycle=lifecycle,
         app_state=app_state,
+        artifacts=artifact_store,
         job_retention=timedelta(hours=settings.job_payload_retention_hours),
     )

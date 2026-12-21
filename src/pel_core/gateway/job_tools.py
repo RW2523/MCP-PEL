@@ -11,10 +11,11 @@ import re
 import time
 from collections.abc import Callable
 from datetime import timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, JsonValue
 
+from pel_core.artifacts import ArtifactStore
 from pel_core.errors import PelError
 from pel_core.guard import parse_arguments
 from pel_core.jobs import Job, JobConflict, JobState, PostgresJobStore
@@ -23,7 +24,9 @@ from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 MOCK_CAPABILITY = "mock_long_task"
 TEXT_CAPABILITY = "generate_text"
 ASK_CAPABILITY = "ask"
+IMAGE_CAPABILITY = "analyze_image"
 JOB_POLICY_NAMES = {
+    IMAGE_CAPABILITY: "analyze_image",
     MOCK_CAPABILITY: "submit_mock_task",
     TEXT_CAPABILITY: "generate_text",
     ASK_CAPABILITY: "ask",
@@ -70,6 +73,12 @@ ASK_ARGUMENT_BYTES = 16_000
 """2,000 characters escaped at up to 6 bytes each, plus the other fields."""
 
 
+class AnalyzeImageRequest(Contract):
+    artifact_id: Annotated[str, Field(pattern=r"^art-[0-9a-f]{32}$")]
+    task: Literal["describe", "list_objects"] = "describe"
+    wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
+
+
 class JobRef(Contract):
     job_id: Annotated[str, Field(pattern=r"^job-[0-9a-f]{32}$")]
 
@@ -89,6 +98,14 @@ def _public_result(job: Job) -> Payload:
         }
     if job.capability == ASK_CAPABILITY:
         return _public_ask(result)
+    if job.capability == IMAGE_CAPABILITY:
+        return {
+            "artifact_id": str(result["artifact_id"]),
+            "task": str(result["task"]),
+            "caption": str(result["caption"])[:300],
+            "objects": list[JsonValue]([str(o)[:40] for o in result.get("objects", [])][:10]),
+            "has_visible_text": bool(result["has_visible_text"]),
+        }
     return {"value": int(result["value"])}
 
 
@@ -139,8 +156,10 @@ class JobTools:
         sleep: Callable[[float], None] = time.sleep,
         monotonic: Callable[[], float] = time.monotonic,
         poll_seconds: float = 0.25,
+        artifacts: ArtifactStore | None = None,
     ) -> None:
         self.store = store
+        self._artifacts = artifacts
         self._sleep = sleep
         self._monotonic = monotonic
         self._poll = poll_seconds
@@ -192,6 +211,21 @@ class JobTools:
             code = job.error_code
             payload["error_code"] = code if _SAFE_CODE.fullmatch(code) else "failed"
         return payload
+
+    def analyze_image(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """Queue a vision job over one of the caller's own PNG artifacts."""
+        request = parse_arguments(AnalyzeImageRequest, arguments)
+        if self._artifacts is not None:
+            record = self._artifacts.describe(ctx, request.artifact_id)
+            if record is None or record.media_type != "image/png":
+                raise _not_yours()  # someone else's handle reads like a missing one
+        return self._submit_and_wait(
+            ctx,
+            IMAGE_CAPABILITY,
+            {"artifact_id": request.artifact_id, "task": request.task},
+            None,
+            request.wait_seconds,
+        )
 
     def ask(self, ctx: TrustedContext, arguments: Any) -> Payload:
         """Queue a planning job, then wait briefly for it (the planner may need a cold start)."""

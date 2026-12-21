@@ -1,0 +1,9 @@
+id = "local_vision_v1"
+version = 1
+effect = "permit"
+description = """People may have the local vision model describe their own stored PNG images (labels \
+L2 and below). Ownership and the label are checked by the job; nothing the model writes is executed."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["analyze_image"]
+recipient_profiles = ["external_safe"]

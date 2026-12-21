@@ -109,6 +109,46 @@ GENERATE_TEXT = CapabilityDefinition(
 )
 """Registered only when local inference is enabled (P4.2)."""
 
+IMAGE_RESULT = _closed(
+    {
+        "artifact_id": {"type": "string", "pattern": "^art-[0-9a-f]{32}$"},
+        "task": {"type": "string", "enum": ["describe", "list_objects"]},
+        "caption": {"type": "string", "maxLength": 300},
+        "objects": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 40}},
+        "has_visible_text": {"type": "boolean"},
+    },
+    ["artifact_id", "task", "caption", "objects", "has_visible_text"],
+)
+
+ANALYZE_IMAGE = CapabilityDefinition(
+    name="analyze_image",
+    version="0.1.0",
+    description=(
+        "Describe one of your stored PNG images with the local vision model (Qwen4). Returns a "
+        "short caption and object list; images labelled L3 or above are refused."
+    ),
+    input_schema=_closed(
+        {
+            "artifact_id": {"type": "string", "pattern": "^art-[0-9a-f]{32}$"},
+            "task": {"type": "string", "enum": ["describe", "list_objects"]},
+            "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 20},
+        },
+        ["artifact_id"],
+    ),
+    output_schema=_closed(
+        {
+            "job_id": JOB_ID_SCHEMA,
+            "state": STATE_SCHEMA,
+            "attempts": {"type": "integer"},
+            "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+            "result": IMAGE_RESULT,
+        },
+        ["job_id", "state", "attempts"],
+    ),
+    side_effect=SideEffectClass.PRIVATE_WRITE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+
 _OUTCOMES = [
     "succeeded", "POLICY_DENIED", "RELEASE_DENIED", "INVALID_SCHEMA", "TIMEOUT", "INTERNAL_ERROR",
 ]  # fmt: skip
@@ -188,7 +228,7 @@ GET_JOB_RESULT = CapabilityDefinition(
         {
             "job_id": JOB_ID_SCHEMA,
             "state": {"type": "string", "enum": [JobState.SUCCEEDED.value]},
-            "result": {"oneOf": [_MOCK_RESULT, TEXT_RESULT, ASK_RESULT]},
+            "result": {"oneOf": [_MOCK_RESULT, TEXT_RESULT, ASK_RESULT, IMAGE_RESULT]},
         },
         ["job_id", "state", "result"],
     ),
@@ -199,4 +239,5 @@ GET_JOB_RESULT = CapabilityDefinition(
 
 JOB_CAPABILITIES = (SUBMIT_MOCK_TASK, GET_JOB_STATUS, CANCEL_JOB, GET_JOB_RESULT)
 INFERENCE_CAPABILITIES = (GENERATE_TEXT,)
+VISION_CAPABILITIES = (ANALYZE_IMAGE,)
 PLANNER_CAPABILITIES = (ASK,)

@@ -1,0 +1,9 @@
+id = "private_artifacts_v1"
+version = 1
+effect = "permit"
+description = """People may store PNG images and UTF-8 text privately, list their own artifacts and \
+delete them. Only handles and metadata leave the server; ownership is checked on every call."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["store_artifact", "list_artifacts", "delete_artifact"]
+recipient_profiles = ["external_safe"]
