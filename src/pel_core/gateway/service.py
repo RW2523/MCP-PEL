@@ -27,6 +27,7 @@ from pel_core.errors import PelError
 from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.job_tools import JobTools
+from pel_core.gateway.workflow_tools import WorkflowTools
 from pel_core.guard import ReleaseGuard, parse_arguments
 from pel_core.ledger import Disclosure, ReleaseCommitter
 from pel_core.policy import PolicyEngine
@@ -95,6 +96,7 @@ class GatewayService:
         job_tools: JobTools | None = None,
         artifact_tools: ArtifactTools | None = None,
         document_tools: DocumentTools | None = None,
+        workflow_tools: WorkflowTools | None = None,
     ) -> None:
         self._registry = registry
         self._policy = policy
@@ -108,6 +110,9 @@ class GatewayService:
             LIST_CAPABILITIES.name: self._list_capabilities,
             COMPUTE_PRIVATELY.name: self._compute_privately,
         }
+        if workflow_tools is not None:
+            for name in ("run_workflow", "list_workflows"):
+                self._handlers[name] = _job_handler(getattr(workflow_tools, name))
         if document_tools is not None:
             for name in (
                 "index_document",
@@ -304,6 +309,22 @@ class GatewayService:
         error: PelError | None,
     ) -> None:
         self._audit.record(self._event(action, outcome, ctx, trace, error))
+
+    def record_step(
+        self,
+        ctx: TrustedContext | None,
+        capability: str,
+        outcome: str,
+        error_code: ErrorCode | None = None,
+    ) -> None:
+        """Audit one workflow step that ran outside ``call`` (an adapter-backed node, P6.1).
+        Metadata only, like every other audit event."""
+        trace = _Trace()
+        trace.capability = capability
+        error = (
+            PelError(error_code, ReasonCode.NO_MATCHING_POLICY) if error_code is not None else None
+        )
+        self._record("call", outcome, ctx, trace, error)
 
     def _record_quietly(
         self,

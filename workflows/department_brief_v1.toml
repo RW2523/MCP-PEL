@@ -1,0 +1,49 @@
+# A reviewed workflow template (P6.1). Immutable: a change is a new version in a new file.
+id = "department_brief"
+version = 1
+description = "A short brief: a department's average salary and what the policy documents say about a topic."
+max_parallel = 2
+
+[inputs.department]
+type = "enum"
+values = ["engineering", "sales", "finance", "legal"]
+
+[inputs.topic]
+type = "string"
+max_length = 200
+
+[[nodes]]
+id = "average"
+capability = "compute_privately"
+[nodes.arguments]
+operation = "calculate_average"
+resource = "finance_db"
+parameters = { field = "salary_usd", department = "$input.department" }
+
+[[nodes]]
+id = "policy"
+capability = "search_documents"
+arguments = { query = "$input.topic", top_k = 2 }
+
+[[nodes]]
+id = "brief"
+capability = "generate_text"
+depends_on = ["average", "policy"]
+fallback = "brief_fixed"
+[nodes.arguments]
+max_tokens = 200
+prompt = """Write a two-sentence brief for a manager. Use only these facts and copy numbers exactly.
+Average salary in {{input.department}}: {{node.average.result.value}} USD.
+Policy excerpts:
+{{node.policy.result.results[*].excerpt}}"""
+
+[[nodes]]
+id = "brief_fixed"
+capability = "format_text"
+depends_on = ["average", "policy"]
+[nodes.arguments]
+text = "Average salary in {{input.department}}: {{node.average.result.value}} USD. Policy: {{node.policy.result.results[*].excerpt}}"
+
+[outputs]
+brief = "$node.brief.result.text"
+average = "$node.average.result.value"

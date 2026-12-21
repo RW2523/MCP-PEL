@@ -104,6 +104,9 @@ class Settings(BaseSettings):
     """Directory of versioned policy files. Loaded and validated at start-up; any error refuses
     to start."""
 
+    workflow_dir: Path = Path("workflows")
+    """Reviewed workflow templates (P6.1)."""
+
     issuer_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:18080/realms/mcp-pel")
     """The one token issuer the gateway accepts (Keycloak realm), exactly as it appears in `iss`."""
 

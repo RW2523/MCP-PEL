@@ -26,6 +26,7 @@ TEXT_CAPABILITY = "generate_text"
 ASK_CAPABILITY = "ask"
 IMAGE_CAPABILITY = "analyze_image"
 JOB_POLICY_NAMES = {
+    "run_workflow": "run_workflow",
     IMAGE_CAPABILITY: "analyze_image",
     "generate_image": "generate_image",
     "index_document": "index_document",
@@ -112,6 +113,34 @@ def _public_result(job: Job) -> Payload:
         }
     if job.capability == ASK_CAPABILITY:
         return _public_ask(result)
+    if job.capability == "run_workflow":
+        lineage: list[JsonValue] = []
+        for entry in result.get("lineage", [])[:16]:
+            item: dict[str, JsonValue] = {
+                "node": str(entry["node"]),
+                "capability": str(entry["capability"]),
+                "outcome": str(entry["outcome"]),
+                "label": None if entry.get("label") is None else str(entry["label"]),
+            }
+            if entry.get("receipt_id"):
+                item["receipt_id"] = str(entry["receipt_id"])
+            if entry.get("document_ids"):
+                item["document_ids"] = list[JsonValue](str(d) for d in entry["document_ids"][:10])
+            lineage.append(item)
+        outputs: dict[str, JsonValue] = {}
+        for name, value in (result.get("outputs") or {}).items():
+            outputs[str(name)] = (
+                value if isinstance(value, int | float) and not isinstance(value, bool)
+                else None if value is None else str(value)[:2000]
+            )  # fmt: skip
+        return {
+            "workflow": str(result["workflow"]),
+            "digest": str(result["digest"]),
+            "outputs": outputs,
+            "label": str(result["label"]),
+            "lineage": lineage,
+            "fallbacks_used": list[JsonValue](str(f) for f in result.get("fallbacks_used", [])[:8]),
+        }
     if job.capability == "generate_image":
         return {
             "artifact_id": str(result["artifact_id"]),

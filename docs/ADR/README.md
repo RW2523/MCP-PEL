@@ -21,3 +21,4 @@ the implementer.
 | [0012](0012-planner-execution.md) | Connecting the planner to live execution (`ask`) | Accepted (P4.5) |
 | [0013](0013-document-search.md) | Document search and cited answers | Accepted (P5.3) |
 | [0014](0014-comfyui-image-generation.md) | Private image generation with ComfyUI | Accepted (P5.4) |
+| [0015](0015-workflows.md) | Bounded multi-step workflows | Accepted (P6.1) |

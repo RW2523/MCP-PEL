@@ -45,6 +45,7 @@ from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
 from pel_core.gateway.service import GatewayService
+from pel_core.gateway.workflow_tools import WorkflowTools
 from pel_core.guard import ReleaseGuard
 from pel_core.identity.dev import DevIdentityProvider
 from pel_core.identity.jwks import IssuerKeys
@@ -64,6 +65,7 @@ from pel_core.jobs.documents import (
 from pel_core.jobs.images import GENERATE_IMAGE, IMAGE_APP, GenerateImage
 from pel_core.jobs.inference import GENERATE_TEXT, TEXT_APP, GenerateText
 from pel_core.jobs.vision import ANALYZE_IMAGE, AnalyzeImage
+from pel_core.jobs.worker import JOB_MEMORY_MIB
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.receipts import ReceiptSigner
@@ -78,6 +80,7 @@ from pel_core.registry.jobs import (
     PLANNER_CAPABILITIES,
     VISION_CAPABILITIES,
 )
+from pel_core.registry.workflows import workflow_capabilities
 from pel_core.resources import ResourceLedger
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
@@ -88,6 +91,8 @@ from pel_core.secrets import read_secret
 from pel_core.settings import PelMode, Settings, require_test_mode
 from pel_core.synthetic import generate
 from pel_core.vector import QdrantStore
+from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates
+from pel_core.workflows.engine import RUN_WORKFLOW, WorkflowEngine
 
 LOOPBACK_HOST = "127.0.0.1"
 """The gateway binds to loopback only until the tailnet bind is approved (ADR-0003)."""
@@ -210,6 +215,7 @@ class RealGateway:
     artifacts: ArtifactStore | None = None
     documents: DocumentRegistry | None = None
     vectors: QdrantStore | None = None
+    workflows: Mapping[str, WorkflowTemplate] = field(default_factory=dict)
     """Applications behind adapter-backed capabilities (P4.2); None when inference is off."""
     housekeeping_seconds: float = 30.0
     job_retention: timedelta = timedelta(hours=24)
@@ -244,16 +250,29 @@ class RealGateway:
             clock=self.clock,
             policy_names=JOB_POLICY_NAMES,
         )
+        handlers = self._granted_handlers()
+        verifier = GrantVerifier({issuer.key_id: issuer.public_key}, self.clock)
+        if self.workflows:
+            handlers[RUN_WORKFLOW] = WorkflowEngine(
+                templates=self.workflows,
+                service=self.service,
+                owners=self.owners,
+                issuer=issuer,
+                verifier=verifier,
+                handlers=handlers,
+                resources=ResourceLedger(self.app_engine, self.clock),
+                memory_mib=JOB_MEMORY_MIB,
+            )
         worker = Worker(
             self.jobs,
             worker_id,
             {MOCK_CAPABILITY: mock_long_task},
             issuer=issuer,
-            verifier=GrantVerifier({issuer.key_id: issuer.public_key}, self.clock),
+            verifier=verifier,
             heartbeat_every=1.0,
             resources=ResourceLedger(self.app_engine, self.clock),
             sandbox=SandboxRunner(self.work_dir, memory_mib=1024, cpu_seconds=60),
-            granted_handlers=self._granted_handlers(),
+            granted_handlers=handlers,
         )
         last_housekeeping = [0.0]
 
@@ -421,6 +440,20 @@ def build_real_gateway(
             documents = DocumentRegistry(app_engine, clock)
             capabilities = (*capabilities, *DOCUMENT_CAPABILITIES)
     job_tools = JobTools(job_store, artifacts=artifact_store)
+    try:
+        templates = load_templates(
+            settings.workflow_dir, {c.name: c for c in capabilities}, skip_unavailable=True
+        )
+    except TemplateError as error:
+        if app_state is not None:
+            app_state.release_control()
+        app_engine.dispose()
+        query_engine.dispose()
+        raise StartupError(f"invalid workflow template: {error}") from None
+    workflow_tools = None
+    if templates:
+        capabilities = (*capabilities, *workflow_capabilities(templates))
+        workflow_tools = WorkflowTools(job_tools, templates)
     service = GatewayService(
         registry=CapabilityRegistry(capabilities),
         policy=engine,
@@ -432,6 +465,7 @@ def build_real_gateway(
         policy_hash=policies.hash,
         job_tools=job_tools,
         artifact_tools=ArtifactTools(artifact_store),
+        workflow_tools=workflow_tools,
         document_tools=(
             DocumentTools(job_tools, documents, vectors)
             if documents is not None and vectors is not None
@@ -459,6 +493,7 @@ def build_real_gateway(
         lifecycle=lifecycle,
         app_state=app_state,
         artifacts=artifact_store,
+        workflows=templates,
         documents=documents,
         vectors=vectors if documents is not None else None,
         job_retention=timedelta(hours=settings.job_payload_retention_hours),

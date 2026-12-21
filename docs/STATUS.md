@@ -180,6 +180,17 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
 
+## What P6.1 added (bounded multi-step workflows, ADR-0015)
+
+| Item | Evidence (2026-12-21) |
+|---|---|
+| Validator: 22 offline tests, one per rule (cycles, dangling edges, undeclared dependencies, unknown inputs and capabilities, unknown arguments, type mismatches including arrays into single values, unknown paths, fallback rules, bad outputs, node and depth limits, file naming) | offline tests |
+| Engine with fakes: parallel branches stay within reservations (peak equals capacity 1 or 2); an unavailable node uses its fallback and nothing more; an ungrounded text uses the fixed wording; a refused child grant or a lost owner stops the run with no fallback; a denied node never falls back; inputs must match exactly | 9 offline tests |
+| End to end over HTTP (real tokens, PostgreSQL, Qdrant, release guard, ledger, receipts; fake Ollama): **G06** three capabilities with receipts, document ids, label L2 and an audited generation; unavailable text model → fixed brief; ungrounded brief → fixed brief, the invented number never released; a denied step stops the run; revoking the grant mid-run stops the rest and discards the result; another tenant's documents never enter the brief; unknown workflows and bad or extra inputs refused; agents get no workflow tools | 7 service tests |
+| **On the GB10** (real embeddings, real Qwen4): "The average salary in engineering is 128907 USD. Under the current travel policy, the hotel limit is 180 euros per night…" in 91 s including cold start, no fallback, label L2, receipted | `make spark-smoke` |
+| Breaking 10 controls on purpose: all caught | mutation check |
+| `make check-all`: 814 offline + 203 service tests | |
+
 ## What P5.4 added (private image generation, ADR-0014) — P5 exit gate met
 
 | Item | Evidence (2026-12-21) |

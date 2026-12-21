@@ -17,7 +17,8 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P3 Registry, lifecycle, jobs, artifacts | **done** (P3.1–P3.7); exit gate met on mock and local services, see `docs/STATUS.md` |
 | P4 Real inference adapters | **done** (P4.1–P4.5 device-verified: Ollama, `generate_text`, saved state and retention, hardened vLLM planner with eviction, planner connected to execution via `ask`). TensorRT-LLM deferred (blueprint: later) |
 | P5 Media, vision and private knowledge | **done** (P5.1–P5.4; exit gate met on this Spark) |
-| P6–P9 | proposed |
+| P6 Workflows, PCAD, scheduling, benchmarks | **in progress**: P6.1 workflows done and device-verified |
+| P7–P9 | proposed |
 
 ## P2 slices
 
@@ -81,10 +82,18 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 | P5.4 ComfyUI: hardened image on the vLLM PyTorch, one reviewed template pinned by SHA-256, typed parameters only, identity and output checks, own-job cancellation, output as the owner's private artifact (ADR-0014) | **done, device-verified** (512×512 in 4–8 s, about 5.3 GiB, owner-only) |
 | Artifact read API for the managed viewer | P8 (with the viewer) |
 
+## P6 slices
+
+| Slice | State |
+|---|---|
+| P6.1 Workflow templates, DAG validator, engine with per-node authorization and child grants, final denials, bounded fallbacks, parallel branches within reservations, label and lineage propagation (ADR-0015) | **done, device-verified** (G06 with the real Qwen4) |
+| P6.2 Scheduler: per-user queue limits, fair claiming, overload queued or rejected (G07) | next |
+| P6.3 PCAD ranking of safe variants; approval API bound to a plan digest | proposed |
+| P6.4 PEL-Bench baselines B1–B3, B6 with confidence intervals (G10) | proposed |
+
 ## Next unfinished task
 
-P6 (blueprint): bounded multi-step workflows (DAG) over the capabilities above, PCAD, scheduling
-across the four model apps (eviction exists; add queue fairness and per-job budgets), and
-comparable benchmarks. Read the blueprint's P6 sections first. Deferred audit items due in P6:
-sandbox process caps (D3) and attempt reuse on defer (D5). P2.8 still waits on the owner's two
-Tailscale steps.
+P6.2: scheduler. Per-user and per-tenant limits on unfinished jobs (refuse beyond them), claim
+order that is fair across users (fewest running first), exclusive heavy profiles (the planner and
+Ollama already evict each other), and a deliberate overload test: queued or rejected, no
+out-of-memory, unrelated users' jobs unaffected. Audit D3/D5 are due in P6 too.
