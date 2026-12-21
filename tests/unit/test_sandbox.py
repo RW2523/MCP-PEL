@@ -208,3 +208,18 @@ def test_output_over_the_limit_is_refused_not_timed_out(
     runner = SandboxRunner(tmp_path / "work", memory_mib=1024, timeout_seconds=10, probe=True)
     with pytest.raises(SandboxFailed, match="output_too_large"):
         run(issuer, runner, job("sandbox_probe", pad_bytes=300_000))
+
+
+def test_a_job_cannot_fork_past_its_process_cap(issuer: GrantIssuer, tmp_path: Path) -> None:
+    """Audit D3 (P6.2): each job runs in its own systemd user scope with a pids limit."""
+    from pel_core.sandbox.runner import user_scopes_available
+
+    if not user_scopes_available():
+        pytest.skip("systemd user scopes are not available on this machine")
+    runner = SandboxRunner(
+        tmp_path / "work", memory_mib=1024, timeout_seconds=30, probe=True, max_tasks=16
+    )
+    assert runner.cgroup is True
+    probe = run(issuer, runner, job("sandbox_probe", fork_many=100))["probe"]
+    assert probe["forked"] < 16
+    assert probe["environment"] == ["LANG", "PATH"]  # session variables never reach the job

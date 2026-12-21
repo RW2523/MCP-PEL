@@ -175,3 +175,10 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   must be reviewed, then updated in the profile and manifest.
 - **DreamShaper 8's license is inferred**: its repository says "other"; it is an SD 1.5 derivative
   (CreativeML OpenRAIL-M), and Civitai's permissions allow commercial use of images.
+
+## Scheduler (P6.2, 2026-12-21)
+
+- **Sandbox scopes need a systemd user manager** (present on this Spark). Where there is none (some
+  CI runners), the runner falls back to the rlimit-only sandbox; the fork-cap test is skipped there.
+- **Two workers share one model app**: two generations can queue on the same Ollama; the lifecycle
+  lease keeps the app up while either holds it.

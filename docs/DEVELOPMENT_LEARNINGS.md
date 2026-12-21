@@ -176,3 +176,13 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - Layered access checks need one test per layer that disables the others' effect (inject a hit
   the store should never have returned, break the cleanup), or a mutation check cannot see them.
 - Docker tmpfs mounts default to root ownership: give them the service user's uid and gid.
+
+## P6.1–P6.2 (2026-12-21)
+
+- `systemd-run --user --scope -p TasksMax=N -p MemoryMax=M` gives an unprivileged per-job pids
+  and memory cgroup; wrap the command with `env -i` so the session variables systemd-run needs
+  never reach the job.
+- Run admission after de-duplication: a repeat that creates nothing must not count against a
+  limit.
+- A path through `[*]` in a schema must stay marked as "many" to the end, or an array can slip
+  into a single-value argument.

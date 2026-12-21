@@ -49,10 +49,17 @@ class SandboxRunner:
     timeout_seconds: float = 120.0
     probe: bool = False
     """Test-only: allow the ``sandbox_probe`` capability. Never set in the gateway."""
+    max_tasks: int = 32
+    """Processes and threads the job may have at once (cgroup pids limit, P6.2)."""
+    cgroup: bool | None = None
+    """Run each job in its own systemd user scope with process and memory caps (audit D3).
+    None: use it when this machine supports it."""
 
     def __post_init__(self) -> None:
         self.work_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.work_root.chmod(0o700)
+        if self.cgroup is None:
+            self.cgroup = user_scopes_available()
 
     def run(
         self,
@@ -70,6 +77,18 @@ class SandboxRunner:
         ]  # fmt: skip
         if self.probe:
             command.append("--probe")
+        environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+        if self.cgroup:
+            # A scope of its own: a pids limit and a memory limit for the whole job, children
+            # included. ``env -i`` gives the executor the same two variables as before; the
+            # session variables are only for systemd-run to reach the user manager.
+            command = [
+                SYSTEMD_RUN, "--user", "--scope", "--quiet",
+                "-p", f"TasksMax={self.max_tasks}", "-p", f"MemoryMax={self.memory_mib}M",
+                "-p", "MemorySwapMax=0", "--",
+                ENV, "-i", "PATH=/usr/bin:/bin", "LANG=C.UTF-8", *command,
+            ]  # fmt: skip
+            environment |= _session_environment()
         message = json.dumps(
             {
                 "job": {
@@ -92,7 +111,7 @@ class SandboxRunner:
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
-                env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
+                env=environment,
                 cwd=workdir,
                 start_new_session=True,
                 close_fds=True,
@@ -171,3 +190,35 @@ def _check_scalars(value: Any) -> bool:
     if isinstance(value, list):
         return all(_check_scalars(v) for v in value)
     return isinstance(value, _SCALARS)
+
+
+SYSTEMD_RUN = "/usr/bin/systemd-run"
+ENV = "/usr/bin/env"
+
+
+def _session_environment() -> dict[str, str]:
+    """Only what systemd-run needs to reach this user's systemd manager."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return {
+        "XDG_RUNTIME_DIR": runtime,
+        "DBUS_SESSION_BUS_ADDRESS": os.environ.get(
+            "DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus"
+        ),
+    }
+
+
+def user_scopes_available() -> bool:
+    """True when a systemd user scope with a pids limit can be created here."""
+    if not (Path(SYSTEMD_RUN).is_file() and Path(ENV).is_file()):
+        return False
+    try:
+        probe = subprocess.run(  # noqa: S603 - fixed argv
+            [SYSTEMD_RUN, "--user", "--scope", "--quiet", "-p", "TasksMax=4", "--", "/bin/true"],
+            env={"PATH": "/usr/bin:/bin", **_session_environment()},
+            capture_output=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return probe.returncode == 0

@@ -50,6 +50,7 @@ class ReasonCode(StrEnum):
     BUDGET_EXHAUSTED = "budget_exhausted"
     DIFFERENCING_RISK = "differencing_risk"
     GRANT_NO_LONGER_VALID = "grant_no_longer_valid"
+    QUOTA_EXCEEDED = "quota_exceeded"
 
 
 class Obligation(StrEnum):

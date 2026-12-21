@@ -58,6 +58,14 @@ class Settings(BaseSettings):
     enable_mock_adapters: bool = False
     """Register in-memory mock adapters. Test mode only."""
 
+    job_limit_per_user: Annotated[int, Field(ge=1, le=100)] = 8
+    """Unfinished jobs one person may have at once; more are refused (P6.2)."""
+
+    job_limit_per_tenant: Annotated[int, Field(ge=1, le=1000)] = 32
+
+    worker_count: Annotated[int, Field(ge=1, le=4)] = 2
+    """Job workers in the gateway process, so one long job does not block short ones."""
+
     job_payload_retention_hours: Annotated[int, Field(ge=1, le=720)] = 24
     """Finished jobs' requests (such as prompts) and results are erased after this long."""
 

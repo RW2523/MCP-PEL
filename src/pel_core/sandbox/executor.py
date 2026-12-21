@@ -36,6 +36,7 @@ def _probe(job: Job, should_cancel: Any) -> dict[str, Any]:
     import os
     import socket
     import subprocess
+    import time
 
     outcome: dict[str, Any] = {}
 
@@ -58,6 +59,17 @@ def _probe(job: Job, should_cancel: Any) -> dict[str, Any]:
     attempt("run_program", lambda: subprocess.run(["/usr/bin/id"], check=True, capture_output=True))
     attempt("allocate", lambda: bytearray(int(job.request.get("allocate_mib", 1)) * 1024 * 1024))
     outcome["environment"] = sorted(os.environ)
+    if job.request.get("fork_many"):
+        started = 0
+        for _ in range(int(job.request["fork_many"])):
+            try:
+                if os.fork() == 0:
+                    time.sleep(2)
+                    os._exit(0)
+                started += 1
+            except OSError:
+                break
+        outcome["forked"] = started
     if job.request.get("pad_bytes"):
         outcome["pad"] = "x" * int(job.request["pad_bytes"])
     if job.request.get("sleep_seconds"):

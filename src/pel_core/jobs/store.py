@@ -42,6 +42,22 @@ class JobConflict(ValueError):
     """The idempotency key was already used for a different request."""
 
 
+class JobRefused(ValueError):
+    """Admission refused the job (too many unfinished jobs). Carries a fixed reason."""
+
+
+@dataclass(frozen=True)
+class JobLimits:
+    """Unfinished jobs allowed at once (P6.2): per person (tenant, user) and per tenant."""
+
+    per_user: int = 8
+    per_tenant: int = 32
+
+
+FAIRNESS_WINDOW = timedelta(minutes=10)
+"""Claiming prefers whoever has had the fewest jobs started within this window."""
+
+
 class StaleLease(RuntimeError):
     """The job changed underneath the caller (lease expired and reclaimed, or state moved)."""
 
@@ -90,9 +106,10 @@ def backoff(attempt: int) -> timedelta:
 
 
 class PostgresJobStore:
-    def __init__(self, engine: Engine, clock: Clock) -> None:
+    def __init__(self, engine: Engine, clock: Clock, limits: JobLimits | None = None) -> None:
         self._engine = engine
         self._clock = clock
+        self._limits = limits
 
     # --- writes inside one transaction -------------------------------------
 
@@ -201,6 +218,12 @@ class PostgresJobStore:
                 in_flight = self._in_flight(db, ctx, digest)
                 if in_flight is not None:
                     return in_flight
+            # Admission only for a genuinely new job: a repeat (same key, or an identical
+            # unfinished request) creates nothing and is never refused.
+            if self._limits is not None and not (
+                idempotency_key is not None and self._key_exists(db, ctx, key)
+            ):
+                self._admit(db, ctx)
             row = db.execute(statement).mappings().first()
             if row is not None:
                 self._event(db, job_id, None, JobState.QUEUED, "submitted")
@@ -220,6 +243,41 @@ class PostgresJobStore:
         if existing["request_digest"] != digest:
             raise JobConflict(key)
         return _job(existing)
+
+    def _key_exists(self, db: Connection, ctx: TrustedContext, key: str) -> bool:
+        return (
+            db.execute(
+                select(jobs.c.id).where(
+                    jobs.c.tenant_id == ctx.tenant_id,
+                    jobs.c.user_id == ctx.user_id,
+                    jobs.c.agent_id.is_not_distinct_from(ctx.agent_id),
+                    jobs.c.idempotency_key == key,
+                )
+            ).first()
+            is not None
+        )
+
+    def _admit(self, db: Connection, ctx: TrustedContext) -> None:
+        """Refuse a new job beyond the limits. Serialized per tenant, so parallel submits
+        cannot both slip under a limit."""
+        if self._limits is None:
+            return
+        db.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(f"{ctx.tenant_id}|quota", 7)))
+        )
+        unfinished = jobs.c.state.not_in([s.value for s in TERMINAL])
+        per_tenant = db.execute(
+            select(func.count()).where(jobs.c.tenant_id == ctx.tenant_id, unfinished)
+        ).scalar_one()
+        if per_tenant >= self._limits.per_tenant:
+            raise JobRefused("tenant_limit")
+        per_user = db.execute(
+            select(func.count()).where(
+                jobs.c.tenant_id == ctx.tenant_id, jobs.c.user_id == ctx.user_id, unfinished
+            )
+        ).scalar_one()
+        if per_user >= self._limits.per_user:
+            raise JobRefused("user_limit")
 
     def _in_flight(self, db: Connection, ctx: TrustedContext, digest: str) -> Job | None:
         """An unfinished identical job for this principal, if any."""
@@ -263,6 +321,22 @@ class PostgresJobStore:
 
     # --- workers ---------------------------------------------------------------
 
+    @staticmethod
+    def _recent_starts(now: datetime) -> Any:
+        """How many jobs this job's owner has had started recently (fair claiming)."""
+        other = jobs.alias("other")
+        return (
+            select(func.count())
+            .where(
+                other.c.tenant_id == jobs.c.tenant_id,
+                other.c.user_id == jobs.c.user_id,
+                other.c.attempts > 0,
+                other.c.updated_at > now - FAIRNESS_WINDOW,
+            )
+            .correlate(jobs)
+            .scalar_subquery()
+        )
+
     def claim(self, worker_id: str, capabilities: Sequence[str], lease: timedelta) -> Job | None:
         now = self._clock()
         statement = (
@@ -273,9 +347,9 @@ class PostgresJobStore:
                 jobs.c.deadline > now,
                 jobs.c.capability.in_(list(capabilities)),
             )
-            .order_by(jobs.c.created_at, jobs.c.id)
+            .order_by(self._recent_starts(now), jobs.c.created_at, jobs.c.id)
             .limit(1)
-            .with_for_update(skip_locked=True)
+            .with_for_update(skip_locked=True, of=jobs)
         )
         with self._engine.begin() as db:
             row = db.execute(statement).mappings().first()

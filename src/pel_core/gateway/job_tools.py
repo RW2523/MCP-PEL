@@ -19,6 +19,7 @@ from pel_core.artifacts import ArtifactStore
 from pel_core.errors import PelError
 from pel_core.guard import parse_arguments
 from pel_core.jobs import Job, JobConflict, JobState, PostgresJobStore
+from pel_core.jobs.store import JobRefused
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 
 MOCK_CAPABILITY = "mock_long_task"
@@ -292,6 +293,8 @@ class JobTools:
             )
         except JobConflict:
             raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT) from None
+        except JobRefused:
+            raise PelError(ErrorCode.RESOURCE_QUEUED, ReasonCode.QUOTA_EXCEEDED) from None
         deadline = self._monotonic() + wait_seconds
         while not job.terminal and self._monotonic() < deadline:
             self._sleep(self._poll)
@@ -351,6 +354,8 @@ class JobTools:
             )
         except JobConflict:
             raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT) from None
+        except JobRefused:
+            raise PelError(ErrorCode.RESOURCE_QUEUED, ReasonCode.QUOTA_EXCEEDED) from None
         return _status(job)
 
     def get_job_status(self, ctx: TrustedContext, arguments: Any) -> Payload:

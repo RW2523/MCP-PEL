@@ -64,6 +64,7 @@ from pel_core.jobs.documents import (
 )
 from pel_core.jobs.images import GENERATE_IMAGE, IMAGE_APP, GenerateImage
 from pel_core.jobs.inference import GENERATE_TEXT, TEXT_APP, GenerateText
+from pel_core.jobs.store import JobLimits
 from pel_core.jobs.vision import ANALYZE_IMAGE, AnalyzeImage
 from pel_core.jobs.worker import JOB_MEMORY_MIB
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
@@ -219,6 +220,7 @@ class RealGateway:
     """Applications behind adapter-backed capabilities (P4.2); None when inference is off."""
     housekeeping_seconds: float = 30.0
     job_retention: timedelta = timedelta(hours=24)
+    worker_count: int = 2
     _worker_stop: threading.Event = field(default_factory=threading.Event)
     _worker_thread: list[threading.Thread] = field(default_factory=list)
 
@@ -243,7 +245,8 @@ class RealGateway:
         return handlers
 
     def start_worker(self, worker_id: str = "gateway-worker-1", poll_seconds: float = 0.2) -> None:
-        """Run the mock-task worker in a background thread (P3: in-process; P3.7 isolates it)."""
+        """Run ``worker_count`` job workers (distinct ids, so attempt fencing holds) and one
+        housekeeping thread."""
         issuer = GrantIssuer(
             owners=self.owners,
             policy=self.policy_engine,
@@ -263,17 +266,20 @@ class RealGateway:
                 resources=ResourceLedger(self.app_engine, self.clock),
                 memory_mib=JOB_MEMORY_MIB,
             )
-        worker = Worker(
-            self.jobs,
-            worker_id,
-            {MOCK_CAPABILITY: mock_long_task},
-            issuer=issuer,
-            verifier=verifier,
-            heartbeat_every=1.0,
-            resources=ResourceLedger(self.app_engine, self.clock),
-            sandbox=SandboxRunner(self.work_dir, memory_mib=1024, cpu_seconds=60),
-            granted_handlers=handlers,
-        )
+        workers = [
+            Worker(
+                self.jobs,
+                f"{worker_id}-{index}" if self.worker_count > 1 else worker_id,
+                {MOCK_CAPABILITY: mock_long_task},
+                issuer=issuer,
+                verifier=verifier,
+                heartbeat_every=1.0,
+                resources=ResourceLedger(self.app_engine, self.clock),
+                sandbox=SandboxRunner(self.work_dir, memory_mib=1024, cpu_seconds=60),
+                granted_handlers=handlers,
+            )
+            for index in range(1, self.worker_count + 1)
+        ]
         last_housekeeping = [0.0]
 
         def housekeeping() -> None:
@@ -299,7 +305,7 @@ class RealGateway:
                     _logger.warning("housekeeping error: %s", type(error).__name__)
                 self._worker_stop.wait(1.0)
 
-        def loop() -> None:
+        def loop(worker: Worker) -> None:
             while not self._worker_stop.is_set():
                 try:
                     self.jobs.reconcile()
@@ -309,8 +315,15 @@ class RealGateway:
                     _logger.warning("worker loop error: %s", type(error).__name__)
                     self._worker_stop.wait(poll_seconds)
 
-        for target, name in ((loop, worker_id), (housekeeping_loop, f"{worker_id}-housekeeping")):
-            thread = threading.Thread(target=target, name=name, daemon=True)
+        threads = [
+            threading.Thread(target=loop, args=(w,), name=w.worker_id, daemon=True) for w in workers
+        ]
+        threads.append(
+            threading.Thread(
+                target=housekeeping_loop, name=f"{worker_id}-housekeeping", daemon=True
+            )
+        )
+        for thread in threads:
             thread.start()
             self._worker_thread.append(thread)
 
@@ -374,7 +387,11 @@ def build_real_gateway(
         resolver,
         settings.resource_url,
     )
-    job_store = PostgresJobStore(app_engine, clock)
+    job_store = PostgresJobStore(
+        app_engine,
+        clock,
+        JobLimits(per_user=settings.job_limit_per_user, per_tenant=settings.job_limit_per_tenant),
+    )
     lifecycle = None
     app_state = None
     documents: DocumentRegistry | None = None
@@ -497,4 +514,5 @@ def build_real_gateway(
         documents=documents,
         vectors=vectors if documents is not None else None,
         job_retention=timedelta(hours=settings.job_payload_retention_hours),
+        worker_count=settings.worker_count,
     )

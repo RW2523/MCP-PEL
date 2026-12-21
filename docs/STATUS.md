@@ -180,6 +180,20 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
 
+## What P6.2 added (scheduler, G07)
+
+| Item | Evidence (2026-12-21) |
+|---|---|
+| Admission: unfinished jobs per person (default 8) and per tenant (32); serialized per tenant, so 20 parallel submits against a limit of 5 admit exactly 5; repeats (same key, or an identical unfinished request) are never refused; refusals return `RESOURCE_QUEUED` | service tests |
+| Fair claiming: the person with the fewest jobs started in the last 10 minutes goes first (a newcomer goes before a flooder's backlog); migration 0008 adds the index | service test |
+| Overload (G07): two workers, memory for one job: six jobs all succeed, peak reservations 1, the second worker waited instead of overcommitting | service test |
+| Full queue over MCP: the ninth job is refused while a colleague's job is still accepted | service test |
+| Two job workers by default (distinct ids keep attempt fencing intact, audit D5) | gateway |
+| Audit D3 closed: each sandboxed job runs in its own systemd user scope (`TasksMax`, `MemoryMax`, no swap); a job forking 100 processes stays under its cap of 16; its environment is still only `LANG` and `PATH` | sandbox test on this Spark |
+| A first version ran admission before de-duplication (a repeat at the limit would have been refused); fixed and tested | recorded |
+| Breaking 6 controls on purpose: all caught | mutation check |
+| `make check-all`: 815 offline + 208 service tests | |
+
 ## What P6.1 added (bounded multi-step workflows, ADR-0015)
 
 | Item | Evidence (2026-12-21) |
