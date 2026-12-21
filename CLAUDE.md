@@ -107,3 +107,9 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 
 - The console and viewer UI uses the owner-approved npm packages (React 19.3, Vite 8.4, TypeScript 7.1, Playwright Test 1.66), pinned in `console/package-lock.json` and installed with `--ignore-scripts`. Ask before adding any other npm package (for example `@types/node`) or downloading a browser.
 - Admin authority (operator console, separate process, `pel_console` role) and data authority (gateway, viewer) stay apart; the policy loader enforces it. Design: ADR-0018.
+
+## P9 notes (2026-12-21)
+
+- Release gates and their evidence: `docs/RELEASE_GATES.md`; security tests by family: `docs/SECURITY_TESTS.md`. Update both when adding a control or test.
+- `tools/backup.py backup|drill` (AES-256-GCM, owner-only key) and `tools/sbom.py --check` belong in any release checklist. Failure drills: `tests/services/test_p9_drills.py` (device, opt-in; they restart MCP-PEL's own services only).
+- Every HTTP app is wrapped in `pel_core.web.failclosed.FailClosed`: an unhandled error is a fixed 503 and logs its type only. Keep new apps behind it.

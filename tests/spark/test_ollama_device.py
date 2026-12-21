@@ -96,6 +96,11 @@ def test_refusals_on_the_device(ollama: OllamaAdapter) -> None:
         )
 
 
+PYTHON_IMAGE = "python@sha256:" + (
+    "4c47124a8391cb7a9f571164147d154777cf012a4ece5f86097130d7a4478111"  # pragma: allowlist secret
+)
+
+
 def test_the_container_cannot_reach_the_internet(ollama: OllamaAdapter) -> None:
     result = subprocess.run(
         ["docker", "exec", "mcp-pel-ollama", "ollama", "pull", "tinyllama"],  # noqa: S607
@@ -105,7 +110,16 @@ def test_the_container_cannot_reach_the_internet(ollama: OllamaAdapter) -> None:
         check=False,
     )
     assert result.returncode != 0
-    assert (
-        "timeout" in (result.stdout + result.stderr).lower()
-        or "read-only" in (result.stdout + result.stderr).lower()
-    )
+    output = (result.stdout + result.stderr).lower()
+    # Since P7 the name lookup fails first (dead resolver); before, the connection timed out.
+    assert "lookup registry.ollama.ai" in output or "timeout" in output or "read-only" in output
+    # And with DNS out of the way, there is still no route: a direct connection to an address
+    # from the same network fails (the official Python image already on this Spark).
+    probe = subprocess.run(  # noqa: S603 - fixed argv
+        ["docker", "run", "--rm", "--network", "mcp-pel-noegress", "--dns", "127.0.0.1",  # noqa: S607
+         "--entrypoint", "python3", PYTHON_IMAGE,
+         "-c", "import socket\ntry:\n    socket.create_connection(('1.1.1.1', 443), timeout=5)\n"
+         "    print('OPEN')\nexcept OSError as e:\n    print('blocked', type(e).__name__)"],
+        capture_output=True, text=True, timeout=120, check=False,
+    )  # fmt: skip
+    assert probe.stdout.strip().startswith("blocked"), probe.stdout + probe.stderr

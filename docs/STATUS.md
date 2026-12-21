@@ -16,7 +16,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | **Done**: P6.1–P6.4; exit gate met (G06, G07, G10), see docs/BENCHMARKS.md |
 | P7 | Training, quantization, agent workers | **Done as scoped by the owner**: OpenShell agent workers device-verified (ADR-0017). Training and quantization skipped by the owner, txt2kg deferred |
 | P8 | Operator console, approvals, managed viewer | **Done**: separate console process (admin authority only), managed viewer in the gateway, React UI, browser tests per role (ADR-0018) |
-| P9 | Hardening, Spark verification, release | Not started |
+| P9 | Hardening, Spark verification, release | **Done as far as this project can take it**: security families mapped and gaps tested, SBOM and licences, encrypted backup drill, failure drills, guides, release demonstration; open gates in `docs/RELEASE_GATES.md` |
 
 ## What exists after P1
 
@@ -179,6 +179,19 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G03 approved application lifecycle: cold start, readiness, idempotent concurrent start, stop, idle unload, recovery | `test_adapter_lifecycle.py`: 50 concurrent `ensure_ready` start one instance; idle stop only without leases; health loss restarts; bounded back-off to `failed`; incompatible never starts; reservations before start | **Met on the mock adapter** (real applications: P4) |
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
+
+## What P9 added (hardening and release) — final run of 2026-12-21
+
+| Check | Result |
+|---|---|
+| `make check-all` | **911 + 257 passed**; lint, mypy strict, secret scan clean |
+| `make spark-smoke` (every device test, the failure drills included) | **24/24 passed** over two runs. The first run's one failure was the Ollama egress test expecting a connect timeout where the dead resolver now fails the lookup first; it now checks DNS and routing separately and passes |
+| `make test-browser` | **10/10** |
+| `tools/backup.py drill` | **PASSED** (15,857 audit events, chain intact; 711 operator-key receipts verify; every file matches the backup) |
+| `tools/sbom.py --check` | SBOM and licence report match the locks (151 components) |
+| Release demonstration, steps 1-5, with the models | recorded in `docs/DEMO_2026-12-21.md` |
+| Failure drills | PostgreSQL restart → fixed 503 while down, recovered; OpenShell stop/start; Keycloak stop/start |
+| Found and fixed in P9 | a bare 500 with a traceback while the database was down → fixed 503, type-only log; a test that left an altered artifact behind |
 
 ## What P8 added (console and managed viewer, ADR-0018) — P8 done
 

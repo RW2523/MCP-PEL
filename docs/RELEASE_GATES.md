@@ -12,7 +12,7 @@ goals; meeting them is evidence, not proof, and does not replace an independent 
 | Approved output and artifact reads re-authorized | **met** | every job result, release and artifact read re-checks identity and policy (`tests/services/test_p3_job_tools.py`, `test_p8_viewer.py`) |
 | Concurrency and failure tests pass | **met** | ledger, lifecycle and scheduler concurrency tests; failure drills for PostgreSQL, OpenShell and Keycloak (`tests/services/test_p9_drills.py`, 3/3) |
 | Dependency and secret scans completed | **partly** | secret scan clean; licence report and SBOM generated and drift-checked (`docs/LICENSES.md`, `release/sbom.cdx.json`); vulnerability scan pending (above) |
-| Real hardware smoke tests for every integration labelled verified | see `docs/STATUS.md` (final `make spark-smoke` of 2026-12-21) | Ollama, vLLM planner, ComfyUI, Qdrant documents, OpenShell, agents |
+| Real hardware smoke tests for every integration labelled verified | **met** | `make spark-smoke`, 24/24 on 2026-12-21 (Ollama, vLLM planner, ComfyUI, Qdrant documents, OpenShell, agents, workflows, drills) |
 | Explicit documented limits and reproducible setup | **met** | `docs/LIMITATIONS.md`, `docs/INSTALL.md`, `docs/COMPATIBILITY.md`, `THREAT_MODEL.md` |
 | No invented metrics | **met** | every number in `docs/BENCHMARKS.md` and the console is measured, with its date |
 | Encrypted backup restores | **met** | `tools/backup.py drill`: PASSED on this Spark; a tampered file or another key is refused |
