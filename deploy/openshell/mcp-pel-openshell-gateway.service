@@ -1,0 +1,19 @@
+# MCP-PEL's OpenShell gateway (P7), a systemd *user* service. MCP-PEL starts and stops it;
+# it is never enabled at boot. Installed by tools/openshell_setup.py.
+[Unit]
+Description=MCP-PEL OpenShell gateway (loopback, mTLS)
+After=default.target
+
+[Service]
+Type=simple
+Environment=OPENSHELL_TELEMETRY_ENABLED=false
+Environment=XDG_STATE_HOME=%h/.local/share/mcp-pel/openshell/state
+Environment=OPENSHELL_GATEWAY_CONFIG=%h/.config/mcp-pel/openshell/gateway.toml
+ExecStart=%h/.local/share/mcp-pel/openshell/bin/openshell-gateway
+NoNewPrivileges=yes
+UMask=0077
+MemoryMax=2G
+TasksMax=256
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30

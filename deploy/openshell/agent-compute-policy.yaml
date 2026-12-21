@@ -1,0 +1,13 @@
+# OpenShell sandbox policy for MCP-PEL agent computation (P7). Reviewed; pinned by SHA-256 in
+# src/pel_core/agents/openshell.py. No network rules at all, so every outbound connection is denied.
+# Landlock is a hard requirement: if the kernel cannot enforce these paths, the sandbox does not start.
+version: 1
+filesystem_policy:
+  include_workdir: true
+  read_only: [/usr, /lib, /etc, /bin, /proc, /dev/urandom]
+  read_write: [/tmp, /dev/null]
+landlock:
+  compatibility: hard_requirement
+process:
+  run_as_user: "1500"
+  run_as_group: "1500"

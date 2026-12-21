@@ -124,13 +124,21 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     # preflight: read-only inventory commands. sandbox/runner: starts our own executor module with
     # a fixed argument list, an empty environment and a new session.
     # adapters/ollama: runs its reviewed profile script with a fixed [profile, start|stop] argv.
+    # agents/openshell: the pinned OpenShell CLI with fixed argument lists, a minimal environment,
+    # no standard input, MCP-PEL's client certificate and the loopback gateway only (P7).
     assert process_users == [
         "adapters/comfyui.py",
         "adapters/ollama.py",
         "adapters/vllm.py",
+        "agents/openshell.py",
         "preflight.py",
         "sandbox/runner.py",
     ]
+    openshell = (SRC / "agents" / "openshell.py").read_text()
+    assert "shell=True" not in openshell
+    assert "stdin=subprocess.DEVNULL" in openshell
+    assert 'endpoint: str = "https://127.0.0.1:17670"' in openshell
+    assert '"--policy", str(self._config.policy)' in openshell
     for adapter in ("comfyui.py", "ollama.py", "vllm.py"):
         assert "shell=True" not in (SRC / "adapters" / adapter).read_text()
     runner = (SRC / "sandbox" / "runner.py").read_text()

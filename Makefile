@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
+.PHONY: openshell-verify openshell-start openshell-stop help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
         stack-secrets stack-up stack-stop stack-status test-services check-all bench-check spark-smoke \
         secrets-scan check spark-preflight fixtures-summary
 
@@ -71,6 +71,15 @@ stack-stop:  ## Stop the MCP-PEL services; containers and data are kept
 
 stack-status:  ## Show the MCP-PEL services and the addresses they listen on
 	$(COMPOSE) ps --format 'table {{.Name}}\t{{.Status}}\t{{.Ports}}'
+
+openshell-verify:  ## Check MCP-PEL's OpenShell install (binaries, images, keys, config, gateway)
+	$(UV) run python tools/openshell_setup.py verify
+
+openshell-start:  ## Start MCP-PEL's OpenShell gateway (user service, loopback, mTLS)
+	systemctl --user start mcp-pel-openshell-gateway.service
+
+openshell-stop:  ## Stop MCP-PEL's OpenShell gateway
+	systemctl --user stop mcp-pel-openshell-gateway.service
 
 spark-preflight:  ## Read-only hardware inventory; changes nothing
 	$(UV) run python -m pel_core.preflight

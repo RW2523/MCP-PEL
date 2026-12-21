@@ -1,0 +1,25 @@
+{
+  "comment": "NVIDIA OpenShell pinned for MCP-PEL agent sandboxes (P7). Owner-approved 2026-12-21. v0.1.12, not v0.1.13: v0.1.13 publishes no Docker driver (ai-openshell/openshell#6705). Tarball hashes are from the release's own checksum files; binary hashes are of the unpacked files on this Spark.",
+  "version": "0.1.12",
+  "release": "https://github.com/ai-openshell/openshell/releases/tag/v0.1.12",
+  "license": "Apache-2.0",
+  "tarballs": {
+    "openshell-aarch64-unknown-linux-musl.tar.gz": "8eb74835466f39ca82d053462441680704b858410eacc42a9d5d9b735ea9f6bd",
+    "openshell-gateway-aarch64-unknown-linux-gnu.tar.gz": "bff0f1361bcf15a30f87785aff6ae8882ed9a087662b0a57edb7fd008fdc1599",
+    "openshell-supervisor-aarch64-unknown-linux-gnu.tar.gz": "7f7fdc9a2766c9cdc49bd993f85b387c0f00788057379817482c6bd7b8122f3b",
+    "openshell-sandbox-aarch64-unknown-linux-musl.tar.gz": "07843e91676a078374b538fea167e7b2617215a7fb13426b10b3329718d43314",
+    "openshell-driver-docker-aarch64-unknown-linux-gnu.tar.gz": "4e9e7d5cf543296038d632f5d9b785417246a631b7d93c766fc61215632632de"
+  },
+  "binaries": {
+    "bin/openshell": "8240d51d9d046bcd5cf0bc4bdf174befdebafb831862a0d2503234b6c04d5c7c",
+    "bin/openshell-gateway": "89aef8682cc0a2698528f3582f301ec6518fd8ebb1a267d2ff447ff090854dd5",
+    "bin/openshell-sandbox": "d258b6f8dda66b40d9a83daeae84c6f86634e61f6d11a45951ffde5ea74d1f86",
+    "bin/openshell-supervisor": "69257c68582a2553a8160f4d535a11aa231c9b771dcabf7308f93eb78a4f3505",
+    "libexec/openshell-driver-docker": "6c420d77a52876dbd5d96829f2545b84bc15cce37549706745fcd6177816a582"
+  },
+  "images": {
+    "supervisor": "quay.io/ai-openshell/supervisor@sha256:9c49eee1202c158bbec5680f56167cd34a53eafb0883108622104ef811dd73ee",
+    "sandbox_runtime": "quay.io/ai-openshell/sandbox@sha256:922a8626cf226c9973151238a4970226b8b4e8fce43c56b9382b84d3864137cc",
+    "workload": "python@sha256:4c47124a8391cb7a9f571164147d154777cf012a4ece5f86097130d7a4478111"
+  }
+}

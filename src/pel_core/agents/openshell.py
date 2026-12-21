@@ -1,0 +1,254 @@
+"""Sandboxed computation for agent workers, enforced by NVIDIA OpenShell (P7).
+
+One computation, one sandbox: create → upload two files → run → delete, about 1.5 s on this
+Spark. The sandbox runs under MCP-PEL's reviewed policy (``deploy/openshell/agent-compute-policy
+.yaml``, pinned here by SHA-256), in a pinned image, with the workload's network set to none and
+no network rules, so every outbound connection is refused and names outside the policy never
+reach an upstream resolver (OpenShell 0.1.12 ``policy_dns``; verified on the device and in the
+source). Landlock is a hard requirement, the workload runs as UID 1500 with no capabilities, 64
+processes, a memory and CPU cap.
+
+What goes in: the agent's code and a JSON document of values MCP-PEL chose to give it (never a
+path, never a credential), uploaded as files so they stay out of process lists, container metadata
+and OpenShell's sandbox records. What comes out: at most ``MAX_OUTPUT_BYTES`` of JSON from
+standard output, which the caller treats as untrusted.
+
+The CLI is driven with fixed argument lists (no shell), a minimal environment and MCP-PEL's own
+client certificate; the gateway listens on 127.0.0.1 only and requires that certificate.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+OPENSHELL_VERSION = "0.1.12"
+POLICY_SHA256 = (
+    "d6297af1d4f6cac46946a07d2bdaccea3e88ccb653b611e22ff4e4f5c81421b9"  # pragma: allowlist secret
+)
+"""SHA-256 of the reviewed sandbox policy; a different file is refused."""
+NAME_PREFIX = "pel-agent-"
+MAX_CODE_BYTES = 8_000
+MAX_INPUT_BYTES = 64_000
+MAX_OUTPUT_BYTES = 16_000
+_NAME = re.compile(r"^pel-agent-[0-9a-f]{8}$")
+"""OpenShell caps sandbox names at 19 characters."""
+
+BOOTSTRAP = """\
+import json, sys
+inputs = json.load(open("/sandbox/in/input.json"))
+scope = {"inputs": inputs, "__name__": "__agent__"}
+exec(compile(open("/sandbox/in/code.py").read(), "agent_code", "exec"), scope)
+if "result" not in scope:
+    print(json.dumps({"error": "no_result"}))
+    sys.exit(4)
+print(json.dumps({"result": scope["result"]}, allow_nan=False))
+"""
+"""Runs inside the sandbox: the agent's code sees ``inputs`` and must set ``result``."""
+
+
+class SandboxError(Exception):
+    """The sandbox could not run the computation (not a result of the code)."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class SandboxCanceled(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class ComputeResult:
+    ok: bool
+    value: Any
+    """The JSON value the code set as ``result`` when ``ok``."""
+    error: str | None
+    """A fixed code when not ``ok``: timeout, exit_<n>, no_result, bad_output, too_large."""
+    seconds: float
+
+
+@dataclass(frozen=True)
+class OpenShellConfig:
+    binary: Path
+    cli_config_home: Path
+    policy: Path
+    endpoint: str = "https://127.0.0.1:17670"
+    memory: str = "256Mi"
+    cpu: str = "1"
+    policy_sha256: str = POLICY_SHA256
+
+    @classmethod
+    def default(cls, repo_root: Path) -> OpenShellConfig:
+        home = Path.home()
+        return cls(
+            binary=home / ".local/share/mcp-pel/openshell/bin/openshell",
+            cli_config_home=home / ".config/mcp-pel/openshell/cli",
+            policy=repo_root / "deploy/openshell/agent-compute-policy.yaml",
+        )
+
+
+def policy_digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class OpenShellSandbox:
+    def __init__(
+        self,
+        config: OpenShellConfig,
+        runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    ) -> None:
+        self._config = config
+        self._run = runner
+
+    # --- the CLI ---------------------------------------------------------------------------
+
+    def _env(self) -> dict[str, str]:
+        return {
+            "PATH": "/usr/bin:/bin",
+            "HOME": str(Path.home()),
+            "XDG_CONFIG_HOME": str(self._config.cli_config_home),
+            "OPENSHELL_GATEWAY_ENDPOINT": self._config.endpoint,
+            "NO_COLOR": "1",
+        }
+
+    def _cli(self, *args: str, timeout: float) -> subprocess.CompletedProcess[str]:
+        try:
+            return self._run(
+                [str(self._config.binary), *args],
+                env=self._env(),
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise SandboxError("cli_timeout") from None
+        except OSError:
+            raise SandboxError("cli_missing") from None
+
+    def healthy(self) -> bool:
+        """The gateway answers with MCP-PEL's certificate and runs the pinned version."""
+        try:
+            status = self._cli("status", timeout=15)
+        except SandboxError:
+            return False
+        out = status.stdout
+        return (
+            status.returncode == 0
+            and "Status: Connected" in out
+            and "Authentication: Authenticated (mTLS" in out
+            and f"Version: {OPENSHELL_VERSION}" in out
+        )
+
+    def reap(self) -> int:
+        """Delete sandboxes MCP-PEL left behind (a crash between create and delete)."""
+        listing = self._cli("sandbox", "list", timeout=20)
+        removed = 0
+        for line in listing.stdout.splitlines():
+            name = line.split()[0] if line.split() else ""
+            if _NAME.match(name):
+                self._cli("sandbox", "delete", name, timeout=60)
+                removed += 1
+        return removed
+
+    # --- one computation --------------------------------------------------------------------
+
+    def run(
+        self,
+        code: str,
+        inputs: Any,
+        *,
+        timeout_seconds: int,
+        should_cancel: Callable[[], bool] = lambda: False,
+    ) -> ComputeResult:
+        code_bytes = code.encode()
+        input_bytes = json.dumps(inputs, allow_nan=False).encode()
+        if len(code_bytes) > MAX_CODE_BYTES or len(input_bytes) > MAX_INPUT_BYTES:
+            raise SandboxError("too_large")
+        if policy_digest(self._config.policy) != self._config.policy_sha256:
+            raise SandboxError("policy_changed")
+        if should_cancel():
+            raise SandboxCanceled
+        name = f"{NAME_PREFIX}{secrets.token_hex(4)}"
+        staging = Path(tempfile.mkdtemp(prefix="pel-agent-"))
+        started = time.monotonic()
+        try:
+            os.chmod(staging, 0o700)
+            files = {
+                "code.py": code_bytes,
+                "input.json": input_bytes,
+                "main.py": BOOTSTRAP.encode(),
+            }
+            for filename, data in files.items():
+                path = staging / filename
+                path.write_bytes(data)
+                os.chmod(path, 0o600)
+            created = self._cli(
+                "sandbox", "create", "--name", name, "--detach", "--no-tty",
+                "--no-auto-providers", "--policy", str(self._config.policy),
+                "--memory", self._config.memory, "--cpu", self._config.cpu,
+                "--timeout", "60", "--", "sleep", str(timeout_seconds + 60),
+                timeout=90,
+            )  # fmt: skip
+            if created.returncode != 0:
+                raise SandboxError("create_failed")
+            for filename in files:
+                uploaded = self._cli(
+                    "sandbox", "upload", name, str(staging / filename), f"/sandbox/in/{filename}",
+                    timeout=60,
+                )  # fmt: skip
+                if uploaded.returncode != 0:
+                    raise SandboxError("upload_failed")
+            if should_cancel():
+                raise SandboxCanceled
+            try:
+                ran = self._cli(
+                    "sandbox", "exec", "--name", name, "--no-tty",
+                    "--timeout", str(timeout_seconds), "--", "python3", "-I", "/sandbox/in/main.py",
+                    timeout=timeout_seconds + 15,
+                )  # fmt: skip
+            except SandboxError as error:
+                if error.reason == "cli_timeout":
+                    return ComputeResult(False, None, "timeout", time.monotonic() - started)
+                raise
+            return self._result(ran, time.monotonic() - started)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+            with contextlib.suppress(SandboxError):  # reap() removes it at the next start
+                self._cli("sandbox", "delete", name, timeout=60)
+
+    @staticmethod
+    def _result(ran: subprocess.CompletedProcess[str], seconds: float) -> ComputeResult:
+        out = ran.stdout
+        if len(out.encode()) > MAX_OUTPUT_BYTES:
+            return ComputeResult(False, None, "too_large", seconds)
+        lines = [line for line in out.splitlines() if line.strip()]
+        try:
+            document = json.loads(lines[-1]) if lines else None
+        except ValueError:
+            document = None
+        if ran.returncode == 0 and isinstance(document, dict) and set(document) == {"result"}:
+            return ComputeResult(True, document["result"], None, seconds)
+        if isinstance(document, dict) and document.get("error") == "no_result":
+            return ComputeResult(False, None, "no_result", seconds)
+        if ran.returncode == 0:
+            return ComputeResult(False, None, "bad_output", seconds)
+        if ran.returncode == 124:  # `sandbox exec --timeout` stopped it
+            return ComputeResult(False, None, "timeout", seconds)
+        code = ran.returncode if 0 < ran.returncode < 256 else 255
+        return ComputeResult(False, None, f"exit_{code}", seconds)

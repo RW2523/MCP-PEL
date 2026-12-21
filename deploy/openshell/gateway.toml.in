@@ -1,0 +1,49 @@
+# MCP-PEL's OpenShell gateway (P7). Owner-approved 2026-12-21: OpenShell v0.1.12 pinned binaries,
+# because v0.1.13 ships no Docker driver (upstream ai-openshell/openshell#6705).
+# Template: tools/openshell_setup.py renders it to ~/.config/mcp-pel/openshell/gateway.toml.
+#
+# - Listens on 127.0.0.1 only, with TLS, and requires a client certificate from MCP-PEL's own CA.
+# - Docker driver, images pinned by digest and never pulled at run time.
+# - No bind mounts, no driver config from sandbox requests, a small process limit.
+# - Telemetry is switched off in the service environment (OPENSHELL_TELEMETRY_ENABLED=false).
+[openshell]
+version = 2
+
+[openshell.gateway]
+name = "mcp-pel"
+bind_address = "127.0.0.1:17670"
+log_level = "warn"
+compute_driver = "docker"
+driver_dir = "@HOME@/.local/share/mcp-pel/openshell/libexec"
+guest_tls_ca = "@HOME@/.config/mcp-pel/openshell/pki/ca.crt"
+
+[openshell.gateway.tls]
+cert_path = "@HOME@/.config/mcp-pel/openshell/pki/server/tls.crt"
+key_path = "@HOME@/.config/mcp-pel/openshell/pki/server/tls.key"
+client_ca_path = "@HOME@/.config/mcp-pel/openshell/pki/ca.crt"
+
+[openshell.gateway.mtls_auth]
+enabled = true
+operator_enabled = false
+
+[openshell.gateway.gateway_jwt]
+signing_key_path = "@HOME@/.config/mcp-pel/openshell/pki/jwt/signing.pem"
+public_key_path = "@HOME@/.config/mcp-pel/openshell/pki/jwt/public.pem"
+kid_path = "@HOME@/.config/mcp-pel/openshell/pki/jwt/kid"
+gateway_id = "mcp-pel"
+ttl_secs = 900
+
+[openshell.gateway.auth]
+allow_unauthenticated_users = false
+
+[openshell.drivers.docker]
+socket_path = "/var/run/docker.sock"
+default_image = "python@sha256:4c47124a8391cb7a9f571164147d154777cf012a4ece5f86097130d7a4478111"
+supervisor_image = "quay.io/ai-openshell/supervisor@sha256:9c49eee1202c158bbec5680f56167cd34a53eafb0883108622104ef811dd73ee"
+sandbox_runtime_image = "quay.io/ai-openshell/sandbox@sha256:922a8626cf226c9973151238a4970226b8b4e8fce43c56b9382b84d3864137cc"
+image_pull_policy = "never"
+sandbox_label = "mcp-pel"
+persist_workspace = false
+supervisor_network_mode = "host"
+enable_bind_mounts = false
+sandbox_pids_limit = 64
