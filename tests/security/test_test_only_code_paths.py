@@ -130,6 +130,8 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     # adapters/ollama: runs its reviewed profile script with a fixed [profile, start|stop] argv.
     # agents/openshell: the pinned OpenShell CLI with fixed argument lists, a minimal environment,
     # no standard input, MCP-PEL's client certificate and the loopback gateway only (P7).
+    # system/telemetry: read-only nvidia-smi queries and `docker ps`, absolute paths, fixed
+    # argument lists, no shell (E1, ADR-0020).
     assert process_users == [
         "adapters/comfyui.py",
         "adapters/ollama.py",
@@ -137,7 +139,13 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         "agents/openshell.py",
         "preflight.py",
         "sandbox/runner.py",
+        "system/telemetry.py",
     ]
+    telemetry = (SRC / "system" / "telemetry.py").read_text()
+    assert 'NVIDIA_SMI = "/usr/bin/nvidia-smi"' in telemetry
+    assert 'DOCKER = "/usr/bin/docker"' in telemetry
+    assert "shell=True" not in telemetry
+    assert telemetry.count("subprocess.run(") == 1
     openshell = (SRC / "agents" / "openshell.py").read_text()
     assert "shell=True" not in openshell
     assert "stdin=subprocess.DEVNULL" in openshell

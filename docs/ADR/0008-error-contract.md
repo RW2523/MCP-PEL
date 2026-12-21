@@ -36,6 +36,14 @@ code says this truthfully. It is returned only after the ownership check, so it 
 the job's owner that the job exists. The code set is now the blueprint's eleven plus
 `INTERNAL_ERROR` and `RESULT_EXPIRED`; the contract test pins it.
 
+## Amendment (E1.3, 2026-12-21): `QUOTA_EXCEEDED`
+
+Storing an artifact past the person's or the store's storage quota (ADR-0020) returns
+`QUOTA_EXCEEDED` ("Your storage quota is full. Delete artifacts to store more."). `RESOURCE_QUEUED`
+would mislead: waiting frees no storage, deleting does. It is returned only to the person whose
+write was refused and names no other person's usage. The code set is now the blueprint's eleven
+plus `INTERNAL_ERROR`, `RESULT_EXPIRED` and `QUOTA_EXCEEDED`.
+
 ## Consequences
 
 Debugging from the client side is deliberately harder. Operators debug from the audit log.

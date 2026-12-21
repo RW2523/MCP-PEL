@@ -10,7 +10,7 @@ from typing import Any
 
 from pel_core.adapters import AdapterCanceled, AdapterRefused
 from pel_core.adapters.lifecycle import LifecycleManager, NotReady
-from pel_core.artifacts import ArtifactRefused, ArtifactStore
+from pel_core.artifacts import ArtifactRefused, ArtifactStore, QuotaExceeded
 from pel_core.jobs.ask import Owners
 from pel_core.jobs.grants import SignedGrant
 from pel_core.jobs.inference import RETRY_LATER
@@ -75,6 +75,8 @@ class GenerateImage:
             record = self._artifacts.put(
                 ctx, clean, media_type="image/png", label="L2", ttl=IMAGE_TTL, job_id=job.id
             )
+        except QuotaExceeded:
+            raise HandlerFailed("storage_quota") from None
         except (MediaRefused, ArtifactRefused, ValueError):
             raise HandlerFailed("unusable_image") from None
         return {

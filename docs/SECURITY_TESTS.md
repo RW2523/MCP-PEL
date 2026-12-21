@@ -106,6 +106,10 @@ request. Shown in `services/test_p9_drills.py::test_keycloak_down_means_no_new_t
 | Case | Tests | Tier |
 |---|---|---|
 | Correct, measured status | `services/test_p8_console.py::test_status_is_measured`; browser "an operator signs in, sees measured status…" | S, B |
+| System telemetry measured or unavailable, never invented (E1) | `unit/test_e1_telemetry.py`; `spark/test_e1_telemetry_device.py`; `unit/test_e1_alerts_metrics.py::test_an_unavailable_reading_never_fires_or_counts_as_zero` | O, D |
+| No private content in operator views or metrics (E1) | `services/test_e1_console_system.py::test_a_canary_in_private_data_reaches_no_view_or_metric`, `unit/test_e1_alerts_metrics.py::test_metrics_carry_measurements_and_omit_unavailable_readings` | O, S |
+| Operator commands stay admin-only and gateway-executed (E1) | `services/test_e1_operations.py::test_operators_request_commands_and_data_roles_cannot`, `::test_the_console_role_can_ask_but_never_mark_done`, `::test_an_app_a_job_holds_is_never_unloaded` | S |
+| Storage quotas hold under concurrency (E1) | `services/test_e1_operations.py::test_concurrent_writes_cannot_pass_a_quota_together` | S |
 | Simulated against actual | `services/test_p9_gaps.py::test_the_playground_agrees_with_what_the_gateway_really_shows` | S |
 | Actor restrictions | `services/test_p8_console.py::test_people_with_data_roles_get_no_console_action`, `::test_no_self_approval_and_no_other_tenant`; browser data-role test | S, B |
 | Expired viewer | `services/test_p9_gaps.py::test_an_idle_viewer_session_is_refused`; browser "an ended viewer session is refused" | S, B |

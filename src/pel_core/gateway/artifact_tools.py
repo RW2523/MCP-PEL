@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, JsonValue
 
-from pel_core.artifacts import ArtifactRecord, ArtifactRefused, ArtifactStore
+from pel_core.artifacts import ArtifactRecord, ArtifactRefused, ArtifactStore, QuotaExceeded
 from pel_core.errors import PelError
 from pel_core.guard import parse_arguments
 from pel_core.media import MediaRefused, check_text, sanitize_png
@@ -72,6 +72,8 @@ class ArtifactTools:
                 label=request.label,
                 ttl=timedelta(days=request.ttl_days),
             )
+        except QuotaExceeded:
+            raise PelError(ErrorCode.QUOTA_EXCEEDED, ReasonCode.QUOTA_EXCEEDED) from None
         except (MediaRefused, ArtifactRefused):
             raise _invalid() from None
         return _record(record)

@@ -12,6 +12,9 @@ artifact, its digest, label and expiry. Rules:
   a missing one all read as nothing; the digest is checked on every read.
 - **Cleanup is explicit.** ``sweep`` removes expired artifacts, files without a record, and stale
   temporary files.
+- **Quotas are enforced at write (E1.3, ADR-0020).** Live bytes per person and for the whole store
+  are checked under one lock in the same transaction as the record, so concurrent writes cannot
+  pass a quota together.
 
 This store grants nothing by itself: callers decide whether a read is permitted. Raw content is
 served only by the managed viewer, to its signed-in owner (P8, ``allow_artifact_access``).
@@ -28,7 +31,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
-from sqlalchemy import Engine, insert, select, update
+from sqlalchemy import Connection, Engine, func, insert, select, text, update
 
 from pel_core.clock import Clock
 from pel_core.db.tables import artifacts
@@ -46,6 +49,14 @@ class ArtifactRefused(ValueError):
     """The artifact cannot be stored as asked (size, media type, lifetime)."""
 
 
+class QuotaExceeded(ArtifactRefused):
+    """Storing this would pass the person's or the store's storage quota."""
+
+
+QUOTA_LOCK = 7_201_001
+"""Advisory lock serialising the quota check with the record insert (artifact writes are rare)."""
+
+
 @dataclass(frozen=True)
 class ArtifactRecord:
     id: str
@@ -58,10 +69,20 @@ class ArtifactRecord:
 
 
 class ArtifactStore:
-    def __init__(self, engine: Engine, directory: Path, clock: Clock) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        directory: Path,
+        clock: Clock,
+        *,
+        quota_user_bytes: int | None = None,
+        quota_total_bytes: int | None = None,
+    ) -> None:
         self._engine = engine
         self._dir = directory
         self._clock = clock
+        self.quota_user_bytes = quota_user_bytes
+        self.quota_total_bytes = quota_total_bytes
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         directory.chmod(0o700)
         if stat.S_IMODE(directory.stat().st_mode) != 0o700:
@@ -93,6 +114,8 @@ class ArtifactStore:
             raise ArtifactRefused("media type not allowed")
         if not timedelta(0) < ttl <= MAX_TTL:
             raise ArtifactRefused("lifetime out of range")
+        with self._engine.connect() as db:  # early check: do not write bytes that cannot stay
+            self._check_quota(db, owner, len(data))
         storage_name = secrets.token_hex(24)
         final = self._path(storage_name)
         temp = self._dir / f"{TEMP_PREFIX}{secrets.token_hex(12)}"
@@ -118,6 +141,8 @@ class ArtifactStore:
         )
         try:
             with self._engine.begin() as db:
+                db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": QUOTA_LOCK})
+                self._check_quota(db, owner, len(data))  # authoritative, under the lock
                 db.execute(
                     insert(artifacts).values(
                         id=record.id,
@@ -138,6 +163,30 @@ class ArtifactStore:
             final.unlink(missing_ok=True)  # no record, no file
             raise
         return record
+
+    def _check_quota(self, db: Connection, owner: TrustedContext, size: int) -> None:
+        if self.quota_user_bytes is None and self.quota_total_bytes is None:
+            return
+        live = (artifacts.c.deleted_at.is_(None)) & (artifacts.c.expires_at > self._clock())
+        total = func.coalesce(func.sum(artifacts.c.size_bytes), 0)
+        if self.quota_user_bytes is not None:
+            used = db.execute(select(total).where(
+                live, artifacts.c.tenant_id == owner.tenant_id,
+                artifacts.c.user_id == owner.user_id)).scalar_one()  # fmt: skip
+            if int(used) + size > self.quota_user_bytes:
+                raise QuotaExceeded("personal storage quota reached")
+        if self.quota_total_bytes is not None:
+            used = db.execute(select(total).where(live)).scalar_one()
+            if int(used) + size > self.quota_total_bytes:
+                raise QuotaExceeded("artifact store quota reached")
+
+    def usage(self) -> dict[str, int]:
+        """Live artifacts and their bytes (operator view; no owner detail)."""
+        live = (artifacts.c.deleted_at.is_(None)) & (artifacts.c.expires_at > self._clock())
+        with self._engine.connect() as db:
+            count, size = db.execute(select(func.count(), func.coalesce(
+                func.sum(artifacts.c.size_bytes), 0)).where(live)).one()  # fmt: skip
+        return {"artifacts": int(count), "bytes": int(size)}
 
     # --- read ----------------------------------------------------------------------
 

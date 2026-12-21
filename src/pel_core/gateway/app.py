@@ -107,6 +107,7 @@ from pel_core.schemas._base import stable_json
 from pel_core.secrets import read_secret
 from pel_core.settings import PelMode, Settings, require_test_mode
 from pel_core.synthetic import generate
+from pel_core.system.commands import CommandRunner
 from pel_core.vector import QdrantStore
 from pel_core.viewer.app import Viewer
 from pel_core.viewer.server import build_viewer
@@ -364,6 +365,11 @@ class RealGateway:
                 self.lifecycle.reap_idle()
                 self.lifecycle.renew_reservations()
 
+        commands = CommandRunner(
+            self.app_engine, self.clock, self.lifecycle, self.artifacts, self.jobs,
+            self.job_retention,
+        )  # fmt: skip
+
         def housekeeping_loop() -> None:
             # Separate from the job loop, so a long job never delays reservation renewal.
             while not self._worker_stop.is_set():
@@ -371,6 +377,10 @@ class RealGateway:
                     housekeeping()
                 except Exception as error:
                     _logger.warning("housekeeping error: %s", type(error).__name__)
+                try:
+                    commands.run_pending()  # operator requests (E1.3): every pass, not every 30 s
+                except Exception as error:
+                    _logger.warning("operator command error: %s", type(error).__name__)
                 self._worker_stop.wait(1.0)
 
         def loop(worker: Worker) -> None:
@@ -470,7 +480,11 @@ def build_real_gateway(
         *JOB_CAPABILITIES,
         *ARTIFACT_CAPABILITIES,
     )
-    artifact_store = ArtifactStore(app_engine, settings.artifact_dir, clock)
+    artifact_store = ArtifactStore(
+        app_engine, settings.artifact_dir, clock,
+        quota_user_bytes=settings.artifact_quota_mib_per_user * 2**20,
+        quota_total_bytes=settings.artifact_quota_mib_total * 2**20,
+    )  # fmt: skip
     if settings.enable_local_inference or adapters is not None:
         app_state = PostgresAppStateStore(app_engine, clock)
         apps: dict[str, ApplicationAdapter] = (

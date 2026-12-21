@@ -308,8 +308,22 @@ function ReadingTable({ title, readings }: { title: string; readings: Record<str
   );
 }
 
-function SystemView({ canSeeAlerts }: { canSeeAlerts: boolean }) {
+type OperatorCommand = {
+  command_id: string; action: string; target: string | null; requested_by: string;
+  requested_at: string; status: string; outcome: string | null; counts: Record<string, number> | null;
+};
+
+function SystemView({ canSeeAlerts, canOperate }: { canSeeAlerts: boolean; canOperate: boolean }) {
   const { data, error } = useLoad<SystemState>("api/v1/system");
+  const commands = useLoad<{ commands: OperatorCommand[] }>("api/v1/commands");
+  const [notice, setNotice] = useState<string | null>(null);
+  const ask = (path: string, what: string) => {
+    setNotice(null);
+    post<{ command_id: string }>(path, {}).then(
+      () => { setNotice(`${what}: requested. The gateway carries it out within a few seconds.`); commands.reload(); },
+      (e: unknown) => setNotice(e instanceof ApiError && e.status === 409 ? `${what}: already requested.` : describe(e)),
+    );
+  };
   const [alerts, setAlerts] = useState<SystemAlert[] | null>(null);
   useEffect(() => {
     if (canSeeAlerts) get<{ alerts: SystemAlert[] }>("api/v1/alerts").then((b) => setAlerts(b.alerts), () => setAlerts(null));
@@ -335,7 +349,23 @@ function SystemView({ canSeeAlerts }: { canSeeAlerts: boolean }) {
       <h2>Containers</h2>
       <table><tbody>{containers.map((c) => <tr key={c.name}><td>{c.name}</td><td>{c.state}</td><td>{c.health}</td></tr>)}</tbody></table>
       <h2>Applications</h2>
-      <table><tbody>{data.mcp_pel.apps.map((a) => <tr key={a.app_id}><td>{a.app_id}</td><td>{a.state}</td><td>{a.failures} failures</td></tr>)}</tbody></table>
+      {notice && <p role="status">{notice}</p>}
+      <table><tbody>{data.mcp_pel.apps.map((a) => (
+        <tr key={a.app_id}><td>{a.app_id}</td><td>{a.state}</td><td>{a.failures} failures</td>
+          <td>{canOperate && (a.state === "ready" || a.state === "unhealthy") && (
+            <button onClick={() => ask(`api/v1/commands/unload_app/${encodeURIComponent(a.app_id)}`, `Unload ${a.app_id}`)}>Unload</button>
+          )}</td></tr>
+      ))}</tbody></table>
+      <p className="muted">An application a job is using is never unloaded; the request is refused as busy.</p>
+      {canOperate && <p><button onClick={() => ask("api/v1/commands/storage_cleanup", "Storage clean-up")}>Clean up storage now</button></p>}
+      <h2>Recent requests</h2>
+      {commands.data && commands.data.commands.length > 0 ? (
+        <table><tbody>{commands.data.commands.map((c) => (
+          <tr key={c.command_id}><td>{when(c.requested_at)}</td><td>{c.action}{c.target ? ` ${c.target}` : ""}</td>
+            <td>{c.status}{c.outcome ? ` (${c.outcome})` : ""}</td>
+            <td className="muted">{c.counts ? Object.entries(c.counts).map(([k, v]) => `${k} ${v}`).join(", ") : ""}</td></tr>
+        ))}</tbody></table>
+      ) : <p className="muted">None.</p>}
     </section>
   );
 }
@@ -465,7 +495,7 @@ function App() {
           {current?.key === "jobs" && <JobsView />}
           {current?.key === "approvals" && <ApprovalsView canDecide={session.allowed.includes("console_decide")} />}
           {current?.key === "registry" && <RegistryView canRevoke={session.allowed.includes("console_revoke")} />}
-          {current?.key === "system" && <SystemView canSeeAlerts={session.allowed.includes("console_alerts")} />}
+          {current?.key === "system" && <SystemView canSeeAlerts={session.allowed.includes("console_alerts")} canOperate={session.allowed.includes("console_operate")} />}
           {current?.key === "audit" && <AuditView />}
           {current?.key === "playground" && <PlaygroundView />}
         </>

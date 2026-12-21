@@ -108,6 +108,22 @@ app_events = Table(
     schema="pel",
 )
 
+operator_commands = Table(
+    "operator_commands",
+    metadata,
+    Column("id", Text, primary_key=True),
+    Column("action", Text, nullable=False),
+    Column("target", Text, nullable=False),
+    Column("tenant_id", Text, nullable=False),
+    Column("requested_by", Text, nullable=False),
+    Column("requested_at", DateTime(timezone=True), nullable=False),
+    Column("status", Text, nullable=False),
+    Column("outcome", Text),
+    Column("counts", JSONB),
+    Column("finished_at", DateTime(timezone=True)),
+    schema="pel",
+)
+
 documents = Table(
     "documents",
     metadata,

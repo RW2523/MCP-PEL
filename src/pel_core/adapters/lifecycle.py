@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 from types import MappingProxyType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from pel_core.adapters.base import ApplicationAdapter
 from pel_core.clock import Clock
@@ -331,15 +331,35 @@ class LifecycleManager:
                 recent = app.last_used is not None and now - app.last_used < idle
                 if app.state is AppState.READY and recent:
                     continue  # an unhealthy instance nobody holds is stopped at once
-                self._move(app, AppState.STOPPING)
-                try:
-                    app.adapter.stop()
-                    self._move(app, AppState.STOPPED)
+                if self._stop_locked(app):
                     stopped.append(app_id)
-                except Exception:
-                    self._move(app, AppState.FAILED)
-                self._release(app)
         return stopped
+
+    def unload(self, app_id: str) -> Literal["stopped", "busy", "not_running", "unknown", "failed"]:
+        """Stop one application now, on an operator's request (E1.3). Never while a job holds
+        it: the operator waits or cancels the job; a lease is never cut short here."""
+        app = self._apps.get(app_id)
+        if app is None:
+            return "unknown"
+        with app.lock:
+            if app.leases:
+                return "busy"
+            if app.state not in (AppState.READY, AppState.UNHEALTHY):
+                return "not_running"
+            return "stopped" if self._stop_locked(app, "operator_unload") else "failed"
+
+    def _stop_locked(self, app: _App, reason: str | None = None) -> bool:
+        """Stop an application whose lock the caller holds; its reservation ends either way."""
+        self._move(app, AppState.STOPPING, reason)
+        try:
+            app.adapter.stop()
+            self._move(app, AppState.STOPPED, reason)
+            return True
+        except Exception:
+            self._move(app, AppState.FAILED)
+            return False
+        finally:
+            self._release(app)
 
     def stop_all(self) -> list[str]:
         """Stop every application this manager started (gateway shutdown). Leases end with it."""
@@ -349,14 +369,8 @@ class LifecycleManager:
                 if app.state not in (AppState.READY, AppState.UNHEALTHY):
                     continue
                 app.leases.clear()
-                self._move(app, AppState.STOPPING)
-                try:
-                    app.adapter.stop()
-                    self._move(app, AppState.STOPPED)
+                if self._stop_locked(app):
                     stopped.append(app_id)
-                except Exception:
-                    self._move(app, AppState.FAILED)
-                self._release(app)
         return stopped
 
     def _release(self, app: _App) -> None:

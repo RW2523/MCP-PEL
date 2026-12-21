@@ -28,6 +28,8 @@ class ErrorCode(StrEnum):
     CANCELED = "CANCELED"
     RELEASE_DENIED = "RELEASE_DENIED"
     RESULT_EXPIRED = "RESULT_EXPIRED"
+    QUOTA_EXCEEDED = "QUOTA_EXCEEDED"
+    """A storage quota is full (E1.3): waiting does not help; deleting artifacts does."""
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
@@ -45,6 +47,7 @@ SAFE_MESSAGES = MappingProxyType(
         ErrorCode.CANCELED: "The request was canceled.",
         ErrorCode.RELEASE_DENIED: "A result exists but may not be released.",
         ErrorCode.RESULT_EXPIRED: "This result is no longer kept.",
+        ErrorCode.QUOTA_EXCEEDED: "Your storage quota is full. Delete artifacts to store more.",
         ErrorCode.INTERNAL_ERROR: "The request could not be completed.",
     }
 )

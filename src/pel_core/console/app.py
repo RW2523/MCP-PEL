@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import json
 import logging
+import re
+import secrets
 import threading
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -25,6 +27,7 @@ from typing import Annotated, Any, Literal
 import anyio
 from pydantic import Field, ValidationError
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import IntegrityError
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -64,8 +67,9 @@ AUDIT_FULL_CHECK = timedelta(minutes=10)
 """The console re-verifies the whole audit chain at least this often (R24)."""
 ACTIONS = ("console_status", "console_jobs", "console_audit", "console_approvals",
            "console_decide", "console_simulate", "console_registry", "console_revoke",
-           "console_system", "console_alerts")  # fmt: skip
+           "console_system", "console_alerts", "console_operate")  # fmt: skip
 SNAPSHOT_SECONDS = 15.0
+APP_ID = re.compile(r"[a-z][a-z0-9-]{0,63}")
 """A measured snapshot is reused this long (E1.2), so open pages do not re-measure."""
 
 
@@ -409,6 +413,42 @@ class Console:
             {"alerts": alert_dicts(found), "rules_checked_at": self._measured()["measured_at"]}
         )
 
+    def request_command(self, request: Request, ctx: TrustedContext) -> Response:
+        """Ask the gateway to unload an application or clean up storage now (E1.3). The console
+        only records the request; the gateway carries it out under its own rules."""
+        action = request.path_params["action"]
+        target = request.path_params.get("app_id", "")
+        if action not in ("unload_app", "storage_cleanup") or (
+            (action == "unload_app") != bool(target) or not APP_ID.fullmatch(target or "a")
+        ):
+            self._record(ctx, "console_operate", "denied", ReasonCode.INVALID_INPUT)
+            return _error("invalid_request", 400)
+        command_id = f"cmd-{secrets.token_hex(16)}"
+        try:
+            with self.engine.begin() as db:
+                db.execute(text(
+                    "INSERT INTO pel.operator_commands (id, action, target, tenant_id, "
+                    "requested_by) VALUES (:id, :a, :t, :tenant, :user)"
+                ), {"id": command_id, "a": action, "t": target, "tenant": ctx.tenant_id,
+                    "user": ctx.user_id})  # fmt: skip
+        except IntegrityError:
+            return _error("already_pending", 409)
+        self._record(ctx, "console_operate", "allowed")
+        return _json({"command_id": command_id, "status": "pending"}, status=202)
+
+    def commands(self, request: Request, ctx: TrustedContext) -> Response:
+        with self.engine.connect() as db:
+            rows = db.execute(text(
+                "SELECT id, action, target, requested_by, requested_at, status, outcome, counts, "
+                "finished_at FROM pel.operator_commands WHERE tenant_id = :t "
+                "ORDER BY requested_at DESC LIMIT 50"
+            ), {"t": ctx.tenant_id}).all()  # fmt: skip
+        return _json({"commands": [
+            {"command_id": r.id, "action": r.action, "target": r.target or None,
+             "requested_by": r.requested_by, "requested_at": _iso(r.requested_at),
+             "status": r.status, "outcome": r.outcome, "counts": r.counts,
+             "finished_at": _iso(r.finished_at)} for r in rows]})  # fmt: skip
+
     def metrics(self, request: Request) -> Response:
         """Prometheus text format on loopback: measurements and counts only, never a person,
         prompt, document, token or result (ADR-0020). Unavailable readings are omitted."""
@@ -518,6 +558,11 @@ class Console:
             Route("/api/v1/system", g("console_system")(self.system)),
             Route("/api/v1/alerts", g("console_alerts")(self.alerts_view)),
             Route("/metrics", self.metrics),
+            Route("/api/v1/commands", g("console_system")(self.commands)),
+            Route("/api/v1/commands/{action:str}",
+                  g("console_operate", writes=True)(self.request_command), methods=["POST"]),
+            Route("/api/v1/commands/{action:str}/{app_id:str}",
+                  g("console_operate", writes=True)(self.request_command), methods=["POST"]),
             Route("/api/v1/grants/{grant_id:str}/revoke",
                   g("console_revoke", writes=True)(self.revoke_grant), methods=["POST"]),
             Route("/api/v1/devices/{client_id:str}/revoke",

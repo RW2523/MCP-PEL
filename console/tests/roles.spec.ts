@@ -194,3 +194,12 @@ test("an operator sees measured system state, with unavailable readings named", 
   await expect(page.getByText(/unavailable \(the GB10 GPU shares system memory/).first()).toBeVisible();
   await expect(page.getByRole("cell", { name: "mcp-pel-postgres" })).toBeVisible();
 });
+
+test("an operator requests a storage clean-up and sees it listed", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.console, "operator-a");
+  await page.getByRole("button", { name: "System" }).click();
+  await page.getByRole("button", { name: "Clean up storage now" }).click();
+  await expect(page.getByRole("status")).toContainText(/Storage clean-up: (requested|already requested)/);
+  await expect(page.getByRole("cell", { name: "storage_cleanup" }).first()).toBeVisible();
+});

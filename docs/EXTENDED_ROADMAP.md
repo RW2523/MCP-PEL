@@ -89,6 +89,9 @@ exhaustion, recovery, revocation, cross-user, benchmarks and a GB10 run.
 
 ### E1: Unified resource manager and observability (foundation)
 
+**Status: done (2026-12-21), ADR-0020.** Evidence in `docs/STATUS.md`. Exporters not adopted
+(each needs the owner's approval); `/metrics` is ready for them.
+
 - **Scope:** one collector for unified memory (`MemAvailable`, per-app reservations, model weights
   from manifests and live probes), GPU (`nvidia-smi` utilization, temperature and power where the
   GB10 reports them, "unavailable" otherwise), CPU, load, thermal zones, disk by category (models,

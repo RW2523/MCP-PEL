@@ -140,6 +140,11 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - **Do not implement any of it** until: the MVP acceptance report is complete, the GPU tests pass,
   Mac-to-Spark connectivity is verified with a real MCP host, and the owner explicitly approves
   the stable MVP baseline. Preserve all existing functionality, security guarantees and tests.
+- **Gate passed** (owner, 2026-12-21): `v0.1.0` tagged after the Mac test; extended work proceeds
+  phase by phase. E1 is done (ADR-0020): `pel_core.system` measures or says "unavailable";
+  operator views, alerts and loopback `/metrics` live in the console only; operator commands
+  (unload, clean-up) are recorded by the console and carried out by the gateway, never directly.
+  Artifact quotas return `QUOTA_EXCEEDED`.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry

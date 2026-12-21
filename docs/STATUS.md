@@ -3,6 +3,17 @@
 Last updated 2026-12-21 (stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## E1 resource manager and observability (2026-12-21, ADR-0020)
+
+| Part | Label | Evidence |
+|---|---|---|
+| Measured collector (`pel_core.system`) | device-verified | `tests/spark/test_e1_telemetry_device.py` on this GB10: memory 124,609 MiB total; GPU 56 C, 12 W, SM 2411 MHz; GPU memory totals and system power reported unavailable; 7 ACPI zones and NVMe temperatures; snapshot 0.35 s. Unit: `tests/unit/test_e1_telemetry.py` (12) |
+| Alerts and `/metrics` | service-tested | `tests/unit/test_e1_alerts_metrics.py` (7); `tests/services/test_e1_console_system.py` (memory and disk drills, data roles refused, canary scan) |
+| Console System screen | browser-tested | `console/tests/roles.spec.ts` (System view, clean-up request) |
+| Storage quotas | service-tested | `tests/services/test_e1_operations.py` (per person, whole store, 8 concurrent writers) |
+| Operator commands (unload, clean-up) | service-tested; unload device-verified | `tests/services/test_e1_operations.py` (busy app never unloaded, expiry, console role cannot mark done); `tests/spark/test_e1_unload_device.py` on this GB10: Qwen4 35B loaded in MCP-PEL's Ollama, GPU process memory rose by more than 10 GB, the unload request stopped the container and the memory came back (104 s) |
+| Full suites after E1 | | `make check-all`: 1022 offline + 288 services passed; `make test-browser` 13/13 |
+
 ## Stabilization (2026-12-21)
 
 Two full code reads, then fixes R01–R29, R38, R39–R57, each with a regression test that fails on the old

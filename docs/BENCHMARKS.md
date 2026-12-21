@@ -94,3 +94,16 @@ containers. Raw samples: `var/measure.json`, `var/bench/2026-12-21T163535Z-qwen4
 The three planner misses were the same intent-labelling cases as before (`v2_r3`, `v2_s1`,
 `v2_w5`): each was refused or mislabelled, never unsafe. GPU memory is unified on the GB10, so
 `nvidia-smi` reports no separate GPU memory; memory figures are `MemAvailable` deltas.
+
+## E1 system collector (2026-12-21, this Spark)
+
+`pel_core.system.SystemProbe.snapshot()`, 10 runs each, idle Spark:
+
+| Case | Median | Max |
+|---|---|---|
+| With folder sizes (models 93 GB, artifacts, database) | 0.336 s | 0.347 s |
+| Without folder sizes | 0.321 s | 0.336 s |
+| `/metrics` formatting (65 lines) | 0.18 ms | |
+
+Most of the time is the 0.25 s CPU sample interval and three `nvidia-smi` calls. The console reuses
+a snapshot for 15 s, so it measures at most once every 15 s however many pages are open.

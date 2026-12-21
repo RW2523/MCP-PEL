@@ -37,6 +37,8 @@ The bind address is always 127.0.0.1 and is not a setting.
 | `PEL_SECRETS_DIR` | `~/.config/mcp-pel/secrets` | Owner-only service passwords and keys |
 | `PEL_RECEIPT_KEY_FILE` | `~/.config/mcp-pel/keys/receipt-ed25519.pem` | Receipt signing key |
 | `PEL_ARTIFACT_DIR` | `~/.local/share/mcp-pel/artifacts` | Private artifact store |
+| `PEL_ARTIFACT_QUOTA_MIB_PER_USER` | `1024` | Live artifact MiB one person may hold (E1.3); over it, `QUOTA_EXCEEDED` |
+| `PEL_ARTIFACT_QUOTA_MIB_TOTAL` | `20480` | Live artifact MiB the whole store may hold (E1.3) |
 | `PEL_POLICY_DIR`, `PEL_WORKFLOW_DIR`, `PEL_AGENT_DIR` | `policies`, `workflows`, `agents` | Reviewed policies, templates, agent profiles |
 | `PEL_ENABLE_LOCAL_INFERENCE` | false | Ollama tools and the Qwen4 planner (`ask`); starts model containers on demand |
 | `PEL_ENABLE_DOCUMENTS` | false | Document tools over Qdrant (needs local inference) |

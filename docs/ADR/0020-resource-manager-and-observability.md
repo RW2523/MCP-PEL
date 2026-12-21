@@ -45,6 +45,35 @@ What this Spark offers, checked on 2026-12-21:
    Each is a download and a new service; they need the owner's approval. The metrics endpoint
    lets any of them scrape MCP-PEL later without changes.
 
+## Implementation (2026-12-21)
+
+- **E1.1** `pel_core.system.telemetry.SystemProbe`: snapshot in about 0.35 s on the GB10.
+  Measured there: unified memory, GPU utilization, temperature, power and SM clock, per-process GPU
+  memory, CPU time and load, 7 ACPI zones, NVMe temperatures, folder sizes, containers.
+  Unavailable there: GPU memory totals (unified) and system power (no sensor).
+- **E1.2** Console: `GET /api/v1/system` and `GET /api/v1/alerts` (actions `console_system`,
+  `console_alerts`), a System screen, and `GET /metrics` on the console's loopback port. Readings
+  are cached for 15 s, so open pages do not re-measure. `/metrics` has no sign-in, like any
+  Prometheus target. It is safe because it holds no person, tenant, prompt or result, and the
+  console listens on 127.0.0.1 only; Tailscale serve forwards only the gateway's `/mcp`.
+- **E1.3** Quotas and commands:
+  - **Quotas.** Settings `PEL_ARTIFACT_QUOTA_MIB_PER_USER` (default 1024) and
+    `PEL_ARTIFACT_QUOTA_MIB_TOTAL` (default 20480) limit live artifact bytes. Each limit is
+    checked twice. A first check runs before any bytes are written. The binding check runs under
+    an advisory lock in the same transaction that records the artifact.
+  - **The error a caller sees.** A full quota returns the new public code `QUOTA_EXCEEDED`
+    ("Delete artifacts to store more"). It is not `RESOURCE_QUEUED`, because waiting does not
+    free storage. Image jobs fail with `storage_quota`.
+  - **Commands.** Operator requests live in `pel.operator_commands` (migration 0014):
+    - The console role may insert a request but cannot set its status or delete it.
+    - Only one request per action and target may be pending at a time.
+    - The gateway's housekeeping picks requests up about once a second.
+    - `unload_app` goes through `LifecycleManager.unload`. It is refused as `busy` while a job
+      holds the application, so a lease is never cut short.
+    - `storage_cleanup` runs the artifact sweep and the job-payload purge.
+    - A request left pending for more than 5 minutes expires.
+  - **Who may ask.** The console action is `console_operate`, held by `pel_operator`.
+
 ## Consequences
 
 - Operators get one truthful view; ordinary users and agents get nothing new.

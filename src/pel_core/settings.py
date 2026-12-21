@@ -124,6 +124,12 @@ class Settings(BaseSettings):
     artifact_dir: Path = Path.home() / ".local" / "share" / "mcp-pel" / "artifacts"
     """Owner-only directory for private artifacts (P3.4). Never inside the repository."""
 
+    artifact_quota_mib_per_user: Annotated[int, Field(ge=16, le=1_048_576)] = 1024
+    """Live artifact bytes one person may hold (E1.3, ADR-0020)."""
+
+    artifact_quota_mib_total: Annotated[int, Field(ge=16, le=4_194_304)] = 20_480
+    """Live artifact bytes the whole store may hold (E1.3, ADR-0020)."""
+
     policy_dir: Path = Path("policies")
     """Directory of versioned policy files. Loaded and validated at start-up; any error refuses
     to start."""

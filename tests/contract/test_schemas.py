@@ -313,8 +313,9 @@ BLUEPRINT_ERROR_CODES = {
 
 
 def test_error_codes_are_the_blueprint_set_plus_recorded_additions() -> None:
-    # Additions are recorded in ADR-0008: INTERNAL_ERROR (P0), RESULT_EXPIRED (P4.3).
-    additions = {"INTERNAL_ERROR", "RESULT_EXPIRED"}
+    # Additions are recorded in ADR-0008: INTERNAL_ERROR (P0), RESULT_EXPIRED (P4.3),
+    # QUOTA_EXCEEDED (E1.3).
+    additions = {"INTERNAL_ERROR", "RESULT_EXPIRED", "QUOTA_EXCEEDED"}
     assert {code.value for code in ErrorCode} == BLUEPRINT_ERROR_CODES | additions
 
 
