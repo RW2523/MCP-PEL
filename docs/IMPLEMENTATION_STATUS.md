@@ -17,7 +17,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P3 Registry, lifecycle, jobs, artifacts | **done** (P3.1–P3.7); exit gate met on mock and local services, see `docs/STATUS.md` |
 | P4 Real inference adapters | **done** (P4.1–P4.5 device-verified: Ollama, `generate_text`, saved state and retention, hardened vLLM planner with eviction, planner connected to execution via `ask`). TensorRT-LLM deferred (blueprint: later) |
 | P5 Media, vision and private knowledge | **done** (P5.1–P5.4; exit gate met on this Spark) |
-| P6 Workflows, PCAD, scheduling, benchmarks | **in progress**: P6.1–P6.3 done |
+| P6 Workflows, PCAD, scheduling, benchmarks | **done** (P6.1–P6.4; exit gate met, see docs/BENCHMARKS.md) |
 | P7–P9 | proposed |
 
 ## P2 slices
@@ -89,12 +89,22 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 | P6.1 Workflow templates, DAG validator, engine with per-node authorization and child grants, final denials, bounded fallbacks, parallel branches within reservations, label and lineage propagation (ADR-0015) | **done, device-verified** (G06 with the real Qwen4) |
 | P6.2 Scheduler: admission limits per person (8) and tenant (32) under a lock, repeats never refused, fair claiming (fewest recent starts first), two workers, per-job systemd scope with process and memory caps (audit D3), overload queued not overcommitted (G07) | **done** (real PostgreSQL; scopes verified on this Spark) |
 | P6.3 `compare_privately` (one bit, per-cohort cap against bisection), PCAD ranking with a policy dry run, fixed predicate answers in `ask`, approvals bound to the plan digest with operator-only decisions (ADR-0016) | **done** (real PostgreSQL and ledger) |
-| P6.4 PEL-Bench baselines B1–B3, B6 with confidence intervals (G10) | next |
+| P6.4 Baselines B1–B3 and B6 with two ablations, 30 repeats, 95% intervals, canary and exposure counts, refusals reported (G10) | **done** (measured on this Spark) |
+
+## P6 exit review
+
+| Blueprint test or gate | Result |
+|---|---|
+| G06 three-capability workflow end to end | met on the GB10 (real Qwen4) |
+| Adapter unavailable mid-run → replan with no permission growth | met (fallback inside the template; offline and service tests) |
+| Grant revoked mid-run → remaining steps and the release stop | met (service test) |
+| Parallel branches respect reservations | met (engine test) |
+| G07 deliberate overload → queued or rejected, no OOM, others unaffected | met (service tests) |
+| G10 benchmark with repeated trials, intervals, canary counts, failure cases | met (docs/BENCHMARKS.md) |
+| Exit gate: real numbers from this Spark, including where PEL is slower or refuses | met |
 
 ## Next unfinished task
 
-P6.4: PEL-Bench baselines on this Spark. B1 raw MCP (records returned), B2 role-gated (records to
-permitted roles), B3 static redaction (names removed, rows returned), B6 PEL with and without
-each adaptation (PCAD, grounding, replanning), over the synthetic data: task completion, canary
-leaks, cohort re-identification, latency, with repeated trials and confidence intervals, and the
-cases where PEL is slower or refuses something useful (exit gate G10).
+P7 (blueprint): training and quantization jobs, isolated agent workers (OpenShell), and a wider
+application catalog. Read the blueprint's P7 sections first; model downloads and training runs
+need the owner's approval. P2.8 still waits on the owner's two Tailscale steps.

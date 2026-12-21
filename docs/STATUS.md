@@ -180,6 +180,15 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
 
+## What P6.4 added (baselines, G10) — P6 exit gate met
+
+Full table and discussion: `docs/BENCHMARKS.md`. Measured on this Spark, 30 repeats, 95%
+intervals: raw MCP and role-gated designs expose all 43 people and return 172 canary markers;
+static redaction returns no names but 24 people are re-identified; PEL exposes no one and returns
+no canary, releases 3 bits for 4 comparison questions, defeats bisection, refuses the 6-person
+legal department, and is about 12 times slower on the data path (0.31 ± 0.04 ms vs 0.02 ms). Each
+ablation loses what it protected. A regression test pins these findings.
+
 ## What P6.3 added (PCAD, predicates, approvals; ADR-0016)
 
 | Item | Evidence (2026-12-21) |

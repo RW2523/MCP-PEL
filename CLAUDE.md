@@ -55,6 +55,7 @@ https://build.nvidia.com/spark · https://github.com/NVIDIA/dgx-spark-playbooks 
 - `docs/IMPLEMENTATION_STATUS.md`: what is done, what is in progress, and the next unfinished task.
 - `docs/DEVELOPMENT_LEARNINGS.md`: short, actionable lessons, so research is not repeated.
 - `docs/STATUS.md`: verification evidence (commands and results) and adapter labels.
+- `docs/BENCHMARKS.md`: measured results from this Spark (baselines, planner, end-to-end timings); update it when a change could move a number.
 - `docs/AUDIT_2026-12-21.md`: the end-to-end code audit: fixed defects with their regression tests, and deferred findings with their target phase. Check the deferred list before working in an area it names.
 
 Store concise, actionable knowledge there instead of re-fetching and re-reading the same sources.
