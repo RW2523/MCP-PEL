@@ -105,7 +105,13 @@ class GatewayService:
             COMPUTE_PRIVATELY.name: self._compute_privately,
         }
         if job_tools is not None:
-            for name in ("submit_mock_task", "get_job_status", "cancel_job", "get_job_result"):
+            for name in (
+                "submit_mock_task",
+                "generate_text",
+                "get_job_status",
+                "cancel_job",
+                "get_job_result",
+            ):
                 self._handlers[name] = _job_handler(getattr(job_tools, name))
 
     # --- discovery ---------------------------------------------------------

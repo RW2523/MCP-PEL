@@ -8,7 +8,7 @@ import secrets
 import socket
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -168,7 +168,11 @@ class LiveReal:
 @pytest.fixture
 def live_real(real_settings: Settings) -> Iterator[LiveReal]:
     """The real-mode gateway on its configured port (tokens carry that audience)."""
-    gateway = build_real_gateway(real_settings)
+    yield from serve(build_real_gateway(real_settings), real_settings)
+
+
+def serve(gateway: RealGateway, real_settings: Settings) -> Generator[LiveReal, None, None]:
+    """Run a built gateway on loopback with its worker until the generator is closed."""
     gateway.start_worker(poll_seconds=0.05)
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

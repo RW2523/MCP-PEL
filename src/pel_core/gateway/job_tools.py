@@ -7,6 +7,10 @@ agent) is answered exactly like a job id that does not exist.
 
 from __future__ import annotations
 
+import re
+import time
+from collections.abc import Callable
+from datetime import timedelta
 from typing import Annotated, Any
 
 from pydantic import Field, JsonValue
@@ -17,9 +21,11 @@ from pel_core.jobs import Job, JobConflict, JobState, PostgresJobStore
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 
 MOCK_CAPABILITY = "mock_long_task"
-JOB_POLICY_NAMES = {MOCK_CAPABILITY: "submit_mock_task"}
+TEXT_CAPABILITY = "generate_text"
+JOB_POLICY_NAMES = {MOCK_CAPABILITY: "submit_mock_task", TEXT_CAPABILITY: "generate_text"}
 """Which public capability's policy governs each internal job capability (for grants)."""
 Payload = dict[str, JsonValue]
+_SAFE_CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 
 _UNFINISHED_RESULT = {
     JobState.QUEUED: ErrorCode.RESOURCE_QUEUED,
@@ -38,6 +44,13 @@ class MockTaskRequest(Contract):
     idempotency_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")] | None = None
 
 
+class GenerateTextRequest(Contract):
+    prompt: Annotated[str, Field(min_length=1, max_length=16_000)]
+    max_tokens: Annotated[int, Field(ge=1, le=2048)] = 512
+    wait_seconds: Annotated[int, Field(ge=0, le=20)] = 15
+    idempotency_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")] | None = None
+
+
 class JobRef(Contract):
     job_id: Annotated[str, Field(pattern=r"^job-[0-9a-f]{32}$")]
 
@@ -46,13 +59,65 @@ def _status(job: Job) -> Payload:
     return {"job_id": job.id, "state": job.state.value, "attempts": job.attempts}
 
 
+def _public_result(job: Job) -> Payload:
+    """Only the declared fields of a finished job's result, re-typed. Never the request."""
+    result = job.result or {}
+    if job.capability == TEXT_CAPABILITY:
+        return {
+            "text": str(result["text"]),
+            "model": str(result["model"]),
+            "completion_tokens": int(result["completion_tokens"]),
+        }
+    return {"value": int(result["value"])}
+
+
 def _not_yours() -> PelError:
     return PelError(ErrorCode.POLICY_DENIED, ReasonCode.NO_MATCHING_POLICY)
 
 
 class JobTools:
-    def __init__(self, store: PostgresJobStore) -> None:
+    def __init__(
+        self,
+        store: PostgresJobStore,
+        *,
+        sleep: Callable[[float], None] = time.sleep,
+        monotonic: Callable[[], float] = time.monotonic,
+        poll_seconds: float = 0.25,
+    ) -> None:
         self.store = store
+        self._sleep = sleep
+        self._monotonic = monotonic
+        self._poll = poll_seconds
+
+    def generate_text(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """Queue a generation job, then wait briefly for it. The model is fixed server-side."""
+        request = parse_arguments(GenerateTextRequest, arguments)
+        try:
+            job = self.store.submit(
+                ctx,
+                TEXT_CAPABILITY,
+                {"prompt": request.prompt, "max_tokens": request.max_tokens},
+                side_effect="none",
+                idempotency_key=request.idempotency_key,
+                timeout=timedelta(minutes=10),
+                max_attempts=2,
+            )
+        except JobConflict:
+            raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT) from None
+        deadline = self._monotonic() + request.wait_seconds
+        while not job.terminal and self._monotonic() < deadline:
+            self._sleep(self._poll)
+            latest = self.store.get_for_owner(ctx, job.id)
+            if latest is None:
+                raise _not_yours()
+            job = latest
+        payload = _status(job)
+        if job.state is JobState.SUCCEEDED and job.result is not None:
+            payload["result"] = _public_result(job)
+        elif job.terminal and job.error_code:
+            code = job.error_code
+            payload["error_code"] = code if _SAFE_CODE.fullmatch(code) else "failed"
+        return payload
 
     def submit_mock_task(self, ctx: TrustedContext, arguments: Any) -> Payload:
         request = parse_arguments(MockTaskRequest, arguments)
@@ -92,5 +157,5 @@ class JobTools:
         return {
             "job_id": job.id,
             "state": job.state.value,
-            "result": {"value": int(job.result["value"])},
+            "result": _public_result(job),
         }

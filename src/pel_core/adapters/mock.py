@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -72,7 +72,12 @@ class MockAdapter:
             self.running = False
 
     def execute(
-        self, operation: str, parameters: Mapping[str, Any], grant: SignedGrant | None
+        self,
+        operation: str,
+        parameters: Mapping[str, Any],
+        grant: SignedGrant | None,
+        *,
+        should_cancel: Callable[[], bool] = lambda: False,
     ) -> RunResult:
         if grant is None:
             raise AdapterRefused("no_grant")

@@ -105,6 +105,13 @@ class LifecycleManager:
 
     # --- inspection ----------------------------------------------------------------
 
+    def adapter(self, app_id: str) -> ApplicationAdapter:
+        """The registered adapter. Use it only while holding a lease from ``ensure_ready``."""
+        app = self._apps.get(app_id)
+        if app is None:
+            raise NotReady("unknown_application")
+        return app.adapter
+
     def state(self, app_id: str) -> AppState:
         return self._apps[app_id].state
 
@@ -200,6 +207,24 @@ class LifecycleManager:
                 idle = timedelta(seconds=app.adapter.manifest().lifecycle.idle_timeout_seconds)
                 if app.last_used is not None and now - app.last_used < idle:
                     continue
+                self._move(app, AppState.STOPPING)
+                try:
+                    app.adapter.stop()
+                    self._move(app, AppState.STOPPED)
+                    stopped.append(app_id)
+                except Exception:
+                    self._move(app, AppState.FAILED)
+                self._release(app)
+        return stopped
+
+    def stop_all(self) -> list[str]:
+        """Stop every application this manager started (gateway shutdown). Leases end with it."""
+        stopped = []
+        for app_id, app in self._apps.items():
+            with app.lock:
+                if app.state not in (AppState.READY, AppState.UNHEALTHY):
+                    continue
+                app.leases.clear()
                 self._move(app, AppState.STOPPING)
                 try:
                     app.adapter.stop()

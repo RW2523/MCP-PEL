@@ -17,3 +17,4 @@ the implementer.
 | [0008](0008-error-contract.md) | Error contract | Accepted (P0) |
 | [0009](0009-gateway-request-pipeline.md) | Gateway request pipeline and enforcement order | Accepted (P1) |
 | [0010](0010-worker-isolation-baseline.md) | Worker isolation baseline | Accepted (P3.7) |
+| [0011](0011-adapter-backed-jobs.md) | Adapter-backed jobs and the first inference capability | Accepted (P4.2) |

@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -26,6 +28,8 @@ from pydantic import AnyHttpUrl
 from sqlalchemy import Engine, text
 from starlette.applications import Starlette
 
+from pel_core.adapters import ApplicationAdapter, LifecycleManager
+from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.clock import Clock, utc_now
@@ -40,16 +44,18 @@ from pel_core.identity.registry import RegistryIdentityResolver
 from pel_core.identity.tokens import GATEWAY_SCOPE, JwtVerifier
 from pel_core.identity.transport import RegistryTokenVerifier
 from pel_core.jobs import GrantIssuer, GrantVerifier, PostgresJobStore, Worker, mock_long_task
+from pel_core.jobs.inference import GENERATE_TEXT, GenerateText
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES
-from pel_core.registry.jobs import JOB_CAPABILITIES
+from pel_core.registry.jobs import INFERENCE_CAPABILITIES, JOB_CAPABILITIES
 from pel_core.resources import ResourceLedger
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
 from pel_core.sandbox.runner import SandboxRunner
+from pel_core.schemas import CapabilityDefinition
 from pel_core.schemas._base import stable_json
 from pel_core.settings import PelMode, Settings, require_test_mode
 from pel_core.synthetic import generate
@@ -168,6 +174,9 @@ class RealGateway:
     clock: Clock = utc_now
     work_dir: Path = field(default_factory=lambda: Path.home() / ".local/share/mcp-pel/work")
     """Owner-only parent of per-job sandbox work directories (P3.7)."""
+    lifecycle: LifecycleManager | None = None
+    """Applications behind adapter-backed capabilities (P4.2); None when inference is off."""
+    housekeeping_seconds: float = 30.0
     _worker_stop: threading.Event = field(default_factory=threading.Event)
     _worker_thread: list[threading.Thread] = field(default_factory=list)
 
@@ -188,11 +197,27 @@ class RealGateway:
             heartbeat_every=1.0,
             resources=ResourceLedger(self.app_engine, self.clock),
             sandbox=SandboxRunner(self.work_dir, memory_mib=1024, cpu_seconds=60),
+            granted_handlers=(
+                {GENERATE_TEXT: GenerateText(self.lifecycle)} if self.lifecycle else {}
+            ),
         )
+        last_housekeeping = [0.0]
+
+        def housekeeping() -> None:
+            # Stop idle applications and keep running ones' memory reservations alive.
+            if self.lifecycle is None:
+                return
+            now = time.monotonic()
+            if now - last_housekeeping[0] < self.housekeeping_seconds:
+                return
+            last_housekeeping[0] = now
+            self.lifecycle.reap_idle()
+            self.lifecycle.renew_reservations()
 
         def loop() -> None:
             while not self._worker_stop.is_set():
                 try:
+                    housekeeping()
                     self.jobs.reconcile()
                     if worker.run_once() is None:
                         self._worker_stop.wait(poll_seconds)
@@ -208,6 +233,8 @@ class RealGateway:
         self._worker_stop.set()
         for thread in self._worker_thread:
             thread.join(timeout=10)
+        if self.lifecycle is not None:
+            self.lifecycle.stop_all()
         self.app_engine.dispose()
         self.query_engine.dispose()
 
@@ -225,7 +252,11 @@ def _record_policy_version(engine: Engine, policies: PolicySet) -> None:
 
 
 def build_real_gateway(
-    settings: Settings, clock: Clock = utc_now, *, keys: IssuerKeys | None = None
+    settings: Settings,
+    clock: Clock = utc_now,
+    *,
+    keys: IssuerKeys | None = None,
+    adapters: Mapping[str, ApplicationAdapter] | None = None,
 ) -> RealGateway:
     """Wire the real-mode gateway. Raises StartupError if anything it depends on is not right."""
     if settings.mode is not PelMode.REAL:
@@ -256,8 +287,17 @@ def build_real_gateway(
         settings.resource_url,
     )
     job_store = PostgresJobStore(app_engine, clock)
+    lifecycle = None
+    capabilities: tuple[CapabilityDefinition, ...] = (*BUILTIN_CAPABILITIES, *JOB_CAPABILITIES)
+    if settings.enable_local_inference or adapters is not None:
+        lifecycle = LifecycleManager(
+            adapters if adapters is not None else {"ollama": OllamaAdapter()},
+            clock,
+            ResourceLedger(app_engine, clock),
+        )
+        capabilities = (*capabilities, *INFERENCE_CAPABILITIES)
     service = GatewayService(
-        registry=CapabilityRegistry((*BUILTIN_CAPABILITIES, *JOB_CAPABILITIES)),
+        registry=CapabilityRegistry(capabilities),
         policy=engine,
         store=PostgresFinanceStore(query_engine),
         release_guard=ReleaseGuard(clock),
@@ -285,4 +325,5 @@ def build_real_gateway(
         owners=resolver,
         policy_engine=engine,
         clock=clock,
+        lifecycle=lifecycle,
     )

@@ -16,14 +16,14 @@ import json
 import re
 import subprocess
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import httpx2
 from pydantic import Field, ValidationError
 
-from pel_core.adapters.base import AdapterRefused
+from pel_core.adapters.base import AdapterCanceled, AdapterRefused
 from pel_core.adapters.contracts import (
     AdapterManifest,
     CompatibilityReport,
@@ -163,13 +163,19 @@ class OllamaAdapter:
         )
 
     def execute(
-        self, operation: str, parameters: Mapping[str, Any], grant: SignedGrant | None
+        self,
+        operation: str,
+        parameters: Mapping[str, Any],
+        grant: SignedGrant | None,
+        *,
+        should_cancel: Callable[[], bool] = lambda: False,
     ) -> RunResult:
         if grant is None:
             raise AdapterRefused("no_grant")
         try:
             if operation == "ollama.chat":
-                return self._chat(ChatParameters.model_validate(dict(parameters), strict=False))
+                chat = ChatParameters.model_validate(dict(parameters), strict=False)
+                return self._chat(chat, should_cancel)
             if operation == "ollama.embed":
                 return self._embed(EmbedParameters.model_validate(dict(parameters), strict=False))
         except ValidationError:
@@ -180,7 +186,10 @@ class OllamaAdapter:
         if model not in self._lock:
             raise AdapterRefused("model_not_allowed")
 
-    def _chat(self, request: ChatParameters) -> RunResult:
+    def _chat(self, request: ChatParameters, should_cancel: Callable[[], bool]) -> RunResult:
+        """Streams, so a cancellation is seen between tokens; closing the stream makes Ollama
+        stop generating. (During model load and prompt processing no tokens arrive, so a
+        cancellation then is seen at the first token.)"""
         self._check_model(request.model)
         if any(m.images for m in request.messages) and not self.has_vision(request.model):
             raise AdapterRefused("model_has_no_vision")
@@ -194,21 +203,46 @@ class OllamaAdapter:
                 }
                 for m in request.messages
             ],
-            "stream": False,
+            "stream": True,
             "think": request.think,
             "options": {"temperature": request.temperature, "num_predict": request.max_tokens},
         }
         if request.format is not None:
             body["format"] = request.format
-        reply = self._post("/api/chat", body, timeout=600)
-        message = reply.get("message") or {}
+        parts: list[str] = []
+        size = 0
+        final: dict[str, Any] = {}
+        with (
+            self._client(600) as http,
+            http.stream("POST", self._base + "/api/chat", json=body) as response,
+        ):
+            if response.status_code != 200:
+                raise AdapterRefused("backend_error")
+            for line in response.iter_lines():
+                if should_cancel():
+                    raise AdapterCanceled
+                if not line.strip():
+                    continue
+                chunk = json.loads(line)
+                if not isinstance(chunk, dict) or "error" in chunk:
+                    raise AdapterRefused("backend_error")
+                piece = str((chunk.get("message") or {}).get("content", ""))
+                size += len(piece.encode())
+                if size > MAX_RESPONSE_BYTES:
+                    raise AdapterRefused("output_too_large")
+                parts.append(piece)
+                if chunk.get("done"):
+                    final = chunk
+                    break
+        if not final:
+            raise AdapterRefused("backend_error")
         return RunResult(
             output={
-                "text": str(message.get("content", "")),
+                "text": "".join(parts),
                 "model": request.model,
-                "prompt_tokens": int(reply.get("prompt_eval_count") or 0),
-                "completion_tokens": int(reply.get("eval_count") or 0),
-                "total_seconds": round(float(reply.get("total_duration") or 0) / 1e9, 3),
+                "prompt_tokens": int(final.get("prompt_eval_count") or 0),
+                "completion_tokens": int(final.get("eval_count") or 0),
+                "total_seconds": round(float(final.get("total_duration") or 0) / 1e9, 3),
             }
         )
 

@@ -114,3 +114,11 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - Confine the executor *before* it reads any input; import everything it needs first.
 - A probe capability that reports what the sandbox blocks makes sandbox tests concrete; keep it
   behind a flag the production runner never sets, and test that.
+
+## P4.2 (2026-12-20)
+
+- Never use a hex-like marker (such as `7f3a`) to prove a value is absent from stored records:
+  it matches hashes and ids. Use a marker that cannot occur in hex (`QZX-PLUM`).
+- A defence-in-depth control that callers can't reach (the handler ignoring a stored `model`)
+  needs a test that plants the bad value directly, or a mutation check will show it untested.
+- MCP hosts won't wait 90 s on one call: queue the job, wait briefly, return the job id.

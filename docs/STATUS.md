@@ -11,7 +11,7 @@ Last updated 2026-12-20, P2.1–P2.7 complete; P2.8 (TLS and tailnet bind) waiti
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Automated part complete** on the DGX Spark (A1–A11). The manual Mac test (A12) has not been run |
 | P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (TLS, tailnet bind) waits on a certificate decision and bind approval |
 | P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **Complete** (P3.1–P3.7). Exit gate G03 (on mock), G08, adapter half of G09: met, see below |
-| P4 | Ollama and vLLM adapters, hardware smoke tests | **In progress**: P4.1 Ollama adapter device-verified (D6 decided: own instance, own model copy) |
+| P4 | Ollama and vLLM adapters, hardware smoke tests | **In progress**: P4.1 Ollama adapter and P4.2 `generate_text` device-verified (D6: own instance, own model copy) |
 | P5 | ComfyUI template, local VLM, RAG | Not started — needs decision D7 |
 | P6 | Bounded DAG, PCAD, scheduling, benchmarks | Not started |
 | P7 | Training, quantization, agent workers | Not started |
@@ -180,6 +180,20 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
 
+## What P4.2 added (`generate_text`, ADR-0011)
+
+| Item | Evidence (2026-12-20) |
+|---|---|
+| `generate_text` (prompt up to 16,000 characters, up to 2,048 tokens out, waits up to 20 s): listed and callable only when inference is enabled and policy `local_inference_v1` permits; not for agents or unenrolled devices | service tests over HTTP with real Keycloak tokens |
+| Model fixed by the server (`qwen4:35b-a3b`, thinking off); caller-supplied `model`, `think`, oversized prompts or limits are rejected before any job exists | service tests; handler test with a forged `model` in the job row |
+| Output limited to `text`, a fixed model label and a token count; the prompt never comes back | service test checks the exact field set |
+| Poll and fetch for long calls; other users get "not found" for the job | service test |
+| Cancel during generation ends the job as `canceled` | service test (fake Ollama) |
+| One container start for many calls; app memory reservation held while running and released on gateway shutdown; prompt absent from the audit log | service test |
+| **On the GB10:** real token → gateway → Cedar → job → grant → lease and reservation → Ollama → typed result; first call 93.4 s (model load), next 0.5 s; container stopped with the gateway | `make spark-smoke` (4 device tests) |
+| Breaking 7 controls on purpose (grant, lease release, result fields, registration gate, cancellation, fixed model, shutdown): all caught | mutation check |
+| `make check-all`: 728 offline + 121 service tests pass | |
+
 ## What P4.1 added (Ollama adapter, decision D6 option A)
 
 | Item | Evidence on this Spark (2026-12-20) |
@@ -208,7 +222,7 @@ a real data source, so nothing is `device-verified`.
 | Private aggregate (synthetic SQL template, in-memory SQLite) | `compute_privately` | P1 | **mock-tested** |
 | Private aggregate (PostgreSQL function, synthetic data) | `compute_privately` | P2 | **service-tested** (real local PostgreSQL; synthetic data; no GPU involved) |
 | Mock application (`adapters/manifests/mock-app.toml`) | lifecycle contract | P3 | **mock-tested** |
-| Ollama 0.40.25 (own container) with `qwen4:35b-a3b` and `nomic-embed-text` | adapter operations `ollama.chat`, `ollama.embed` | P4.1 | **device-verified** (2026-12-20, `make spark-smoke`); not yet exposed as MCP capabilities |
+| Ollama 0.40.25 (own container) with `qwen4:35b-a3b` and `nomic-embed-text` | adapter operations `ollama.chat`, `ollama.embed` | P4.1, P4.2 | **device-verified** (2026-12-20, `make spark-smoke`); `generate_text` exposed through the gateway when `PEL_ENABLE_LOCAL_INFERENCE=true`; embeddings not yet exposed |
 | vLLM serving Qwen3.6-35B-A3B-FP8 (planning model, text-only) | PEL-Bench planning | P4 (early) | **device-verified for PEL-Bench only** (2026-12-20; vLLM 0.19.2rc1; see MODEL_SELECTION.md). Not connected to the gateway |
 | vLLM serving Qwen4-35B-A3B-FP8 (planning model, text-only) | PEL-Bench planning | P4 (early) | **device-verified for PEL-Bench only** (2026-12-20; vLLM 0.36.0rc1 nightly). Not connected to the gateway |
 | vLLM serving Qwen4-35B-A3B NVFP4 (NVIDIA or RedHat) | planning model | P4 | proposed |

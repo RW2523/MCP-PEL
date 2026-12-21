@@ -39,15 +39,17 @@ def fake(
         if seen is not None:
             seen.append({"path": request.url.path, **body})
         if request.url.path == "/api/chat":
-            return httpx2.Response(
-                200,
-                json={
-                    "message": {"content": "204"},
+            lines = [{"message": {"content": piece}, "done": False} for piece in ("2", "0", "4")]
+            lines.append(
+                {
+                    "message": {"content": ""},
+                    "done": True,
                     "eval_count": 3,
                     "prompt_eval_count": 10,
                     "total_duration": 5_000_000,
-                },
+                }
             )
+            return httpx2.Response(200, content="\n".join(json.dumps(x) for x in lines).encode())
         if request.url.path == "/api/embed":
             return httpx2.Response(200, json={"embeddings": [[0.1, 0.2]] * len(body["input"])})
         return httpx2.Response(404)
@@ -102,7 +104,7 @@ def test_chat_sends_only_bounded_fields_and_returns_typed_output() -> None:
         "completion_tokens": 3,
         "total_seconds": 0.005,
     }
-    assert seen[0]["stream"] is False
+    assert seen[0]["stream"] is True
     assert set(seen[0]) == {"path", "model", "messages", "stream", "think", "options"}
 
 
@@ -157,3 +159,21 @@ def test_profile_is_reviewed_and_has_no_internet_route() -> None:
     assert '-v "$MODELS:/models:ro"' in profile
     assert "ollama/ollama@sha256:" in profile
     assert "curl -fsSL https://ollama.com/install.sh" not in profile
+
+
+def test_cancellation_is_seen_between_tokens() -> None:
+    from pel_core.adapters import AdapterCanceled
+
+    calls = iter([False, True])
+    with pytest.raises(AdapterCanceled):
+        adapter().execute("ollama.chat", chat(), GRANT, should_cancel=lambda: next(calls))
+
+
+def test_a_backend_error_line_is_refused() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/api/chat":
+            return httpx2.Response(200, content=b'{"error": "model crashed"}')
+        return httpx2.Response(404)
+
+    with pytest.raises(AdapterRefused, match="backend_error"):
+        adapter(transport=httpx2.MockTransport(handler)).execute("ollama.chat", chat(), GRANT)

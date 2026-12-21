@@ -21,6 +21,15 @@ def _closed(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
 
 
 _JOB_REF = _closed({"job_id": JOB_ID_SCHEMA}, ["job_id"])
+_MOCK_RESULT = _closed({"value": {"type": "integer"}}, ["value"])
+TEXT_RESULT = _closed(
+    {
+        "text": {"type": "string", "maxLength": 32000},
+        "model": {"type": "string", "enum": ["qwen4-35b-a3b"]},
+        "completion_tokens": {"type": "integer", "minimum": 0},
+    },
+    ["text", "model", "completion_tokens"],
+)
 _STATUS = _closed(
     {"job_id": JOB_ID_SCHEMA, "state": STATE_SCHEMA, "attempts": {"type": "integer"}},
     ["job_id", "state", "attempts"],
@@ -75,7 +84,7 @@ GET_JOB_RESULT = CapabilityDefinition(
         {
             "job_id": JOB_ID_SCHEMA,
             "state": {"type": "string", "enum": [JobState.SUCCEEDED.value]},
-            "result": _closed({"value": {"type": "integer"}}, ["value"]),
+            "result": {"oneOf": [_MOCK_RESULT, TEXT_RESULT]},
         },
         ["job_id", "state", "result"],
     ),
@@ -83,4 +92,37 @@ GET_JOB_RESULT = CapabilityDefinition(
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
 
+GENERATE_TEXT = CapabilityDefinition(
+    name="generate_text",
+    version="0.1.0",
+    description=(
+        "Generate text with the local model (Qwen4-35B-A3B) from text you supply; reads no "
+        "stored data. Waits up to wait_seconds; if still running, poll get_job_status and "
+        "fetch the text with get_job_result. A cold start takes about two minutes."
+    ),
+    input_schema=_closed(
+        {
+            "prompt": {"type": "string", "minLength": 1, "maxLength": 16000},
+            "max_tokens": {"type": "integer", "minimum": 1, "maximum": 2048},
+            "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 20},
+            "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$"},
+        },
+        ["prompt"],
+    ),
+    output_schema=_closed(
+        {
+            "job_id": JOB_ID_SCHEMA,
+            "state": STATE_SCHEMA,
+            "attempts": {"type": "integer"},
+            "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+            "result": TEXT_RESULT,
+        },
+        ["job_id", "state", "attempts"],
+    ),
+    side_effect=SideEffectClass.NONE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+"""Registered only when local inference is enabled (P4.2)."""
+
 JOB_CAPABILITIES = (SUBMIT_MOCK_TASK, GET_JOB_STATUS, CANCEL_JOB, GET_JOB_RESULT)
+INFERENCE_CAPABILITIES = (GENERATE_TEXT,)

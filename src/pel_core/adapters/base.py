@@ -3,7 +3,7 @@ separate, privileged, operator-approved step."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, Protocol
 
 from pel_core.adapters.contracts import (
@@ -17,6 +17,10 @@ from pel_core.jobs.grants import SignedGrant
 
 class AdapterRefused(Exception):
     """The adapter will not do this (unknown operation, missing grant, not running)."""
+
+
+class AdapterCanceled(Exception):
+    """The caller's cancellation was seen and the backend call was abandoned."""
 
 
 class ApplicationAdapter(Protocol):
@@ -35,7 +39,13 @@ class ApplicationAdapter(Protocol):
         ...
 
     def execute(
-        self, operation: str, parameters: Mapping[str, Any], grant: SignedGrant | None
+        self,
+        operation: str,
+        parameters: Mapping[str, Any],
+        grant: SignedGrant | None,
+        *,
+        should_cancel: Callable[[], bool] = ...,
     ) -> RunResult:
-        """Run one operation. Refuses without a grant; the worker has already verified it."""
+        """Run one operation. Refuses without a grant; the worker has already verified it.
+        Long operations check ``should_cancel`` and raise AdapterCanceled when it is true."""
         ...

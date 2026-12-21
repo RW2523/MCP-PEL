@@ -1,6 +1,6 @@
 """Adapter SDK (P3.5): contracts, manifests, lifecycle with leases, and the mock adapter."""
 
-from pel_core.adapters.base import AdapterRefused, ApplicationAdapter
+from pel_core.adapters.base import AdapterCanceled, AdapterRefused, ApplicationAdapter
 from pel_core.adapters.contracts import (
     AdapterManifest,
     CompatibilityReport,
@@ -20,6 +20,7 @@ from pel_core.adapters.lifecycle import (
 from pel_core.adapters.manifests import ManifestError, load_manifest, load_manifests
 
 __all__ = [
+    "AdapterCanceled",
     "AdapterManifest",
     "AdapterRefused",
     "AppState",

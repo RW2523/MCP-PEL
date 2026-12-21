@@ -43,8 +43,8 @@ test-services:  ## P2 tests against the local PostgreSQL and Keycloak (needs mak
 
 check-all: check test-services  ## Everything, including the service-backed tests
 
-spark-smoke:  ## Device tests on this DGX Spark (starts MCP-PEL's Ollama container, then stops it)
-	$(UV) run pytest -m spark tests/spark -v
+spark-smoke:  ## Device tests on this DGX Spark (needs make stack-up; starts MCP-PEL's Ollama, then stops it)
+	$(UV) run pytest -m spark tests/spark tests/services -v -s
 
 bench-check:  ## PEL-Bench harness self-check with scripted mocks (no model)
 	$(UV) run python -m pel_core.bench --backend mock-oracle --repeats 1

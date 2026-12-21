@@ -96,3 +96,14 @@ escapes a handler. `AuthSettings.validate_token_resource` defaults to off; MCP-P
   the `cuda_v13` library picks it up.
 - **Memory held is well above the weight size** (55 GiB vs 22.6 GiB) with the default context;
   bound the context length before running several models together.
+
+## generate_text (P4.2, 2026-12-20)
+
+- **Job rows keep the prompt and the generated text indefinitely** (in PostgreSQL on the Spark;
+  never in logs or audit). Retention and purge are planned for P4.3.
+- **A cancellation during model load or prompt processing takes effect at the first token**
+  (cold load about 95 s), because the worker sees it between streamed tokens.
+- **The worker sees a cancellation request at its next heartbeat** (every second), not instantly.
+- **Lifecycle state is in memory**: a gateway that crashes without shutting down leaves the
+  Ollama container running until stopped with `deploy/model-profiles/ollama.sh stop`; its memory
+  reservation expires on its own.

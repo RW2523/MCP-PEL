@@ -8,6 +8,7 @@ stored.
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -15,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
-from pel_core.jobs.grants import GrantIssuer, GrantVerifier
+from pel_core.jobs.grants import GrantIssuer, GrantVerifier, SignedGrant
 from pel_core.jobs.states import JobState
 from pel_core.jobs.store import Job, PostgresJobStore, StaleLease
 from pel_core.resources import Reservation, ResourceLedger
@@ -23,14 +24,36 @@ from pel_core.sandbox.runner import SandboxFailed, SandboxRunner
 
 _logger = logging.getLogger("pel.jobs")
 
-JOB_MEMORY_MIB = {"mock_long_task": 64}
-"""Memory each job capability reserves (estimates until measured on this Spark)."""
+JOB_MEMORY_MIB = {"mock_long_task": 64, "generate_text": 64}
+"""Memory each job reserves for itself (estimates until measured on this Spark). An
+application's own memory is reserved by the lifecycle manager when it starts."""
 
 Handler = Callable[[Job, Callable[[], bool]], Mapping[str, Any]]
+GrantedHandler = Callable[[Job, Callable[[], bool], SignedGrant], Mapping[str, Any]]
+"""A handler that calls an adapter, which needs the verified grant (P4)."""
+
+_CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 
 
 class Canceled(Exception):
     """Raised by a handler that noticed ``should_cancel()``."""
+
+
+class Deferred(Exception):
+    """Raised by a handler that cannot run now (application starting elsewhere, backing off,
+    memory short). The job goes back to the queue without spending an attempt."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason if _CODE.fullmatch(reason) else "deferred"
+
+
+class HandlerFailed(Exception):
+    """A handler's failure with a fixed, safe code (never a message from the backend)."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code if _CODE.fullmatch(code) else "handler_failed"
 
 
 @dataclass
@@ -49,9 +72,12 @@ class Worker:
     resource_wait: timedelta = timedelta(seconds=5)
     sandbox: SandboxRunner | None = None
     """When set, handlers run in the isolated executor (P3.7) instead of in this process."""
+    granted_handlers: Mapping[str, GrantedHandler] = field(default_factory=dict)
+    """Adapter-backed handlers. They run in this process (they only call loopback adapters
+    through typed operations) and receive the verified grant."""
 
     def run_once(self) -> Job | None:
-        job = self.store.claim(self.worker_id, list(self.handlers), self.lease)
+        job = self.store.claim(self.worker_id, [*self.handlers, *self.granted_handlers], self.lease)
         if job is None:
             return None
         reservation = None
@@ -112,16 +138,26 @@ class Worker:
 
         thread = threading.Thread(target=beat, daemon=True)
         thread.start()
+        deferred: str | None = None
+        outcome: JobState = JobState.FAILED
+        payload: dict[str, Any] | None = None
+        error: str | None = "not_run"
         try:
-            if self.sandbox is not None:
-                if grant is None:  # verified above; keeps the type checker honest
-                    raise RuntimeError("missing grant")
-                result: Mapping[str, Any] = self.sandbox.run(
-                    job, grant, self.issuer.public_key, cancel.is_set
+            if grant is None:  # verified above; keeps the type checker honest
+                raise RuntimeError("missing grant")
+            if job.capability in self.granted_handlers:
+                result: Mapping[str, Any] = self.granted_handlers[job.capability](
+                    job, cancel.is_set, grant
                 )
+            elif self.sandbox is not None:
+                result = self.sandbox.run(job, grant, self.issuer.public_key, cancel.is_set)
             else:
                 result = self.handlers[job.capability](job, cancel.is_set)
             outcome, payload, error = JobState.SUCCEEDED, dict(result), None
+        except Deferred as wait:
+            deferred = wait.reason
+        except HandlerFailed as failure:
+            outcome, payload, error = JobState.FAILED, None, failure.code
         except SandboxFailed as failure:
             if failure.code == "canceled" and cancel.is_set() and not lost.is_set():
                 outcome, payload, error = JobState.CANCELED, None, "canceled"
@@ -142,6 +178,8 @@ class Worker:
         if lost.is_set():
             return None  # someone else owns it now; reporting would be refused anyway
         try:
+            if deferred is not None:
+                return self.store.defer(job, self.worker_id, self.resource_wait, deferred)
             return self.store.finish(job, self.worker_id, outcome, result=payload, error_code=error)
         except StaleLease:
             return None
