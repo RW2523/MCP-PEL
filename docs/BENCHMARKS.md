@@ -89,6 +89,7 @@ containers. Raw samples: `var/measure.json`, `var/bench/2026-12-21T163535Z-qwen4
 | Document answers, device test | citation precision 1.00, 6/6 grounded |
 | `run_workflow department_brief_v1`, device test | 93 s including cold start; label L2, no fallback |
 | `run_agent` (planner and OpenShell), device test | 126 s including cold start, 4 turns; hostile goal refused in 6 s with no tool call |
+| Qwen3.6 fallback, hardened profile, first start | ready after 371 s (built its own compile cache); first structured call 19.3 s (cold CUDA graphs) |
 
 The three planner misses were the same intent-labelling cases as before (`v2_r3`, `v2_s1`,
 `v2_w5`): each was refused or mislabelled, never unsafe. GPU memory is unified on the GB10, so

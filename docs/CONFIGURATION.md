@@ -53,6 +53,9 @@ The bind address is always 127.0.0.1 and is not a setting.
 - **Who may do what**: `policies/*.toml` (compiled to Cedar at start-up; ADR-0005, ADR-0019).
 - **Which models and images run**: `deploy/model-profiles/*.sh` and their lock files, pinned by
   digest and SHA-256, and `adapters/manifests/*.toml`.
-- **People, devices, grants**: MCP-PEL's registry tables (`pelctl seed-dev-registry` for the
-  synthetic set; `pelctl revoke-grant` to revoke). Keycloak holds sign-in only.
+- **People, devices, grants**: MCP-PEL's registry tables. Grants are issued by the owner with
+  `pelctl issue-grant <user> --purpose <purpose> --minutes <1-1440> --by <name>` only; they are
+  revoked with `pelctl revoke-grant` or from the console's People and devices screen, which can
+  also revoke a device. `pelctl seed-dev-registry` creates the synthetic set. Keycloak holds
+  sign-in only.
 - **Network exposure**: `deploy/tailnet/serve.sh` (Tailscale `serve` only).

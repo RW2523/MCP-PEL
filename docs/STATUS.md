@@ -424,7 +424,7 @@ Labels: `proposed` · `mock-tested` · `service-tested` · `device-verified` · 
 | Mock application (`adapters/manifests/mock-app.toml`) | lifecycle contract | P3 | **mock-tested** |
 | Ollama 0.40.25 (own container) with `qwen4:35b-a3b` and `nomic-embed-text` | `generate_text`, `analyze_image`, embeddings | P4.1, P4.2, P5.2 | **device-verified** |
 | vLLM 0.36.0rc1, Qwen4-35B-A3B-FP8, hardened profile (planner) | `ask`, workflows, `run_agent` | P4.4, P4.5, P7 | **device-verified** |
-| vLLM 0.19.2rc1, Qwen3.6-35B-A3B-FP8 (fallback planner) | PEL-Bench only | P4 (early) | **proposed (fallback); not device-verified as an integration.** PEL-Bench ran on this Spark on 2026-12-20 with the old, unhardened profile. The profile was hardened on 2026-12-21 (R03, `tests/unit/test_profile_hardening.py`); the hardened profile has not been started yet and no smoke test covers it |
+| vLLM 0.19.2rc1, Qwen3.6-35B-A3B-FP8 (fallback planner) | fallback planner, PEL-Bench baseline | P4 (early), R03 | **device-verified (hardened profile)**, 2026-12-21: `tests/spark/test_qwen36_device.py` 3/3 (container locked down as Docker reports it, reviewed model served, structured planning call, no DNS and no route out). Not wired into the gateway as a planner: it is the fallback, swapped in by changing the planner profile |
 | vLLM, Qwen4-35B-A3B NVFP4 | planner | P4 | proposed (step C not approved) |
 | Qdrant 1.20.4 + Ollama embeddings | `index_document`, `search_documents`, `answer_from_documents` | P5.3 | **device-verified** |
 | ComfyUI 0.28.2, DreamShaper 8, one reviewed template | `generate_image` | P5.4 | **device-verified** |

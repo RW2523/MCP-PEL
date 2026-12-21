@@ -143,9 +143,10 @@ Waiting on the owner:
 3. an independent security review before any sensitive use.
 
 Stabilization (2026-12-21) is done as far as it can go without the owner: see
-`docs/MVP_ACCEPTANCE_REPORT.md`. Also waiting on the owner: the yes/no cap scope (R36), who may
-issue grants (R31), encryption at rest on the Spark (R37), a device run of the hardened Qwen3.6
-profile, and whether to publish.
+`docs/MVP_ACCEPTANCE_REPORT.md`. The owner decided the yes/no cap (per tenant, R36, done), grant
+issuance (`pelctl issue-grant` only, R31/R47, done), the OSV dependency scan (done, clean) and the
+Qwen3.6 device run (done, 3/3). Still waiting on the owner: the Tailscale steps and the Mac test,
+encryption at rest on the Spark (R37), an independent review, and whether to publish.
 
 Next unfinished task: the Mac test (A12) once the Tailscale steps are done. Extended product
 requirements stay on the roadmap until the owner approves the acceptance report.

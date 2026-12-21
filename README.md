@@ -23,7 +23,8 @@ reviewed and must not be used with real private data yet. See
 | `store_artifact`, `list_artifacts`, `delete_artifact` | Private files; hosts get handles and metadata only, and you see the content in the managed viewer |
 
 Around them:
-- an operator console (status, jobs, approvals, audit, policy playground) in a separate process
+- an operator console (status, jobs, approvals, audit, policy playground, people and devices with
+  revocation) in a separate process
   with admin authority only;
 - a managed viewer where you, and only you, see your files;
 - encrypted backups with a restore drill;

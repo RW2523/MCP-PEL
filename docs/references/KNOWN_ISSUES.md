@@ -217,8 +217,9 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   (Docker's default bridge with full outbound access, root, no `--cap-drop`). It now has the Qwen4
   profile's hardening, a SHA-256 list of its configuration files (checked against the download
   records of revision c653bba4) and refuses Python files in the model directory. Regression test:
-  `tests/unit/test_profile_hardening.py`, which covers every profile. Still open: the hardened
-  profile has not been started on the device, so Qwen3.6 stays "proposed". Its old named volume
+  `tests/unit/test_profile_hardening.py`, which covers every profile. The hardened profile passed
+  its device test on 2026-12-21 (`tests/spark/test_qwen36_device.py`, 3/3; first start 371 s while
+  it built its own compile cache in `~/.local/share/mcp-pel/vllm-cache-qwen36`). Its old named volume
   `mcp-pel-vllm-cache` (root-owned cache from step A) is no longer used and can be removed.
 
 ## Declared result schemas (2026-12-21)

@@ -135,6 +135,11 @@ See `docs/COMPATIBILITY.md` for what has and has not been run against a real MCP
 | 8 Storage and audit | `tests/services/test_stabilization_writes.py::test_a_release_audit_row_carries_its_events_own_time`, `tests/unit/test_receipts_ledger.py::test_a_chain_can_be_verified_in_parts` | Audit row times match their signed bodies; incremental chain checks agree with a full pass |
 | 9 User experience | `tests/services/test_p8_console.py` (sponsor roles, audit view, status counts) | Agent simulations match the gateway; overview counts only |
 | 10 Compatibility | `tests/unit/test_stabilization_annotations.py`, `tests/unit/test_tool_reference.py` | Honest MCP hints; the tool reference matches the code |
+| 3 Data (second read) | `test_stabilization_outputs.py::test_a_release_that_fails_its_output_check_is_never_recorded` | A withheld release spends no budget and gets no receipt |
+| 5 Repeated requests | `test_p63_predicates.py::test_a_new_grant_does_not_reset_the_yes_no_cap`, `test_stabilization_replay.py` | The yes/no cap counts per tenant; a planner restart never replays releases |
+| 4 Adversarial | `test_stabilization_agents.py::test_an_agents_search_arguments_are_parsed_like_a_direct_call`, `test_stabilization_sandbox_output.py` | Model-written arguments are parsed like direct calls; agent code cannot flood the gateway with output |
+| 7 Runtime (second read) | `test_sandbox.py::test_without_a_scope_the_process_cap_still_holds`, `test_stabilization_jobs.py::test_a_repeat_with_the_same_key_is_never_refused_at_the_limit`, `test_adapter_lifecycle.py::test_a_failed_application_found_incompatible_keeps_answering_cleanly`, `test_stabilization_documents.py`, `test_stabilization_comfyui.py` | Process caps without scopes, idempotent repeats, lifecycle edge, no orphan documents, typed ComfyUI failures |
+| 1 Identity | `test_stabilization_writes.py::test_the_owner_issues_a_grant_with_pelctl`, `test_p8_console.py` (revocation) | Grants issued only by `pelctl`, revoked from the console or `pelctl`, effective at the next call |
 
 ## Open (partly covered), most important first
 

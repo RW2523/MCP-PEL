@@ -128,4 +128,7 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - Generated documents: `docs/TOOL_REFERENCE.md` (`tools/tool_reference.py`), SBOM and licences
   (`tools/sbom.py`). `make docs` checks both; regenerate after changing tools, policies,
   workflows, agent profiles, profiles or locks.
-- `make typecheck` covers `tests/` and `tools/` too; run plain `uv run mypy`, not `mypy src`.
+- `make typecheck` covers `src/` and `tests/` (not `tools/`); run plain `uv run mypy`, not `mypy src`.
+- Grants are issued by the owner with `pelctl issue-grant` only (owner decision); the console
+  can revoke grants and devices but never issue them.
+- The yes/no cap counts per tenant (owner decision R36).

@@ -68,8 +68,9 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 
 - **OpenShell is pinned to 0.1.12**, because 0.1.13 has no Docker driver. Move up once upstream
   publishes it again, after re-running the device tests.
-- **The Qwen3.6 fallback profile was hardened in stabilization (R03) but not yet started on the
-  device**, so the fallback stays "proposed" until a smoke test runs it.
+- **The Qwen3.6 fallback is device-verified with its hardened profile** (2026-12-21) but is not
+  the gateway's planner; using it means switching the planner profile and re-running the device
+  tests.
 - **cedarpy's licence is not stated in its metadata.** Verify it upstream before a release.
 - ~~`get_job_result` declares only some result shapes~~: fixed in stabilization (R20); every
   result is now also validated against its declared schema before it leaves (R06).
