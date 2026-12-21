@@ -33,6 +33,8 @@ import httpx2
 from pel_core.identity.tokens import JwtVerifier, VerifiedToken
 from pel_core.schemas import TrustedContext
 
+Transport = httpx2.BaseTransport
+"""An HTTP transport, for tests that answer for Keycloak in process."""
 CSRF_HEADER = "x-pel-csrf"
 STATE_TTL_SECONDS = 300
 IDLE_SECONDS = 15 * 60

@@ -26,7 +26,7 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from starlette.responses import FileResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -44,23 +44,14 @@ from pel_core.schemas import (
     ReleaseFormat,
     TrustedContext,
 )
-from pel_core.web.session import CSRF_HEADER, Session, SessionStore, csrf_ok
+from pel_core.web.session import SessionStore
+from pel_core.web.signin import SECURITY_HEADERS, SignIn, error, json_response
 
 _logger = logging.getLogger("pel.console")
 
 SESSION_COOKIE = "pel_console_session"
 STATE_COOKIE = "pel_console_state"
 JOB_LIMIT = 100
-SECURITY_HEADERS = {
-    "Content-Security-Policy": (
-        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
-        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-    ),
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
-    "X-Frame-Options": "DENY",
-    "Cache-Control": "no-store",
-}
 ACTIONS = ("console_status", "console_jobs", "console_audit", "console_approvals",
            "console_decide", "console_simulate")  # fmt: skip
 
@@ -85,12 +76,8 @@ class Simulation(Contract):
     release_format: ReleaseFormat | None = None
 
 
-def _json(body: Any, status: int = 200) -> JSONResponse:
-    return JSONResponse(body, status_code=status, headers=SECURITY_HEADERS)
-
-
-def _error(code: str, status: int) -> JSONResponse:
-    return _json({"error": code}, status)
+_json = json_response
+_error = error
 
 
 def host_memory(meminfo: Path = Path("/proc/meminfo")) -> dict[str, int] | None:
@@ -114,14 +101,16 @@ def _iso(value: datetime | None) -> str | None:
 @dataclass
 class Console:
     engine: Engine
-    sessions: SessionStore
+    signin: SignIn
     policy: CedarPolicyEngine
     playground: CedarPolicyEngine
     audit: PostgresAuditLog
-    base_url: str
     clock: Clock = utc_now
     static_dir: Path | None = None
-    secure_cookies: bool = False
+
+    @property
+    def sessions(self) -> SessionStore:
+        return self.signin.sessions
 
     # --- plumbing -----------------------------------------------------------------------------
 
@@ -145,90 +134,36 @@ class Console:
         [Callable[[Request, TrustedContext], Awaitable[Response]]],
         Callable[[Request], Awaitable[Response]],
     ]:
-        """Session → registry identity → Cedar for ``action``; CSRF and Origin for writes."""
+        """Session → registry identity → Cedar for ``action``; CSRF and Origin for writes.
+        Every refusal of a signed-in caller is audited."""
 
-        def wrap(
-            handler: Callable[[Request, TrustedContext], Awaitable[Response]],
-        ) -> Callable[[Request], Awaitable[Response]]:
-            async def endpoint(request: Request) -> Response:
-                found = self.sessions.identify(request.cookies.get(SESSION_COOKIE))
-                if found is None:
-                    return _error("sign_in_required", 401)
-                session, ctx = found
-                if writes and not csrf_ok(
-                    session, request.headers.get(CSRF_HEADER), request.headers.get("origin"),
-                    {self.base_url},
-                ):  # fmt: skip
-                    self._record(ctx, action, "denied", ReasonCode.INVALID_INPUT)
-                    return _error("csrf", 403)
-                decision = self.policy.allow_execution(ctx, action)
-                if not decision.allowed:
-                    self._record(ctx, action, "denied", decision.reason)
-                    return _error("forbidden", 403)
-                return await handler(request, ctx)
+        def refused(ctx: TrustedContext, why: str) -> None:
+            reason = (
+                ReasonCode.INVALID_INPUT
+                if why == "csrf"
+                else self.policy.allow_execution(ctx, action).reason
+            )
+            self._record(ctx, action, "denied", reason)
 
-            return endpoint
-
-        return wrap
-
-    def _cookie(self, response: Response, name: str, value: str, *, max_age: int, path: str,
-                same_site: Literal["strict", "lax"]) -> None:  # fmt: skip
-        response.set_cookie(
-            name, value, max_age=max_age, path=path, httponly=True,
-            secure=self.secure_cookies, samesite=same_site,
-        )  # fmt: skip
-
-    # --- sign-in ---------------------------------------------------------------------------------
-
-    async def login(self, request: Request) -> Response:
-        state, url = self.sessions.begin()
-        response = RedirectResponse(url, status_code=302, headers=SECURITY_HEADERS)
-        # Lax: the callback is a top-level navigation back from Keycloak.
-        self._cookie(response, STATE_COOKIE, state, max_age=300, path="/auth", same_site="lax")
-        return response
-
-    async def callback(self, request: Request) -> Response:
-        code, state = request.query_params.get("code"), request.query_params.get("state")
-        if not code or not state:
-            return _error("sign_in_failed", 400)
-        session = self.sessions.complete(state, request.cookies.get(STATE_COOKIE), code)
-        if session is None:
-            return _error("sign_in_failed", 400)
-        response = RedirectResponse("/", status_code=302, headers=SECURITY_HEADERS)
-        response.delete_cookie(STATE_COOKIE, path="/auth")
-        self._cookie(response, SESSION_COOKIE, session.id, max_age=8 * 3600, path="/",
-                     same_site="strict")  # fmt: skip
-        return response
-
-    async def logout(self, request: Request) -> Response:
-        found = self.sessions.identify(request.cookies.get(SESSION_COOKIE))
-        if found is not None:
-            session, _ = found
-            if not csrf_ok(session, request.headers.get(CSRF_HEADER),
-                           request.headers.get("origin"), {self.base_url}):  # fmt: skip
-                return _error("csrf", 403)
-            self.sessions.end(session.id)
-        response = _json({"signed_out": True})
-        response.delete_cookie(SESSION_COOKIE, path="/")
-        return response
+        return self.signin.guarded(
+            lambda ctx: self.policy.allow_execution(ctx, action).allowed, refused, writes=writes
+        )
 
     async def session(self, request: Request) -> Response:
-        found = self.sessions.identify(request.cookies.get(SESSION_COOKIE))
+        found = self.signin.identify(request)
         if found is None:
             return _error("sign_in_required", 401)
         session, ctx = found
         allowed = [a for a in ACTIONS if self.policy.allow_execution(ctx, a).allowed]
-        return _json(self._session_body(session, ctx, allowed))
-
-    @staticmethod
-    def _session_body(session: Session, ctx: TrustedContext, allowed: list[str]) -> dict[str, Any]:
-        return {
-            "user_id": ctx.user_id,
-            "tenant_id": ctx.tenant_id,
-            "roles": sorted(ctx.roles),
-            "csrf": session.csrf,
-            "allowed": allowed,
-        }
+        return _json(
+            {
+                "user_id": ctx.user_id,
+                "tenant_id": ctx.tenant_id,
+                "roles": sorted(ctx.roles),
+                "csrf": session.csrf,
+                "allowed": allowed,
+            }
+        )
 
     # --- operator views -------------------------------------------------------------------------
 
@@ -381,9 +316,9 @@ class Console:
         g = self.guarded
         routes: list[BaseRoute] = [
             Route("/", self.index),
-            Route("/auth/login", self.login),
-            Route("/auth/callback", self.callback),
-            Route("/auth/logout", self.logout, methods=["POST"]),
+            Route("/auth/login", self.signin.login),
+            Route("/auth/callback", self.signin.callback),
+            Route("/auth/logout", self.signin.logout, methods=["POST"]),
             Route("/api/v1/session", self.session),
             Route("/api/v1/status", g("console_status")(self.status)),
             Route("/api/v1/jobs", g("console_jobs")(self.jobs)),

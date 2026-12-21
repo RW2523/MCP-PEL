@@ -28,6 +28,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import AnyHttpUrl
 from sqlalchemy import Engine, text
 from starlette.applications import Starlette
+from starlette.routing import Mount
 
 from pel_core.adapters import ApplicationAdapter, LifecycleManager
 from pel_core.adapters.comfyui import ComfyUIAdapter
@@ -99,6 +100,8 @@ from pel_core.secrets import read_secret
 from pel_core.settings import PelMode, Settings, require_test_mode
 from pel_core.synthetic import generate
 from pel_core.vector import QdrantStore
+from pel_core.viewer.app import Viewer
+from pel_core.viewer.server import build_viewer
 from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates
 from pel_core.workflows.engine import RUN_WORKFLOW, WorkflowEngine
 from pel_core.workflows.steps import StepRunner
@@ -227,6 +230,7 @@ class RealGateway:
     workflows: Mapping[str, WorkflowTemplate] = field(default_factory=dict)
     agents: Mapping[str, AgentProfile] = field(default_factory=dict)
     sandbox: AgentSandbox | None = None
+    viewer: Viewer | None = None
     """Applications behind adapter-backed capabilities (P4.2); None when inference is off."""
     housekeeping_seconds: float = 30.0
     job_retention: timedelta = timedelta(hours=24)
@@ -551,6 +555,21 @@ def build_real_gateway(
         validate_token_resource=True,
     )
     app = build_asgi_app(build_mcp_server(service, resolver), verifier, auth, settings.public_host)
+    viewer = None
+    if settings.enable_viewer:
+        try:
+            viewer = build_viewer(
+                settings, clock, keys=keys, resolver=resolver, policy=engine,
+                artifacts=artifact_store, audit=PostgresAuditLog(app_engine),
+            )  # fmt: skip
+        except Exception as error:
+            if app_state is not None:
+                app_state.release_control()
+            app_engine.dispose()
+            query_engine.dispose()
+            raise StartupError(f"cannot enable the viewer: {type(error).__name__}") from None
+        hosts = [f"127.0.0.1:{settings.port}", "127.0.0.1", "localhost"]
+        app.router.routes.append(Mount("/viewer", app=viewer.app(hosts)))
     return RealGateway(
         app=app,
         service=service,
@@ -568,6 +587,7 @@ def build_real_gateway(
         workflows=templates,
         agents=profiles,
         sandbox=sandbox if profiles else None,
+        viewer=viewer,
         documents=documents,
         vectors=vectors if documents is not None else None,
         job_retention=timedelta(hours=settings.job_payload_retention_hours),

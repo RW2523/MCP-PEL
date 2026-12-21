@@ -105,7 +105,11 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         "identity/jwks.py",
         "inference/openai_compat.py",
         "vector/qdrant.py",
+        "web/session.py",
     ]
+    # web/session: the OIDC token endpoint of MCP-PEL's own Keycloak (code exchange, refresh).
+    web = (SRC / "web" / "session.py").read_text()
+    assert "follow_redirects=False" in web
     comfy = (SRC / "adapters" / "comfyui.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{4,5})$" in comfy
     assert "follow_redirects=False" in comfy

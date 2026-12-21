@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     enable_image_generation: bool = False
     """Real mode, with local inference: generate_image through MCP-PEL's ComfyUI (P5.4)."""
 
+    enable_viewer: bool = False
+    """Real mode: the managed viewer under /viewer (P8), where a person sees the raw content of
+    their own artifacts in a browser. Needs the pel-viewer client secret from the Keycloak setup."""
+
     enable_agents: bool = False
     """Real mode, with the planner: run_agent, reviewed agent profiles whose calculations run in
     MCP-PEL's OpenShell sandbox (P7). Needs the OpenShell gateway user service running."""

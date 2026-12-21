@@ -11,13 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-import httpx2
 from sqlalchemy import Engine, text
 from starlette.applications import Starlette
 
 from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.clock import Clock, utc_now
-from pel_core.console.app import Console
+from pel_core.console.app import SESSION_COOKIE, STATE_COOKIE, Console
 from pel_core.db.engine import make_engine
 from pel_core.identity.jwks import IssuerKeys
 from pel_core.identity.registry import RegistryIdentityResolver
@@ -25,7 +24,8 @@ from pel_core.identity.tokens import JwtVerifier
 from pel_core.policy import CedarPolicyEngine, load_policy_set
 from pel_core.secrets import read_secret
 from pel_core.settings import Settings
-from pel_core.web.session import OidcClient, SessionStore
+from pel_core.web.session import OidcClient, SessionStore, Transport
+from pel_core.web.signin import SignIn
 
 CLIENT_ID = "pel-console"
 STATIC_DIR = Path(__file__).resolve().parents[3] / "console" / "dist"
@@ -52,7 +52,7 @@ def build_console(
     *,
     keys: IssuerKeys | None = None,
     client_id: str = CLIENT_ID,
-    oidc_transport: httpx2.BaseTransport | None = None,
+    oidc_transport: Transport | None = None,
     static_dir: Path | None = STATIC_DIR,
 ) -> ConsoleServer:
     url = f"http://127.0.0.1:{settings.console_port}"
@@ -84,13 +84,19 @@ def build_console(
         issuer=issuer, audience=CLIENT_ID, keys=keys, clock=clock, required_scope=CLIENT_ID
     )
     resolver = RegistryIdentityResolver(engine, clock, lambda: policies.version)
+    signin = SignIn(
+        sessions=SessionStore(oidc, verifier, resolver),
+        session_cookie=SESSION_COOKIE,
+        state_cookie=STATE_COOKIE,
+        prefix="",
+        origin=url,
+    )
     console = Console(
         engine=engine,
-        sessions=SessionStore(oidc, verifier, resolver),
+        signin=signin,
         policy=CedarPolicyEngine(policies, clock=clock),
         playground=CedarPolicyEngine(policies, clock=clock),
         audit=PostgresAuditLog(engine),
-        base_url=url,
         clock=clock,
         static_dir=static_dir,
     )
