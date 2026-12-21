@@ -39,6 +39,14 @@ class AggregateRequest(Contract):
     parameters: AggregateParameters
 
 
+class CompareRequest(AggregateRequest):
+    """The closed input of ``compare_privately`` (P6.3): is the aggregate above or below a
+    threshold? One bit instead of the value."""
+
+    comparison: Literal["above", "below"]
+    threshold: Annotated[int, Field(ge=0, le=1_000_000_000)]
+
+
 class PrivateAggregate(Contract):
     """An intermediate value. It stays inside the boundary; only the release guard and the
     disclosure ledger read it."""

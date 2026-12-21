@@ -223,8 +223,11 @@ def test_another_tenants_documents_never_enter_the_brief(
 def test_listing_and_input_checks(live_flow: LiveReal, tokens: Tokens) -> None:
     token = tokens.password("pel-test-runner", "analyst-a")
     listed = live_flow.call(token, "list_workflows", {})["structuredContent"]["workflows"]
-    assert [w["workflow"] for w in listed] == ["department_brief_v1"]
-    assert listed[0]["inputs"] == ["department", "topic"]
+    assert [w["workflow"] for w in listed] == [
+        "department_brief_reviewed_v1",
+        "department_brief_v1",
+    ]
+    assert all(w["inputs"] == ["department", "topic"] for w in listed)
     for arguments in (
         {"workflow": "ghost_v1", "inputs": {"department": "sales", "topic": "x"}},
         {"workflow": "department_brief_v1", "inputs": {"department": "hr", "topic": "x"}},

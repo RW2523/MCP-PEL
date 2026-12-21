@@ -37,6 +37,7 @@ from pel_core.schemas import (
     PolicyDecision,
     ReasonCode,
     ReleaseEnvelope,
+    ReleaseFormat,
     ReleaseInfo,
     TrustedContext,
 )
@@ -76,6 +77,7 @@ class _Tx(Protocol):
     def earlier_cohorts(
         self, ctx: TrustedContext, resource: str, field: str
     ) -> list[frozenset[str]]: ...
+    def predicate_repeats(self, ctx: TrustedContext, disclosure: Disclosure) -> int: ...
     def audit_head(self) -> str: ...
     def insert(
         self,
@@ -109,6 +111,11 @@ def _commit(
         contract=contract,
         budget_used=tx.budget_used(ctx, disclosure.resource),
         earlier_cohorts=tx.earlier_cohorts(ctx, disclosure.resource, disclosure.field),
+        predicate_repeats=(
+            tx.predicate_repeats(ctx, disclosure)
+            if envelope.release.format is ReleaseFormat.BOOLEAN
+            else None
+        ),
     )
     if refusal is not None:
         raise _deny(refusal)
@@ -202,6 +209,17 @@ class MemoryReleaseCommitter:
                     and d.field == field
                 ]
 
+            def predicate_repeats(self, ctx: TrustedContext, disclosure: Disclosure) -> int:
+                return sum(
+                    1
+                    for d, _ in committer.events
+                    if d.ctx.grant_id == ctx.grant_id
+                    and d.resource == disclosure.resource
+                    and d.capability == disclosure.capability
+                    and d.operation == disclosure.operation
+                    and d.members == disclosure.members
+                )
+
             def audit_head(self) -> str:
                 return committer._head
 
@@ -261,6 +279,11 @@ _EARLIER = text(
     "SELECT cohort_members FROM pel.disclosure_events "
     "WHERE tenant_id = :tenant_id AND resource_id = :resource AND field = :field"
 )
+_PREDICATES = text(
+    "SELECT count(*) FROM pel.disclosure_events WHERE grant_id = :grant_id "
+    "AND resource_id = :resource AND capability = :capability AND operation = :operation "
+    "AND cohort_members = CAST(:members AS text[])"
+)
 _INSERT_RECEIPT = text(
     "INSERT INTO pel.release_receipts (receipt_id, issued_at, key_id, body_canonical, signature) "
     "VALUES (:receipt_id, :at, :key_id, :body, :signature)"
@@ -306,6 +329,16 @@ class _PostgresTx:
             _EARLIER, {"tenant_id": ctx.tenant_id, "resource": resource, "field": field}
         ).scalars()
         return [frozenset(members) for members in rows]
+
+    def predicate_repeats(self, ctx: TrustedContext, disclosure: Disclosure) -> int:
+        params = {
+            "grant_id": ctx.grant_id,
+            "resource": disclosure.resource,
+            "capability": disclosure.capability,
+            "operation": disclosure.operation,
+            "members": sorted(disclosure.members),
+        }
+        return int(self.db.execute(_PREDICATES, params).scalar_one())
 
     def audit_head(self) -> str:
         return locked_head(self.db)

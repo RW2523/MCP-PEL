@@ -34,6 +34,7 @@ from pel_core.adapters.comfyui import ComfyUIAdapter
 from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.adapters.state_store import PostgresAppStateStore
 from pel_core.adapters.vllm import VllmAdapter
+from pel_core.approvals import ApprovalStore
 from pel_core.artifacts import ArtifactStore
 from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
@@ -72,7 +73,7 @@ from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
-from pel_core.registry.builtin import BUILTIN_CAPABILITIES
+from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
 from pel_core.registry.jobs import (
     IMAGE_GENERATION_CAPABILITIES,
@@ -265,6 +266,7 @@ class RealGateway:
                 handlers=handlers,
                 resources=ResourceLedger(self.app_engine, self.clock),
                 memory_mib=JOB_MEMORY_MIB,
+                approvals=ApprovalStore(self.app_engine, self.clock),
             )
         workers = [
             Worker(
@@ -397,6 +399,7 @@ def build_real_gateway(
     documents: DocumentRegistry | None = None
     capabilities: tuple[CapabilityDefinition, ...] = (
         *BUILTIN_CAPABILITIES,
+        *PREDICATE_CAPABILITIES,
         *JOB_CAPABILITIES,
         *ARTIFACT_CAPABILITIES,
     )
@@ -470,7 +473,7 @@ def build_real_gateway(
     workflow_tools = None
     if templates:
         capabilities = (*capabilities, *workflow_capabilities(templates))
-        workflow_tools = WorkflowTools(job_tools, templates)
+        workflow_tools = WorkflowTools(job_tools, templates, ApprovalStore(app_engine, clock))
     service = GatewayService(
         registry=CapabilityRegistry(capabilities),
         policy=engine,

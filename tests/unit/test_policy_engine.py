@@ -56,6 +56,7 @@ def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: Poli
         "baseline_agents_no_data_v1",
         "baseline_unenrolled_device_v1",
         "capability_discovery_v1",
+        "financial_predicates_v1",
         "financial_reporting_v1",
         "local_image_generation_v1",
         "local_inference_v1",

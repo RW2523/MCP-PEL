@@ -70,6 +70,8 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]  # assert is how pytest works
 "tests/services/**" = ["S101", "E501"]  # long literal SQL in privilege tests
+# Reusing another module's pytest fixtures means importing them and naming them as parameters.
+"tests/services/test_p63_predicates.py" = ["S101", "E501", "F811"]
 
 [tool.mypy]
 python_version = "3.12"

@@ -51,6 +51,8 @@ class ReasonCode(StrEnum):
     DIFFERENCING_RISK = "differencing_risk"
     GRANT_NO_LONGER_VALID = "grant_no_longer_valid"
     QUOTA_EXCEEDED = "quota_exceeded"
+    APPROVAL_PENDING = "approval_pending"
+    APPROVAL_DENIED = "approval_denied"
 
 
 class Obligation(StrEnum):

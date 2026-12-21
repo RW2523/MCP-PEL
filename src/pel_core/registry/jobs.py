@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from pel_core.jobs.states import JobState
-from pel_core.registry.builtin import COMPUTE_PRIVATELY
+from pel_core.registry.builtin import COMPARE_PRIVATELY, COMPUTE_PRIVATELY
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 
 JOB_ID_SCHEMA: dict[str, Any] = {"type": "string", "pattern": "^job-[0-9a-f]{32}$"}
@@ -222,14 +222,26 @@ ASK_RESULT = _closed(
                 ["capability", "outcome"],
             ),
         },
-        "releases": {"type": "array", "maxItems": 12, "items": COMPUTE_PRIVATELY.output_schema},
+        "releases": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {"oneOf": [COMPUTE_PRIVATELY.output_schema, COMPARE_PRIVATELY.output_schema]},
+        },
+        "pcad": _closed(
+            {
+                "candidates": {"type": "integer", "minimum": 1},
+                "feasible": {"type": "integer", "minimum": 0},
+                "chosen": {"type": "string", "enum": ["planned", "predicate"]},
+            },
+            ["candidates", "feasible", "chosen"],
+        ),
         "capabilities": {
             "type": "array",
             "maxItems": 64,
             "items": {"type": "string", "maxLength": 64},
         },
     },
-    ["intent", "rejection", "answer", "grounded", "steps", "releases", "capabilities"],
+    ["intent", "rejection", "answer", "grounded", "steps", "releases", "capabilities", "pcad"],
 )
 
 ASK = CapabilityDefinition(

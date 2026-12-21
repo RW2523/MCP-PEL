@@ -12,10 +12,14 @@ class PelError(Exception):
     no message parameter on purpose: there is nowhere to put private data.
     """
 
-    def __init__(self, code: ErrorCode, reason: ReasonCode) -> None:
+    def __init__(
+        self, code: ErrorCode, reason: ReasonCode, *, review_id: str | None = None
+    ) -> None:
         super().__init__(code.value)
         self.code = code
         self.reason = reason
+        self.review_id = review_id if code is ErrorCode.APPROVAL_REQUIRED else None
+        """Only an approval request id, and only with APPROVAL_REQUIRED (P6.3)."""
 
     def to_safe_error(self) -> SafeError:
-        return SafeError(code=self.code)
+        return SafeError(code=self.code, review_id=self.review_id)

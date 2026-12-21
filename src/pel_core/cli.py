@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
 import sys
 from datetime import timedelta
@@ -218,6 +219,49 @@ def cmd_verify_receipt(settings: Settings, args: argparse.Namespace) -> int:
     return 0 if result.ok else 1
 
 
+def decide_approval(engine: Engine, approval_id: str, decision: str, by: str) -> bool:
+    """An operator's decision on a pending, unexpired approval request (P6.3)."""
+    with engine.begin() as db:
+        changed = db.execute(
+            text(
+                "UPDATE pel.approvals SET decision = :decision, decided_by = :by, "
+                "decided_at = now() WHERE id = :id AND decision IS NULL AND expires_at > now()"
+            ),
+            {"decision": decision, "by": by, "id": approval_id},
+        ).rowcount
+    return bool(changed)
+
+
+def cmd_approvals(settings: Settings, _: argparse.Namespace) -> int:
+    engine = _migrator(settings)
+    with engine.connect() as db:
+        rows = db.execute(
+            text(
+                "SELECT id, tenant_id, user_id, scope, expires_at FROM pel.approvals "
+                "WHERE decision IS NULL AND expires_at > now() ORDER BY requested_at"
+            )
+        ).all()
+    engine.dispose()
+    for row in rows:
+        until = f"{row.expires_at:%Y-%m-%d %H:%M}Z"
+        print(f"{row.id}  {row.tenant_id}/{row.user_id}  {json.dumps(row.scope)}  until {until}")
+    print(f"{len(rows)} pending")
+    return 0
+
+
+def cmd_decide(settings: Settings, args: argparse.Namespace) -> int:
+    if not re.fullmatch(r"apr-[0-9a-f]{32}", args.approval_id) or not re.fullmatch(
+        r"[a-z][a-z0-9_.-]{0,63}", args.by
+    ):
+        print("refusing: malformed approval id or operator name", file=sys.stderr)
+        return 2
+    engine = _migrator(settings)
+    done = decide_approval(engine, args.approval_id, args.decision, args.by)
+    engine.dispose()
+    print(f"{args.decision}: {args.approval_id}" if done else "no pending request with that id")
+    return 0 if done else 1
+
+
 def cmd_verify_audit(settings: Settings, _: argparse.Namespace) -> int:
     engine = make_engine(settings, "app", pool_size=1)
     check = verify_chain(read_chain(engine))
@@ -242,6 +286,12 @@ def main(argv: list[str] | None = None) -> int:
     verify.add_argument("receipt_id")
     verify.add_argument("--public-key")
     commands.add_parser("verify-audit", help="verify the audit hash chain")
+    commands.add_parser("approvals", help="list pending approval requests")
+    for decision, verb in (("approved", "approve"), ("denied", "deny")):
+        decide = commands.add_parser(verb, help=f"{verb} a pending approval request")
+        decide.add_argument("approval_id")
+        decide.add_argument("--by", required=True, help="the deciding operator's name")
+        decide.set_defaults(decision=decision)
     args = parser.parse_args(argv)
     handlers = {
         "generate-receipt-key": cmd_generate_receipt_key,
@@ -250,6 +300,9 @@ def main(argv: list[str] | None = None) -> int:
         "revoke-grant": cmd_revoke_grant,
         "verify-receipt": cmd_verify_receipt,
         "verify-audit": cmd_verify_audit,
+        "approvals": cmd_approvals,
+        "approve": cmd_decide,
+        "deny": cmd_decide,
     }
     return handlers[args.command](Settings.from_operator_file(), args)
 

@@ -39,10 +39,18 @@ class OutputContract(Contract):
     cumulative_disclosure_check: bool = True
     """Compare each release with earlier ones in the ledger (differencing). Required for
     aggregates."""
+    max_predicates_per_cohort: Annotated[int, Field(ge=1, le=20)] | None = None
+    """Boolean answers about one cohort and operation under one grant (P6.3). Repeated
+    thresholds narrow a value down (about 17 bisections recover a salary), so a contract
+    allowing booleans must cap them."""
 
     @model_validator(mode="after")
     def _aggregates_need_disclosure_controls(self) -> Self:
-        if ReleaseFormat.AGGREGATE in self.formats:
+        if ReleaseFormat.BOOLEAN in self.formats and self.max_predicates_per_cohort is None:
+            raise ValueError(
+                "an output contract allowing booleans must set max_predicates_per_cohort"
+            )
+        if ReleaseFormat.AGGREGATE in self.formats or ReleaseFormat.BOOLEAN in self.formats:
             if self.minimum_group_size is None:
                 raise ValueError(
                     "an output contract allowing aggregates must set minimum_group_size"

@@ -62,6 +62,8 @@ class NodeSpec(Contract):
     arguments: dict[str, Any] = Field(default_factory=dict)
     depends_on: tuple[Annotated[str, Field(pattern=_ID)], ...] = ()
     fallback: Annotated[str, Field(pattern=_ID)] | None = None
+    requires_approval: bool = False
+    """Run only with an operator's approval of this exact plan (P6.3)."""
 
 
 class WorkflowTemplate(Contract):
@@ -80,6 +82,11 @@ class WorkflowTemplate(Contract):
 
     def node(self, node_id: str) -> NodeSpec:
         return next(n for n in self.nodes if n.id == node_id)
+
+    @property
+    def gated(self) -> list[str]:
+        """Nodes that need an approved plan."""
+        return [n.id for n in self.nodes if n.requires_approval]
 
     @property
     def standby(self) -> set[str]:

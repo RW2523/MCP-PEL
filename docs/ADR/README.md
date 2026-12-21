@@ -22,3 +22,4 @@ the implementer.
 | [0013](0013-document-search.md) | Document search and cited answers | Accepted (P5.3) |
 | [0014](0014-comfyui-image-generation.md) | Private image generation with ComfyUI | Accepted (P5.4) |
 | [0015](0015-workflows.md) | Bounded multi-step workflows | Accepted (P6.1) |
+| [0016](0016-pcad-and-approvals.md) | PCAD ranking, predicate releases and digest-bound approvals | Accepted (P6.3) |

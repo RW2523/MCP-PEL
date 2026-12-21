@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pel_core.clock import Clock
 from pel_core.errors import PelError
-from pel_core.runtime.aggregate import AggregateRequest, PrivateAggregate
+from pel_core.runtime.aggregate import AggregateRequest, CompareRequest, PrivateAggregate
 from pel_core.schemas import (
     ErrorCode,
     OutputContract,
@@ -80,4 +80,45 @@ class ReleaseGuard:
         return ReleaseEnvelope(
             result=result,
             release=ReleaseInfo(format=ReleaseFormat.AGGREGATE, policy_id=decision.policy_id),
+        )
+
+    def release_predicate(
+        self,
+        *,
+        request: CompareRequest,
+        computation: PrivateAggregate,
+        decision: PolicyDecision,
+    ) -> ReleaseEnvelope:
+        """Release one boolean about an aggregate (P6.3), or raise RELEASE_DENIED. Same cohort
+        floor as an aggregate; the ledger caps how many thresholds one cohort may be asked."""
+        contract = self._contract(decision, ReleaseFormat.BOOLEAN)
+        floor = contract.minimum_group_size
+        if floor is None or computation.cohort_size < floor:
+            raise _deny(ReasonCode.GROUP_TOO_SMALL)
+        if request.operation == "calculate_average":
+            value = round(computation.total / computation.cohort_size)
+        elif request.operation == "calculate_total":
+            value = computation.total
+        else:
+            value = computation.cohort_size
+        holds = (
+            value > request.threshold
+            if request.comparison == "above"
+            else (value < request.threshold)
+        )
+        result: dict[str, ReleaseScalar] = {
+            "department": request.parameters.department,
+            "field": request.parameters.field,
+            "operation": request.operation,
+            "comparison": request.comparison,
+            "threshold": request.threshold,
+            "holds": holds,
+        }
+        if not set(result) <= contract.permitted_fields or set(result) & contract.deny_fields:
+            raise _deny(ReasonCode.OUTPUT_NOT_IN_CONTRACT)
+        if decision.policy_id is None:
+            raise _deny(ReasonCode.RELEASE_NOT_AUTHORIZED)
+        return ReleaseEnvelope(
+            result=result,
+            release=ReleaseInfo(format=ReleaseFormat.BOOLEAN, policy_id=decision.policy_id),
         )

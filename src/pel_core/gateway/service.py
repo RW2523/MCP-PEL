@@ -32,8 +32,8 @@ from pel_core.guard import ReleaseGuard, parse_arguments
 from pel_core.ledger import Disclosure, ReleaseCommitter
 from pel_core.policy import PolicyEngine
 from pel_core.registry import CapabilityRegistry
-from pel_core.registry.builtin import COMPUTE_PRIVATELY, LIST_CAPABILITIES
-from pel_core.runtime.aggregate import AggregateRequest, FinanceStore
+from pel_core.registry.builtin import COMPARE_PRIVATELY, COMPUTE_PRIVATELY, LIST_CAPABILITIES
+from pel_core.runtime.aggregate import AggregateRequest, CompareRequest, FinanceStore
 from pel_core.schemas import (
     CapabilityDefinition,
     Contract,
@@ -109,6 +109,7 @@ class GatewayService:
         self._handlers: dict[str, Callable[[TrustedContext, Arguments, _Trace], Payload]] = {
             LIST_CAPABILITIES.name: self._list_capabilities,
             COMPUTE_PRIVATELY.name: self._compute_privately,
+            COMPARE_PRIVATELY.name: self._compare_privately,
         }
         if workflow_tools is not None:
             for name in ("run_workflow", "list_workflows"):
@@ -272,6 +273,56 @@ class GatewayService:
         trace.audited = True
         return released.model_dump(mode="json")
 
+    def _compare_privately(
+        self, ctx: TrustedContext, arguments: Arguments, trace: _Trace
+    ) -> Payload:
+        capability = COMPARE_PRIVATELY.name
+        request = parse_arguments(CompareRequest, arguments)
+
+        read = trace.note(
+            self._policy.authorize_read(ctx, capability, request.resource, request.operation)
+        )
+        if not read.allowed:
+            raise PelError(ErrorCode.POLICY_DENIED, read.reason)
+
+        # Authorize the release before running anything: no computation for an output
+        # that could never be released.
+        release = trace.note(
+            self._policy.allow_release(ctx, capability, request.resource, ReleaseFormat.BOOLEAN)
+        )
+        if not release.allowed:
+            raise PelError(ErrorCode.RELEASE_DENIED, release.reason)
+
+        computation = self._store.aggregate(
+            tenant_id=ctx.tenant_id,
+            field=request.parameters.field,
+            department=request.parameters.department,
+        )
+        envelope = self._release_guard.release_predicate(
+            request=request, computation=computation, decision=release
+        )
+        trace.release_format = envelope.release.format
+        disclosure = Disclosure(
+            ctx=ctx,
+            capability=capability,
+            capability_version=COMPARE_PRIVATELY.version,
+            adapter_id=self._store.adapter_id,
+            resource=request.resource,
+            operation=request.operation,
+            field=request.parameters.field,
+            members=computation.members,
+            decision=release,
+            decision_ids=tuple(trace.decision_ids),
+            policy_hash=self._policy_hash,
+        )
+        released = self._committer.commit(
+            disclosure,
+            envelope,
+            lambda receipt_id: self._event("call", "allowed", ctx, trace, None, receipt_id),
+        )
+        trace.audited = True
+        return released.model_dump(mode="json")
+
     # --- audit -------------------------------------------------------------
 
     def _event(
@@ -309,6 +360,30 @@ class GatewayService:
         error: PelError | None,
     ) -> None:
         self._audit.record(self._event(action, outcome, ctx, trace, error))
+
+    def would_allow(self, ctx: TrustedContext | None, name: str, arguments: Arguments) -> bool:
+        """Policy dry run for a planned step (PCAD feasibility): execution, then for the data
+        capabilities read and release in their own format. Runs nothing, releases nothing."""
+        try:
+            if ctx is None or not ctx.is_active(self._clock()):
+                return False
+            if self._registry.get(name) is None:
+                return False
+            if not self._policy.allow_execution(ctx, name).allowed:
+                return False
+            if name in (COMPUTE_PRIVATELY.name, COMPARE_PRIVATELY.name):
+                model = AggregateRequest if name == COMPUTE_PRIVATELY.name else CompareRequest
+                request = parse_arguments(model, arguments)
+                form = (
+                    ReleaseFormat.AGGREGATE if name == COMPUTE_PRIVATELY.name
+                    else ReleaseFormat.BOOLEAN
+                )  # fmt: skip
+                read = self._policy.authorize_read(ctx, name, request.resource, request.operation)
+                release = self._policy.allow_release(ctx, name, request.resource, form)
+                return read.allowed and release.allowed
+            return True
+        except Exception:
+            return False
 
     def record_step(
         self,

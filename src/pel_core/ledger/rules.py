@@ -28,8 +28,10 @@ def check_disclosure(
     contract: OutputContract,
     budget_used: int,
     earlier_cohorts: Iterable[frozenset[str]],
+    predicate_repeats: int | None = None,
 ) -> ReasonCode | None:
-    """Return the reason to refuse, or None if the release may proceed."""
+    """Return the reason to refuse, or None if the release may proceed. ``predicate_repeats``
+    is set for a boolean release: earlier booleans about the same cohort and operation."""
     floor = contract.minimum_group_size
     budget = contract.max_releases_per_grant
     if floor is None or budget is None or not contract.cumulative_disclosure_check:
@@ -38,6 +40,12 @@ def check_disclosure(
         return ReasonCode.GROUP_TOO_SMALL
     if budget_used >= budget:
         return ReasonCode.BUDGET_EXHAUSTED
+    if predicate_repeats is not None:
+        limit = contract.max_predicates_per_cohort
+        if limit is None:
+            return ReasonCode.GUARD_UNAVAILABLE
+        if predicate_repeats >= limit:
+            return ReasonCode.BUDGET_EXHAUSTED
     for earlier in earlier_cohorts:
         difference = len(earlier ^ members)
         if 0 < difference < floor:

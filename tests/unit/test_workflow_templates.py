@@ -33,7 +33,8 @@ def node(raw: dict[str, Any], node_id: str) -> dict[str, Any]:
 
 def test_the_repository_template_is_valid() -> None:
     loaded = load_templates(REPO / "workflows", CAPS)
-    assert set(loaded) == {"department_brief_v1"}
+    assert set(loaded) == {"department_brief_v1", "department_brief_reviewed_v1"}
+    assert loaded["department_brief_reviewed_v1"].gated == ["brief", "brief_fixed"]
     assert len(loaded["department_brief_v1"].digest) == 64
 
 

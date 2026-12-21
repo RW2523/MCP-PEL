@@ -1,0 +1,22 @@
+id = "financial_predicates_v1"
+version = 1
+effect = "permit"
+description = """Financial analysts with a financial-reporting grant may ask whether a salary aggregate \
+over ten or more people is above or below a threshold: one yes/no answer, never the value. At most \
+three thresholds per cohort and operation per grant, so bisection cannot recover the value."""
+checks = ["allow_execution", "authorize_read", "allow_release"]
+roles = ["financial_analyst"]
+capabilities = ["compare_privately"]
+recipient_profiles = ["external_safe"]
+purpose = "financial_reporting"
+resources = ["finance_db"]
+operations = ["calculate_average", "calculate_total", "count"]
+
+[disclosure]
+formats = ["boolean"]
+permitted_fields = ["department", "field", "operation", "comparison", "threshold", "holds"]
+deny_fields = ["employee_id", "full_name", "salary_usd", "hire_year", "row_key"]
+minimum_group_size = 10
+max_releases_per_grant = 50
+cumulative_disclosure_check = true
+max_predicates_per_cohort = 3

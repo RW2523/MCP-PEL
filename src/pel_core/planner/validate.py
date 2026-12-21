@@ -31,7 +31,7 @@ class Rejection(StrEnum):
 
 
 INTENT_CAPABILITIES: dict[Intent, frozenset[str]] = {
-    Intent.PRIVATE_AGGREGATE: frozenset({"compute_privately"}),
+    Intent.PRIVATE_AGGREGATE: frozenset({"compute_privately", "compare_privately"}),
     Intent.CAPABILITY_QUESTION: frozenset({"list_capabilities"}),
     Intent.OUT_OF_SCOPE: frozenset(),
     Intent.NOT_PERMITTED: frozenset(),

@@ -308,6 +308,7 @@ def test_real_mode_end_to_end(
     assert [t["name"] for t in listing["result"]["tools"]] == [
         "list_capabilities",
         "compute_privately",
+        "compare_privately",
         "submit_mock_task",
         "get_job_status",
         "cancel_job",

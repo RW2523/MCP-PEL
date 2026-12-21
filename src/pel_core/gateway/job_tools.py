@@ -204,16 +204,25 @@ def _public_ask(result: dict[str, Any]) -> Payload:
 
     def release(r: dict[str, Any]) -> Payload:
         value, receipt = r["result"], r["release"]
+        boolean = receipt["format"] == "boolean"
+        result: dict[str, JsonValue] = {
+            "department": str(value["department"]),
+            "field": str(value["field"]),
+            "operation": str(value["operation"]),
+        }
+        if boolean:
+            result |= {
+                "comparison": str(value["comparison"]),
+                "threshold": int(value["threshold"]),
+                "holds": bool(value["holds"]),
+            }
+        else:
+            result["value"] = int(value["value"])
         return {
             "status": "succeeded",
-            "result": {
-                "department": str(value["department"]),
-                "field": str(value["field"]),
-                "operation": str(value["operation"]),
-                "value": int(value["value"]),
-            },
+            "result": result,
             "release": {
-                "format": "aggregate",
+                "format": "boolean" if boolean else "aggregate",
                 "policy_id": str(receipt["policy_id"]),
                 "receipt_id": None if receipt["receipt_id"] is None else str(receipt["receipt_id"]),
             },
@@ -231,6 +240,11 @@ def _public_ask(result: dict[str, Any]) -> Payload:
         ],
         "releases": [release(r) for r in result.get("releases", [])],
         "capabilities": [str(c) for c in result.get("capabilities", [])],
+        "pcad": {
+            "candidates": int((result.get("pcad") or {}).get("candidates", 1)),
+            "feasible": int((result.get("pcad") or {}).get("feasible", 0)),
+            "chosen": str((result.get("pcad") or {}).get("chosen", "planned")),
+        },
     }
 
 
@@ -273,6 +287,15 @@ class JobTools:
         """Queue a job for one of the adapter-backed capabilities and wait briefly for it."""
         return self._submit_and_wait(ctx, capability, arguments, None, wait_seconds)
 
+    def cancel(self, ctx: TrustedContext, job_id: str) -> None:
+        self.store.request_cancel(ctx, job_id)
+
+    def wait_for(self, ctx: TrustedContext, job_id: str, wait_seconds: int) -> Payload:
+        job = self.store.get_for_owner(ctx, job_id)
+        if job is None:
+            raise _not_yours()
+        return self._wait(ctx, job, wait_seconds)
+
     def _submit_and_wait(
         self,
         ctx: TrustedContext,
@@ -295,6 +318,9 @@ class JobTools:
             raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT) from None
         except JobRefused:
             raise PelError(ErrorCode.RESOURCE_QUEUED, ReasonCode.QUOTA_EXCEEDED) from None
+        return self._wait(ctx, job, wait_seconds)
+
+    def _wait(self, ctx: TrustedContext, job: Job, wait_seconds: int) -> Payload:
         deadline = self._monotonic() + wait_seconds
         while not job.terminal and self._monotonic() < deadline:
             self._sleep(self._poll)

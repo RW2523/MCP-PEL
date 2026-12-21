@@ -186,3 +186,11 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   limit.
 - A path through `[*]` in a schema must stay marked as "many" to the end, or an array can slip
   into a single-value argument.
+
+## P6.3 (2026-12-21)
+
+- A "lower-disclosure" form is only lower if its repeats are capped: booleans bisect a value in
+  about 17 questions. Cap them per cohort in the same transaction as the ledger.
+- Column-level grants must cover INSERT too, not just UPDATE, or a role can insert a row that
+  already holds a decision.
+- Tests that share a database must not share plan digests; give each its own input.

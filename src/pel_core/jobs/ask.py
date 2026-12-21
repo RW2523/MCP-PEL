@@ -31,10 +31,12 @@ from pel_core.planner import (
     INPUT_MODELS,
     Intent,
     Observation,
+    PlanOutcome,
     check_interpretation,
     interpretation_request,
     propose,
 )
+from pel_core.planner.pcad import rank, variants
 from pel_core.schemas import CapabilityDefinition, ErrorCode, TrustedContext
 
 ASK = "ask"
@@ -79,6 +81,27 @@ class Service(Protocol):
     ) -> tuple[CapabilityDefinition, ...]: ...
 
     def call(self, ctx: TrustedContext | None, name: object, arguments: Any) -> dict[str, Any]: ...
+
+    def would_allow(self, ctx: TrustedContext | None, name: str, arguments: Any) -> bool: ...
+
+
+DATA_CAPABILITIES = frozenset({"compute_privately", "compare_privately"})
+_OPERATIONS = {"calculate_average": "average", "calculate_total": "total", "count": "count"}
+_FIELDS = {"salary_usd": "salary"}
+
+
+def predicate_answer(releases: list[dict[str, Any]]) -> str:
+    """Fixed wording for boolean releases: no model, nothing beyond the released bits."""
+    sentences = []
+    for release in releases:
+        r = release["result"]
+        what = f"{_OPERATIONS.get(r['operation'], 'value')} {_FIELDS.get(r['field'], 'value')}"
+        verdict = "Yes" if r["holds"] else "No"
+        relation = r["comparison"] if r["holds"] else f"not {r['comparison']}"
+        sentences.append(
+            f"{verdict}: the {what} in {r['department']} is {relation} {int(r['threshold']):,}."
+        )
+    return " ".join(sentences)
 
 
 class LeasedBackend:
@@ -169,6 +192,20 @@ class Ask:
         releases: list[dict[str, Any]] = []
         listing: list[str] = []
         outcome = propose(backend, text, visible)
+        pcad = {"candidates": 1, "feasible": 0, "chosen": "planned"}
+        if outcome.accepted and outcome.intent is Intent.PRIVATE_AGGREGATE and outcome.steps:
+            candidates = variants(outcome, text)
+            chosen, feasible = rank(
+                candidates,
+                lambda step: self._service.would_allow(ctx, step.capability, step.arguments),
+            )
+            pcad = {
+                "candidates": len(candidates),
+                "feasible": feasible,
+                "chosen": chosen.name if chosen is not None else "planned",
+            }
+            if chosen is not None:
+                outcome = PlanOutcome(outcome.intent, chosen.steps, None)
         first = outcome
         for round_number in range(1, MAX_ROUNDS + 1):
             if not outcome.accepted or not outcome.steps:
@@ -191,7 +228,7 @@ class Ask:
                         capability=step.capability, arguments=step.arguments, outcome=observed
                     )
                 )
-                if payload is not None and step.capability == "compute_privately":
+                if payload is not None and step.capability in DATA_CAPABILITIES:
                     releases.append(payload)
                 if payload is not None and step.capability == "list_capabilities":
                     listing = [str(c["name"]) for c in payload.get("capabilities", [])]
@@ -205,8 +242,11 @@ class Ask:
             answer, grounded = FIXED_ANSWERS[first.intent], True
         elif listing and not releases:
             answer, grounded = "You can use: " + ", ".join(sorted(listing)) + ".", True
+        elif releases and all(r["release"]["format"] == "boolean" for r in releases):
+            answer, grounded = predicate_answer(releases), True
         elif releases:
-            answer, grounded = self._interpret(backend, text, releases)
+            values = [r for r in releases if r["release"]["format"] == "aggregate"]
+            answer, grounded = self._interpret(backend, text, values)
         return {
             "intent": first.intent.value if first.intent is not None else None,
             "rejection": first.rejection.value if first.rejection is not None else None,
@@ -215,6 +255,7 @@ class Ask:
             "steps": [{"capability": o.capability, "outcome": o.outcome} for o in observations],
             "releases": releases,
             "capabilities": sorted(listing),
+            "pcad": pcad,
         }
 
     @staticmethod

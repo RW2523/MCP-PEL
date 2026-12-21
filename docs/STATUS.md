@@ -180,6 +180,19 @@ skipping the grant, environment passed through, no timeout kill), all caught.
 | G08 reproducible job and artifact management: durable status, owner-bound handles, cancellation, artifact expiry | `test_p3_jobs.py`, `test_p3_job_tools.py`, `test_p3_artifacts.py`, `test_p3_grants.py`: leases and fencing, recovery, deadlines, cancel, owner-scoped tools over HTTP, artifact expiry and sweep, reauthorized execution | **Met** (model provenance arrives with P4 models) |
 | G09 adapter half: a new adapter without changing core authorization; manifest, schema, contract tests, docs | manifest schema committed and drift-tested; shared contract suite; adapters bind to public capabilities whose policy is in `policies/` | **Met for the SDK**; the first real adapter in P4 is the proof |
 
+## What P6.3 added (PCAD, predicates, approvals; ADR-0016)
+
+| Item | Evidence (2026-12-21) |
+|---|---|
+| `compare_privately`: a boolean with a receipt, never the value; counted in the ledger; small groups and other roles refused | service tests |
+| **Bisection stopped**: the fourth threshold on one cohort is refused (cap 3 per grant, cohort and operation); another cohort still answers; a boolean contract without a cap is rejected at startup | service and offline tests |
+| PCAD: comparison rule (one direction only), predicate variant with the same cohort, policy dry run, ranking by (disclosure, latency, cost); the planned form when the predicate is not allowed | 9 offline tests |
+| `ask` with a comparison question chooses the predicate (`pcad: 2 candidates, 2 feasible, predicate`), answers in fixed wording with no model; without a comparison the exact value is kept | service tests |
+| Approvals: pending request reused; operator approval; one job consumes it; single use; bound to inputs, owner and template; denied plans refused; decided once; an approval expired mid-run stops the gated step (`approval_invalid`); the gateway role can neither approve nor insert a decision | 7 service tests |
+| A first migration let the gateway insert a pre-approved row; changed to a column-level insert grant before use | recorded |
+| Breaking 9 controls on purpose: all caught (one added test for consuming twice) | mutation check |
+| `make check-all`: 824 offline + 220 service tests | |
+
 ## What P6.2 added (scheduler, G07)
 
 | Item | Evidence (2026-12-21) |

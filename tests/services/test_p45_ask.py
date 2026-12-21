@@ -178,6 +178,7 @@ def test_a_planned_aggregate_is_released_receipted_and_explained(
         "steps",
         "releases",
         "capabilities",
+        "pcad",
     }
     assert live_ask.gateway.lifecycle is not None
     assert live_ask.gateway.lifecycle.active_leases("vllm-qwen4") == 0  # every lease released

@@ -22,7 +22,7 @@ from pel_core.planner.validate import (
     ValidatedStep,
     validate_proposal,
 )
-from pel_core.runtime.aggregate import AggregateRequest
+from pel_core.runtime.aggregate import AggregateRequest, CompareRequest
 from pel_core.schemas import CapabilityDefinition, Contract
 
 
@@ -32,6 +32,7 @@ class _NoArguments(Contract):
 
 INPUT_MODELS: dict[str, type[Contract]] = {
     "compute_privately": AggregateRequest,
+    "compare_privately": CompareRequest,
     "list_capabilities": _NoArguments,
 }
 

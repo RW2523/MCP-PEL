@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Protocol
 
+from pel_core.approvals import ApprovalStore, plan_digest
 from pel_core.errors import PelError
 from pel_core.jobs.ask import Owners
 from pel_core.jobs.grants import GrantIssuer, GrantVerifier, SignedGrant
@@ -139,7 +140,9 @@ class WorkflowEngine:
         resources: ResourceLedger | None = None,
         memory_mib: Mapping[str, int] | None = None,
         lease: timedelta = timedelta(minutes=5),
+        approvals: ApprovalStore | None = None,
     ) -> None:
+        self._approvals = approvals
         self._templates = templates
         self._service = service
         self._owners = owners
@@ -246,6 +249,8 @@ class WorkflowEngine:
         if run.should_cancel():
             raise Canceled
         ctx = self._owner(run)  # before every node: revocation and expiry apply mid-run
+        if node.requires_approval:
+            self._check_approval(template, run, ctx)
         with run.lock:
             arguments = render(node.arguments, run.inputs, run.outputs)
             inherited = [run.labels[d] for d in node.depends_on]
@@ -275,6 +280,18 @@ class WorkflowEngine:
             run.outputs[standing_for or node.id] = output
             run.labels[standing_for or node.id] = label
         return entry
+
+    def _check_approval(self, template: WorkflowTemplate, run: _Run, ctx: TrustedContext) -> None:
+        """commit: the job's approval must still be approved, unexpired and bound to it."""
+        approval = run.job.request.get("approval_id")
+        digest = plan_digest(template.key, template.digest, run.inputs, ctx)
+        if (
+            self._approvals is None
+            or not isinstance(approval, str)
+            or not self._approvals.valid_for(approval, ctx, digest, run.job.id)
+        ):
+            self._service.record_step(ctx, "approval", "denied", ErrorCode.APPROVAL_REQUIRED)
+            raise HandlerFailed("approval_invalid")
 
     def _adapter_node(
         self, ctx: TrustedContext, node: NodeSpec, run: _Run, arguments: dict[str, Any]
