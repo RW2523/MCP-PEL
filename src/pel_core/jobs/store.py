@@ -31,8 +31,8 @@ from pel_core.schemas import TrustedContext
 MAX_BACKOFF = timedelta(minutes=5)
 _FIELDS = (
     "id", "tenant_id", "user_id", "agent_id", "client_id", "grant_id", "request_digest",
-    "capability", "side_effect", "state", "attempts",
-    "max_attempts", "lease_owner", "lease_expires_at", "not_before", "deadline", "request",
+    "capability", "side_effect", "state", "attempts", "max_attempts", "deferrals",
+    "lease_owner", "lease_expires_at", "not_before", "deadline", "request",
     "result", "error_code", "purged_at",
 )  # fmt: skip
 _SELECTED = tuple(jobs.c[name] for name in _FIELDS)
@@ -85,10 +85,17 @@ class Job:
     error_code: str | None
     purged_at: datetime | None = None
     """Set once the request and result were erased after the retention period (P4.3)."""
+    deferrals: int = 0
+    """Claims given back to wait for memory. ``attempts`` (the fencing token) counts them too."""
 
     @property
     def terminal(self) -> bool:
         return self.state in TERMINAL
+
+    @property
+    def real_attempts(self) -> int:
+        """Attempts that actually ran a handler: the number shown to people and retry-limited."""
+        return self.attempts - self.deferrals
 
 
 def _job(row: Any) -> Job:
@@ -323,15 +330,19 @@ class PostgresJobStore:
 
     @staticmethod
     def _recent_starts(now: datetime) -> Any:
-        """How many jobs this job's owner has had started recently (fair claiming)."""
+        """How many times this job's owner has had a job start (move to running) within the
+        fairness window. Counted from the event log, so heartbeats and other updates do not
+        count as starts."""
         other = jobs.alias("other")
+        started = job_events.alias("started")
         return (
             select(func.count())
+            .select_from(started.join(other, other.c.id == started.c.job_id))
             .where(
                 other.c.tenant_id == jobs.c.tenant_id,
                 other.c.user_id == jobs.c.user_id,
-                other.c.attempts > 0,
-                other.c.updated_at > now - FAIRNESS_WINDOW,
+                started.c.to_state == JobState.RUNNING.value,
+                started.c.at > now - FAIRNESS_WINDOW,
             )
             .correlate(jobs)
             .scalar_subquery()
@@ -421,7 +432,12 @@ class PostgresJobStore:
 
     def defer(self, job: Job, worker_id: str, delay: timedelta, reason: str) -> Job:
         """Give a claimed job back (for example, no memory available) without spending an
-        attempt. Fenced like ``finish``."""
+        attempt. Fenced like ``finish``.
+
+        ``attempts`` never goes down, so a fencing token (and the attempt number in an execution
+        grant) is never reused; the wait is counted in ``deferrals`` instead. If
+        cancellation was requested while the job waited, the job ends as canceled: a wait never
+        outlives a cancel."""
         with self._engine.begin() as db:
             current = self._locked(db, job.id)
             if (
@@ -430,6 +446,17 @@ class PostgresJobStore:
                 or current.attempts != job.attempts
             ):
                 raise StaleLease(job.id)
+            if current.state is JobState.CANCEL_REQUESTED:
+                return self._move(
+                    db,
+                    current,
+                    JobState.CANCELED,
+                    "canceled",
+                    fence=(worker_id, job.attempts),
+                    lease_owner=None,
+                    lease_expires_at=None,
+                    error_code="canceled",
+                )
             return self._move(
                 db,
                 current,
@@ -438,7 +465,7 @@ class PostgresJobStore:
                 fence=(worker_id, job.attempts),
                 lease_owner=None,
                 lease_expires_at=None,
-                attempts=max(current.attempts - 1, 0),
+                deferrals=current.deferrals + 1,
                 not_before=self._clock() + delay,
             )
 
@@ -499,10 +526,10 @@ class PostgresJobStore:
                     )  # fmt: skip
                 elif job.state is JobState.CANCEL_REQUESTED:
                     self._move(db, job, JobState.CANCELED, "canceled_worker_lost", **released)
-                elif job.side_effect == "none" and job.attempts < job.max_attempts:
+                elif job.side_effect == "none" and job.real_attempts < job.max_attempts:
                     self._move(
                         db, job, JobState.RETRY_WAIT, "lease_expired_retry",
-                        not_before=now + backoff(job.attempts), **released,
+                        not_before=now + backoff(job.real_attempts), **released,
                     )  # fmt: skip
                 else:
                     self._move(

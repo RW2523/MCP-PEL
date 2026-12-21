@@ -101,7 +101,7 @@ class JobRef(Contract):
 
 
 def _status(job: Job) -> Payload:
-    return {"job_id": job.id, "state": job.state.value, "attempts": job.attempts}
+    return {"job_id": job.id, "state": job.state.value, "attempts": job.real_attempts}
 
 
 def _public_agent(result: dict[str, Any]) -> Payload:

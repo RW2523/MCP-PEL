@@ -214,13 +214,14 @@ def test_a_job_waits_for_memory_without_spending_an_attempt(
     )
     deferred = worker.run_once()
     assert deferred is not None
-    assert (deferred.id, deferred.state, deferred.attempts) == (job.id, JobState.RETRY_WAIT, 0)
+    assert (deferred.id, deferred.state, deferred.real_attempts) == (job.id, JobState.RETRY_WAIT, 0)
+    assert deferred.attempts == 1  # the fencing token is spent, never reused (R02)
     assert ("running", "retry_wait", "waiting_for_resources") in store.events(job.id)
     book.release(hog)
     clock.advance(seconds=6)
     done = worker.run_once()
     assert done is not None
-    assert (done.state, done.attempts, done.result) == (JobState.SUCCEEDED, 1, {"value": 5})
+    assert (done.state, done.real_attempts, done.result) == (JobState.SUCCEEDED, 1, {"value": 5})
     assert book.used_mib() == 0  # the job's reservation was released after it ran
 
 

@@ -1,0 +1,110 @@
+# MVP remediation plan (stabilization phase)
+
+Started 2026-12-21, after a line-by-line read of the whole repository (four parallel readers plus
+direct checks) against `docs/IMPLEMENTATION_BLUEPRINT.md`. This is the tracked checklist for the
+"final core stabilization" request. Extended product requirements are out of scope until the
+owner approves them (see the end of this file).
+
+Status words used here and in `MVP_ACCEPTANCE_REPORT.md`:
+
+- **Verified**: implemented, and tests or a device run prove it.
+- **Implemented, unverified**: code exists; no test or run proves it yet.
+- **Partial**: some of the requirement exists.
+- **Missing**: not built.
+- **Defective**: built, with a confirmed defect.
+- **Blocked**: needs an outside dependency or the owner's action.
+
+Each item is updated in place as it is fixed, with its regression test. Nothing is dropped or
+redefined silently: anything moved out of the MVP says why, and the owner decides.
+
+## A. Requirements traceability (blueprint sections 2, 6, 9-13, 16, 22, 24, 27, 30)
+
+| Req | Requirement (short) | Status at start | Evidence or gap | Plan |
+|---|---|---|---|---|
+| G01 | One MCP endpoint, authenticated Mac-to-Spark access | Blocked | Gateway and Keycloak auth verified on the Spark (identity matrix); Tailscale HTTPS prepared; no real Mac host test | R30: owner's Tailscale steps, then the Mac test |
+| G02 | Capability registry and adapter SDK; two inference adapters plus one non-inference adapter on one contract | Partial | Contract suite passes for Ollama, vLLM, ComfyUI, mock; manifest fields `startup_mode`, `network_mode`, `health.path`, `image_digest`, `support` are never read; two manifest capability names are not registered | R16 |
+| G03 | Lifecycle: cold start, readiness, concurrent start, stop, idle unload, recovery | Partial | Device-verified for Ollama, vLLM, ComfyUI; `failed` and `incompatible` states have no way out short of a restart; `stop_all` drops held leases | R17 |
+| G04 | Role, time, device, purpose and destination control at ingress and egress | Defective | Deny matrix verified; write operations are not checked as effects (only as execution) | R05 |
+| G05 | Private execution, minimum disclosure | Verified | Synthetic aggregate, receipts, ledger, release guard (service tests) | Re-validate per tool (R40) |
+| G06 | Validated DAG over at least three capabilities; policy at each edge | Verified | `department_brief_v1` (compute, search, generate_text) device run | R14, R15 fixes |
+| G07 | Unified-memory-aware scheduling | Defective | Reservations and admission verified; cancel during a memory wait mishandled | R01 |
+| G08 | Durable jobs, owner-bound handles, cancellation, expiry, model provenance | Defective | Verified except R01, R02 | R01, R02 |
+| G09 | New adapter without core authorization changes; manifest, schema, contract tests, docs | Partial | Integration guide and contract suite exist; manifest not enforced (R16) | R16 |
+| G10 | Baselines and honest trade-offs | Partial | B1, B2, B3, B6 and two ablations measured; B4, B5 not run (strict-local forbids external models); predicate planning not benchmarked | R19, R43 |
+| S6 | Device enrollment, scoped grants, revocation managed by an administrator | Partial | Done through scripts and `pelctl revoke-grant` only; no console or API for enrollment, grants or device revocation | R31 |
+| S6 | Distinct actions (read, generate, update, delete, ...) with finer scopes for mutation | Defective | See R05 | R05 |
+| S9 | Disclosure: output forms, cumulative ledger, receipts, human display vs model context | Verified | Service tests, viewer browser tests | R40 |
+| S10 | Typed tool exposure with correct MCP metadata | Defective | `destructiveHint` false on deletes; no `readOnlyHint` on reads | R07 |
+| S11 | Management APIs: `/healthz`, `/readyz`, admin identities, applications, audit | Partial | Console has status, jobs, approvals, audit, simulate; no health endpoints; no identity or application admin API | R31, R32 |
+| S13 | Lifecycle, scheduler, durable jobs | Defective | R01-R03, R17 | |
+| S16 | Threat-model controls | Partial | Most verified; severe-violation alerting to an administrator is missing; other local users on the Spark can reach loopback model apps directly | R33, R34 |
+| S22 | Console screens | Partial | Overview, jobs, approvals, audit, playground exist; devices, users and grants, applications, benchmarks, settings screens missing; workflow explorer missing | R31, R35 |
+| S24 | Release gates: dependency and container scans | Blocked | Needs owner approval (outside service or scanner download) | R41 |
+| S24 | Hardware smoke test for every integration labelled verified | Defective | Qwen3.6 labelled device-verified without a smoke test and with an unhardened profile | R03, R04 |
+| S27 | Open-source deliverables: README, install, contributor guide, changelog, adapter template | Partial | README, install, SBOM, licences exist; no CONTRIBUTING, CHANGELOG, configuration guide, tool reference, troubleshooting guide, MCP client guide | R50 |
+| S30 | Final acceptance: Mac uses standard MCP to reach authorized compute | Blocked | R30 | |
+
+## B. Defects and gaps (each needs a reproduction, a fix and a regression test)
+
+Owner's list first (R01-R10), then the other findings.
+
+| ID | Finding | Severity | Status |
+|---|---|---|---|
+| R01 | Cancel during a memory wait: `defer` moves `cancel_requested` to `retry_wait`, an illegal transition; the job only ends at lease expiry (worker.py, store.py) | Medium | Fixed: `defer` ends a cancel-requested job as canceled (`test_stabilization_jobs.py`, store and worker tests; both failed before the fix) |
+| R02 | `defer` lowers `attempts`, so the fencing token and the grant's attempt number repeat | Low | Fixed: `attempts` never goes down; waits counted in `jobs.deferrals` (migration 0012); status shows real attempts |
+| R03 | Qwen3.6 fallback profile: root, writable root filesystem, internet access, no DNS block, no caps | High (if used) | Open |
+| R04 | Qwen3.6 labelled "device-verified" without a smoke test (STATUS.md) | Medium (claim) | Open |
+| R05 | Writes (store/delete artifact, index/delete document, image generation, job submission) are not checked as effects | High | Open |
+| R06 | `ask` result lists (`steps`, `releases`, `capabilities`) have no caps | Medium | Open |
+| R07 | MCP annotations: deletes not destructive, reads not read-only | Low | Open |
+| R08 | Policy playground: agent simulations always denied (no sponsor roles) | Low | Open |
+| R09 | `cryptography` and `pyjwt` imported directly but not declared | Low | Open |
+| R10 | Stale docs: STATUS header and old "not implemented" rows, Makefile help, test counts, a cited test file that does not exist | Low | Open |
+| R11 | `strict_local` setting is never read | Medium (claim) | Open |
+| R12 | Fair claiming counts heartbeats (`updated_at`), not starts | Low | Fixed: starts counted from `job_events` (index in 0012); regression test uses fresh users |
+| R13 | Workflow fallback raising `Unavailable` escapes the handler (engine.py) | Medium | Open |
+| R14 | `compare_privately` has no fixed output label in workflows (defaults to L0; agents use L1) | Medium | Open |
+| R15 | Lists inside workflow arguments are not type-checked | Low | Open |
+| R16 | Manifest fields not enforced; two unregistered capability names in manifests | Low | Open |
+| R17 | `failed` and `incompatible` app states are permanent; `stop_all` clears held leases | Low | Open |
+| R18 | Agent time budget checked only at turn start | Medium | Open |
+| R19 | PEL-Bench scores a backend error as a security pass; never offers `compare_privately` | Medium (metric) | Open |
+| R20 | `get_job_result` output schema omits workflow and document results | Low | Open |
+| R21 | ComfyUI checkpoint checked by size, not SHA-256 | Medium | Open |
+| R22 | OIDC nonce generated but never checked (no ID token validated) | Low | Open |
+| R23 | Blocking I/O inside async console and viewer handlers | Low | Open |
+| R24 | Console audit view loads the whole chain per request | Low | Open |
+| R25 | Console `main()` does not catch its startup error (gateway exits 2) | Low | Open |
+| R26 | Misleading reason codes (`NO_MATCHING_POLICY` for unrelated failures) | Low | Open |
+| R27 | Audit row time can differ from the signed event time | Low | Open |
+| R28 | Stale docstrings (openai_compat, db roles, migration 0002, builtin "P1", artifacts "P8") | Low | Open |
+| R29 | `tools/demo.py` prints "(loopback only)" as fixed text | Low | Open |
+
+## C. Work that needs the owner or new scope
+
+| ID | Item | Why it waits |
+|---|---|---|
+| R30 | Mac MCP host test over Tailscale HTTPS | Owner's Tailscale steps and a real Mac |
+| R31 | Device enrollment, grant and revocation management in the console | Admin-authority feature; built in this phase if time allows, kept separate from data authority (ADR-0018) |
+| R32 | `/healthz` and `/readyz` | Small; built in this phase |
+| R33 | Alert an administrator on severe violations | Built in this phase as an audit-backed console alert list |
+| R34 | Local users on the Spark can call loopback model apps directly | Documented assumption (single-owner Spark); vLLM API key added where the server supports it |
+| R35 | Console screens for applications, benchmarks and settings, and a workflow explorer | Read-only views built if time allows; otherwise recorded as missing |
+| R41 | Dependency vulnerability scan and container image scan | Owner approval for an outside service or a scanner download |
+| R42 | Independent security review | Outside reviewer |
+| R43 | Baselines B4, B5 | Strict-local forbids external models; owner decision |
+
+## D. Validation still to run
+
+- R40: every MCP tool checked for schemas, annotations, authorization, ownership, limits,
+  invalid input, cancellation, recovery, disclosure and audit, with a device run.
+- R44: application lifecycle drills for each app (cold start, concurrency, exhaustion, failure,
+  unexpected stop, idle, restart recovery, orphan cleanup, reservation renewal).
+- R45: planner validation and an extended PEL-Bench (documents, images, workflows, injection).
+- R46: benchmarks listed in the stabilization request, measured on this Spark.
+- R50: release documents, then `MVP_ACCEPTANCE_REPORT.md`.
+
+## Deferred: extended product requirements
+
+Kubernetes, extended worker orchestration, real-time vision, more NVIDIA integrations, training,
+quantization and txt2kg stay on the future roadmap. None is built in this phase.

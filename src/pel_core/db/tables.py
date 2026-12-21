@@ -28,6 +28,7 @@ jobs = Table(
     Column("state", Text, nullable=False),
     Column("attempts", Integer, nullable=False),
     Column("max_attempts", Integer, nullable=False),
+    Column("deferrals", Integer, nullable=False, server_default="0"),
     Column("lease_owner", Text),
     Column("lease_expires_at", DateTime(timezone=True)),
     Column("not_before", DateTime(timezone=True), nullable=False),
