@@ -26,6 +26,7 @@ from pel_core.identity.tokens import JwtVerifier
 from pel_core.policy import CedarPolicyEngine, load_policy_set
 from pel_core.secrets import read_secret
 from pel_core.settings import Settings
+from pel_core.system import SystemProbe
 from pel_core.web.session import OidcClient, SessionStore, Transport
 from pel_core.web.signin import SignIn
 
@@ -102,9 +103,27 @@ def build_console(
         audit=PostgresAuditLog(engine),
         clock=clock,
         static_dir=static_dir,
+        probe=SystemProbe(folders=mcp_pel_folders(settings)),
     )
     app = console.app([f"127.0.0.1:{settings.console_port}", "127.0.0.1", "localhost"])
     return ConsoleServer(app=app, console=console, engine=engine, url=url)
+
+
+def mcp_pel_folders(settings: Settings) -> dict[str, Path]:
+    """MCP-PEL's own folders, by storage category (E1, ADR-0020). Sizes only; never read."""
+    data = Path.home() / ".local/share/mcp-pel"
+    return {
+        "models": data / "models",
+        "ollama_models": data / "ollama",
+        "comfyui_models": data / "comfyui",
+        "model_caches": data / "vllm-cache",
+        "artifacts": settings.artifact_dir,
+        "database": data / "pgdata",
+        "vectors": data / "qdrant",
+        "job_workspace": data / "work",
+        "backups": data / "backups",
+        "tools": data / "tools",
+    }
 
 
 def main() -> int:

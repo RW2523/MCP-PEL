@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -46,6 +47,10 @@ from pel_core.schemas import (
     ReleaseFormat,
     TrustedContext,
 )
+from pel_core.system import SystemProbe, as_json
+from pel_core.system.alerts import as_dicts as alert_dicts
+from pel_core.system.alerts import evaluate
+from pel_core.system.metrics import prometheus_text
 from pel_core.web.failclosed import FailClosed
 from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, Handler, SignIn, error, json_response
@@ -58,7 +63,10 @@ JOB_LIMIT = 100
 AUDIT_FULL_CHECK = timedelta(minutes=10)
 """The console re-verifies the whole audit chain at least this often (R24)."""
 ACTIONS = ("console_status", "console_jobs", "console_audit", "console_approvals",
-           "console_decide", "console_simulate", "console_registry", "console_revoke")  # fmt: skip
+           "console_decide", "console_simulate", "console_registry", "console_revoke",
+           "console_system", "console_alerts")  # fmt: skip
+SNAPSHOT_SECONDS = 15.0
+"""A measured snapshot is reused this long (E1.2), so open pages do not re-measure."""
 
 
 class Decision(Contract):
@@ -118,6 +126,10 @@ class Console:
     audit: PostgresAuditLog
     clock: Clock = utc_now
     static_dir: Path | None = None
+    probe: SystemProbe = field(default_factory=SystemProbe)
+    """Measured system state (E1, ADR-0020): read-only."""
+    _snapshot: tuple[float, dict[str, Any]] | None = field(default=None, repr=False)
+    _snapshot_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _audit_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _audit_verified: tuple[int, str, int, datetime] | None = field(default=None, repr=False)
     """(last verified seq, its hash, rows verified, time of the last full check)."""
@@ -365,6 +377,48 @@ class Console:
             "policy_id": decision.policy_id, "policy_version": decision.policy_version,
         })  # fmt: skip
 
+    # --- system state, alerts and metrics (E1.2, ADR-0020) -------------------------------------
+
+    def _measured(self) -> dict[str, Any]:
+        with self._snapshot_lock:
+            now = time.monotonic()
+            if self._snapshot is None or now - self._snapshot[0] > SNAPSHOT_SECONDS:
+                self._snapshot = (now, self.probe.snapshot())
+            return self._snapshot[1]
+
+    def _mcp_pel_state(self) -> tuple[int, list[dict[str, Any]]]:
+        with self.engine.connect() as db:
+            reserved = db.execute(text(
+                "SELECT coalesce(sum(memory_mib), 0) FROM pel.reservations "
+                "WHERE released_at IS NULL AND expires_at > now()")).scalar_one()  # fmt: skip
+            apps = db.execute(text(
+                "SELECT app_id, state, failures FROM pel.app_instances ORDER BY app_id"
+            )).all()  # fmt: skip
+        return int(reserved), [{"app_id": r.app_id, "state": r.state, "failures": r.failures}
+                               for r in apps]  # fmt: skip
+
+    def system(self, request: Request, ctx: TrustedContext) -> Response:
+        snapshot = self._measured()
+        reserved, apps = self._mcp_pel_state()
+        return _json({**as_json(snapshot), "mcp_pel": {"reserved_mib": reserved, "apps": apps}})
+
+    def alerts_view(self, request: Request, ctx: TrustedContext) -> Response:
+        reserved, apps = self._mcp_pel_state()
+        found = evaluate(self._measured(), reserved_mib=reserved, apps=apps)
+        return _json(
+            {"alerts": alert_dicts(found), "rules_checked_at": self._measured()["measured_at"]}
+        )
+
+    def metrics(self, request: Request) -> Response:
+        """Prometheus text format on loopback: measurements and counts only, never a person,
+        prompt, document, token or result (ADR-0020). Unavailable readings are omitted."""
+        snapshot = self._measured()
+        reserved, apps = self._mcp_pel_state()
+        return Response(prometheus_text(snapshot, reserved, apps,
+                                        evaluate(snapshot, reserved_mib=reserved, apps=apps)),
+                        media_type="text/plain; version=0.0.4",
+                        headers={"cache-control": "no-store"})  # fmt: skip
+
     # --- registry: see, and revoke (R31) ---------------------------------------------------------
 
     def registry(self, request: Request, ctx: TrustedContext) -> Response:
@@ -461,6 +515,9 @@ class Console:
             Route("/api/v1/policy/simulate", g("console_simulate", writes=True)(self.simulate),
                   methods=["POST"]),
             Route("/api/v1/registry", g("console_registry")(self.registry)),
+            Route("/api/v1/system", g("console_system")(self.system)),
+            Route("/api/v1/alerts", g("console_alerts")(self.alerts_view)),
+            Route("/metrics", self.metrics),
             Route("/api/v1/grants/{grant_id:str}/revoke",
                   g("console_revoke", writes=True)(self.revoke_grant), methods=["POST"]),
             Route("/api/v1/devices/{client_id:str}/revoke",

@@ -7,5 +7,5 @@ registry of people, devices and grants, where they may revoke but never grant. T
 holds no data authority."""
 checks = ["allow_execution"]
 roles = ["pel_operator"]
-capabilities = ["console_status", "console_jobs", "console_audit", "console_approvals", "console_decide", "console_simulate", "console_registry", "console_revoke"]
+capabilities = ["console_status", "console_jobs", "console_audit", "console_approvals", "console_decide", "console_simulate", "console_registry", "console_revoke", "console_system", "console_alerts"]
 recipient_profiles = ["external_safe"]

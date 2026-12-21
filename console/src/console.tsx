@@ -56,6 +56,7 @@ const TABS = [
   { key: "audit", label: "Audit", action: "console_audit" },
   { key: "playground", label: "Policy playground", action: "console_simulate" },
   { key: "registry", label: "People and devices", action: "console_registry" },
+  { key: "system", label: "System", action: "console_system" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -271,6 +272,74 @@ function RegistryView({ canRevoke }: { canRevoke: boolean }) {
   );
 }
 
+type Reading = { value: number | string | null; unit: string; source: string; available: boolean; note: string | null };
+type SystemState = {
+  measured_at: string;
+  memory: Record<string, Reading>;
+  gpu: Record<string, Reading>;
+  gpu_processes: Record<string, Reading>;
+  cpu: Record<string, Reading>;
+  thermal: Record<string, Reading>;
+  power: Record<string, Reading>;
+  storage: Record<string, Reading>;
+  containers: { name: string; state: string; health: string; status: string }[] | Reading;
+  mcp_pel: { reserved_mib: number; apps: { app_id: string; state: string; failures: number }[] };
+};
+type SystemAlert = { rule: string; severity: string; message: string; value: number | string | null; threshold: number | null };
+
+function show(r: Reading | undefined): string {
+  if (!r) return "—";
+  if (!r.available) return `unavailable (${r.note ?? "not reported"})`;
+  return `${r.value}${r.unit ? ` ${r.unit}` : ""}`;
+}
+
+function ReadingTable({ title, readings }: { title: string; readings: Record<string, Reading> }) {
+  return (
+    <>
+      <h2>{title}</h2>
+      <table>
+        <tbody>
+          {Object.entries(readings).map(([name, r]) => (
+            <tr key={name}><td>{name}</td><td>{show(r)}</td><td className="muted">{r.source}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function SystemView({ canSeeAlerts }: { canSeeAlerts: boolean }) {
+  const { data, error } = useLoad<SystemState>("api/v1/system");
+  const [alerts, setAlerts] = useState<SystemAlert[] | null>(null);
+  useEffect(() => {
+    if (canSeeAlerts) get<{ alerts: SystemAlert[] }>("api/v1/alerts").then((b) => setAlerts(b.alerts), () => setAlerts(null));
+  }, [canSeeAlerts]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!data) return <p>Loading…</p>;
+  const containers = Array.isArray(data.containers) ? data.containers : [];
+  return (
+    <section>
+      <p className="muted">Measured {when(data.measured_at)}. A value the Spark does not report is shown as unavailable, never estimated.</p>
+      <h2>Alerts</h2>
+      {alerts === null ? <p className="muted">Not shown.</p> : alerts.length === 0 ? <p>No active alerts.</p> : (
+        <ul>{alerts.map((a, i) => <li key={i}><strong>{a.severity}</strong>: {a.message}</li>)}</ul>
+      )}
+      <ReadingTable title="Unified memory (CPU and GPU share it)" readings={data.memory} />
+      <p>Reserved by MCP-PEL: {data.mcp_pel.reserved_mib} MiB</p>
+      <ReadingTable title="GPU" readings={data.gpu} />
+      <ReadingTable title="GPU processes" readings={data.gpu_processes} />
+      <ReadingTable title="CPU" readings={data.cpu} />
+      <ReadingTable title="Temperatures" readings={data.thermal} />
+      <ReadingTable title="Power" readings={data.power} />
+      <ReadingTable title="Storage (MiB)" readings={data.storage} />
+      <h2>Containers</h2>
+      <table><tbody>{containers.map((c) => <tr key={c.name}><td>{c.name}</td><td>{c.state}</td><td>{c.health}</td></tr>)}</tbody></table>
+      <h2>Applications</h2>
+      <table><tbody>{data.mcp_pel.apps.map((a) => <tr key={a.app_id}><td>{a.app_id}</td><td>{a.state}</td><td>{a.failures} failures</td></tr>)}</tbody></table>
+    </section>
+  );
+}
+
 function AuditView() {
   const { data, error } = useLoad<Audit>("api/v1/audit");
   if (error) return <p role="alert">{error}</p>;
@@ -396,6 +465,7 @@ function App() {
           {current?.key === "jobs" && <JobsView />}
           {current?.key === "approvals" && <ApprovalsView canDecide={session.allowed.includes("console_decide")} />}
           {current?.key === "registry" && <RegistryView canRevoke={session.allowed.includes("console_revoke")} />}
+          {current?.key === "system" && <SystemView canSeeAlerts={session.allowed.includes("console_alerts")} />}
           {current?.key === "audit" && <AuditView />}
           {current?.key === "playground" && <PlaygroundView />}
         </>

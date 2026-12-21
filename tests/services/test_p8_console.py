@@ -27,7 +27,8 @@ pytestmark = pytest.mark.services
 
 ORIGIN = "http://127.0.0.1:8766"
 ACTIONS = ["console_status", "console_jobs", "console_audit", "console_approvals",
-           "console_decide", "console_simulate", "console_registry", "console_revoke"]  # fmt: skip
+           "console_decide", "console_simulate", "console_registry", "console_revoke",
+           "console_system", "console_alerts"]  # fmt: skip
 READS = ["/api/v1/status", "/api/v1/jobs", "/api/v1/approvals", "/api/v1/audit"]
 
 

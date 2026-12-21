@@ -184,3 +184,13 @@ test("an operator sees people, devices and grants, and cannot revoke their own c
   const refused = await page.request.post(`${f.console}/api/v1/grants/any/revoke`, { data: {} });
   expect(refused.status()).toBe(403);
 });
+
+test("an operator sees measured system state, with unavailable readings named", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.console, "operator-a");
+  await page.getByRole("button", { name: "System" }).click();
+  await expect(page.getByRole("heading", { name: "Unified memory (CPU and GPU share it)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Alerts" })).toBeVisible();
+  await expect(page.getByText(/unavailable \(the GB10 GPU shares system memory/).first()).toBeVisible();
+  await expect(page.getByRole("cell", { name: "mcp-pel-postgres" })).toBeVisible();
+});
