@@ -215,7 +215,7 @@ class MemoryReleaseCommitter:
                 return sum(
                     1
                     for d, _ in committer.events
-                    if d.ctx.grant_id == ctx.grant_id
+                    if d.ctx.tenant_id == ctx.tenant_id  # R36: across the tenant
                     and d.resource == disclosure.resource
                     and d.capability == disclosure.capability
                     and d.operation == disclosure.operation
@@ -282,8 +282,10 @@ _EARLIER = text(
     "SELECT cohort_members FROM pel.disclosure_events "
     "WHERE tenant_id = :tenant_id AND resource_id = :resource AND field = :field"
 )
+# Owner decision R36 (2026-12-21): the yes/no cap counts across the tenant (the policy unit),
+# not per grant, so several people or a fresh grant cannot pool more answers about one group.
 _PREDICATES = text(
-    "SELECT count(*) FROM pel.disclosure_events WHERE grant_id = :grant_id "
+    "SELECT count(*) FROM pel.disclosure_events WHERE tenant_id = :tenant_id "
     "AND resource_id = :resource AND capability = :capability AND operation = :operation "
     "AND cohort_members = CAST(:members AS text[])"
 )
@@ -335,7 +337,7 @@ class _PostgresTx:
 
     def predicate_repeats(self, ctx: TrustedContext, disclosure: Disclosure) -> int:
         params = {
-            "grant_id": ctx.grant_id,
+            "tenant_id": ctx.tenant_id,
             "resource": disclosure.resource,
             "capability": disclosure.capability,
             "operation": disclosure.operation,

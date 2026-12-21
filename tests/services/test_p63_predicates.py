@@ -13,6 +13,14 @@ from tests.services.test_p45_ask import FakePlanner, aggregate, ask, live_ask, p
 pytestmark = pytest.mark.services
 
 
+@pytest.fixture(autouse=True)
+def fresh_yes_no_ledger(migrator: Engine) -> None:
+    """The yes/no cap counts across the tenant (R36), and nothing resets it; each test starts
+    from a ledger with no earlier yes/no answers (synthetic data only)."""
+    with migrator.begin() as db:
+        db.execute(text("DELETE FROM pel.disclosure_events WHERE capability = 'compare_privately'"))
+
+
 def compare(
     live: LiveReal,
     token: str,
@@ -102,3 +110,18 @@ def test_without_a_comparison_the_planned_value_is_kept(
     result = ask(live_ask, token, "What is the average salary in engineering?")
     assert result["pcad"]["chosen"] == "planned"
     assert result["releases"][0]["release"]["format"] == "aggregate"
+
+
+def test_a_new_grant_does_not_reset_the_yes_no_cap(
+    live_real: LiveReal, tokens: Tokens, migrator: Engine
+) -> None:
+    """Stabilization R36 (owner decision): the cap counts across the tenant. Before, a fresh grant
+    (or a second analyst) got three more answers about the same group."""
+    new_grant(migrator, "user-analyst-a")
+    token = tokens.password("pel-test-runner", "analyst-a")
+    for threshold in (100000, 150000, 125000):
+        assert compare(live_real, token, threshold).get("isError") is not True
+    new_grant(migrator, "user-analyst-a")  # a new policy grant for the same person
+    again = compare(live_real, token, 137500)["structuredContent"]
+    assert again["code"] == "RELEASE_DENIED"
+    assert compare(live_real, token, 100000, department="sales").get("isError") is not True

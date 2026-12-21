@@ -138,13 +138,11 @@ See `docs/COMPATIBILITY.md` for what has and has not been run against a real MCP
 
 ## Open (partly covered), most important first
 
-1. **Several people under one policy unit (finding R36, owner decision pending):** differencing is
-   checked tenant-wide, but the cap of three yes/no answers per group is counted **per grant**
-   (`_PREDICATES` in `ledger/committer.py`). Two analysts in one tenant, or one analyst with a new
-   grant, can each ask three more about the same group. Today only analysts hold
-   `compare_privately`, and they may also read the exact aggregate, so nothing new leaks; it
-   matters as soon as a role gets yes/no answers without the value. The synthetic registry has
-   one analyst per tenant, so no test covers pooling yet.
+1. **Several people under one policy unit (R36, fixed):** the yes/no cap now counts across the
+   tenant, like differencing (owner decision); a new grant does not reset it
+   (`test_p63_predicates.py::test_a_new_grant_does_not_reset_the_yes_no_cap`). Two different
+   analysts pooling is covered by the same tenant-wide count, but the synthetic registry has one
+   analyst per tenant, so no test uses two people.
 2. **Budget after a retried job:** aggregates aren't jobs, so no retry path exists for them
    today; a test is needed when one appears.
 3. **Embeddings:** tenant isolation is tested; no test asserts that vectors never appear in

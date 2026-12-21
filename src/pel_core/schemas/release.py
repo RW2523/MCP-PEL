@@ -40,8 +40,9 @@ class OutputContract(Contract):
     """Compare each release with earlier ones in the ledger (differencing). Required for
     aggregates."""
     max_predicates_per_cohort: Annotated[int, Field(ge=1, le=20)] | None = None
-    """Boolean answers about one cohort and operation under one grant (P6.3). Repeated
-    thresholds narrow a value down (about 17 bisections recover a salary), so a contract
+    """Boolean answers about one cohort and operation, across the whole tenant (P6.3; counted per
+    tenant since stabilization R36, owner decision, so people or grants cannot pool answers).
+    Repeated thresholds narrow a value down (about 17 bisections recover a salary), so a contract
     allowing booleans must cap them."""
 
     @model_validator(mode="after")

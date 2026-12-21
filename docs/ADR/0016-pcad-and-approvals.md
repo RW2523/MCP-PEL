@@ -9,8 +9,9 @@ Status: Accepted (2026-12-21).
    `financial_predicates_v1` (same role, purpose, resource and cohort floor as aggregates).
 2. **Repeated predicates are capped**: bisection recovers a value in about 17 questions, inside the
    aggregate budget of 50. A boolean contract must set `max_predicates_per_cohort` (startup refuses
-   it otherwise); the ledger counts earlier booleans for the same grant, cohort, capability and
-   operation inside the release transaction (cap 3).
+   it otherwise); the ledger counts earlier booleans for the same tenant, cohort, capability and
+   operation inside the release transaction (cap 3). *Amended 2026-12-21 (owner decision R36):
+   counted per tenant, not per grant, so several people or a new grant cannot pool answers.*
 3. **PCAD, deterministic rules first** (`planner/pcad.py`): candidates are the validated plan and,
    when a rule finds one comparison in the request, the same plan in predicate form. Infeasible
    candidates are dropped by a policy dry run of each step (execution, read and release in that
