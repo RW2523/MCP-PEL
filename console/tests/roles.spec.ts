@@ -169,3 +169,18 @@ test("the console's pages carry a strict content security policy", async ({ page
   expect(csp).toContain("frame-ancestors 'none'");
   expect(csp).not.toContain("unsafe-inline");
 });
+
+test("an operator sees people, devices and grants, and cannot revoke their own console", async ({ page }) => {
+  const f = fixture();
+  failOnDialog(page);
+  await signIn(page, f.console, "operator-a");
+  await page.getByRole("button", { name: "People and devices" }).click();
+  await expect(page.getByRole("heading", { name: "Grants" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "user-operator-a" }).first()).toBeVisible();
+  const own = page.locator("tr", { hasText: "this console" });
+  await expect(own).toHaveCount(1);
+  await expect(own.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+  // The server refuses a revocation without the CSRF token, whatever the page shows.
+  const refused = await page.request.post(`${f.console}/api/v1/grants/any/revoke`, { data: {} });
+  expect(refused.status()).toBe(403);
+});

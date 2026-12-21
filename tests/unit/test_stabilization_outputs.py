@@ -121,3 +121,23 @@ def test_a_result_off_its_schema_is_withheld(gateway: DevGateway, context_for: A
     with pytest.raises(PelError) as caught:
         gateway.service.call(ctx, "list_capabilities", {})
     assert caught.value.code is ErrorCode.INTERNAL_ERROR
+
+
+def test_an_agent_result_with_a_failed_computation_matches_its_schema() -> None:
+    """R38, found by the egress check on the GB10: a compute step that exits non-zero is recorded
+    as COMPUTE_EXIT_1, which the declared outcome pattern (letters only) refused, so a real agent
+    result was withheld."""
+    from pel_core.registry.jobs import AGENT_RESULT
+
+    stored = {
+        "profile": "analyst_v1", "digest": "a" * 64, "answer": "x", "stopped": "finished",
+        "label": "L1", "turns": 4,
+        "steps": [
+            {"id": "c1", "tool": "compute_privately", "outcome": "succeeded", "label": "L1",
+             "receipt_id": "rcpt-1"},
+            {"id": "c2", "tool": "compute", "outcome": "COMPUTE_EXIT_1", "label": None},
+            {"id": "c3", "tool": "compute", "outcome": "succeeded", "label": "L1"},
+        ],
+    }  # fmt: skip
+    public = _public_result(_job("run_agent", stored))
+    assert Draft202012Validator(AGENT_RESULT).is_valid(public)

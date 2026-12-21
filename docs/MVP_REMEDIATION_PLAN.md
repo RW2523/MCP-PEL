@@ -79,14 +79,16 @@ Owner's list first (R01-R10), then the other findings.
 | R27 | Audit row time can differ from the signed event time | Low | Fixed: the release audit row stores the event's own time; `test_stabilization_writes.py::test_a_release_audit_row_carries_its_events_own_time` (fails on the old code) |
 | R28 | Stale docstrings (openai_compat, db roles, migration 0002, builtin "P1", artifacts "P8") | Low | Fixed: inference client, database roles, built-ins, agent result, artifact store and gateway field docstrings corrected (migration docstrings left as history) |
 | R29 | `tools/demo.py` prints "(loopback only)" as fixed text | Low | Fixed: the demo checks each listener address and stops if one is not loopback |
+| R38 | Found on the GB10 by the new output check: a compute step that exits non-zero is recorded as `COMPUTE_EXIT_1`, which the agent result schema (letters only) refused, so a real agent result was withheld | Medium | Fixed: digits allowed in outcome codes; `test_stabilization_outputs.py::test_an_agent_result_with_a_failed_computation_matches_its_schema` (fails on the old schema); agent device test passes |
 | R36 | The cap of three yes/no answers per group counts per grant, not per tenant: two people, or a new grant, each get three more (blueprint 24: limits per policy unit, across identities) | Medium | **Owner decision**: tenant-wide cap (stricter), or keep per grant and document |
+| R37 | No encryption at rest on this Spark: the root filesystem (PostgreSQL data, artifacts, secrets, weights) is plain ext4; only backups are encrypted | High for sensitive data; none for synthetic | **Owner action** before any sensitive data: an encrypted volume for `~/.local/share/mcp-pel`, `~/.config/mcp-pel` and the database |
 
 ## C. Work that needs the owner or new scope
 
 | ID | Item | Why it waits |
 |---|---|---|
 | R30 | Mac MCP host test over Tailscale HTTPS | Owner's Tailscale steps and a real Mac |
-| R31 | Device enrollment, grant and revocation management in the console | Admin-authority feature; built in this phase if time allows, kept separate from data authority (ADR-0018) |
+| R31 | Device enrollment, grant and revocation management in the console | **Revocation done**: registry view and revoke grant or device (migration 0013 grants only `revoked_at`); service and browser tests. **Grant issuance and enrolment: owner decision** on who may issue grants (a data-owner act), until then `pelctl` and scripts |
 | R32 | `/healthz` and `/readyz` | **Done**: minimal, unauthenticated, loopback only (`test_stabilization_writes.py::test_health_and_readiness_answer_with_one_word`) |
 | R33 | Alert an administrator on severe violations | **Partly done**: the console overview shows 24-hour releases and refusals by reason (`test_p8_console.py`); no push alert |
 | R34 | Local users on the Spark can call loopback model apps directly | **Documented assumption** (LIMITATIONS, THREAT_MODEL): run on a Spark whose local accounts are trusted. Only vLLM supports an API key, so a partial key was not added |

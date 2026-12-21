@@ -99,6 +99,8 @@ These are assumed correct. If one is compromised, the guarantees below do not ho
 - Other local accounts on the Spark are trusted: the model apps on 127.0.0.1 have no
   authentication of their own.
 - Local execution is not computation on encrypted data. Data is plaintext in memory on the Spark.
+- Data at rest is not encrypted on the reference Spark (plain ext4); only backups are. An encrypted
+  volume is required before sensitive data (R37).
 - Timing and hardware side channels are out of scope.
 - A session ended only in Keycloak leaves an issued access token valid until it expires (at most
   5 minutes); revocation in MCP-PEL's registry applies to the next request.

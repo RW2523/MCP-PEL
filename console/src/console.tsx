@@ -55,6 +55,7 @@ const TABS = [
   { key: "approvals", label: "Approvals", action: "console_approvals" },
   { key: "audit", label: "Audit", action: "console_audit" },
   { key: "playground", label: "Policy playground", action: "console_simulate" },
+  { key: "registry", label: "People and devices", action: "console_registry" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -204,6 +205,72 @@ function ApprovalsView({ canDecide }: { canDecide: boolean }) {
   );
 }
 
+type Registry = {
+  people: { user_id: string; kind: string; active: boolean; roles: string[] }[];
+  devices: { client_id: string; kind: string; enrolled: boolean; recipient_profile: string; revoked_at: string | null; yours: boolean }[];
+  grants: { grant_id: string; user_id: string; client_id: string | null; purpose: string; issued_at: string; expires_at: string; revoked_at: string | null; live: boolean }[];
+};
+
+function RegistryView({ canRevoke }: { canRevoke: boolean }) {
+  const { data, error, reload } = useLoad<Registry>("api/v1/registry");
+  const [message, setMessage] = useState<string | null>(null);
+  const revoke = (path: string, what: string) => {
+    setMessage(null);
+    post(path, {}).then(
+      () => { setMessage(`${what} revoked.`); reload(); },
+      (e: unknown) => setMessage(describe(e)),
+    );
+  };
+  if (error) return <p role="alert">{error}</p>;
+  if (!data) return <p>Loading…</p>;
+  return (
+    <section>
+      <p className="muted">Your tenant's registry. Operators can revoke access here; granting it is not done from the console.</p>
+      {message && <p role="status">{message}</p>}
+      <h2>Grants</h2>
+      <table>
+        <thead><tr><th>Grant</th><th>Person</th><th>Purpose</th><th>Expires</th><th>State</th><th></th></tr></thead>
+        <tbody>
+          {data.grants.map((g) => (
+            <tr key={g.grant_id} data-grant={g.grant_id}>
+              <td className="mono">{g.grant_id}</td><td>{g.user_id}</td><td>{g.purpose}</td>
+              <td>{when(g.expires_at)}</td>
+              <td>{g.live ? "active" : g.revoked_at ? "revoked" : "expired"}</td>
+              <td>{g.live && canRevoke && (
+                <button onClick={() => revoke(`api/v1/grants/${encodeURIComponent(g.grant_id)}/revoke`, "Grant")}>Revoke</button>
+              )}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h2>Devices and clients</h2>
+      <table>
+        <thead><tr><th>Client</th><th>Kind</th><th>Enrolled</th><th>Recipient</th><th>State</th><th></th></tr></thead>
+        <tbody>
+          {data.devices.map((d) => (
+            <tr key={d.client_id} data-client={d.client_id}>
+              <td className="mono">{d.client_id}</td><td>{d.kind}</td><td>{d.enrolled ? "yes" : "no"}</td>
+              <td>{d.recipient_profile}</td><td>{d.revoked_at ? "revoked" : "active"}</td>
+              <td>{!d.revoked_at && canRevoke && !d.yours && (
+                <button onClick={() => revoke(`api/v1/devices/${encodeURIComponent(d.client_id)}/revoke`, "Device")}>Revoke</button>
+              )}{d.yours && <span className="muted">this console</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h2>People</h2>
+      <table>
+        <thead><tr><th>Person</th><th>Kind</th><th>Active</th><th>Roles</th></tr></thead>
+        <tbody>
+          {data.people.map((p) => (
+            <tr key={p.user_id}><td>{p.user_id}</td><td>{p.kind}</td><td>{p.active ? "yes" : "no"}</td><td>{p.roles.join(", ")}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function AuditView() {
   const { data, error } = useLoad<Audit>("api/v1/audit");
   if (error) return <p role="alert">{error}</p>;
@@ -328,6 +395,7 @@ function App() {
           {current?.key === "status" && <StatusView />}
           {current?.key === "jobs" && <JobsView />}
           {current?.key === "approvals" && <ApprovalsView canDecide={session.allowed.includes("console_decide")} />}
+          {current?.key === "registry" && <RegistryView canRevoke={session.allowed.includes("console_revoke")} />}
           {current?.key === "audit" && <AuditView />}
           {current?.key === "playground" && <PlaygroundView />}
         </>

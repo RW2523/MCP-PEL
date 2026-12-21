@@ -302,7 +302,8 @@ AGENT_RESULT: dict[str, Any] = _closed(
                 {
                     "id": {"type": "string", "pattern": "^c[0-9]{1,2}$"},
                     "tool": {"type": "string", "maxLength": 40},
-                    "outcome": {"type": "string", "pattern": "^[A-Za-z_]{1,48}$"},
+                    # Codes include digits, e.g. COMPUTE_EXIT_1 (R38: found on the device).
+                    "outcome": {"type": "string", "pattern": "^[A-Za-z0-9_]{1,48}$"},
                     "label": {"type": ["string", "null"], "enum": [*_AGENT_LABELS, None]},
                     "receipt_id": {"type": "string", "maxLength": 64},
                     "document_ids": {

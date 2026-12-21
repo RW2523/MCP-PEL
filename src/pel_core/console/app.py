@@ -58,7 +58,7 @@ JOB_LIMIT = 100
 AUDIT_FULL_CHECK = timedelta(minutes=10)
 """The console re-verifies the whole audit chain at least this often (R24)."""
 ACTIONS = ("console_status", "console_jobs", "console_audit", "console_approvals",
-           "console_decide", "console_simulate")  # fmt: skip
+           "console_decide", "console_simulate", "console_registry", "console_revoke")  # fmt: skip
 
 
 class Decision(Contract):
@@ -365,6 +365,76 @@ class Console:
             "policy_id": decision.policy_id, "policy_version": decision.policy_version,
         })  # fmt: skip
 
+    # --- registry: see, and revoke (R31) ---------------------------------------------------------
+
+    def registry(self, request: Request, ctx: TrustedContext) -> Response:
+        """People, devices and grants of the operator's tenant: metadata only."""
+        with self.engine.connect() as db:
+            people = db.execute(text(
+                "SELECT u.id, u.kind, u.active, "
+                "coalesce(string_agg(r.role, ',' ORDER BY r.role), '') AS roles "
+                "FROM pel.users u LEFT JOIN pel.user_roles r ON r.user_id = u.id "
+                "WHERE u.tenant_id = :t GROUP BY u.id ORDER BY u.id LIMIT 200"
+            ), {"t": ctx.tenant_id}).all()  # fmt: skip
+            devices = db.execute(text(
+                "SELECT client_id, kind, enrolled, recipient_profile, revoked_at FROM pel.clients "
+                "WHERE tenant_id = :t ORDER BY client_id LIMIT 200"
+            ), {"t": ctx.tenant_id}).all()  # fmt: skip
+            grants = db.execute(text(
+                "SELECT g.id, g.user_id, g.client_id, g.purpose, g.issued_at, g.expires_at, "
+                "g.revoked_at, (g.revoked_at IS NULL AND g.expires_at > now()) AS live "
+                "FROM pel.grants g JOIN pel.users u ON u.id = g.user_id "
+                "WHERE u.tenant_id = :t ORDER BY g.issued_at DESC LIMIT 200"
+            ), {"t": ctx.tenant_id}).all()  # fmt: skip
+        return _json({
+            "people": [{"user_id": p.id, "kind": p.kind, "active": p.active,
+                        "roles": [r for r in p.roles.split(",") if r]} for p in people],
+            "devices": [{"client_id": d.client_id, "kind": d.kind, "enrolled": d.enrolled,
+                         "recipient_profile": d.recipient_profile,
+                         "revoked_at": _iso(d.revoked_at), "yours": d.client_id == ctx.client_id}
+                        for d in devices],
+            "grants": [{"grant_id": g.id, "user_id": g.user_id, "client_id": g.client_id,
+                        "purpose": g.purpose, "issued_at": _iso(g.issued_at),
+                        "expires_at": _iso(g.expires_at), "revoked_at": _iso(g.revoked_at),
+                        "live": bool(g.live)} for g in grants],
+        })  # fmt: skip
+
+    def revoke_grant(self, request: Request, ctx: TrustedContext) -> Response:
+        """Revoke a grant of this tenant now. Like ``pelctl revoke-grant``, it waits for releases
+        in flight under the grant (their advisory lock) and blocks new ones."""
+        grant_id = request.path_params["grant_id"]
+        with self.engine.begin() as db:
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:g, 2))"),
+                       {"g": grant_id})  # fmt: skip
+            changed = db.execute(text(
+                "UPDATE pel.grants g SET revoked_at = now() FROM pel.users u "
+                "WHERE g.id = :g AND u.id = g.user_id AND u.tenant_id = :t "
+                "AND g.revoked_at IS NULL"
+            ), {"g": grant_id, "t": ctx.tenant_id}).rowcount  # fmt: skip
+        if not changed:  # another tenant's, unknown or already revoked: indistinguishable
+            self._record(ctx, "console_revoke", "denied", ReasonCode.EXPLICIT_DENY)
+            return _error("not_found", 404)
+        self._record(ctx, "console_revoke", "allowed")
+        return _json({"grant_id": grant_id, "revoked": True})
+
+    def revoke_device(self, request: Request, ctx: TrustedContext) -> Response:
+        """Revoke a device or agent client of this tenant now: its tokens stop working at the
+        next request. Never the client this operator is signed in with (no self lock-out)."""
+        client_id = request.path_params["client_id"]
+        if client_id == ctx.client_id:
+            self._record(ctx, "console_revoke", "denied", ReasonCode.EXPLICIT_DENY)
+            return _error("own_client", 409)
+        with self.engine.begin() as db:
+            changed = db.execute(text(
+                "UPDATE pel.clients SET revoked_at = now() WHERE client_id = :c "
+                "AND tenant_id = :t AND revoked_at IS NULL"
+            ), {"c": client_id, "t": ctx.tenant_id}).rowcount  # fmt: skip
+        if not changed:
+            self._record(ctx, "console_revoke", "denied", ReasonCode.EXPLICIT_DENY)
+            return _error("not_found", 404)
+        self._record(ctx, "console_revoke", "allowed")
+        return _json({"client_id": client_id, "revoked": True})
+
     # --- the page --------------------------------------------------------------------------------
 
     async def index(self, request: Request) -> Response:
@@ -390,6 +460,11 @@ class Console:
             Route("/api/v1/audit", g("console_audit")(self.audit_view)),
             Route("/api/v1/policy/simulate", g("console_simulate", writes=True)(self.simulate),
                   methods=["POST"]),
+            Route("/api/v1/registry", g("console_registry")(self.registry)),
+            Route("/api/v1/grants/{grant_id:str}/revoke",
+                  g("console_revoke", writes=True)(self.revoke_grant), methods=["POST"]),
+            Route("/api/v1/devices/{client_id:str}/revoke",
+                  g("console_revoke", writes=True)(self.revoke_device), methods=["POST"]),
         ]  # fmt: skip
         if self.static_dir is not None and (self.static_dir / "assets").is_dir():
             routes.append(Mount("/assets", StaticFiles(directory=self.static_dir / "assets")))

@@ -27,7 +27,7 @@ pytestmark = pytest.mark.services
 
 ORIGIN = "http://127.0.0.1:8766"
 ACTIONS = ["console_status", "console_jobs", "console_audit", "console_approvals",
-           "console_decide", "console_simulate"]  # fmt: skip
+           "console_decide", "console_simulate", "console_registry", "console_revoke"]  # fmt: skip
 READS = ["/api/v1/status", "/api/v1/jobs", "/api/v1/approvals", "/api/v1/audit"]
 
 
@@ -295,6 +295,12 @@ def test_the_console_role_holds_no_data_authority(real_settings: Settings) -> No
         "UPDATE pel.approvals SET used_at = now() WHERE false",
         "DELETE FROM pel.audit_events WHERE false", "UPDATE pel.audit_events SET hash = hash",
         "UPDATE pel.user_roles SET role = role WHERE false",
+        # R31: it may revoke (set revoked_at) but never grant, enrol or change who someone is.
+        "INSERT INTO pel.grants (id) VALUES ('grant-x')",
+        "UPDATE pel.grants SET expires_at = expires_at WHERE false",
+        "UPDATE pel.clients SET enrolled = true WHERE false",
+        "INSERT INTO pel.user_roles (user_id, role) VALUES ('x', 'x')",
+        "UPDATE pel.users SET active = true WHERE false",
     ]  # fmt: skip
     try:
         for statement in forbidden:
@@ -380,3 +386,59 @@ def test_the_status_counts_releases_and_refusals_for_the_operators_tenant(
     assert denied == 0 or shown > 0
     for row in body["refusals_last_24h"]:
         assert set(row) == {"outcome", "reason", "count"}  # no user, payload or capability text
+
+
+def test_the_operator_sees_the_registry_and_revokes_a_grant_and_a_device(
+    server: ConsoleServer,
+    identities: dict[str, Any],
+    migrator: Engine,
+    live_real: Any,
+    tokens: Any,
+) -> None:
+    """Stabilization R31: revocation from the console takes effect at the gateway's next call."""
+    from tests.services.conftest import new_grant
+
+    grant_id = new_grant(migrator, "user-analyst-a")
+    operator = Browser(server, identities, "operator-a")
+    listing = operator.http.get("/api/v1/registry").json()
+    assert any(g["grant_id"] == grant_id and g["live"] for g in listing["grants"])
+    assert {p["user_id"] for p in listing["people"]} >= {"user-analyst-a", "user-operator-a"}
+    assert all(set(d) == {"client_id", "kind", "enrolled", "recipient_profile", "revoked_at",
+                          "yours"} for d in listing["devices"])  # fmt: skip
+
+    analyst = tokens.password("pel-test-runner", "analyst-a")
+    count = {"resource": "finance_db", "operation": "count",
+             "parameters": {"field": "salary_usd", "department": "engineering"}}  # fmt: skip
+    assert live_real.call(analyst, "compute_privately", count).get("isError") is not True
+    assert operator.post(f"/api/v1/grants/{grant_id}/revoke", {}).json()["revoked"] is True
+    after = live_real.call(analyst, "compute_privately", count)
+    assert after["isError"] is True  # the very next call is refused
+    assert operator.post(f"/api/v1/grants/{grant_id}/revoke", {}).status_code == 404  # done
+    assert operator.post("/api/v1/grants/grant-of-another-tenant/revoke", {}).status_code == 404
+    assert operator.post(f"/api/v1/grants/{grant_id}/revoke", {}, csrf=False).status_code == 403
+
+    # A device: a throwaway client, revoked; the console's own client cannot be.
+    client = f"pel-device-r31-{secrets.token_hex(3)}"
+    with migrator.begin() as db:
+        db.execute(text(
+            "INSERT INTO pel.clients (client_id, tenant_id, kind, device_id, enrolled, "
+            "recipient_profile) VALUES (:c, 'tenant-synth-a', 'device', :c, true, 'external_safe')"
+        ), {"c": client})  # fmt: skip
+    assert operator.post(f"/api/v1/devices/{client}/revoke", {}).json()["revoked"] is True
+    with migrator.connect() as db:
+        assert db.execute(text("SELECT revoked_at IS NOT NULL FROM pel.clients WHERE client_id = :c"),
+                          {"c": client}).scalar_one()  # fmt: skip
+    own = operator.http.get("/api/v1/session").json()
+    yours = next(d["client_id"] for d in operator.http.get("/api/v1/registry").json()["devices"]
+                 if d["yours"])  # fmt: skip
+    assert own["user_id"] == "user-operator-a"
+    assert operator.post(f"/api/v1/devices/{yours}/revoke", {}).status_code == 409
+    new_grant(migrator, "user-analyst-a")  # leave the analyst a live grant for later tests
+
+
+def test_people_with_data_roles_cannot_see_or_revoke_the_registry(
+    server: ConsoleServer, identities: dict[str, Any]
+) -> None:
+    analyst = Browser(server, identities, "analyst-a")
+    assert analyst.http.get("/api/v1/registry").status_code == 403
+    assert analyst.post("/api/v1/grants/any/revoke", {}).status_code == 403

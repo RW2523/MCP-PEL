@@ -37,6 +37,11 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   may forward anything it receives to its own model.
 - **Local means plaintext in memory on the Spark.** No confidential computing or encrypted
   compute.
+- **No encryption at rest on this Spark, except backups.** Checked on 2026-12-21: the root
+  filesystem (which holds PostgreSQL's data, the private artifact store, the secrets folder and
+  the model weights) is plain ext4 on `nvme0n1p2`, with no LUKS or other encryption. MCP-PEL
+  encrypts backups (AES-256-GCM) but not live data. Before any sensitive data, put MCP-PEL's data
+  on an encrypted volume; changing the Spark's disks needs the owner (R37).
 - **One gateway per Spark.** A second gateway would contest the applications.
 - **Sessions live in memory.** Restarting the console or the gateway signs everyone out.
 - **Other local accounts on the Spark are trusted.** Model apps listen on 127.0.0.1 without their
