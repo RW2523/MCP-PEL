@@ -28,7 +28,12 @@ from pel_core.schemas.capability import CapabilityName
 DocumentId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{2,63}$")]
 Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
 
-_NOT_YET_PERMITTABLE = frozenset({PolicyCheck.EFFECT, PolicyCheck.ARTIFACT_ACCESS})
+_NOT_YET_PERMITTABLE = frozenset({PolicyCheck.EFFECT})
+VIEW_ARTIFACT = "view_artifact"
+"""The one action an artifact-access permit may name (P8, the managed viewer)."""
+OPERATOR_ROLE = "pel_operator"
+CONSOLE_PREFIX = "console_"
+"""Console actions (P8). Admin authority: only the operator role, and nothing else for it."""
 
 
 class PolicyError(ValueError):
@@ -72,7 +77,21 @@ class PolicyDocument(Contract):
         if not (self.roles and self.capabilities and self.recipient_profiles):
             raise ValueError("a permit must name roles, capabilities and recipient_profiles")
         if self.checks & _NOT_YET_PERMITTABLE:
-            raise ValueError("effects and artifact access cannot be permitted in this phase")
+            raise ValueError("effects cannot be permitted in this phase")
+        if PolicyCheck.ARTIFACT_ACCESS in self.checks and (
+            self.checks != {PolicyCheck.ARTIFACT_ACCESS}
+            or self.capabilities != {VIEW_ARTIFACT}
+            or self.recipient_profiles != {RecipientProfile.MANAGED_VIEWER}
+        ):
+            # Raw artifact content goes only to a person's managed viewer, never to an MCP host.
+            raise ValueError(
+                "an artifact-access permit names only view_artifact, for the managed viewer only"
+            )
+        console = {c for c in self.capabilities if c.startswith(CONSOLE_PREFIX)}
+        if console and (console != self.capabilities or self.roles != {OPERATOR_ROLE}):
+            raise ValueError("console actions are permitted to the operator role alone")
+        if OPERATOR_ROLE in self.roles and (self.roles != {OPERATOR_ROLE} or not console):
+            raise ValueError("the operator role holds console actions only, never data authority")
         reads = PolicyCheck.READ in self.checks
         releases = PolicyCheck.RELEASE in self.checks
         if (reads or releases) and not self.resources:

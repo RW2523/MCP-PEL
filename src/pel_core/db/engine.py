@@ -15,15 +15,18 @@ from sqlalchemy.engine import URL
 from pel_core.secrets import read_secret
 from pel_core.settings import Settings
 
-Role = Literal["app", "query", "migrator"]
+Role = Literal["app", "query", "migrator", "console"]
 
 _USERS: dict[Role, tuple[str, str]] = {
     "app": ("pel_app", "pg_app"),
     "query": ("pel_query", "pg_query"),
     "migrator": ("pel_migrator", "pg_migrator"),
+    "console": ("pel_console", "pg_console"),
 }
 
-_STATEMENT_TIMEOUT_MS: dict[Role, int] = {"app": 5_000, "query": 5_000, "migrator": 600_000}
+_STATEMENT_TIMEOUT_MS: dict[Role, int] = {
+    "app": 5_000, "query": 5_000, "migrator": 600_000, "console": 5_000,
+}  # fmt: skip
 
 
 def database_url(settings: Settings, role: Role) -> URL:

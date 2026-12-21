@@ -1,0 +1,8 @@
+id = "managed_viewer_listing_v1"
+version = 1
+effect = "permit"
+description = "A person may list their own private artifacts in the managed viewer."
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["viewer_list_artifacts"]
+recipient_profiles = ["managed_viewer"]

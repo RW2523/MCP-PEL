@@ -14,7 +14,12 @@ Realm ``mcp-pel``:
   - ``pel-test-runner-b``: the same, enrolled as a device of tenant B;
   - ``pel-unenrolled``: same as the test runner, registered but not enrolled in the gateway;
   - ``pel-no-audience``: issues tokens without the ``mcp-pel`` scope (wrong audience);
-  - ``pel-agent-ext-1``: service account (client credentials) for a delegated external agent.
+  - ``pel-agent-ext-1``: service account (client credentials) for a delegated external agent;
+  - ``pel-console`` and ``pel-viewer`` (P8): confidential, authorization code with PKCE S256, for
+    the operator console and the managed viewer in a browser. Their own client scopes add their
+    own audience (``pel-console``, ``pel-viewer``), never the gateway's;
+  - ``pel-console-test`` and ``pel-viewer-test``: the same scopes, password grant, for automated
+    tests of those APIs without a browser.
 Realm ``mcp-pel-other``: an unrelated issuer, for wrong-issuer tests.
 """
 
@@ -43,7 +48,11 @@ PUBLIC_BASE = str(_SETTINGS.issuer_url).rstrip("/").rsplit("/realms/", 1)[0]
 SECRETS_DIR = Path.home() / ".config" / "mcp-pel" / "secrets"
 OUTPUT = SECRETS_DIR / "dev-identities.json"
 
-USERS = ("analyst-a", "analyst-b", "employee-a", "hr-admin-a", "analyst-a-unenrolled")
+USERS = ("analyst-a", "analyst-b", "employee-a", "hr-admin-a", "analyst-a-unenrolled", "operator-a")
+CONSOLE_URL = f"http://127.0.0.1:{_SETTINGS.console_port}"
+VIEWER_URL = f"http://127.0.0.1:{_SETTINGS.port}/viewer"
+WEB_APPS = {"pel-console": CONSOLE_URL, "pel-viewer": VIEWER_URL}
+"""Browser clients and their own base URLs (loopback; the tailnet names come with P2.8)."""
 CONFIDENTIAL_CLIENTS = {
     "pel-test-runner": {"direct": True, "audience": True, "service_account": False},
     "pel-test-runner-b": {"direct": True, "audience": True, "service_account": False},
@@ -143,6 +152,32 @@ def _audience_scope(admin: Admin) -> str:
     return str(scope_id)
 
 
+def _web_scope(admin: Admin, name: str) -> str:
+    """A client scope that adds ``name`` as the audience and as a scope, for one web app."""
+    admin.post(
+        f"/{REALM}/client-scopes",
+        {
+            "name": name,
+            "protocol": "openid-connect",
+            "attributes": {"include.in.token.scope": "true", "display.on.consent.screen": "false"},
+            "protocolMappers": [
+                {
+                    "name": f"{name}-audience",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.client.audience": name,
+                        "access.token.claim": "true",
+                        "id.token.claim": "false",
+                        "introspection.token.claim": "true",
+                    },
+                }
+            ],
+        },
+    )
+    return str(next(s["id"] for s in admin.get(f"/{REALM}/client-scopes") if s["name"] == name))
+
+
 def _client(admin: Admin, realm: str, client_id: str, body: dict[str, Any]) -> str:
     admin.post(f"/{realm}/clients", {"clientId": client_id, "protocol": "openid-connect", **body})
     return str(admin.get(f"/{realm}/clients", clientId=client_id)[0]["id"])
@@ -218,6 +253,42 @@ def main() -> int:
                     admin.get(f"/{REALM}/clients/{internal}/service-account-user")["id"]
                 )
             clients[client_id] = entry
+
+        for app, base in WEB_APPS.items():
+            # The audience mapper names the browser client itself, so it must exist first.
+            internal = _client(
+                admin,
+                REALM,
+                app,
+                {
+                    "publicClient": False,
+                    "standardFlowEnabled": True,
+                    "directAccessGrantsEnabled": False,
+                    "serviceAccountsEnabled": False,
+                    "redirectUris": [f"{base}/auth/callback"],
+                    "webOrigins": [base],
+                    "attributes": {
+                        "pkce.code.challenge.method": "S256",
+                        "post.logout.redirect.uris": f"{base}/",
+                    },
+                },
+            )
+            web_scope = _web_scope(admin, app)
+            admin.put(f"/{REALM}/clients/{internal}/default-client-scopes/{web_scope}", {})
+            clients[app] = {"secret": _client_secret(admin, REALM, internal)}
+            tester = _client(
+                admin,
+                REALM,
+                f"{app}-test",
+                {
+                    "publicClient": False,
+                    "standardFlowEnabled": False,
+                    "directAccessGrantsEnabled": True,
+                    "serviceAccountsEnabled": False,
+                },
+            )
+            admin.put(f"/{REALM}/clients/{tester}/default-client-scopes/{web_scope}", {})
+            clients[f"{app}-test"] = {"secret": _client_secret(admin, REALM, tester)}
 
         other = _client(
             admin,

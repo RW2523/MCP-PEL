@@ -92,6 +92,10 @@ class Settings(BaseSettings):
     port: Annotated[int, Field(ge=1024, le=65535)] = 8765
     """Loopback port for the gateway. The bind address is not configurable in this phase."""
 
+    console_port: Annotated[int, Field(ge=1024, le=65535)] = 8766
+    """Loopback port for the operator console (P8), a separate process with admin authority only.
+    The managed viewer is served by the gateway itself, under /viewer."""
+
     dev_token_file: Path = Path("var/dev-tokens.json")
     """Where the test-mode gateway writes its throwaway tokens. Test mode only."""
 

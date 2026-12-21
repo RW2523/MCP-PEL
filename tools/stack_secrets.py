@@ -16,7 +16,7 @@ SECRETS_DIR = Path.home() / ".config" / "mcp-pel" / "secrets"
 DATA_DIR = Path.home() / ".local" / "share" / "mcp-pel" / "pgdata"
 PASSWORDS = (
     "pg_superuser", "pg_migrator", "pg_app", "pg_query", "pg_keycloak", "keycloak_admin",
-    "qdrant_api_key",
+    "qdrant_api_key", "pg_console",
 )  # fmt: skip
 
 

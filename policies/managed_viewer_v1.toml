@@ -1,0 +1,10 @@
+id = "managed_viewer_v1"
+version = 1
+effect = "permit"
+description = """A person may view the raw content of their own private artifacts in the managed \
+viewer, a browser on an enrolled device. Never through an MCP host: raw content reaches a person, \
+not a model. Ownership is checked again on every read."""
+checks = ["allow_artifact_access"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["view_artifact"]
+recipient_profiles = ["managed_viewer"]

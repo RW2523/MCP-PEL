@@ -1,0 +1,10 @@
+id = "operator_console_v1"
+version = 1
+effect = "permit"
+description = """Operators may use the console: status, job metadata, the audit chain, the policy \
+playground, and decisions on approval requests of their own tenant (never their own). The \
+operator role holds no data authority."""
+checks = ["allow_execution"]
+roles = ["pel_operator"]
+capabilities = ["console_status", "console_jobs", "console_audit", "console_approvals", "console_decide", "console_simulate"]
+recipient_profiles = ["external_safe"]

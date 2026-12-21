@@ -21,7 +21,7 @@ from typing import Any
 import cedarpy
 
 from pel_core.clock import Clock
-from pel_core.policy.documents import PolicyDocument, PolicyError, PolicySet
+from pel_core.policy.documents import VIEW_ARTIFACT, PolicyDocument, PolicyError, PolicySet
 from pel_core.schemas import (
     DecisionEffect,
     Obligation,
@@ -34,7 +34,6 @@ from pel_core.schemas import (
 )
 
 _SAFE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
-_NO_ARTIFACT = "-"
 
 _CONTEXT_ATTRIBUTES = {
     "device_enrolled": "Boolean",
@@ -208,7 +207,7 @@ class CedarPolicyEngine:
         )
 
     def allow_artifact_access(self, ctx: TrustedContext, artifact_id: str) -> PolicyDecision:
-        return self._decide(PolicyCheck.ARTIFACT_ACCESS, ctx, _NO_ARTIFACT, resource=artifact_id)
+        return self._decide(PolicyCheck.ARTIFACT_ACCESS, ctx, VIEW_ARTIFACT, resource=artifact_id)
 
     # --- evaluation --------------------------------------------------------
 

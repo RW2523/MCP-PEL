@@ -90,13 +90,21 @@ def seed_registry(engine: Engine, identities: dict[str, Any], *, grant_minutes: 
         ("user-employee-a", TENANT_A, subjects["employee-a"], "human", ["employee"]),
         ("user-hr-admin-a", TENANT_A, subjects["hr-admin-a"], "human", ["hr_admin"]),
         ("svc-agent-ext-1", TENANT_A, agent_subject, "service", ["external_agent"]),
+        # P8: an operator has console authority only; no data role.
+        ("user-operator-a", TENANT_A, subjects["operator-a"], "human", ["pel_operator"]),
     ]
+    safe, viewer = "external_safe", "managed_viewer"
     clients = [
-        ("pel-test-runner", TENANT_A, "device", "device-test-runner", True),
-        ("pel-test-runner-b", TENANT_B, "device", "device-test-runner-b", True),
-        ("pel-device-mac-1", TENANT_A, "device", "device-mac-1", True),
-        ("pel-unenrolled", TENANT_A, "device", "device-unenrolled", False),
-        ("pel-agent-ext-1", TENANT_A, "agent", "agent-host-ext-1", True),
+        ("pel-test-runner", TENANT_A, "device", "device-test-runner", True, safe),
+        ("pel-test-runner-b", TENANT_B, "device", "device-test-runner-b", True, safe),
+        ("pel-device-mac-1", TENANT_A, "device", "device-mac-1", True, safe),
+        ("pel-unenrolled", TENANT_A, "device", "device-unenrolled", False, safe),
+        ("pel-agent-ext-1", TENANT_A, "agent", "agent-host-ext-1", True, safe),
+        # P8: browsers on the Spark itself; the viewer shows content to a person, never a model.
+        ("pel-console", TENANT_A, "device", "device-spark-console", True, safe),
+        ("pel-console-test", TENANT_A, "device", "device-spark-console-test", True, safe),
+        ("pel-viewer", TENANT_A, "device", "device-spark-viewer", True, viewer),
+        ("pel-viewer-test", TENANT_A, "device", "device-spark-viewer-test", True, viewer),
     ]
     now = utc_now()
     with engine.begin() as db:
@@ -122,14 +130,14 @@ def seed_registry(engine: Engine, identities: dict[str, Any], *, grant_minutes: 
                     ),
                     {"u": user_id, "r": role},
                 )
-        for client_id, tenant, kind, device, enrolled in clients:
+        for client_id, tenant, kind, device, enrolled, profile in clients:
             db.execute(
                 text(
                     "INSERT INTO pel.clients (client_id, tenant_id, kind, device_id, enrolled, "
-                    "recipient_profile) VALUES (:c, :t, :k, :d, :e, 'external_safe') "
+                    "recipient_profile) VALUES (:c, :t, :k, :d, :e, :p) "
                     "ON CONFLICT (client_id) DO NOTHING"
                 ),
-                {"c": client_id, "t": tenant, "k": kind, "d": device, "e": enrolled},
+                {"c": client_id, "t": tenant, "k": kind, "d": device, "e": enrolled, "p": profile},
             )
         db.execute(
             text(
@@ -172,7 +180,7 @@ def cmd_seed_dev_registry(settings: Settings, args: argparse.Namespace) -> int:
     engine = _migrator(settings)
     seed_registry(engine, identities, grant_minutes=args.grant_minutes)
     engine.dispose()
-    print("synthetic registry seeded (2 tenants, 5 users, 5 clients, 1 agent, analyst grants)")
+    print("synthetic registry seeded (2 tenants, 6 users, 9 clients, 1 agent, analyst grants)")
     return 0
 
 
