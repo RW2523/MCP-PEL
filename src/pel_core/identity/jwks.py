@@ -65,14 +65,16 @@ class IssuerKeys:
                 self._last_refresh is None
                 or self._monotonic() - self._last_refresh >= REFRESH_INTERVAL_SECONDS
             )
-        if key is not None or not due:
+        if not due:
             return key
+        # Due: refresh even for a key we know, so a key the issuer has withdrawn stops being
+        # accepted within one interval (audit D8; before, only an unknown key id refreshed).
         try:
             self.refresh()
         except Exception:
             with self._lock:
                 self._last_refresh = self._monotonic()
-            return None
+            return key  # issuer unreachable: keep what it last published, never add to it
         with self._lock:
             return self._keys.get(kid)
 

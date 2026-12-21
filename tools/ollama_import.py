@@ -49,6 +49,16 @@ def _copy_blob(digest: str) -> int:
     return target.stat().st_size
 
 
+def _existing_lock() -> dict[str, object]:
+    """The lock as it stands, so importing one model keeps the others' records (audit D10)."""
+    lock: dict[str, object] = {"source": "local copy of the owner's Ollama store", "models": {}}
+    if LOCK.is_file():
+        current = json.loads(LOCK.read_text())
+        if isinstance(current, dict) and isinstance(current.get("models"), dict):
+            lock["models"] = dict(current["models"])
+    return lock
+
+
 def main(models: list[str]) -> int:
     if not models:
         print(__doc__, file=sys.stderr)
@@ -56,7 +66,7 @@ def main(models: list[str]) -> int:
     for folder in (TARGET, TARGET / "blobs", TARGET / "manifests" / REGISTRY):
         folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     TARGET.parent.chmod(0o700)
-    lock: dict[str, object] = {"source": "local copy of the owner's Ollama store", "models": {}}
+    lock = _existing_lock()
     for model in models:
         name, _, tag = model.partition(":")
         tag = tag or "latest"

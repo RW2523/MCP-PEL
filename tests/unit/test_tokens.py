@@ -255,3 +255,35 @@ def test_a_fetch_failure_means_no_key_not_an_exception(key: RSAPrivateKey) -> No
         raise OSError("issuer down")
 
     assert IssuerKeys(ISSUER, fetch=fail).signing_key("sig-1") is None
+
+
+def test_a_withdrawn_key_stops_being_accepted_within_a_minute(key: RSAPrivateKey) -> None:
+    """Audit D8: a key the issuer removed stayed accepted as long as tokens kept using it,
+    because only an unknown key id triggered a refresh."""
+    published: dict[str, object] = {"keys": [_jwk(key.public_key(), "sig-1")]}
+    now = [1000.0]
+    keys = IssuerKeys(ISSUER, fetch=lambda url: published, monotonic=lambda: now[0])
+    keys.refresh()
+    assert keys.signing_key("sig-1") is not None
+    published = {"keys": []}  # the issuer rotated the key out
+    now[0] += 30
+    assert keys.signing_key("sig-1") is not None  # within the interval: no refetch yet
+    now[0] += 31
+    assert keys.signing_key("sig-1") is None  # refreshed, and the withdrawn key is gone
+
+
+def test_an_unreachable_issuer_keeps_the_last_published_keys(key: RSAPrivateKey) -> None:
+    up = [True]
+    now = [1000.0]
+
+    def fetch(url: str) -> dict[str, object]:
+        if not up[0]:
+            raise OSError("issuer down")
+        return {"keys": [_jwk(key.public_key(), "sig-1")]}
+
+    keys = IssuerKeys(ISSUER, fetch=fetch, monotonic=lambda: now[0])
+    keys.refresh()
+    up[0] = False
+    now[0] += 120
+    assert keys.signing_key("sig-1") is not None  # never adds a key; keeps the known one
+    assert keys.signing_key("other") is None
