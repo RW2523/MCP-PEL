@@ -49,16 +49,16 @@ def ollama() -> HeldEmbeddings:
 
 
 @pytest.fixture
-def live(real_settings: Settings, ollama: HeldEmbeddings) -> Iterator[LiveReal]:
-    import secrets
-
+def live(
+    real_settings: Settings, ollama: HeldEmbeddings, scratch_collection: str
+) -> Iterator[LiveReal]:
     manifest = load_manifest(MANIFEST)
     small = manifest.resources.model_copy(update={"memory_gib": 1.0, "peak_memory_gib": 1.0})
     adapter = OllamaAdapter(lock=LOCK, transport=httpx2.MockTransport(ollama),
                             profile=Path("/bin/true"),
                             manifest=manifest.model_copy(update={"resources": small}))  # fmt: skip
     vectors = QdrantStore(api_key=read_secret(real_settings.secrets_dir, "qdrant_api_key"),
-                          collection=f"pel_test_{secrets.token_hex(4)}")  # fmt: skip
+                          collection=scratch_collection)  # fmt: skip
     gateway = build_real_gateway(real_settings, adapters={"ollama": adapter}, vectors=vectors)
     yield from serve(gateway, real_settings)
 

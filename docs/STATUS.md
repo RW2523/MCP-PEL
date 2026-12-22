@@ -1,7 +1,17 @@
 # Status
 
-Last updated 2026-12-22 (E3 coder). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-22 (E4 live vision). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## E4 live vision sessions (2026-12-22, ADR-0024)
+
+| Part | Label | Evidence |
+|---|---|---|
+| Frame slots, session job, owner re-checks | mock-tested | `tests/unit/test_e4_live_vision.py` (13) |
+| MCP tools, viewer frame endpoint, no storage, revocation, one session on the GPU | service-tested | `tests/services/test_e4_live_vision.py` (5): canary absent from jobs, audit and artifacts; revocation ends a session in under 7 s; a second session queues |
+| Camera page in the managed viewer | browser-tested | `console/tests/roles.spec.ts` (2 new, Chromium fake camera, real sign-in) |
+| Live vision with Qwen4 on MCP-PEL's Ollama | device-verified | `tests/services/test_e4_live_vision_device.py` 1/1 on this GB10: first observation 108 s cold; 0.81 s median per frame, 1.2 frames/s observed of 2 posted, the rest skipped |
+| The Mac's camera over the tailnet | proposed | needs the owner's approval to serve `/viewer` on the tailnet (ADR-0024 open question) |
 
 ## E3 coder agent (2026-12-22, ADR-0023)
 

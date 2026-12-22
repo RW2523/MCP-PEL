@@ -1,11 +1,15 @@
 // The managed viewer (P8): a person sees their own private artifacts. Raw content reaches this
 // page only, never an MCP host. Images load straight from the content endpoint; text is fetched
 // and rendered as text (React escapes it), never as HTML.
+//
+// Live camera (E4, ADR-0024): the person feeds sampled camera frames to one of their own live
+// vision sessions. Frames go to this Spark only, are held in its memory until the model has seen
+// them, and are never stored. Nothing is kept in the browser either.
 
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApiError, describe, get, post, setCsrf } from "./api";
+import { ApiError, describe, get, post, postFrame, setCsrf } from "./api";
 import "./styles.css";
 
 type Artifact = {
@@ -36,12 +40,158 @@ function Content({ artifact }: { artifact: Artifact }) {
   return text === null ? <p>Loading…</p> : <pre className="artifact">{text}</pre>;
 }
 
+type LiveSession = { session_id: string; focus: string; interval_seconds: number };
+type Observation = {
+  seq: number;
+  at: string;
+  caption: string;
+  objects: string[];
+  has_visible_text: boolean;
+  answer: string;
+  latency_ms: number;
+};
+const MAX_WIDTH = 640;
+
+function Camera({ session, onEnded }: { session: LiveSession; onEnded: (why: string) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const [on, setOn] = useState(false);
+  const [sent, setSent] = useState(0);
+  const [seen, setSeen] = useState<Observation[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const base = `api/vision/sessions/${encodeURIComponent(session.session_id)}`;
+
+  const stop = useCallback(() => {
+    stream.current?.getTracks().forEach((t) => t.stop());
+    stream.current = null;
+    setOn(false);
+  }, []);
+
+  const start = async () => {
+    setError(null);
+    try {
+      stream.current = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: MAX_WIDTH } }, audio: false });
+      if (video.current) {
+        video.current.srcObject = stream.current;
+        await video.current.play();
+      }
+      setOn(true);
+    } catch {
+      setError("The camera could not be opened. Allow camera access for this page.");
+    }
+  };
+
+  useEffect(() => stop, [stop]); // the camera is released when this panel goes away
+
+  useEffect(() => {
+    if (!on) return;
+    const canvas = document.createElement("canvas");
+    const timer = window.setInterval(() => {
+      const v = video.current;
+      if (!v || v.videoWidth === 0) return;
+      const scale = Math.min(1, MAX_WIDTH / v.videoWidth);
+      canvas.width = Math.round(v.videoWidth * scale);
+      canvas.height = Math.round(v.videoHeight * scale);
+      canvas.getContext("2d")?.drawImage(v, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(async (blob) => {
+        if (!blob) return;
+        const status = await postFrame(`${base}/frames`, blob).catch(() => 0);
+        if (status === 202) setSent((n) => n + 1);
+        else if (status === 404) { stop(); onEnded("The session has ended."); }
+        else if (status === 401) { stop(); onEnded("Your session has ended. Sign in again."); }
+      }, "image/jpeg", 0.8);
+    }, Math.max(500, session.interval_seconds * 1000));
+    return () => window.clearInterval(timer);
+  }, [on, base, session.interval_seconds, stop, onEnded]);
+
+  useEffect(() => {
+    let last = 0;
+    const timer = window.setInterval(() => {
+      get<{ observations: Observation[] }>(`${base}/observations?since=${last}`).then(
+        (r) => {
+          if (r.observations.length === 0) return;
+          last = r.observations[r.observations.length - 1]?.seq ?? last;
+          setSeen((old) => [...r.observations.slice().reverse(), ...old].slice(0, 20));
+        },
+        (e: unknown) => { if (e instanceof ApiError && e.status === 404) { stop(); onEnded("The session has ended."); } },
+      );
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [base, stop, onEnded]);
+
+  return (
+    <section aria-label="Live camera">
+      <p className="muted">
+        Frames go only to this Spark, every {session.interval_seconds} s, and are never stored.
+        {session.focus && <> Question: <q>{session.focus}</q></>}
+      </p>
+      <video ref={video} className="artifact" muted playsInline aria-label="Camera preview" />
+      <p>
+        {on
+          ? <button onClick={stop}>Stop camera</button>
+          : <button onClick={start}>Start camera</button>}{" "}
+        <span className="muted">{sent} frames sent</span>
+      </p>
+      {error && <p role="alert">{error}</p>}
+      <ol className="list" aria-label="Observations">
+        {seen.map((o) => (
+          <li key={o.seq}>
+            <strong>{o.caption}</strong>
+            {o.answer && <><br />{o.answer}</>}
+            <br /><span className="muted">{o.objects.join(", ")} · {o.latency_ms} ms</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Vision() {
+  const [sessions, setSessions] = useState<LiveSession[]>([]);
+  const [chosen, setChosen] = useState<LiveSession | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const load = useCallback(() => {
+    get<{ sessions: LiveSession[] }>("api/vision/sessions").then(
+      (r) => setSessions(r.sessions),
+      (e: unknown) => setNote(describe(e)),
+    );
+  }, []);
+  useEffect(() => {
+    load();
+    const timer = window.setInterval(load, 5000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+  const ended = useCallback((why: string) => { setChosen(null); setNote(why); }, []);
+  return (
+    <div className="split">
+      <ul className="list" aria-label="Live sessions">
+        {sessions.length === 0 && (
+          <li className="muted">No live session. Ask your assistant to start one (start_vision_session).</li>
+        )}
+        {sessions.map((s) => (
+          <li key={s.session_id}>
+            <button aria-current={chosen?.session_id === s.session_id} onClick={() => { setNote(null); setChosen(s); }}>
+              {s.focus || "Describe what the camera sees"}
+              <br /><span className="muted mono">{s.session_id.slice(0, 16)}…</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="pane">
+        {note && <p role="status">{note}</p>}
+        {chosen ? <Camera key={chosen.session_id} session={chosen} onEnded={ended} /> : <p className="muted">Choose a session.</p>}
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [state, setState] = useState<"loading" | "signed_out" | "ready" | "error">("loading");
   const [user, setUser] = useState("");
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [chosen, setChosen] = useState<Artifact | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState(window.location.hash === "#vision" ? "vision" : "files");
   useEffect(() => {
     get<{ user_id: string; csrf: string }>("api/session").then(
       (s) => {
@@ -75,6 +225,11 @@ function App() {
         <span className="muted">{user}</span>
         <button onClick={signOut}>Sign out</button>
       </header>
+      <nav aria-label="Sections">
+        <button aria-current={tab === "files"} onClick={() => { setTab("files"); window.location.hash = ""; }}>Files</button>{" "}
+        <button aria-current={tab === "vision"} onClick={() => { setTab("vision"); window.location.hash = "vision"; }}>Live camera</button>
+      </nav>
+      {tab === "vision" ? <Vision /> : <>
       {error && <p role="alert">{error}</p>}
       <div className="split">
         <ul className="list">
@@ -90,6 +245,7 @@ function App() {
         </ul>
         <div className="pane">{chosen ? <Content artifact={chosen} /> : <p className="muted">Choose a file.</p>}</div>
       </div>
+      </>}
     </main>
   );
 }

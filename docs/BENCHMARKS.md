@@ -108,6 +108,20 @@ The three planner misses were the same intent-labelling cases as before (`v2_r3`
 Most of the time is the 0.25 s CPU sample interval and three `nvidia-smi` calls. The console reuses
 a snapshot for 15 s, so it measures at most once every 15 s however many pages are open.
 
+## E4 live vision (2026-12-22, this Spark)
+
+`tests/services/test_e4_live_vision_device.py`: the real gateway and viewer, MCP-PEL's Ollama with
+`qwen4:35b-a3b` (vision), 256×256 synthetic PNG frames posted every 0.5 s for 30 s.
+
+| Case | Result |
+|---|---|
+| Session start to first observation (cold, model load) | 108 s |
+| Latency per frame (warm) | median 0.81 s, max 1.07 s |
+| Frames observed per second, camera at 2 per second | 1.2 (58 posted, 36 observed, 23 skipped, none queued) |
+| Answers to "What colour fills the picture?" | red, green, blue: correct |
+
+The NVIDIA playbook reports 1–2 s per frame for `gemma3:4b` on the Spark.
+
 ## E3 coder agent (2026-12-22, this Spark)
 
 `tests/services/test_e3_coder_device.py`: the real gateway, Qwen4-35B-A3B-FP8 on MCP-PEL's vLLM,

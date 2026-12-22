@@ -46,6 +46,8 @@ search_documents = { pool = "embeddings", priority = 6 }
 index_document = { pool = "embeddings", priority = 3 }
 analyze_image = { pool = "vision", priority = 5 }
 generate_image = { pool = "vision", priority = 4 }
+# E4 live vision (ADR-0024): a session holds the vision pool's one slot while it runs.
+vision_session = { pool = "vision", priority = 6 }
 run_agent = { pool = "agent", priority = 4 }
 # E3 coder (ADR-0023): an approved change becomes a local branch; Git plumbing only, CPU.
 apply_code_change = { pool = "cpu", priority = 6 }

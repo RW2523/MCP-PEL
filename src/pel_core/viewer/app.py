@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+import anyio
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -29,6 +30,7 @@ from pel_core.audit.log import AuditEvent, AuditSink, new_event_id
 from pel_core.clock import Clock, utc_now
 from pel_core.policy import CedarPolicyEngine
 from pel_core.schemas import ErrorCode, ReasonCode, TrustedContext
+from pel_core.vision.live import MAX_FRAME_BYTES, LiveFrames, owner_of
 from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, SignIn, error, json_response
 
@@ -36,6 +38,14 @@ SESSION_COOKIE = "pel_viewer_session"
 STATE_COOKIE = "pel_viewer_state"
 LIST_ACTION = "viewer_list_artifacts"
 VIEW_ACTION = "view_artifact"
+VISION_ACTION = "viewer_vision"
+"""The camera page (E4, ADR-0024): list one's live sessions, post frames, read observations."""
+PAGE_HEADERS = {
+    **SECURITY_HEADERS,
+    "Permissions-Policy": "camera=(self), microphone=(), geolocation=(), display-capture=()",
+}
+"""The page may use the camera (live vision, E4) and nothing else of the device."""
+PUSH_STATUS = {"accepted": 202, "too_soon": 429, "invalid": 415, "not_found": 404}
 CONTENT_TYPES = {
     "image/png": "image/png",
     "text/plain": "text/plain; charset=utf-8",
@@ -60,6 +70,8 @@ class Viewer:
     audit: AuditSink
     clock: Clock = utc_now
     static_dir: Path | None = None
+    frames: LiveFrames | None = None
+    """Live vision slots (E4); None when live vision is off."""
 
     @property
     def sessions(self) -> SessionStore:
@@ -111,12 +123,50 @@ class Viewer:
         self._record(ctx, VIEW_ACTION, "allowed")
         return Response(data, media_type=CONTENT_TYPES[record.media_type], headers=CONTENT_HEADERS)
 
+    # --- live vision (E4, ADR-0024) -----------------------------------------------------------
+
+    def vision_sessions(self, request: Request, ctx: TrustedContext) -> Response:
+        frames = self.frames
+        sessions = frames.sessions(owner_of(ctx)) if frames is not None else []
+        return json_response({"sessions": sessions})
+
+    async def push_frame(self, request: Request, ctx: TrustedContext) -> Response:
+        """One camera frame, held in memory only (never stored, never logged)."""
+        if self.frames is None:
+            return error("not_found", 404)
+        declared = request.headers.get("content-length")
+        if declared is None or not declared.isdigit() or int(declared) > MAX_FRAME_BYTES:
+            return error("too_large", 413)
+        body = bytearray()
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_FRAME_BYTES:
+                return error("too_large", 413)
+        outcome = self.frames.push(request.path_params["session_id"], owner_of(ctx), bytes(body))
+        body.clear()
+        if outcome != "accepted":
+            await anyio.to_thread.run_sync(
+                self._record, ctx, VISION_ACTION, "denied", ReasonCode.INVALID_INPUT
+            )
+        return json_response({"outcome": outcome}, status=PUSH_STATUS[outcome])
+
+    def observations(self, request: Request, ctx: TrustedContext) -> Response:
+        since = request.query_params.get("since", "0")
+        live = (
+            self.frames.read(request.path_params["session_id"], owner_of(ctx),
+                             int(since) if since.isdigit() else 0)
+            if self.frames is not None else None
+        )  # fmt: skip
+        if live is None:
+            return error("not_found", 404)
+        return json_response(live)
+
     async def index(self, request: Request) -> Response:
         page = self.static_dir / "viewer.html" if self.static_dir else None
         if page is None or not page.is_file():
             return Response("viewer UI not built: run make console-build\n",
                             media_type="text/plain", headers=SECURITY_HEADERS)  # fmt: skip
-        return FileResponse(page, headers=SECURITY_HEADERS)
+        return FileResponse(page, headers=PAGE_HEADERS)
 
     def app(self, allowed_hosts: list[str]) -> Starlette:
         def refused(ctx: TrustedContext, why: str) -> None:
@@ -126,6 +176,16 @@ class Viewer:
         listing = self.signin.guarded(
             lambda ctx: self.policy.allow_execution(ctx, LIST_ACTION).allowed, refused
         )
+
+        def refused_vision(ctx: TrustedContext, why: str) -> None:
+            reason = ReasonCode.INVALID_INPUT if why == "csrf" else ReasonCode.NO_MATCHING_POLICY
+            self._record(ctx, VISION_ACTION, "denied", reason)
+
+        def vision_allowed(ctx: TrustedContext) -> bool:
+            return self.policy.allow_execution(ctx, VISION_ACTION).allowed
+
+        vision = self.signin.guarded(vision_allowed, refused_vision)
+        vision_write = self.signin.guarded(vision_allowed, refused_vision, writes=True)
         routes: list[BaseRoute] = [
             Route("/", self.index),
             Route("/auth/login", self.signin.login),
@@ -135,6 +195,14 @@ class Viewer:
             Route("/api/artifacts", listing(self.list_artifacts)),
             Route("/api/artifacts/{artifact_id:str}/content", self.content),
         ]
+        if self.frames is not None:
+            routes += [
+                Route("/api/vision/sessions", vision(self.vision_sessions)),
+                Route("/api/vision/sessions/{session_id:str}/frames",
+                      vision_write(self.push_frame), methods=["POST"]),
+                Route("/api/vision/sessions/{session_id:str}/observations",
+                      vision(self.observations)),
+            ]  # fmt: skip
         if self.static_dir is not None and (self.static_dir / "assets").is_dir():
             routes.append(Mount("/assets", StaticFiles(directory=self.static_dir / "assets")))
         hosts = Middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)

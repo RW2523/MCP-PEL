@@ -38,6 +38,17 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
 }
 
 export const get = <T>(path: string): Promise<T> => call<T>("GET", path);
+
+// One camera frame (E4): the image bytes as the body, with this page's CSRF token. Returns the
+// HTTP status; the server answers 202 accepted, 429 too soon, 404 session gone.
+export async function postFrame(path: string, frame: Blob): Promise<number> {
+  const headers: Record<string, string> = { "Content-Type": frame.type };
+  if (csrf !== null) headers["X-PEL-CSRF"] = csrf;
+  const response = await fetch(path, {
+    method: "POST", headers, body: frame, credentials: "same-origin", cache: "no-store",
+  });
+  return response.status;
+}
 export const post = <T>(path: string, body: unknown): Promise<T> => call<T>("POST", path, body);
 
 export function describe(error: unknown): string {

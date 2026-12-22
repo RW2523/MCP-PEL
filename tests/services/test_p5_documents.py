@@ -8,7 +8,6 @@ import hashlib
 import json
 import math
 import re
-import secrets
 import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -85,10 +84,10 @@ def ollama() -> FakeOllama:
 
 
 @pytest.fixture
-def vectors(real_settings: Settings) -> QdrantStore:
-    collection = f"pel_test_{secrets.token_hex(4)}"
+def vectors(real_settings: Settings, scratch_collection: str) -> QdrantStore:
     return QdrantStore(
-        api_key=read_secret(real_settings.secrets_dir, "qdrant_api_key"), collection=collection
+        api_key=read_secret(real_settings.secrets_dir, "qdrant_api_key"),
+        collection=scratch_collection,
     )
 
 

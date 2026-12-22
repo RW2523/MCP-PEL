@@ -30,6 +30,7 @@ from pel_core.gateway.agent_tools import AgentTools
 from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.job_tools import JobTools
+from pel_core.gateway.vision_tools import VisionTools
 from pel_core.gateway.workflow_tools import WorkflowTools
 from pel_core.guard import ReleaseGuard, parse_arguments
 from pel_core.ledger import Disclosure, ReleaseCommitter
@@ -102,6 +103,7 @@ class GatewayService:
         document_tools: DocumentTools | None = None,
         workflow_tools: WorkflowTools | None = None,
         agent_tools: AgentTools | None = None,
+        vision_tools: VisionTools | None = None,
     ) -> None:
         self._registry = registry
         self._output_checks: dict[str, Draft202012Validator] = {}
@@ -123,6 +125,14 @@ class GatewayService:
         if agent_tools is not None:
             for name in ("run_agent", "list_agents", "apply_code_change"):
                 self._handlers[name] = _job_handler(getattr(agent_tools, name))
+        if vision_tools is not None:
+            for name in (
+                "start_vision_session",
+                "get_vision_observations",
+                "update_vision_session",
+                "stop_vision_session",
+            ):
+                self._handlers[name] = _job_handler(getattr(vision_tools, name))
         if document_tools is not None:
             for name in (
                 "index_document",

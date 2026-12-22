@@ -4,7 +4,6 @@ the ledger and receipts. Ollama is a fake (word-overlap embeddings, scripted tex
 from __future__ import annotations
 
 import json
-import secrets
 import threading
 import time
 from collections.abc import Iterator
@@ -53,7 +52,9 @@ def ollama() -> Ollama:
 
 
 @pytest.fixture
-def live_flow(real_settings: Settings, ollama: Ollama) -> Iterator[LiveReal]:
+def live_flow(
+    real_settings: Settings, ollama: Ollama, scratch_collection: str
+) -> Iterator[LiveReal]:
     manifest = load_manifest(MANIFEST)
     small = manifest.resources.model_copy(update={"memory_gib": 1.0, "peak_memory_gib": 1.0})
     adapter = OllamaAdapter(
@@ -62,7 +63,7 @@ def live_flow(real_settings: Settings, ollama: Ollama) -> Iterator[LiveReal]:
     )  # fmt: skip
     vectors = QdrantStore(
         api_key=read_secret(real_settings.secrets_dir, "qdrant_api_key"),
-        collection=f"pel_test_{secrets.token_hex(4)}",
+        collection=scratch_collection,
     )
     gateway = build_real_gateway(real_settings, adapters={"ollama": adapter}, vectors=vectors)
     yield from serve(gateway, real_settings)

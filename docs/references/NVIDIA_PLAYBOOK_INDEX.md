@@ -63,7 +63,7 @@ entries; this index supersedes it for names and paths.
 | `playbook-jax` | playbook- prefix | unmapped | not read |
 | `playbook-kernel-dev-ft` | playbook- prefix | unmapped | not read |
 | `station-kernel-dev-ft` | Station | unmapped | not read |
-| `live-vlm-webui` | Spark | P5 — `analyze_image` reference | not read |
+| `live-vlm-webui` | Spark | P5 — `analyze_image` reference; E4 live vision design (ADR-0024) | read 2026-12-22: WebRTC (aiortc) + every-Nth-frame sampling + skip while busy; base64 JPEG to an OpenAI-compatible endpoint (Ollama/vLLM); upstream NVIDIA-AI-IOT/live-vlm-webui Apache-2.0, ARM64 image 0.2.0; install unpinned (`curl \| sh`, `pipx`), own server, logs model answers: used as a reference, not installed |
 | `playbook-live-vlm-webui` | playbook- prefix | P5 — `analyze_image` reference | not read |
 | `playbook-living-home` | playbook- prefix | unmapped | not read |
 | `llama-cpp` | Spark | candidate CPU/GPU inference backend | not read |

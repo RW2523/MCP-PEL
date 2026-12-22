@@ -20,7 +20,12 @@ export default defineConfig({
     // resolve itself; `make test-browser` passes a mapping for this browser only.
     launchOptions: {
       executablePath: browser,
-      args: process.env.BROWSER_HOST_RULES ? [`--host-resolver-rules=${process.env.BROWSER_HOST_RULES}`] : [],
+      // Chromium's own fake camera (a moving test pattern) for the live vision test (E4).
+      args: [
+        "--use-fake-device-for-media-stream",
+        "--use-fake-ui-for-media-stream",
+        ...(process.env.BROWSER_HOST_RULES ? [`--host-resolver-rules=${process.env.BROWSER_HOST_RULES}`] : []),
+      ],
     },
     trace: "off",
     screenshot: "off",

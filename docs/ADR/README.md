@@ -30,3 +30,4 @@ the implementer.
 | [0021](0021-worker-pools.md) | Worker pools on the existing job system | Accepted (E2) |
 | [0022](0022-sandbox-backends.md) | Sandbox backends for agent computation | Accepted (E3) |
 | [0023](0023-coder-agent.md) | The coder agent profile | Accepted (E3) |
+| [0024](0024-live-vision-sessions.md) | Live vision sessions | Accepted (E4; tailnet camera open) |

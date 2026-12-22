@@ -1,0 +1,9 @@
+id = "managed_viewer_vision_v1"
+version = 1
+effect = "permit"
+description = """In the managed viewer, a person may feed camera frames to their own live vision \
+session and see its observations (ADR-0024). Frames are held in memory only."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["viewer_vision"]
+recipient_profiles = ["managed_viewer"]

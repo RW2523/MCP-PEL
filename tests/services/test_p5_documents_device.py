@@ -18,7 +18,7 @@ from pel_core.gateway.app import build_real_gateway
 from pel_core.secrets import read_secret
 from pel_core.settings import Settings
 from pel_core.vector import QdrantStore
-from tests.services.conftest import LiveReal, Tokens, serve
+from tests.services.conftest import LiveReal, Tokens, drop_collection, serve
 
 pytestmark = pytest.mark.spark
 CORPUS = {
@@ -84,7 +84,7 @@ def test_cited_answers_on_the_gpu(real_settings: Settings, tokens: Tokens) -> No
     assert not running(), "stop mcp-pel-ollama first; this test owns its lifecycle"
     vectors = QdrantStore(
         api_key=read_secret(real_settings.secrets_dir, "qdrant_api_key"),
-        collection=f"pel_device_{secrets.token_hex(4)}",
+        collection=(collection := f"pel_device_{secrets.token_hex(4)}"),
     )
     gateway = build_real_gateway(
         real_settings, adapters={"ollama": OllamaAdapter()}, vectors=vectors
@@ -124,4 +124,5 @@ def test_cited_answers_on_the_gpu(real_settings: Settings, tokens: Tokens) -> No
         assert precision >= 0.75
     finally:
         server.close()
+        drop_collection(real_settings, collection)
     assert not running()

@@ -242,3 +242,11 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - `str.splitlines()` also splits at form feeds and other separators; diffs must split at `\n` only
   or they will not apply.
 - A helper named `test_*` imported into a test module is collected by pytest as a test.
+- Tests that create external state must delete it: 902 Qdrant collections left by service and
+  device runs exhausted Qdrant's open-file limit ("Too many open files", seen as
+  `QdrantError` at gateway start). The `scratch_collection` fixture and `drop_collection` now
+  remove each test's collection.
+- Job requests are canonical JSON, which refuses floating-point numbers: store intervals as whole
+  milliseconds.
+- A vision model loads on its first request (108 s cold on the GB10): warm it when a live session
+  starts, or every early frame is skipped behind the load.

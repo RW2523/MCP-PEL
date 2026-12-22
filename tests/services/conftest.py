@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import secrets
 import socket
 import threading
@@ -22,6 +23,7 @@ from pel_core.cli import revoke_grant
 from pel_core.clock import utc_now
 from pel_core.db.engine import make_engine
 from pel_core.gateway.app import LOOPBACK_HOST, RealGateway, build_real_gateway
+from pel_core.secrets import read_secret
 from pel_core.settings import Settings
 from tests.conftest import POLICY_DIR
 
@@ -196,3 +198,26 @@ def serve(gateway: RealGateway, real_settings: Settings) -> Generator[LiveReal, 
         thread.join(timeout=10)
         listener.close()
         gateway.close()
+
+
+_SCRATCH_COLLECTION = re.compile(r"^pel_(test|device)_[0-9a-f]{8}$")
+
+
+def drop_collection(settings: Settings, name: str) -> None:
+    """Delete a test's own Qdrant collection. Each collection holds open files in Qdrant; 900 left
+    behind by earlier runs exhausted its file limit (found 2026-12-22, E4)."""
+    if not _SCRATCH_COLLECTION.fullmatch(name):
+        raise ValueError("only a test's own collection is dropped")
+    httpx2.delete(
+        f"http://127.0.0.1:{settings.qdrant_port}/collections/{name}",
+        headers={"api-key": read_secret(settings.secrets_dir, "qdrant_api_key")},
+        timeout=30,
+    )
+
+
+@pytest.fixture
+def scratch_collection(real_settings: Settings) -> Iterator[str]:
+    """A fresh Qdrant collection name for one test, deleted afterwards."""
+    name = f"pel_test_{secrets.token_hex(4)}"
+    yield name
+    drop_collection(real_settings, name)

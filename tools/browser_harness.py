@@ -25,6 +25,8 @@ import httpx2
 import uvicorn
 from sqlalchemy import text
 
+from pel_core.adapters.manifests import load_manifest
+from pel_core.adapters.ollama import MANIFEST, OllamaAdapter
 from pel_core.clock import utc_now
 from pel_core.console.server import build_console
 from pel_core.db.engine import make_engine
@@ -51,6 +53,35 @@ def _serve(app: Any, port: int) -> uvicorn.Server:
     return server
 
 
+VISION_LOCK = {
+    "qwen4:35b-a3b": {"manifest_sha256": "a" * 64, "layers": {"model": "x", "projector": "y"}},
+}
+OBSERVATION = {"caption": "A test pattern on the screen.", "objects": ["pattern"],
+               "has_visible_text": False, "answer": "No cup is visible."}  # fmt: skip
+
+
+def _fake_vision(request: httpx2.Request) -> httpx2.Response:
+    """A stand-in for MCP-PEL's Ollama in the browser tests (live vision, E4): it answers every
+    frame with one fixed observation and keeps nothing."""
+    if request.url.path == "/api/version":
+        return httpx2.Response(200, json={"version": "0.40.25"})
+    if request.url.path == "/api/tags":
+        models = [{"name": n, "digest": e["manifest_sha256"]} for n, e in VISION_LOCK.items()]
+        return httpx2.Response(200, json={"models": models})
+    lines = [{"message": {"content": json.dumps(OBSERVATION)}, "done": False},
+             {"message": {"content": ""}, "done": True, "eval_count": 5}]  # fmt: skip
+    return httpx2.Response(200, content="\n".join(json.dumps(x) for x in lines).encode())
+
+
+def _vision_adapter() -> OllamaAdapter:
+    manifest = load_manifest(MANIFEST)
+    small = manifest.resources.model_copy(update={"memory_gib": 1.0, "peak_memory_gib": 1.0})
+    return OllamaAdapter(
+        lock=VISION_LOCK, transport=httpx2.MockTransport(_fake_vision), profile=Path("/bin/true"),
+        manifest=manifest.model_copy(update={"resources": small}),
+    )  # fmt: skip
+
+
 def _mcp(url: str, token: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": name, "arguments": arguments}}  # fmt: skip
@@ -66,10 +97,11 @@ def main() -> int:
     fixture_path = Path(sys.argv[1])
     fixture_path.parent.mkdir(parents=True, exist_ok=True)
     settings = Settings.from_operator_file().model_copy(
-        update={"enable_viewer": True, "policy_dir": ROOT / "policies"}
+        update={"enable_viewer": True, "enable_live_vision": True, "policy_dir": ROOT / "policies"}
     )
     identities = json.loads((settings.secrets_dir / "dev-identities.json").read_text())
-    gateway = build_real_gateway(settings)
+    gateway = build_real_gateway(settings, adapters={"ollama": _vision_adapter()})
+    gateway.start_worker(poll_seconds=0.2)  # runs the live vision session job
     console = build_console(settings)
     servers = [_serve(gateway.app, settings.port), _serve(console.app, settings.console_port)]
 
@@ -83,6 +115,9 @@ def main() -> int:
     hostile = _mcp(f"http://127.0.0.1:{settings.port}/mcp", token, "store_artifact", {
         "media_type": "text/plain",
         "content_base64": base64.b64encode(HOSTILE.encode()).decode()})  # fmt: skip
+
+    vision = _mcp(f"http://127.0.0.1:{settings.port}/mcp", token, "start_vision_session",
+                  {"focus": "Is there a cup?", "interval_seconds": 0.5, "minutes": 10})  # fmt: skip
 
     migrator = make_engine(settings, "migrator", pool_size=1)
     approvals = {}
@@ -105,7 +140,7 @@ def main() -> int:
         "viewer": f"http://127.0.0.1:{settings.port}/viewer",
         "image": image["artifact_id"], "hostile_text": hostile["artifact_id"],
         "approval": approvals["plain"], "hostile_approval": approvals["hostile"],
-        "hostile": HOSTILE,
+        "hostile": HOSTILE, "vision_session": vision["session_id"],
     }))  # fmt: skip
     print("READY", flush=True)
 

@@ -63,6 +63,7 @@ from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
 from pel_core.gateway.service import GatewayService
+from pel_core.gateway.vision_tools import VisionTools
 from pel_core.gateway.workflow_tools import WorkflowTools
 from pel_core.guard import ReleaseGuard
 from pel_core.identity.dev import DevIdentityProvider
@@ -108,6 +109,7 @@ from pel_core.registry.jobs import (
     VISION_CAPABILITIES,
     job_result_capability,
 )
+from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES, VISION_SESSION_RESULT
 from pel_core.registry.workflows import workflow_capabilities, workflow_result_schema
 from pel_core.resources import DEFAULT_HEADROOM_MIB, ResourceLedger, meminfo_mib
 from pel_core.runtime.aggregate import SyntheticFinanceStore
@@ -123,6 +125,7 @@ from pel_core.system.commands import CommandRunner
 from pel_core.vector import QdrantStore
 from pel_core.viewer.app import Viewer
 from pel_core.viewer.server import build_viewer
+from pel_core.vision.live import VISION_SESSION, LiveFrames, VisionSession
 from pel_core.web.failclosed import FailClosed
 from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates
 from pel_core.workflows.engine import RUN_WORKFLOW, WorkflowEngine
@@ -282,6 +285,8 @@ class RealGateway:
     sandbox: AgentSandbox | None = None
     repositories: Mapping[str, CodeRepository] = field(default_factory=dict)
     """Repositories the coder profile may copy (E3, ADR-0023)."""
+    frames: LiveFrames | None = None
+    """Live vision frame slots (E4, ADR-0024), shared by the viewer and the session jobs."""
     viewer: Viewer | None = None
     """The managed viewer (P8), mounted at /viewer when ``PEL_ENABLE_VIEWER`` is on."""
     housekeeping_seconds: float = 30.0
@@ -297,6 +302,8 @@ class RealGateway:
         handlers: dict[str, Any] = {}
         if self.lifecycle.has(TEXT_APP):
             handlers[GENERATE_TEXT] = GenerateText(self.lifecycle)
+            if self.frames is not None:
+                handlers[VISION_SESSION] = VisionSession(self.lifecycle, self.owners, self.frames)
             if self.artifacts is not None:
                 handlers[ANALYZE_IMAGE] = AnalyzeImage(self.lifecycle, self.artifacts, self.owners)
             if self.documents is not None and self.vectors is not None:
@@ -547,6 +554,7 @@ def build_real_gateway(
         quota_user_bytes=settings.artifact_quota_mib_per_user * 2**20,
         quota_total_bytes=settings.artifact_quota_mib_total * 2**20,
     )  # fmt: skip
+    frames: LiveFrames | None = None
     if settings.enable_local_inference or adapters is not None:
         app_state = PostgresAppStateStore(app_engine, clock)
         apps: dict[str, ApplicationAdapter] = (
@@ -581,6 +589,9 @@ def build_real_gateway(
             _logger.warning("stopped applications left running: %s", ", ".join(recovered))
         if TEXT_APP in apps:
             capabilities = (*capabilities, *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES)
+            if settings.enable_live_vision and settings.enable_viewer:
+                capabilities = (*capabilities, *LIVE_VISION_CAPABILITIES)
+                frames = LiveFrames()
         if PLANNER_APP in apps:
             capabilities = (*capabilities, *PLANNER_CAPABILITIES)
         if IMAGE_APP in apps:
@@ -664,6 +675,8 @@ def build_real_gateway(
         extra_results += [INDEX_RESULT, SEARCH_RESULT, ANSWER_RESULT]
     if templates:
         extra_results.append(workflow_result_schema(templates))
+    if frames is not None:
+        extra_results.append(VISION_SESSION_RESULT)
     capabilities = tuple(
         job_result_capability(*extra_results) if c.name == "get_job_result" else c
         for c in capabilities
@@ -681,6 +694,7 @@ def build_real_gateway(
         artifact_tools=ArtifactTools(artifact_store),
         workflow_tools=workflow_tools,
         agent_tools=agent_tools,
+        vision_tools=VisionTools(job_tools, frames) if frames is not None else None,
         document_tools=(
             DocumentTools(job_tools, documents, vectors)
             if documents is not None and vectors is not None
@@ -699,7 +713,7 @@ def build_real_gateway(
         try:
             viewer = build_viewer(
                 settings, clock, keys=keys, resolver=resolver, policy=engine,
-                artifacts=artifact_store, audit=PostgresAuditLog(app_engine),
+                artifacts=artifact_store, audit=PostgresAuditLog(app_engine), frames=frames,
             )  # fmt: skip
         except Exception as error:
             if app_state is not None:
@@ -728,6 +742,7 @@ def build_real_gateway(
         agents=profiles,
         sandbox=sandbox if profiles else None,
         repositories=repositories if profiles else {},
+        frames=frames,
         viewer=viewer,
         documents=documents,
         vectors=vectors if documents is not None else None,

@@ -15,7 +15,7 @@ from pel_core.gateway.app import build_real_gateway
 from pel_core.secrets import read_secret
 from pel_core.settings import Settings
 from pel_core.vector import QdrantStore
-from tests.services.conftest import Tokens, new_grant, serve
+from tests.services.conftest import Tokens, drop_collection, new_grant, serve
 from tests.services.test_p5_documents import TRAVEL, index
 
 pytestmark = pytest.mark.spark
@@ -34,7 +34,7 @@ def test_department_brief_on_the_gpu(
     new_grant(migrator, "user-analyst-a")
     vectors = QdrantStore(
         api_key=read_secret(real_settings.secrets_dir, "qdrant_api_key"),
-        collection=f"pel_device_{secrets.token_hex(4)}",
+        collection=(collection := f"pel_device_{secrets.token_hex(4)}"),
     )
     gateway = build_real_gateway(
         real_settings, adapters={"ollama": OllamaAdapter()}, vectors=vectors
@@ -75,4 +75,5 @@ def test_department_brief_on_the_gpu(
         assert any(e.get("receipt_id") for e in result["lineage"])
     finally:
         server.close()
+        drop_collection(real_settings, collection)
     assert not running()

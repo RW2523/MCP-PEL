@@ -45,6 +45,7 @@ The bind address is always 127.0.0.1 and is not a setting.
 | `PEL_ENABLE_IMAGE_GENERATION` | false | `generate_image` through ComfyUI (needs local inference) |
 | `PEL_ENABLE_AGENTS` | false | `run_agent` (needs the planner and the OpenShell gateway) |
 | `PEL_ENABLE_VIEWER` | false | The managed viewer at `/viewer` |
+| `PEL_ENABLE_LIVE_VISION` | false | Live vision sessions (E4, ADR-0024): needs local inference and the viewer; frames come from the person's viewer camera page and stay in memory only |
 | `PEL_JOB_LIMIT_PER_USER`, `PEL_JOB_LIMIT_PER_TENANT` | 8, 32 | Unfinished jobs allowed at once |
 | `PEL_AGENT_SANDBOX` | `openshell` | Agent computation backend (E3, ADR-0022): `openshell` (container + Landlock, about 1.6 s a run) or `confined` (MCP-PEL's Landlock + seccomp + rlimits as the host user, about 0.08 s). Unhealthy means the gateway refuses to start; no fallback |
 | `PEL_CODE_REPOSITORIES` | `~/.config/mcp-pel/coding_repositories.toml` | Repositories the coder agent may copy (E3, ADR-0023). Owner-only, outside Git; missing means no coder; malformed refuses to start. Example: `deploy/coding/repositories.example.toml` |

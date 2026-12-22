@@ -157,13 +157,13 @@ The Mac test (A12) passed on 2026-12-21 and the owner approved the baseline: tag
 | E1 Unified resource manager and observability (ADR-0020) | **done**: E1.1 collector device-verified on the GB10; E1.2 console system view, alerts, `/metrics` service- and browser-tested; E1.3 storage quotas and operator commands (unload, clean-up) service- and browser-tested |
 | E2 Worker pools on the existing job system (ADR-0021) | **done**: pools and priorities from the reviewed `pools/worker_pools_v1.toml` (migration 0015), claims by priority with aging then fairness then age, per-pool caps under a lock, pool backpressure, memory floor before claiming, fenced checkpoints; service-tested, throughput measured on the GB10 |
 | E3 Sandbox backends and coder (ADR-0022, ADR-0023) | **done**: confined backend beside OpenShell, one boundary suite (both pass on the device), per-profile memory and time limits, `PEL_AGENT_SANDBOX` (default openshell, no fallback), measured comparison. Coder profile `coder_v1` (owner approved 2026-12-22): owner-registered repositories, workspace held as data, tests in the sandbox, diffs as private artifacts, approval-gated local branch commits (migration 0016); device-verified with Qwen4 and OpenShell |
-| E4 Live vision sessions | next (read the live-vlm-webui playbook first) |
+| E4 Live vision sessions (ADR-0024) | **done on the Spark**: `vision_session` jobs in the vision pool, frames posted by the person's signed-in managed viewer and held in memory only (newest wins, never stored), Qwen4 observations released like `analyze_image`, owner re-checked every 5 s; device-verified on the GB10 (0.81 s per frame). Using the Mac camera over the tailnet waits on the owner (serve `/viewer`) |
 | E5–E7 | proposed (`docs/EXTENDED_ROADMAP.md`) |
 
 Not adopted in E1: Prometheus, Grafana, Node Exporter and a GPU exporter (each a download and a
 service: owner approval needed). `/metrics` is ready for any of them.
 
-Next unfinished task: extended phase E4 (live vision sessions), per `docs/EXTENDED_ROADMAP.md`.
+Next unfinished task: extended phase E5a (internal agent workflows), per `docs/EXTENDED_ROADMAP.md`.
 Waiting on the owner: whether agents should default to the confined backend. To use the coder on
 a real repository, the owner registers it in `~/.config/mcp-pel/coding_repositories.toml` (see
 `deploy/coding/repositories.example.toml`) and adds the role with `pelctl add-role`.

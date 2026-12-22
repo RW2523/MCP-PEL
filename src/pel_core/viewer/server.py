@@ -13,6 +13,7 @@ from pel_core.policy import CedarPolicyEngine
 from pel_core.secrets import read_secret
 from pel_core.settings import Settings
 from pel_core.viewer.app import SESSION_COOKIE, STATE_COOKIE, Viewer
+from pel_core.vision.live import LiveFrames
 from pel_core.web.session import OidcClient, Resolver, SessionStore, Transport
 from pel_core.web.signin import SignIn
 
@@ -32,6 +33,7 @@ def build_viewer(
     client_id: str = CLIENT_ID,
     oidc_transport: Transport | None = None,
     static_dir: Path | None = STATIC_DIR,
+    frames: LiveFrames | None = None,
 ) -> Viewer:
     base = f"http://127.0.0.1:{settings.port}/viewer"
     issuer = str(settings.issuer_url).rstrip("/")
@@ -57,5 +59,5 @@ def build_viewer(
     )
     return Viewer(
         signin=signin, policy=policy, artifacts=artifacts, audit=audit, clock=clock,
-        static_dir=static_dir,
+        static_dir=static_dir, frames=frames,
     )  # fmt: skip

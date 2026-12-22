@@ -37,6 +37,7 @@ JOB_POLICY_NAMES = {
     "run_workflow": "run_workflow",
     "run_agent": "run_agent",
     "apply_code_change": "apply_code_change",
+    "vision_session": "start_vision_session",
     IMAGE_CAPABILITY: "analyze_image",
     "generate_image": "generate_image",
     "index_document": "index_document",
@@ -210,6 +211,15 @@ def _public_result(job: Job) -> Payload:
         }
     if job.capability == "run_agent":
         return _public_agent(result)
+    if job.capability == "vision_session":  # counts and timings only (ADR-0024)
+        latency = {k: result.get(k) for k in ("median_latency_ms", "max_latency_ms")}
+        return {
+            "frames_received": int(result["frames_received"]),
+            "frames_processed": int(result["frames_processed"]),
+            "frames_skipped": int(result["frames_skipped"]),
+            "ended": str(result["ended"]),
+            **{k: None if v is None else int(v) for k, v in latency.items()},
+        }
     if job.capability == "apply_code_change":
         return {
             "change_id": str(result["change_id"]),

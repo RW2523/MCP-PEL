@@ -159,6 +159,10 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   approval bound to its exact diff, as a new local branch `pel-coder/<change>` (Git plumbing, no
   hooks, never a remote command, working tree untouched). No pushes, installs, host shell or
   credentials, ever. Workspace tools never mix with data tools in a profile.
+- E4 live vision (ADR-0024): `vision_session` jobs in the vision pool; frames only from the
+  person's signed-in managed viewer, held in memory (newest wins), never stored or logged;
+  observations released like `analyze_image`; owner re-checked every 5 s. Serving `/viewer` on
+  the tailnet (the Mac camera) is the owner's decision.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry

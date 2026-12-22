@@ -13,6 +13,7 @@ type Fixture = {
   approval: string;
   hostile_approval: string;
   hostile: string;
+  vision_session: string;
 };
 const identities = JSON.parse(
   readFileSync(`${os.homedir()}/.config/mcp-pel/secrets/dev-identities.json`, "utf8"),
@@ -202,4 +203,32 @@ test("an operator requests a storage clean-up and sees it listed", async ({ page
   await page.getByRole("button", { name: "Clean up storage now" }).click();
   await expect(page.getByRole("status")).toContainText(/Storage clean-up: (requested|already requested)/);
   await expect(page.getByRole("cell", { name: "storage_cleanup" }).first()).toBeVisible();
+});
+
+test("a person feeds their camera to a live session and sees observations", async ({ page }) => {
+  const f = fixture();
+  failOnDialog(page);
+  await signIn(page, f.viewer, "analyst-a");
+  await page.getByRole("button", { name: "Live camera" }).click();
+  await page.getByRole("button", { name: /Is there a cup\?/ }).click();
+  await page.getByRole("button", { name: "Start camera" }).click();
+  await expect(page.getByText(/^[1-9][0-9]* frames sent$/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("A test pattern on the screen.").first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("No cup is visible.").first()).toBeVisible();
+  await noTokensInTheBrowser(page);
+  // The server is the control: no CSRF token, someone else's session or no session are refused.
+  const url = `${f.viewer}/api/vision/sessions/${f.vision_session}/frames`;
+  const bare = await page.request.post(url, { headers: { "Content-Type": "image/jpeg" }, data: Buffer.from([0xff, 0xd8, 0xff]) });
+  expect(bare.status()).toBe(403);
+  await page.getByRole("button", { name: "Stop camera" }).click();
+});
+
+test("another person cannot see or feed someone else's live session", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.viewer, "employee-a");
+  await page.getByRole("button", { name: "Live camera" }).click();
+  await expect(page.getByText(/No live session/)).toBeVisible();
+  const theirs = await page.evaluate(
+    async (id) => (await fetch(`api/vision/sessions/${id}/observations`)).status, f.vision_session);
+  expect(theirs).toBe(404);
 });
