@@ -51,8 +51,14 @@ OUTPUT = SECRETS_DIR / "dev-identities.json"
 USERS = ("analyst-a", "analyst-b", "employee-a", "hr-admin-a", "analyst-a-unenrolled", "operator-a")
 CONSOLE_URL = f"http://127.0.0.1:{_SETTINGS.console_port}"
 VIEWER_URL = f"http://127.0.0.1:{_SETTINGS.port}/viewer"
-WEB_APPS = {"pel-console": CONSOLE_URL, "pel-viewer": VIEWER_URL}
-"""Browser clients and their own base URLs (loopback; the tailnet names come with P2.8)."""
+_PUBLIC = str(_SETTINGS.effective_public_url).rstrip("/")
+WEB_APPS: dict[str, list[str]] = {
+    "pel-console": [CONSOLE_URL],  # loopback only (ADR-0018)
+    "pel-viewer": [VIEWER_URL]
+    + ([f"{_PUBLIC}/viewer"] if _SETTINGS.effective_public_url.scheme == "https" else []),
+}
+"""Browser clients and their base URLs. The viewer is also on the tailnet name when the gateway
+has an https public URL (owner decision 2026-12-22, ADR-0024); the console never is."""
 CONFIDENTIAL_CLIENTS = {
     "pel-test-runner": {"direct": True, "audience": True, "service_account": False},
     "pel-test-runner-b": {"direct": True, "audience": True, "service_account": False},
@@ -263,25 +269,27 @@ def main() -> int:
                 )
             clients[client_id] = entry
 
-        for app, base in WEB_APPS.items():
+        for app, bases in WEB_APPS.items():
             # The audience mapper names the browser client itself, so it must exist first.
-            internal = _client(
-                admin,
-                REALM,
-                app,
-                {
-                    "publicClient": False,
-                    "standardFlowEnabled": True,
-                    "directAccessGrantsEnabled": False,
-                    "serviceAccountsEnabled": False,
-                    "redirectUris": [f"{base}/auth/callback"],
-                    "webOrigins": [base],
-                    "attributes": {
-                        "pkce.code.challenge.method": "S256",
-                        "post.logout.redirect.uris": f"{base}/",
-                    },
+            body = {
+                "publicClient": False,
+                "standardFlowEnabled": True,
+                "directAccessGrantsEnabled": False,
+                "serviceAccountsEnabled": False,
+                "redirectUris": [f"{base}/auth/callback" for base in bases],
+                "webOrigins": [base.rsplit("/viewer", 1)[0] for base in bases],
+                "attributes": {
+                    "pkce.code.challenge.method": "S256",
+                    "post.logout.redirect.uris": "##".join(f"{base}/" for base in bases),
                 },
-            )
+            }
+            internal = _client(admin, REALM, app, body)
+            # An existing client keeps its secret; only its addresses are brought up to date.
+            current = admin.get(f"/{REALM}/clients/{internal}")
+            admin.put(f"/{REALM}/clients/{internal}", {
+                **current, **body, "attributes": {**current.get("attributes", {}),
+                                                   **body["attributes"]},
+            })  # fmt: skip
             web_scope = _web_scope(admin, app)
             admin.put(f"/{REALM}/clients/{internal}/default-client-scopes/{web_scope}", {})
             clients[app] = {"secret": _client_secret(admin, REALM, internal)}

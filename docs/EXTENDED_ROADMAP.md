@@ -151,8 +151,8 @@ network allowlist, so none was added.
 
 ### E4: Live vision sessions
 
-**Status: done on the Spark (2026-12-22), ADR-0024.** Device-verified with Qwen4 on the GB10.
-Feeding the Mac's camera needs `/viewer` on the tailnet, which waits on the owner.
+**Status: done (2026-12-22), ADR-0024.** Device-verified with Qwen4 on the GB10; the viewer is
+served on the tailnet (owner approved) and was checked over the tailnet name.
 
 - **Scope:**
   - read the `live-vlm-webui` playbook first;

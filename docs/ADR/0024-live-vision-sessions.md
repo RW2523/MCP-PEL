@@ -1,7 +1,7 @@
 # ADR-0024: Live vision sessions (E4)
 
-Status: Accepted (2026-12-22) for the Spark-side design. Using the Mac's camera over the tailnet
-needs one network change, which waits for the owner (see Open question).
+Status: Accepted (2026-12-22). The owner approved serving `/viewer` on the tailnet the same day
+(see Open question, resolved).
 
 ## Context
 
@@ -84,7 +84,21 @@ authorization; and it logs every model answer. It is a reference, not a componen
    question). Everything else is built and verified on the Spark, with Chromium's fake camera
    and synthetic frames.
 
-## Open question for the owner
+## Open question for the owner (resolved 2026-12-22: approved)
+
+**Resolution.** The owner approved it. The viewer now answers on two addresses, each with its own
+sign-in (`HostSignIn`):
+- **Loopback** (`http://127.0.0.1:8765/viewer`), as before.
+- **The tailnet name** (`https://spark-3300.taildeea10.ts.net/viewer`): its own Keycloak redirect
+  URI, `Secure` cookies, its own allowed Origin and its own sessions.
+
+A session started on one address is unknown on the other. `deploy/tailnet/serve.sh` forwards
+`/viewer` only; the operator console stays on loopback (a 404 on the tailnet). Verified over the
+real tailnet name:
+- a browser signed in through Keycloak;
+- Chromium's fake camera fed a session;
+- Qwen4 described the test pattern (first observation 105 s cold).
+
 
 May `tailscale serve` add `/viewer` on the tailnet name? The managed viewer would then be
 reachable from the Mac's browser:

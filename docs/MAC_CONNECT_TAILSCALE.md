@@ -21,6 +21,8 @@ uv run python tools/keycloak_setup.py    # audience follows the new resource URL
 uv run pelctl seed-dev-registry          # registry follows the new issuer
 deploy/tailnet/serve.sh enable           # forwards only /mcp, metadata and sign-in paths
 uv run python -m pel_core.gateway        # real mode
+# Live vision from the Mac camera (E4): also set PEL_ENABLE_VIEWER=true PEL_ENABLE_LIVE_VISION=true
+# PEL_ENABLE_LOCAL_INFERENCE=true, then open https://<spark>.ts.net/viewer/#vision on the Mac
 ```
 
 To stop exposing: `deploy/tailnet/serve.sh disable`.

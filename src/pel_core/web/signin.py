@@ -130,3 +130,34 @@ class SignIn:
             return endpoint
 
         return wrap
+
+
+@dataclass
+class HostSignIn(SignIn):
+    """Sign-in for an app served at two addresses (E4, ADR-0024): its own fields are the loopback
+    sign-in, and ``public`` is a separate sign-in for the tailnet name, chosen by the request's
+    Host. Each has its own Keycloak redirect address, allowed Origin, cookies (``Secure`` over
+    https) and sessions, so a session started on one address is never valid on the other."""
+
+    public: SignIn | None = None
+    public_host: str | None = None
+
+    def _for(self, request: Request) -> SignIn:
+        if self.public is not None and request.headers.get("host") == self.public_host:
+            return self.public
+        return self
+
+    def login(self, request: Request) -> Response:
+        return SignIn.login(self._for(request), request)
+
+    def callback(self, request: Request) -> Response:
+        return SignIn.callback(self._for(request), request)
+
+    def logout(self, request: Request) -> Response:
+        return SignIn.logout(self._for(request), request)
+
+    def identify(self, request: Request) -> tuple[Session, TrustedContext] | None:
+        return SignIn.identify(self._for(request), request)
+
+    def writes_ok(self, request: Request, session: Session) -> bool:
+        return SignIn.writes_ok(self._for(request), request, session)

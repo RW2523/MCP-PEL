@@ -11,7 +11,7 @@ Last updated 2026-12-22 (E4 live vision). P0–P9 are built; the stabilization f
 | MCP tools, viewer frame endpoint, no storage, revocation, one session on the GPU | service-tested | `tests/services/test_e4_live_vision.py` (5): canary absent from jobs, audit and artifacts; revocation ends a session in under 7 s; a second session queues |
 | Camera page in the managed viewer | browser-tested | `console/tests/roles.spec.ts` (2 new, Chromium fake camera, real sign-in) |
 | Live vision with Qwen4 on MCP-PEL's Ollama | device-verified | `tests/services/test_e4_live_vision_device.py` 1/1 on this GB10: first observation 108 s cold; 0.81 s median per frame, 1.2 frames/s observed of 2 posted, the rest skipped |
-| The Mac's camera over the tailnet | proposed | needs the owner's approval to serve `/viewer` on the tailnet (ADR-0024 open question) |
+| The viewer on the tailnet (Mac camera) | device-verified (Spark side) | owner approved 2026-12-22; `tests/unit/test_e4_viewer_tailnet.py` (4); over the real tailnet name: Keycloak sign-in in a browser, Chromium fake camera, Qwen4 observation 105 s cold; console 404 on the tailnet. Not yet tried from the Mac itself |
 
 ## E3 coder agent (2026-12-22, ADR-0023)
 

@@ -258,10 +258,12 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **The coder's context is bounded:** about 24,000 characters of recent tool results reach the
   planner (one chat message is capped at 32,000); older results fold to their outcome and the
   model reads files again when it needs them.
-- **Live vision from the Mac's camera is not reachable yet (E4, ADR-0024).** The managed viewer,
-  and its camera page, answers on the Spark's loopback only; serving `/viewer` on the tailnet is
-  the owner's decision. A live session's first observation waits for the vision model to load
-  (108 s cold on the GB10); the session warms it at start.
+- **A live session's first observation waits for the vision model to load** (about 105 s cold on
+  the GB10; the session warms it at start). The viewer is on the tailnet since 2026-12-22.
+- **Stopping the gateway through `uv run` with SIGTERM once left MCP-PEL's Ollama running**
+  (2026-12-22). The next gateway start stops applications left running; until the cause is
+  confirmed, stop the gateway with Ctrl-C, or stop Ollama with
+  `deploy/model-profiles/ollama.sh stop`.
 - **Fixed 2026-12-22: test runs leaked Qdrant collections.** 902 per-test collections exhausted
   Qdrant's open files and stopped gateways from starting (`cannot reach the vector store`). Each
   test now deletes its own collection; the leftovers (synthetic test data only) were removed and

@@ -15,10 +15,19 @@ from pel_core.settings import Settings
 from pel_core.viewer.app import SESSION_COOKIE, STATE_COOKIE, Viewer
 from pel_core.vision.live import LiveFrames
 from pel_core.web.session import OidcClient, Resolver, SessionStore, Transport
-from pel_core.web.signin import SignIn
+from pel_core.web.signin import HostSignIn, SignIn
 
 CLIENT_ID = "pel-viewer"
 STATIC_DIR = Path(__file__).resolve().parents[3] / "console" / "dist"
+
+
+def tailnet_origin(settings: Settings) -> str | None:
+    """The viewer's tailnet address (E4, ADR-0024), when the gateway has an https public URL
+    (P2.8); None keeps the viewer on loopback only."""
+    url = settings.effective_public_url
+    if url.scheme != "https":
+        return None
+    return str(url).rstrip("/")
 
 
 def build_viewer(
@@ -35,27 +44,42 @@ def build_viewer(
     static_dir: Path | None = STATIC_DIR,
     frames: LiveFrames | None = None,
 ) -> Viewer:
-    base = f"http://127.0.0.1:{settings.port}/viewer"
     issuer = str(settings.issuer_url).rstrip("/")
     internal = str(settings.issuer_keys_url or settings.issuer_url).rstrip("/")
-    oidc = OidcClient(
-        client_id=client_id,
-        client_secret=read_secret(settings.secrets_dir, f"oidc-{client_id}"),  # this client's
-        authorization_endpoint=f"{issuer}/protocol/openid-connect/auth",
-        token_endpoint=f"{internal}/protocol/openid-connect/token",
-        redirect_uri=f"{base}/auth/callback",
-        scope=CLIENT_ID,
-        transport=oidc_transport,
-    )
+    secret = read_secret(settings.secrets_dir, f"oidc-{client_id}")  # this client's
     verifier = JwtVerifier(
         issuer=issuer, audience=CLIENT_ID, keys=keys, clock=clock, required_scope=CLIENT_ID
     )
-    signin = SignIn(
-        sessions=SessionStore(oidc, verifier, resolver),
+
+    def signin_at(origin: str, *, secure: bool) -> SignIn:
+        oidc = OidcClient(
+            client_id=client_id,
+            client_secret=secret,
+            authorization_endpoint=f"{issuer}/protocol/openid-connect/auth",
+            token_endpoint=f"{internal}/protocol/openid-connect/token",
+            redirect_uri=f"{origin}/viewer/auth/callback",
+            scope=CLIENT_ID,
+            transport=oidc_transport,
+        )
+        return SignIn(
+            sessions=SessionStore(oidc, verifier, resolver),
+            session_cookie=SESSION_COOKIE,
+            state_cookie=STATE_COOKIE,
+            prefix="/viewer",
+            origin=origin,
+            secure_cookies=secure,
+        )
+
+    loopback = signin_at(f"http://127.0.0.1:{settings.port}", secure=False)
+    public = tailnet_origin(settings)
+    signin = HostSignIn(
+        sessions=loopback.sessions,
         session_cookie=SESSION_COOKIE,
         state_cookie=STATE_COOKIE,
         prefix="/viewer",
-        origin=f"http://127.0.0.1:{settings.port}",
+        origin=loopback.origin,
+        public=signin_at(public, secure=True) if public else None,
+        public_host=settings.public_host if public else None,
     )
     return Viewer(
         signin=signin, policy=policy, artifacts=artifacts, audit=audit, clock=clock,

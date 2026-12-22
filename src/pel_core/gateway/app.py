@@ -124,7 +124,7 @@ from pel_core.synthetic import generate
 from pel_core.system.commands import CommandRunner
 from pel_core.vector import QdrantStore
 from pel_core.viewer.app import Viewer
-from pel_core.viewer.server import build_viewer
+from pel_core.viewer.server import build_viewer, tailnet_origin
 from pel_core.vision.live import VISION_SESSION, LiveFrames, VisionSession
 from pel_core.web.failclosed import FailClosed
 from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates
@@ -722,6 +722,8 @@ def build_real_gateway(
             query_engine.dispose()
             raise StartupError(f"cannot enable the viewer: {type(error).__name__}") from None
         hosts = [f"127.0.0.1:{settings.port}", "127.0.0.1", "localhost"]
+        if tailnet_origin(settings):  # the tailnet name, through tailscale serve (ADR-0024)
+            hosts.append(settings.public_host)
         app.router.routes.append(Mount("/viewer", app=viewer.app(hosts)))
     app.router.routes.extend(health_routes(app_engine, keys))
     return RealGateway(

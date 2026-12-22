@@ -161,8 +161,9 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   credentials, ever. Workspace tools never mix with data tools in a profile.
 - E4 live vision (ADR-0024): `vision_session` jobs in the vision pool; frames only from the
   person's signed-in managed viewer, held in memory (newest wins), never stored or logged;
-  observations released like `analyze_image`; owner re-checked every 5 s. Serving `/viewer` on
-  the tailnet (the Mac camera) is the owner's decision.
+  observations released like `analyze_image`; owner re-checked every 5 s. `/viewer` is served
+  on the tailnet (owner approved 2026-12-22) with its own sign-in (`HostSignIn`); the console
+  never is.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry
