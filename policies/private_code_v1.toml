@@ -1,0 +1,12 @@
+id = "private_code_v1"
+version = 1
+effect = "permit"
+description = """Developers may run the coder agent on a copy of a registered repository and ask \
+to apply its change. Which repositories, and for whom, comes from the owner's repository registry; \
+a change applies only after a person approves its exact diff (ADR-0023)."""
+checks = ["allow_execution", "authorize_read"]
+roles = ["developer"]
+capabilities = ["run_agent", "list_agents", "apply_code_change"]
+recipient_profiles = ["external_safe"]
+resources = ["code_repository"]
+operations = ["read_code", "apply_change"]

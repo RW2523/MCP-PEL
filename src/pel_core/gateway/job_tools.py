@@ -36,6 +36,7 @@ IMAGE_CAPABILITY = "analyze_image"
 JOB_POLICY_NAMES = {
     "run_workflow": "run_workflow",
     "run_agent": "run_agent",
+    "apply_code_change": "apply_code_change",
     IMAGE_CAPABILITY: "analyze_image",
     "generate_image": "generate_image",
     "index_document": "index_document",
@@ -115,7 +116,7 @@ def _public_agent(result: dict[str, Any]) -> Payload:
     """An agent job's declared fields only: the answer, its label and the steps' outcomes. Tool
     results themselves never leave in this form."""
     steps: list[JsonValue] = []
-    for entry in result.get("steps", [])[:12]:
+    for entry in result.get("steps", [])[:24]:
         item: dict[str, JsonValue] = {
             "id": str(entry["id"]),
             "tool": str(entry["tool"])[:40],
@@ -128,7 +129,7 @@ def _public_agent(result: dict[str, Any]) -> Payload:
             item["document_ids"] = list[JsonValue](str(d) for d in entry["document_ids"][:10])
         steps.append(item)
     answer = result.get("answer")
-    return {
+    public: dict[str, JsonValue] = {
         "profile": str(result["profile"]),
         "digest": str(result["digest"]),
         "answer": None if answer is None else str(answer)[:800],
@@ -137,6 +138,35 @@ def _public_agent(result: dict[str, Any]) -> Payload:
         "turns": int(result["turns"]),
         "steps": steps,
     }
+    if "repository" in result:  # a coder job (ADR-0023)
+        copy = result["copy"]
+        public["repository"] = str(result["repository"])
+        public["copy"] = {
+            "files": int(copy["files"]),
+            "left_out": int(copy["left_out"]),
+            "truncated": bool(copy["truncated"]),
+        }
+        public["change_status"] = str(result["change_status"])
+        change = result.get("change")
+        public["change"] = None if change is None else _public_change(change)
+    return public
+
+
+def _public_change(change: dict[str, Any]) -> dict[str, JsonValue]:
+    shown: dict[str, JsonValue] = {
+        "change_id": str(change["change_id"]),
+        "base_commit": str(change["base_commit"]),
+        "diff_sha256": str(change["diff_sha256"]),
+        "artifact_id": str(change["artifact_id"]),
+        "files": int(change["files"]),
+        "added": int(change["added"]),
+        "removed": int(change["removed"]),
+    }
+    if "paths" in change:  # only when the repository's label is releasable
+        shown["paths"] = list[JsonValue](str(p)[:200] for p in change["paths"][:100])
+        diff = change.get("diff")
+        shown["diff"] = None if diff is None else str(diff)[:16000]
+    return shown
 
 
 def _public_result(job: Job) -> Payload:
@@ -180,6 +210,17 @@ def _public_result(job: Job) -> Payload:
         }
     if job.capability == "run_agent":
         return _public_agent(result)
+    if job.capability == "apply_code_change":
+        return {
+            "change_id": str(result["change_id"]),
+            "repository": str(result["repository"]),
+            "base_commit": str(result["base_commit"]),
+            "branch": str(result["branch"]),
+            "commit": str(result["commit"]),
+            "files": int(result["files"]),
+            "added": int(result["added"]),
+            "removed": int(result["removed"]),
+        }
     if job.capability == "generate_image":
         return {
             "artifact_id": str(result["artifact_id"]),
@@ -335,9 +376,13 @@ class JobTools:
         wait_seconds: int,
         *,
         idempotency_key: str | None = None,
+        side_effect: str = "none",
     ) -> Payload:
-        """Queue a job for one of the adapter-backed capabilities and wait briefly for it."""
-        return self._submit_and_wait(ctx, capability, arguments, idempotency_key, wait_seconds)
+        """Queue a job for one of the adapter-backed capabilities and wait briefly for it. A job
+        with a side effect is never attempted twice."""
+        return self._submit_and_wait(
+            ctx, capability, arguments, idempotency_key, wait_seconds, side_effect
+        )
 
     def cancel(self, ctx: TrustedContext, job_id: str) -> None:
         self.store.request_cancel(ctx, job_id)
@@ -355,13 +400,14 @@ class JobTools:
         arguments: dict[str, Any],
         idempotency_key: str | None,
         wait_seconds: int,
+        side_effect: str = "none",
     ) -> Payload:
         try:
             job = self.store.submit(
                 ctx,
                 capability,
                 arguments,
-                side_effect="none",
+                side_effect=side_effect,
                 idempotency_key=idempotency_key,
                 timeout=timedelta(minutes=10),
                 max_attempts=2,

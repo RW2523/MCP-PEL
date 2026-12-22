@@ -7,7 +7,7 @@ follows instructions planted in tool results, invents numbers and sends malforme
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 
 import pytest
@@ -81,6 +81,7 @@ class Sandbox:
         timeout_seconds: int,
         should_cancel: Callable[[], bool] = lambda: False,
         memory_mib: int | None = None,
+        files: Mapping[str, bytes] | None = None,
     ) -> ComputeResult:
         self.runs.append((code, inputs))
         self.memory = memory_mib

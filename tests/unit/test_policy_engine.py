@@ -68,6 +68,7 @@ def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: Poli
         "private_agents_v1",
         "private_artifacts_v1",
         "private_assistant_v1",
+        "private_code_v1",
         "private_documents_v1",
         "private_workflows_v1",
         "private_writes_v1",

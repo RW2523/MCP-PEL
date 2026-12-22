@@ -7,7 +7,14 @@ from typing import Any
 
 import pytest
 
-from pel_core.agents.profiles import AGENT_TOOLS, ProfileError, load_profiles, parse_profile
+from pel_core.agents.profiles import (
+    AGENT_TOOLS,
+    DATA_TOOLS,
+    WORKSPACE_TOOLS,
+    ProfileError,
+    load_profiles,
+    parse_profile,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 AVAILABLE = frozenset({"compute_privately", "compare_privately", "search_documents",
@@ -25,22 +32,30 @@ GOOD: dict[str, Any] = {
 
 def test_the_repository_profiles_load() -> None:
     profiles = load_profiles(ROOT / "agents", AVAILABLE)
-    assert sorted(profiles) == ["analyst_v1", "researcher_v1"]
+    assert sorted(profiles) == ["analyst_v1", "coder_v1", "researcher_v1"]
     assert profiles["analyst_v1"].tools == ("compute_privately", "compare_privately", "compute")
     assert profiles["researcher_v1"].tools == ("search_documents", "compute")
+    assert profiles["coder_v1"].coding
+    assert not profiles["analyst_v1"].coding
+    assert set(profiles["coder_v1"].tools) == WORKSPACE_TOOLS
     assert all(len(p.digest) == 64 for p in profiles.values())
-    # Without document search, the researcher is left out and the analyst still loads.
+    # Without document search, the researcher is left out and the others still load.
     without = load_profiles(
         ROOT / "agents", AVAILABLE - {"search_documents"}, skip_unavailable=True
     )
-    assert sorted(without) == ["analyst_v1"]
+    assert sorted(without) == ["analyst_v1", "coder_v1"]
 
 
 def test_agents_never_get_write_agent_workflow_or_model_tools() -> None:
     assert {
         "compute_privately", "compare_privately", "list_capabilities", "search_documents",
         "compute",
-    } == AGENT_TOOLS  # fmt: skip
+    } == DATA_TOOLS  # fmt: skip
+    assert {
+        "list_files", "read_file", "search_code", "write_file", "replace_in_file", "delete_file",
+        "run_tests",
+    } == WORKSPACE_TOOLS  # fmt: skip
+    assert DATA_TOOLS | WORKSPACE_TOOLS == AGENT_TOOLS
     for tool in ("run_agent", "run_workflow", "ask", "delete_document", "index_document",
                  "store_artifact", "delete_artifact", "generate_text", "generate_image",
                  "cancel_job", "shell"):  # fmt: skip

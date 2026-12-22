@@ -132,11 +132,14 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     # no standard input, MCP-PEL's client certificate and the loopback gateway only (P7).
     # system/telemetry: read-only nvidia-smi queries and `docker ps`, absolute paths, fixed
     # argument lists, no shell (E1, ADR-0020).
+    # coding/git (E3, ADR-0023): /usr/bin/git plumbing with fixed argument lists, no hooks, an
+    # empty global and system configuration, and never a command that reaches a remote.
     assert process_users == [
         "adapters/comfyui.py",
         "adapters/ollama.py",
         "adapters/vllm.py",
         "agents/openshell.py",
+        "coding/git.py",
         "preflight.py",
         "sandbox/compute.py",
         "sandbox/runner.py",
@@ -155,6 +158,17 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     scope = (SRC / "sandbox" / "scope.py").read_text()
     assert 'SYSTEMD_RUN = "/usr/bin/systemd-run"' in scope
     assert "shell=True" not in scope
+    git = (SRC / "coding" / "git.py").read_text()
+    assert 'GIT = "/usr/bin/git"' in git
+    assert "shell=True" not in git
+    assert git.count("self._run(") == 1
+    for safety in ("core.hooksPath=/dev/null", "core.fsmonitor=false", "protocol.allow=never",
+                   '"GIT_CONFIG_NOSYSTEM": "1"', '"GIT_CONFIG_GLOBAL": "/dev/null"'):  # fmt: skip
+        assert safety in git, safety
+    for remote in ('"push"', '"fetch"', '"pull"', '"clone"', '"remote"', '"checkout"', '"reset"'):
+        assert remote not in git, remote
+    # A branch is created only if it does not exist: the empty old value of update-ref.
+    assert 'f"refs/heads/{branch}", commit, "")' in git
     telemetry = (SRC / "system" / "telemetry.py").read_text()
     assert 'NVIDIA_SMI = "/usr/bin/nvidia-smi"' in telemetry
     assert 'DOCKER = "/usr/bin/docker"' in telemetry

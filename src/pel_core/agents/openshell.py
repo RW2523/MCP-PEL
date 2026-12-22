@@ -21,18 +21,22 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import io
 import json
 import os
 import re
 import secrets
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from pel_core.coding.paths import safe_path
 
 OPENSHELL_VERSION = "0.1.12"
 POLICY_SHA256 = (
@@ -43,12 +47,23 @@ NAME_PREFIX = "pel-agent-"
 MAX_CODE_BYTES = 8_000
 MAX_INPUT_BYTES = 64_000
 MAX_OUTPUT_BYTES = 16_000
+MAX_FILES = 2_000
+MAX_FILES_BYTES = 8 * 1024 * 1024
+"""A workspace given with ``files`` (the coder's tests, ADR-0023)."""
 _NAME = re.compile(r"^pel-agent-[0-9a-f]{8}$")
 """OpenShell caps sandbox names at 19 characters."""
 
 BOOTSTRAP = """\
 import json, os, sys
 LIMIT = __LIMIT__
+if os.path.exists("/sandbox/in/work.tar"):
+    # A workspace (the coder's tests): unpacked with the "data" filter, which refuses links,
+    # devices, absolute paths and anything outside the folder, then the code runs inside it.
+    import tarfile
+    os.makedirs("/sandbox/work", mode=0o700, exist_ok=True)
+    with tarfile.open("/sandbox/in/work.tar") as archive:
+        archive.extractall("/sandbox/work", filter="data")
+    os.chdir("/sandbox/work")
 r, w = os.pipe()
 pid = os.fork()
 if pid == 0:
@@ -88,6 +103,29 @@ code = os.waitstatus_to_exitcode(status)
 sys.exit(128 - code if code < 0 else code)  # killed by a signal: 128 + signal, as a shell
 """.replace("__LIMIT__", str(MAX_OUTPUT_BYTES))
 """Runs inside the sandbox: the agent's code sees ``inputs`` and must set ``result``."""
+
+
+def checked_files(files: Mapping[str, bytes]) -> list[tuple[str, bytes]]:
+    """The workspace files, refused unless every path is plain and the sizes fit."""
+    if len(files) > MAX_FILES or sum(len(d) for d in files.values()) > MAX_FILES_BYTES:
+        raise SandboxError("too_large")
+    checked = []
+    for path, data in sorted(files.items()):
+        if safe_path(path) is None or not isinstance(data, bytes):
+            raise SandboxError("bad_files")
+        checked.append((path, data))
+    return checked
+
+
+def workspace_archive(files: Mapping[str, bytes]) -> bytes:
+    """A tar of plain files only: fixed owner, mode and time, so nothing else travels with them."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as archive:
+        for path, data in checked_files(files):
+            info = tarfile.TarInfo(path)
+            info.size, info.mode, info.mtime, info.type = len(data), 0o600, 0, tarfile.REGTYPE
+            archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
 
 
 class SandboxError(Exception):
@@ -214,7 +252,10 @@ class OpenShellSandbox:
         timeout_seconds: int,
         should_cancel: Callable[[], bool] = lambda: False,
         memory_mib: int | None = None,
+        files: Mapping[str, bytes] | None = None,
     ) -> ComputeResult:
+        """Run ``code`` over ``inputs``. With ``files``, the code runs inside a folder holding
+        them (a workspace); what it writes there is discarded with the sandbox."""
         memory = f"{memory_mib}Mi" if memory_mib is not None else self._config.memory
         if memory_mib is not None and not 64 <= memory_mib <= 4096:
             raise SandboxError("bad_limits")
@@ -222,6 +263,7 @@ class OpenShellSandbox:
         input_bytes = json.dumps(inputs, allow_nan=False).encode()
         if len(code_bytes) > MAX_CODE_BYTES or len(input_bytes) > MAX_INPUT_BYTES:
             raise SandboxError("too_large")
+        archive = workspace_archive(files) if files is not None else None
         if policy_digest(self._config.policy) != self._config.policy_sha256:
             raise SandboxError("policy_changed")
         if should_cancel():
@@ -231,12 +273,14 @@ class OpenShellSandbox:
         started = time.monotonic()
         try:
             os.chmod(staging, 0o700)
-            files = {
+            uploads = {
                 "code.py": code_bytes,
                 "input.json": input_bytes,
                 "main.py": BOOTSTRAP.encode(),
             }
-            for filename, data in files.items():
+            if archive is not None:
+                uploads["work.tar"] = archive
+            for filename, data in uploads.items():
                 path = staging / filename
                 path.write_bytes(data)
                 os.chmod(path, 0o600)
@@ -249,7 +293,7 @@ class OpenShellSandbox:
             )  # fmt: skip
             if created.returncode != 0:
                 raise SandboxError("create_failed")
-            for filename in files:
+            for filename in uploads:
                 uploaded = self._cli(
                     "sandbox", "upload", name, str(staging / filename), f"/sandbox/in/{filename}",
                     timeout=60,

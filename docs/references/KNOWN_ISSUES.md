@@ -251,3 +251,10 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   `tools/tailnet_prepare.py` now writes `false`: every advertised endpoint is the https tailnet
   name. MCP-PEL itself reaches Keycloak over loopback by fixed addresses and never reads its
   discovery document.
+- **The coder runs Python `unittest` tests only (E3, ADR-0023).** The OpenShell sandbox image
+  (0.1.12) has Python 3.12 without `pytest` or Git, and installing packages is not allowed, so
+  `pytest`-style tests (plain `assert` functions) are not discovered and other languages' test
+  runners are not available. A reviewed sandbox image with more tools would be an owner decision.
+- **The coder's context is bounded:** about 24,000 characters of recent tool results reach the
+  planner (one chat message is capped at 32,000); older results fold to their outcome and the
+  model reads files again when it needs them.

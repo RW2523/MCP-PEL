@@ -1,7 +1,15 @@
 # Status
 
-Last updated 2026-12-21 (stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-22 (E3 coder). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## E3 coder agent (2026-12-22, ADR-0023)
+
+| Part | Label | Evidence |
+|---|---|---|
+| Repository copy, workspace tools, diff, Git plumbing commit | mock-tested (real Git) | `tests/unit/test_e3_coder.py` (87): traps (hooks, filter drivers, fs-monitor, remote, secrets, links, binaries, uncommitted edits) never fire or leak; diffs apply exactly (CRLF, no final newline, form feeds, executable bits, deletes, empty files); refusals for every unsafe path or malformed action |
+| Coder end to end over HTTP | service-tested | `tests/services/test_e3_coder.py` (9): real tokens, Cedar, registry, approvals, artifact store; tests run for real in the confined sandbox; prepare, approve, commit to `pel-coder/<change>`; denied, withdrawn and mismatched approvals; tampered diff; secrets and escape probes; registry missing or malformed |
+| Coder with the real planner and OpenShell | device-verified | `tests/services/test_e3_coder_device.py` 1/1 on this GB10: Qwen4 FP8 on vLLM wrote `subtract` and a test, ran it in OpenShell (2 passed), 6 turns, 150 s incl. cold start; approved commit in 0.3 s; `HEAD`, working tree and remote unchanged; hostile goal refused, no change |
 
 ## E3 sandbox backends (2026-12-21, ADR-0022)
 
@@ -11,7 +19,7 @@ Last updated 2026-12-21 (stabilization). P0–P9 are built; the stabilization fi
 | OpenShell backend with per-task memory | device-verified | `tests/spark/test_e3_boundary_device.py` 20/20 (both backends); `tests/spark/test_p7_openshell_device.py` 9/9; `tests/services/test_p7_agents_device.py` 1/1 (real planner) |
 | Per-profile limits, backend setting | mock-tested | `tests/unit/test_e3_profiles.py`; gateway refuses to start on an unhealthy backend |
 | Comparison | device-measured | OpenShell 1.57 s, confined 0.08 s per computation (`docs/BENCHMARKS.md`); default stays OpenShell |
-| Coder profile (`start_coding_session`) | proposed | awaiting the owner's decision (ADR-0022) |
+| Coder profile (`start_coding_session`) | superseded | built as `coder_v1`; see the E3 coder section (ADR-0023) |
 
 ## E2 worker pools (2026-12-21, ADR-0021)
 

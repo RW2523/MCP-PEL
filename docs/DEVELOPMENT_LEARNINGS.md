@@ -234,3 +234,11 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - Starlette runs plain (non-async) endpoints in a thread pool; an `async def` handler that calls
   the database blocks the whole loop, and the viewer shares the gateway's loop.
 - Counting test functions understates parametrized suites; count with `pytest --collect-only`.
+- Capability descriptions are capped at 300 characters and fail only when the definition is
+  built; the coder's write-permit guard test caught one before a gateway start would have.
+- Git plumbing (`ls-tree`, `cat-file`, `read-tree`, `apply --cached`, `write-tree`, `commit-tree`,
+  `update-ref <ref> <new> ""`) reads and commits without hooks, filters, fs-monitors or touching
+  the working tree; `update-ref` with an empty old value refuses to move an existing branch.
+- `str.splitlines()` also splits at form feeds and other separators; diffs must split at `\n` only
+  or they will not apply.
+- A helper named `test_*` imported into a test module is collected by pytest as a test.

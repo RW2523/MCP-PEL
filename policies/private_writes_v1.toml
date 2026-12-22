@@ -1,16 +1,16 @@
 id = "private_writes_v1"
-version = 1
+version = 2
 effect = "permit"
 description = """People may create, change and delete their own private state on the Spark: submit \
-jobs, store and delete artifacts, index and delete documents, run workflows and agents. Checked \
-apart from execution on every call and every job attempt (stabilization R05)."""
+jobs, store and delete artifacts, index and delete documents, run workflows and agents, apply \
+approved code changes. Checked apart from execution on every call and job attempt (R05)."""
 checks = ["authorize_effect"]
-roles = ["financial_analyst", "employee", "hr_admin"]
+roles = ["financial_analyst", "employee", "hr_admin", "developer"]
 capabilities = [
   "submit_mock_task", "cancel_job",
   "generate_text", "ask", "analyze_image", "generate_image",
   "store_artifact", "delete_artifact",
   "index_document", "search_documents", "answer_from_documents", "delete_document",
-  "run_workflow", "run_agent",
+  "run_workflow", "run_agent", "apply_code_change",
 ]
 recipient_profiles = ["external_safe"]

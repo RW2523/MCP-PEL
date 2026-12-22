@@ -18,10 +18,23 @@ from typing import Any
 
 COMPUTE = "compute"
 """The sandboxed computation tool: agent-written Python over earlier results, in OpenShell."""
-AGENT_TOOLS = frozenset(
+RUN_TESTS = "run_tests"
+WORKSPACE_TOOLS = frozenset(
+    {"list_files", "read_file", "search_code", "write_file", "replace_in_file", "delete_file",
+     RUN_TESTS}
+)  # fmt: skip
+"""The coder's tools (E3, ADR-0023). They act on the job's private copy of one registered
+repository, never on the repository itself; only ``run_tests`` executes anything, in the sandbox."""
+DATA_TOOLS = frozenset(
     {"compute_privately", "compare_privately", "list_capabilities", "search_documents", COMPUTE}
 )
-"""Every tool a profile may list. Write, delete, agent, workflow and planner tools never appear."""
+AGENT_TOOLS = DATA_TOOLS | WORKSPACE_TOOLS
+"""Every tool a profile may list. Write, delete, agent, workflow and planner tools never appear.
+A profile lists data tools or workspace tools, never both: private data never meets code that
+could carry it into a diff."""
+MAX_TURNS = 12
+MAX_CODING_TURNS = 24
+"""A coder reads and edits several files and runs tests between edits, so it gets more turns."""
 _KEY = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 _FIELDS = frozenset(
     {"key", "description", "tools", "max_turns", "max_seconds", "compute_timeout_seconds",
@@ -45,6 +58,11 @@ class AgentProfile:
     digest: str
     compute_memory_mib: int = 256
     """Memory for each sandboxed computation (E3, ADR-0022); enforced by either backend."""
+
+    @property
+    def coding(self) -> bool:
+        """A coder profile: it works on a copy of one registered repository (ADR-0023)."""
+        return any(tool in WORKSPACE_TOOLS for tool in self.tools)
 
 
 def _int(raw: Mapping[str, Any], name: str, low: int, high: int) -> int:
@@ -73,15 +91,18 @@ def parse_profile(
     for tool in tools:
         if tool not in AGENT_TOOLS:
             raise ProfileError(f"tool not allowed for agents: {tool!r}")
-        if tool != COMPUTE and tool not in available:
+        if tool not in WORKSPACE_TOOLS and tool != COMPUTE and tool not in available:
             raise ProfileError(f"tool not registered: {tool!r}")
+    coding = any(tool in WORKSPACE_TOOLS for tool in tools)
+    if coding and any(tool in DATA_TOOLS for tool in tools):
+        raise ProfileError("a profile lists data tools or workspace tools, not both")
     return AgentProfile(
         key=key,
         description=description,
         tools=tuple(tools),
-        max_turns=_int(raw, "max_turns", 1, 12),
-        max_seconds=_int(raw, "max_seconds", 10, 900),
-        compute_timeout_seconds=_int(raw, "compute_timeout_seconds", 1, 60),
+        max_turns=_int(raw, "max_turns", 1, MAX_CODING_TURNS if coding else MAX_TURNS),
+        max_seconds=_int(raw, "max_seconds", 10, 1800 if coding else 900),
+        compute_timeout_seconds=_int(raw, "compute_timeout_seconds", 1, 120 if coding else 60),
         max_denials=_int(raw, "max_denials", 0, 4),
         digest=digest,
         compute_memory_mib=(

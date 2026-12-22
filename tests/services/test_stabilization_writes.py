@@ -26,6 +26,7 @@ from pel_core.cli import revoke_grant
 from pel_core.gateway.app import build_real_gateway
 from pel_core.jobs import PostgresJobStore
 from pel_core.policy import PolicySet, load_policy_set
+from pel_core.registry.agents import apply_code_change_capability
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
@@ -36,7 +37,7 @@ from pel_core.registry.jobs import (
     PLANNER_CAPABILITIES,
     VISION_CAPABILITIES,
 )
-from pel_core.schemas import SideEffectClass
+from pel_core.schemas import CapabilityDefinition, SideEffectClass
 from pel_core.settings import Settings
 from tests.conftest import POLICY_DIR
 from tests.services.conftest import LiveReal, Tokens, serve
@@ -132,11 +133,12 @@ def test_every_write_capability_is_covered_by_the_write_permit() -> None:
     for document in documents.values():
         if document.effect == "permit" and "allow_execution" in {c.value for c in document.checks}:
             executable |= set(document.capabilities)
-    definitions = (
+    definitions: tuple[CapabilityDefinition, ...] = (
         *BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES, *ARTIFACT_CAPABILITIES,
         *DOCUMENT_CAPABILITIES, *JOB_CAPABILITIES, *INFERENCE_CAPABILITIES,
         *VISION_CAPABILITIES, *PLANNER_CAPABILITIES, *IMAGE_GENERATION_CAPABILITIES,
     )  # fmt: skip
+    definitions = (*definitions, apply_code_change_capability())  # with the coder (ADR-0023)
     writes = {d.name for d in definitions if d.side_effect is not SideEffectClass.NONE}
     writes |= {"run_workflow", "run_agent"}  # built from templates and profiles at start-up
     assert writes & executable <= writable, sorted((writes & executable) - writable)

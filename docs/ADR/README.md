@@ -28,4 +28,5 @@ the implementer.
 | [0019](0019-write-authority.md) | Write authority checked on its own | Accepted (stabilization R05) |
 | [0020](0020-resource-manager-and-observability.md) | Unified resource manager and observability | Accepted (E1) |
 | [0021](0021-worker-pools.md) | Worker pools on the existing job system | Accepted (E2) |
-| [0022](0022-sandbox-backends.md) | Sandbox backends for agent computation | Accepted (E3; coder profile open) |
+| [0022](0022-sandbox-backends.md) | Sandbox backends for agent computation | Accepted (E3) |
+| [0023](0023-coder-agent.md) | The coder agent profile | Accepted (E3) |

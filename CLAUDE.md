@@ -153,6 +153,12 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   (`PEL_AGENT_SANDBOX`); both must pass `tests/sandbox_boundary.py`. Never add a network
   allowlist before the E5b egress ADR. The coder profile and switching the default are the
   owner's decisions.
+- E3 coder (ADR-0023, owner approved 2026-12-22): `coder_v1` works on MCP-PEL's own copy of an
+  owner-registered repository (`~/.config/mcp-pel/coding_repositories.toml`, role `developer` via
+  `pelctl add-role`); only tests execute, in the agent sandbox; a change applies only after an
+  approval bound to its exact diff, as a new local branch `pel-coder/<change>` (Git plumbing, no
+  hooks, never a remote command, working tree untouched). No pushes, installs, host shell or
+  credentials, ever. Workspace tools never mix with data tools in a profile.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry

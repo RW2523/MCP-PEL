@@ -38,17 +38,26 @@ from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.adapters.state_store import PostgresAppStateStore
 from pel_core.adapters.vllm import VllmAdapter
 from pel_core.agents.openshell import OpenShellConfig, OpenShellSandbox
-from pel_core.agents.profiles import COMPUTE, AgentProfile, ProfileError, load_profiles
-from pel_core.agents.runner import RUN_AGENT, AgentRunner
+from pel_core.agents.profiles import (
+    COMPUTE,
+    RUN_TESTS,
+    AgentProfile,
+    ProfileError,
+    load_profiles,
+)
+from pel_core.agents.runner import RUN_AGENT, AgentRunner, Coding
 from pel_core.agents.runner import Sandbox as AgentSandbox
 from pel_core.approvals import ApprovalStore
 from pel_core.artifacts import ArtifactStore
 from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.clock import Clock, utc_now
+from pel_core.coding.apply import APPLY_CODE_CHANGE, ApplyCodeChange
+from pel_core.coding.changes import ChangeStore
+from pel_core.coding.repositories import CodeRepository, RepositoryError, load_repositories
 from pel_core.db.engine import make_engine
 from pel_core.documents import DocumentRegistry
-from pel_core.gateway.agent_tools import AgentTools
+from pel_core.gateway.agent_tools import AgentTools, CodeAccess
 from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
@@ -82,7 +91,7 @@ from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
-from pel_core.registry.agents import agent_capabilities
+from pel_core.registry.agents import agent_capabilities, apply_code_change_capability
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import (
@@ -271,6 +280,8 @@ class RealGateway:
     workflows: Mapping[str, WorkflowTemplate] = field(default_factory=dict)
     agents: Mapping[str, AgentProfile] = field(default_factory=dict)
     sandbox: AgentSandbox | None = None
+    repositories: Mapping[str, CodeRepository] = field(default_factory=dict)
+    """Repositories the coder profile may copy (E3, ADR-0023)."""
     viewer: Viewer | None = None
     """The managed viewer (P8), mounted at /viewer when ``PEL_ENABLE_VIEWER`` is on."""
     housekeeping_seconds: float = 30.0
@@ -323,9 +334,28 @@ class RealGateway:
                 memory_mib=JOB_MEMORY_MIB,
                 approvals=ApprovalStore(self.app_engine, self.clock),
             )
+        coding = None
+        if self.repositories and self.artifacts is not None:
+            changes = ChangeStore(self.app_engine, self.clock)
+            coding = Coding(
+                repositories=self.repositories, policy=self.policy_engine, changes=changes,
+                artifacts=self.artifacts,
+            )  # fmt: skip
+            handlers[APPLY_CODE_CHANGE] = ApplyCodeChange(
+                owners=self.owners, policy=self.policy_engine, repositories=self.repositories,
+                changes=changes, artifacts=self.artifacts,
+                approvals=ApprovalStore(self.app_engine, self.clock), clock=self.clock,
+                record=lambda ctx, capability, outcome: self.service.record_step(
+                    ctx, capability, outcome
+                ),
+            )  # fmt: skip
         if self.agents:
-            # An agent can never reach a composite job (another agent, a workflow, the planner).
-            leaf = {k: v for k, v in handlers.items() if k not in {RUN_WORKFLOW, RUN_AGENT, ASK}}
+            # An agent can never reach a composite job (another agent, a workflow, the planner),
+            # nor apply a change: that needs a person's approval (ADR-0023).
+            leaf = {
+                k: v for k, v in handlers.items()
+                if k not in {RUN_WORKFLOW, RUN_AGENT, ASK, APPLY_CODE_CHANGE}
+            }  # fmt: skip
             handlers[RUN_AGENT] = AgentRunner(
                 profiles=self.agents,
                 steps=StepRunner(
@@ -340,6 +370,7 @@ class RealGateway:
                 schemas={c.name: c.input_schema for c in self.service.all_capabilities()},
                 sandbox=self.sandbox,
                 lifecycle=self.lifecycle,
+                coding=coding,
             )
 
         def worker(name: str, pool: str | None = None, min_free_mib: int = 0) -> Worker:
@@ -587,13 +618,19 @@ def build_real_gateway(
         capabilities = (*capabilities, *workflow_capabilities(templates))
         workflow_tools = WorkflowTools(job_tools, templates, ApprovalStore(app_engine, clock))
     profiles: dict[str, AgentProfile] = {}
+    repositories: dict[str, CodeRepository] = {}
     agent_tools = None
     if settings.enable_agents and lifecycle is not None and lifecycle.has(PLANNER_APP):
         try:
             profiles = load_profiles(
                 settings.agent_dir, frozenset(c.name for c in capabilities), skip_unavailable=True
             )
-            if any(COMPUTE in profile.tools for profile in profiles.values()):
+            if any(p.coding for p in profiles.values()):
+                repositories = load_repositories(settings.code_repositories)
+                if not repositories:
+                    # A coder with nothing to work on is not offered (ADR-0023).
+                    profiles = {k: p for k, p in profiles.items() if not p.coding}
+            if any(COMPUTE in p.tools or RUN_TESTS in p.tools for p in profiles.values()):
                 if sandbox is None:
                     sandbox = (
                         ConfinedSandbox(Path.home() / ".local/share/mcp-pel/work/compute")
@@ -605,7 +642,7 @@ def build_real_gateway(
                 left = sandbox.reap()
                 if left:
                     _logger.warning("deleted %d agent sandboxes left behind", left)
-        except (ProfileError, StartupError) as error:
+        except (ProfileError, StartupError, RepositoryError) as error:
             if app_state is not None:
                 app_state.release_control()
             app_engine.dispose()
@@ -613,7 +650,14 @@ def build_real_gateway(
             raise StartupError(f"cannot enable agents: {error}") from None
         if profiles:
             capabilities = (*capabilities, *agent_capabilities(profiles))
-            agent_tools = AgentTools(job_tools, profiles)
+            code = None
+            if repositories:
+                capabilities = (*capabilities, apply_code_change_capability())
+                code = CodeAccess(
+                    repositories, engine, ChangeStore(app_engine, clock),
+                    ApprovalStore(app_engine, clock),
+                )  # fmt: skip
+            agent_tools = AgentTools(job_tools, profiles, code)
     # get_job_result declares every result shape enabled here (R20).
     extra_results: list[dict[str, Any]] = []
     if documents is not None:
@@ -683,6 +727,7 @@ def build_real_gateway(
         workflows=templates,
         agents=profiles,
         sandbox=sandbox if profiles else None,
+        repositories=repositories if profiles else {},
         viewer=viewer,
         documents=documents,
         vectors=vectors if documents is not None else None,

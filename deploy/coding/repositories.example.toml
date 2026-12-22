@@ -1,0 +1,24 @@
+# Repositories the MCP-PEL coder agent may work on (E3, ADR-0023).
+#
+# Copy to ~/.config/mcp-pel/coding_repositories.toml, chmod 600, and edit. The file holds machine
+# paths, so it stays out of Git. The gateway reads it at start-up: a malformed file stops it; no
+# file means the coder is not offered. People also need the developer role:
+#   uv run pelctl add-role <user-id> developer
+#
+# The coder copies only the committed text files of `branch`. It never sees uncommitted work,
+# secrets (.env, keys, certificates, credential files), links, submodules, binaries, or anything
+# matched by `exclude`. A change it proposes lands only after `pelctl approve`, as a new branch
+# pel-coder/<change id>; nothing is ever pushed.
+
+[[repository]]
+id = "example_service"                 # what callers name in run_agent
+path = "/home/owner/src/example-service"  # an absolute path to a working copy with a .git folder
+branch = "main"                        # the branch the coder copies
+tenant = "tenant-synth-a"
+users = ["user-analyst-a"]             # who may use it (they also need the developer role)
+label = "L2"                           # L0-L2: diffs and answers may leave; L3: ids and counts only
+exclude = ["data/**", "*.sqlite"]      # more paths to keep out, besides secrets
+test_dir = "tests"                     # unittest discovery folder
+max_files = 500
+max_bytes = 2097152                    # 2 MiB of text in the copy
+description = "An example service."

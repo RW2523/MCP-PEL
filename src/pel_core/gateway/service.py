@@ -121,7 +121,7 @@ class GatewayService:
             for name in ("run_workflow", "list_workflows"):
                 self._handlers[name] = _job_handler(getattr(workflow_tools, name))
         if agent_tools is not None:
-            for name in ("run_agent", "list_agents"):
+            for name in ("run_agent", "list_agents", "apply_code_change"):
                 self._handlers[name] = _job_handler(getattr(agent_tools, name))
         if document_tools is not None:
             for name in (

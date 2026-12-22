@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +84,7 @@ class FakeSandbox:
         timeout_seconds: int,
         should_cancel: Callable[[], bool] = lambda: False,
         memory_mib: int | None = None,
+        files: Mapping[str, bytes] | None = None,
     ) -> ComputeResult:
         self.runs.append((code, inputs))
         self.memory = memory_mib
@@ -120,7 +121,12 @@ def live_agents(
         manifest=manifest.model_copy(update={"resources": small}),
     )
     settings = real_settings.model_copy(
-        update={"enable_agents": True, "agent_dir": ROOT / "agents"}
+        update={
+            "enable_agents": True,
+            "agent_dir": ROOT / "agents",
+            # No repository registry: the coder is not offered (it has tests of its own).
+            "code_repositories": tmp_path / "no-repositories.toml",
+        }
     )
     gateway = build_real_gateway(settings, adapters={"vllm-qwen4": adapter}, sandbox=sandbox)
     yield from serve(gateway, real_settings)

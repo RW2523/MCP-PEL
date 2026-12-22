@@ -1,0 +1,12 @@
+# A reviewed agent profile (E3, ADR-0023). Immutable: a change is a new version (coder_v2).
+# The coder works on MCP-PEL's private copy of one registered repository. It reads, searches and
+# edits that copy and runs its tests in the agent sandbox (no network, no installs, memory and time
+# caps). It cannot apply, commit or push: its change is a diff a person must approve.
+key = "coder_v1"
+description = "Reads, reviews and changes a private copy of a registered repository, writes and runs unittest tests in the sandbox, and proposes a reviewable diff."
+tools = ["list_files", "read_file", "search_code", "write_file", "replace_in_file", "delete_file", "run_tests"]
+max_turns = 20
+max_seconds = 900
+compute_timeout_seconds = 60
+compute_memory_mib = 512
+max_denials = 4

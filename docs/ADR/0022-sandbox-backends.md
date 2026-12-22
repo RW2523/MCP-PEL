@@ -1,7 +1,7 @@
 # ADR-0022: Sandbox backends for agent computation (E3)
 
-Status: Accepted for the backend interface and the boundary suite (2026-12-21). The "coder"
-profile (`start_coding_session`) awaits the owner's decision; see Open question.
+Status: Accepted (2026-12-21). The coder profile, this ADR's open question, was approved by the
+owner on 2026-12-22 and is specified in ADR-0023.
 
 ## Context
 
@@ -77,7 +77,7 @@ no container. The extended requirements (section 7) ask for:
   rlimits alone; a kernel flaw in those would reach that user's files. **The default stays
   OpenShell.** Switching is the owner's decision, made by setting `PEL_AGENT_SANDBOX=confined`.
 
-## Open question for the owner
+## Open question for the owner (resolved 2026-12-22: ADR-0023)
 
 A "coder" profile (`start_coding_session`) would let an agent write and run code across several
 steps in a workspace that persists for the session. Today's `compute` runs one short function

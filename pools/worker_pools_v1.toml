@@ -47,5 +47,7 @@ index_document = { pool = "embeddings", priority = 3 }
 analyze_image = { pool = "vision", priority = 5 }
 generate_image = { pool = "vision", priority = 4 }
 run_agent = { pool = "agent", priority = 4 }
+# E3 coder (ADR-0023): an approved change becomes a local branch; Git plumbing only, CPU.
+apply_code_change = { pool = "cpu", priority = 6 }
 run_workflow = { pool = "analytics", priority = 5 }
 mock_long_task = { pool = "cpu", priority = 5 }

@@ -260,12 +260,12 @@ Enabled by: `PEL_ENABLE_AGENTS`, the planner, and profiles in `agents/`.
 
 ### `run_agent` (0.1.0)
 
-Give a goal to a reviewed agent. A local model works in bounded turns; every tool call is authorized for you as a direct call would be, and its calculations run in an isolated sandbox with no network. See list_agents for profiles.
+Give a goal to a reviewed agent (see list_agents). A local model works in bounded turns; every tool call is authorized as a direct call would be, and code runs in a sandbox with no network. A coder also takes a registered repository and proposes a diff, applied only through apply_code_change.
 
 - Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
 - Release formats: summary.
-- Permitted by: private_agents_v1 (allow_execution); private_writes_v1 (authorize_effect).
-- Input: `profile` (one of analyst_v1, researcher_v1); `goal` (string); `wait_seconds`? (integer); `idempotency_key`? (string).
+- Permitted by: private_agents_v1 (allow_execution); private_code_v1 (allow_execution, authorize_read); private_writes_v1 (authorize_effect).
+- Input: `profile` (one of analyst_v1, coder_v1, researcher_v1); `goal` (string); `repository`? (string); `wait_seconds`? (integer); `idempotency_key`? (string).
 - Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
 
 ### `list_agents` (0.1.0)
@@ -274,6 +274,6 @@ List the reviewed agent profiles you can run, with their tools and limits.
 
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True.
 - Release formats: summary.
-- Permitted by: private_agents_v1 (allow_execution).
+- Permitted by: private_agents_v1 (allow_execution); private_code_v1 (allow_execution, authorize_read).
 - Input: none.
 - Output: `agents` (array).

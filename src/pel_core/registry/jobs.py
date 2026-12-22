@@ -284,6 +284,37 @@ ASK = CapabilityDefinition(
 """Registered only when the planner app is configured (P4.5)."""
 
 _AGENT_LABELS = ["L0", "L1", "L2", "L3", "L4"]
+CHANGE_ID_SCHEMA: dict[str, Any] = {"type": "string", "pattern": "^chg-[0-9a-f]{32}$"}
+_COMMIT = {"type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"}
+_SHA256 = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+CODE_CHANGE: dict[str, Any] = _closed(
+    {
+        "change_id": CHANGE_ID_SCHEMA,
+        "base_commit": _COMMIT,
+        "diff_sha256": _SHA256,
+        "artifact_id": {"type": "string", "pattern": "^art-[0-9a-f]{32}$"},
+        "files": {"type": "integer", "minimum": 1},
+        "added": {"type": "integer", "minimum": 0},
+        "removed": {"type": "integer", "minimum": 0},
+        "paths": {"type": "array", "maxItems": 100, "items": {"type": "string", "maxLength": 200}},
+        "diff": {"type": ["string", "null"], "maxLength": 16000},
+    },
+    ["change_id", "base_commit", "diff_sha256", "artifact_id", "files", "added", "removed"],
+)
+"""A coder's proposed change (E3, ADR-0023). ``paths`` and ``diff`` only when releasable."""
+APPLY_RESULT: dict[str, Any] = _closed(
+    {
+        "change_id": CHANGE_ID_SCHEMA,
+        "repository": {"type": "string", "pattern": "^[a-z][a-z0-9_]{2,40}$"},
+        "base_commit": _COMMIT,
+        "branch": {"type": "string", "pattern": "^pel-coder/chg-[0-9a-f]{32}$"},
+        "commit": _COMMIT,
+        "files": {"type": "integer", "minimum": 1},
+        "added": {"type": "integer", "minimum": 0},
+        "removed": {"type": "integer", "minimum": 0},
+    },
+    ["change_id", "repository", "base_commit", "branch", "commit", "files", "added", "removed"],
+)
 AGENT_STOPPED = ["finished", "turn_limit", "time_limit", "denial_limit", "not_releasable"]
 """How an agent job ended (P7)."""
 
@@ -294,10 +325,24 @@ AGENT_RESULT: dict[str, Any] = _closed(
         "answer": {"type": ["string", "null"], "maxLength": 800},
         "stopped": {"type": "string", "enum": AGENT_STOPPED},
         "label": {"type": "string", "enum": _AGENT_LABELS},
-        "turns": {"type": "integer", "minimum": 0, "maximum": 12},
+        "turns": {"type": "integer", "minimum": 0, "maximum": 24},
+        "repository": {"type": "string", "pattern": "^[a-z][a-z0-9_]{2,40}$"},
+        "copy": _closed(
+            {
+                "files": {"type": "integer", "minimum": 0},
+                "left_out": {"type": "integer", "minimum": 0},
+                "truncated": {"type": "boolean"},
+            },
+            ["files", "left_out", "truncated"],
+        ),
+        "change_status": {
+            "type": "string",
+            "enum": ["proposed", "unchanged", "too_large", "not_stored"],
+        },
+        "change": {"oneOf": [{"type": "null"}, CODE_CHANGE]},
         "steps": {
             "type": "array",
-            "maxItems": 12,
+            "maxItems": 24,
             "items": _closed(
                 {
                     "id": {"type": "string", "pattern": "^c[0-9]{1,2}$"},
@@ -344,6 +389,7 @@ def job_result_capability(*extra_results: dict[str, Any]) -> CapabilityDefinitio
                         IMAGE_RESULT,
                         GENERATED_IMAGE_RESULT,
                         AGENT_RESULT,
+                        APPLY_RESULT,
                         *extra_results,
                     ]
                 },

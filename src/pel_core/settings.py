@@ -141,6 +141,11 @@ class Settings(BaseSettings):
     """Backend for agents' sandboxed computation (E3, ADR-0022). If it is not healthy, a gateway
     with agents enabled refuses to start; it never falls back to another backend."""
 
+    code_repositories: Path = Path.home() / ".config" / "mcp-pel" / "coding_repositories.toml"
+    """Repositories the coder agent may copy (E3, ADR-0023): an owner-only file kept outside Git,
+    because it holds machine paths. Missing: no repository. Malformed: the gateway refuses to
+    start."""
+
     pool_file: Path = Path(__file__).resolve().parents[2] / "pools" / "worker_pools_v1.toml"
     """Reviewed worker pools and job priorities (E2, ADR-0021). Any error refuses to start."""
 

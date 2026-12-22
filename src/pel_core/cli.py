@@ -315,6 +315,101 @@ def cmd_decide(settings: Settings, args: argparse.Namespace) -> int:
     return 0 if done else 1
 
 
+ASSIGNABLE_ROLES = ("developer",)
+"""Roles the owner adds or removes with ``pelctl`` (E3, ADR-0023). The others are seeded; the
+operator role never joins a data role."""
+
+
+def set_role(engine: Engine, user_id: str, role: str, *, add: bool) -> bool:
+    """Add or remove an assignable role for an active person. True if anything changed."""
+    if role not in ASSIGNABLE_ROLES:
+        raise ValueError(f"only these roles are managed here: {', '.join(ASSIGNABLE_ROLES)}")
+    with engine.begin() as db:
+        person = db.execute(
+            text("SELECT kind, active FROM pel.users WHERE id = :u"), {"u": user_id}
+        ).first()
+        if person is None or not person.active or person.kind != "human":
+            raise ValueError("no active person with that id")
+        held = set(
+            db.execute(
+                text("SELECT role FROM pel.user_roles WHERE user_id = :u"), {"u": user_id}
+            ).scalars()
+        )
+        if add and "pel_operator" in held:
+            raise ValueError("an operator holds console authority only, never a data role")
+        statement = (
+            "INSERT INTO pel.user_roles (user_id, role) VALUES (:u, :r) ON CONFLICT DO NOTHING"
+            if add
+            else "DELETE FROM pel.user_roles WHERE user_id = :u AND role = :r"
+        )
+        return bool(db.execute(text(statement), {"u": user_id, "r": role}).rowcount)
+
+
+def cmd_role(settings: Settings, args: argparse.Namespace) -> int:
+    engine = _migrator(settings)
+    try:
+        changed = set_role(engine, args.user_id, args.role, add=args.add)
+    except ValueError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
+    finally:
+        engine.dispose()
+    verb = "added" if args.add else "removed"
+    print(f"{verb} {args.role} for {args.user_id}" if changed else "nothing to change")
+    return 0
+
+
+def change_for_review(engine: Engine, artifact_dir: Path, change_id: str) -> tuple[Any, bytes]:
+    """A proposed change and its exact diff, checked against the recorded SHA-256 (ADR-0023)."""
+    import hashlib
+
+    with engine.connect() as db:
+        row = db.execute(
+            text(
+                "SELECT c.id, c.tenant_id, c.user_id, c.repository, c.base_commit, c.diff_sha256, "
+                "c.files, c.added, c.removed, c.label, c.status, c.branch, c.commit_sha, "
+                "c.expires_at, a.storage_name FROM pel.code_changes c "
+                "JOIN pel.artifacts a ON a.id = c.artifact_id WHERE c.id = :id"
+            ),
+            {"id": change_id},
+        ).first()
+    if row is None:
+        raise ValueError("no change with that id")
+    if not re.fullmatch(r"[0-9a-f]{48}", row.storage_name):
+        raise ValueError("unexpected artifact name")
+    try:
+        data = (artifact_dir / row.storage_name).read_bytes()
+    except FileNotFoundError:
+        raise ValueError("the diff is no longer stored (expired or deleted)") from None
+    if hashlib.sha256(data).hexdigest() != row.diff_sha256:
+        raise ValueError("the stored diff does not match its recorded digest")
+    return row, data
+
+
+def cmd_show_change(settings: Settings, args: argparse.Namespace) -> int:
+    if not re.fullmatch(r"chg-[0-9a-f]{32}", args.change_id):
+        print("refusing: malformed change id", file=sys.stderr)
+        return 2
+    engine = _migrator(settings)
+    try:
+        row, diff = change_for_review(engine, settings.artifact_dir, args.change_id)
+    except ValueError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 1
+    finally:
+        engine.dispose()
+    print(f"change      {row.id} ({row.status}, label {row.label})")
+    print(f"requested   {row.tenant_id}/{row.user_id}")
+    print(f"repository  {row.repository} at {row.base_commit}")
+    print(f"diff        {row.files} files, +{row.added} -{row.removed}, sha256 {row.diff_sha256}")
+    if row.commit_sha:
+        print(f"applied     {row.branch} = {row.commit_sha}")
+    print(f"expires     {row.expires_at:%Y-%m-%d %H:%M}Z")
+    print("-" * 72)
+    sys.stdout.write(diff.decode(errors="replace"))
+    return 0
+
+
 def cmd_verify_audit(settings: Settings, _: argparse.Namespace) -> int:
     engine = make_engine(settings, "app", pool_size=1)
     check = verify_chain(read_chain(engine))
@@ -350,8 +445,18 @@ def main(argv: list[str] | None = None) -> int:
         decide.add_argument("approval_id")
         decide.add_argument("--by", required=True, help="the deciding operator's name")
         decide.set_defaults(decision=decision)
+    for verb, add in (("add-role", True), ("remove-role", False)):
+        role = commands.add_parser(verb, help=f"{verb.split('-')[0]} a person's developer role")
+        role.add_argument("user_id")
+        role.add_argument("role", choices=ASSIGNABLE_ROLES)
+        role.set_defaults(add=add)
+    show = commands.add_parser("show-change", help="show a coder change and its exact diff")
+    show.add_argument("change_id")
     args = parser.parse_args(argv)
     handlers = {
+        "add-role": cmd_role,
+        "remove-role": cmd_role,
+        "show-change": cmd_show_change,
         "generate-receipt-key": cmd_generate_receipt_key,
         "load-synthetic": cmd_load_synthetic,
         "seed-dev-registry": cmd_seed_dev_registry,

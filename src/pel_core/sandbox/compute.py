@@ -33,7 +33,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -45,11 +45,14 @@ from pel_core.agents.openshell import (
     ComputeResult,
     SandboxCanceled,
     SandboxError,
+    checked_files,
 )
 from pel_core.sandbox.confine import ConfinementError, confine
 from pel_core.sandbox.scope import ENV, SYSTEMD_RUN, session_environment, user_scopes_available
 
 PREFIX = "compute-"
+WORK = "work"
+"""Inside a computation's scratch directory: the workspace files, when given."""
 EXIT_NO_RESULT = 4
 EXIT_MEMORY = 137
 """A MemoryError at the address-space limit ends like a kill at a cgroup memory cap."""
@@ -91,7 +94,10 @@ class ConfinedSandbox:
         timeout_seconds: int,
         should_cancel: Callable[[], bool] = lambda: False,
         memory_mib: int | None = None,
+        files: Mapping[str, bytes] | None = None,
     ) -> ComputeResult:
+        """As ``OpenShellSandbox.run``: with ``files``, the code runs inside a folder holding them,
+        and what it writes there is removed with the scratch directory."""
         memory = self.memory_mib if memory_mib is None else memory_mib
         if not 64 <= memory <= 4096:
             raise SandboxError("bad_limits")
@@ -99,6 +105,7 @@ class ConfinedSandbox:
         input_bytes = json.dumps(inputs, allow_nan=False).encode()
         if len(code_bytes) > MAX_CODE_BYTES or len(input_bytes) > MAX_INPUT_BYTES:
             raise SandboxError("too_large")
+        workspace = checked_files(files) if files is not None else None
         if should_cancel():
             raise SandboxCanceled
         workdir = Path(tempfile.mkdtemp(prefix=PREFIX, dir=self.work_root))
@@ -108,6 +115,14 @@ class ConfinedSandbox:
                 path = workdir / name
                 path.write_bytes(data)
                 path.chmod(0o600)
+            if workspace is not None:
+                work = workdir / WORK
+                work.mkdir(mode=0o700)
+                for relative, data in workspace:  # plain relative paths (checked_files)
+                    target = work / relative
+                    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    with open(target, "xb", opener=_private) as handle:
+                        handle.write(data)
             command = [
                 sys.executable, "-I", "-m", "pel_core.sandbox.compute",
                 "--workdir", str(workdir), "--memory-mib", str(memory),
@@ -193,6 +208,10 @@ class ConfinedSandbox:
         return ComputeResult(False, None, f"exit_{min(max(code, 1), 255)}", seconds)
 
 
+def _private(path: str, flags: int) -> int:
+    return os.open(path, flags | os.O_NOFOLLOW, 0o600)
+
+
 # --- the confined side -------------------------------------------------------------------------
 
 
@@ -224,6 +243,8 @@ def main(argv: list[str] | None = None) -> int:
         inputs = json.loads((workdir / "input.json").read_text())
     except (OSError, ValueError):
         return _emit({"error": "bad_input"}, 2)
+    if (workdir / WORK).is_dir():
+        os.chdir(workdir / WORK)  # a workspace: the code runs inside it
     read, write = os.pipe()
     pid = os.fork()
     if pid == 0:  # the agent's code: its own prints go nowhere; only the result travels back
