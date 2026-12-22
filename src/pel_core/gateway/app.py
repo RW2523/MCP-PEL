@@ -62,6 +62,7 @@ from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
+from pel_core.gateway.schedule_tools import ScheduleTools
 from pel_core.gateway.service import GatewayService
 from pel_core.gateway.vision_tools import VisionTools
 from pel_core.gateway.workflow_tools import WorkflowTools
@@ -90,6 +91,7 @@ from pel_core.jobs.vision import ANALYZE_IMAGE, AnalyzeImage
 from pel_core.jobs.worker import JOB_MEMORY_MIB
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
+from pel_core.presentations import PresentationTools
 from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.agents import agent_capabilities, apply_code_change_capability
@@ -110,12 +112,15 @@ from pel_core.registry.jobs import (
     job_result_capability,
 )
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES, VISION_SESSION_RESULT
+from pel_core.registry.presentations import EXTRACT_PRESENTATION
+from pel_core.registry.schedules import schedule_capabilities
 from pel_core.registry.workflows import workflow_capabilities, workflow_result_schema
 from pel_core.resources import DEFAULT_HEADROOM_MIB, ResourceLedger, meminfo_mib
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
 from pel_core.sandbox.compute import ConfinedSandbox
 from pel_core.sandbox.runner import SandboxRunner
+from pel_core.schedules import SCHEDULABLE, Scheduler, ScheduleStore
 from pel_core.schemas import CapabilityDefinition
 from pel_core.schemas._base import stable_json
 from pel_core.secrets import read_secret
@@ -287,6 +292,8 @@ class RealGateway:
     """Repositories the coder profile may copy (E3, ADR-0023)."""
     frames: LiveFrames | None = None
     """Live vision frame slots (E4, ADR-0024), shared by the viewer and the session jobs."""
+    schedules: bool = False
+    """Scheduled tasks are on (E5a, ADR-0025): housekeeping fires due runs."""
     viewer: Viewer | None = None
     """The managed viewer (P8), mounted at /viewer when ``PEL_ENABLE_VIEWER`` is on."""
     housekeeping_seconds: float = 30.0
@@ -432,6 +439,17 @@ class RealGateway:
             self.job_retention,
         )  # fmt: skip
 
+        scheduler = (
+            Scheduler(
+                self.app_engine, self.clock, self.owners, self.service,
+                idempotent=frozenset(
+                    c.name for c in self.service.all_capabilities()
+                    if "idempotency_key" in dict(c.input_schema.get("properties") or {})  # type: ignore[arg-type]
+                ),
+            )
+            if self.schedules else None
+        )  # fmt: skip
+
         def housekeeping_loop() -> None:
             # Separate from the job loop, so a long job never delays reservation renewal.
             while not self._worker_stop.is_set():
@@ -439,6 +457,11 @@ class RealGateway:
                     housekeeping()
                 except Exception as error:
                     _logger.warning("housekeeping error: %s", type(error).__name__)
+                if scheduler is not None:
+                    try:
+                        scheduler.run_due()  # E5a: due schedules, each as a direct call
+                    except Exception as error:
+                        _logger.warning("scheduler error: %s", type(error).__name__)
                 try:
                     commands.run_pending()  # operator requests (E1.3): every pass, not every 30 s
                 except Exception as error:
@@ -555,6 +578,11 @@ def build_real_gateway(
         quota_total_bytes=settings.artifact_quota_mib_total * 2**20,
     )  # fmt: skip
     frames: LiveFrames | None = None
+    extractor = ConfinedSandbox(Path.home() / ".local/share/mcp-pel/work/extract")
+    presentation_tools = None
+    if extractor.healthy():  # E5a (ADR-0025): .pptx parsed only inside the confined sandbox
+        capabilities = (*capabilities, EXTRACT_PRESENTATION)
+        presentation_tools = PresentationTools(artifact_store, extractor)
     if settings.enable_local_inference or adapters is not None:
         app_state = PostgresAppStateStore(app_engine, clock)
         apps: dict[str, ApplicationAdapter] = (
@@ -681,6 +709,11 @@ def build_real_gateway(
         job_result_capability(*extra_results) if c.name == "get_job_result" else c
         for c in capabilities
     )
+    schedulable = {c.name: c.input_schema for c in capabilities if c.name in SCHEDULABLE}
+    schedule_tools = None
+    if schedulable:  # E5a (ADR-0025): only when there is work a schedule could start
+        capabilities = (*capabilities, *schedule_capabilities(schedulable))
+        schedule_tools = ScheduleTools(ScheduleStore(app_engine, clock), engine, schedulable)
     service = GatewayService(
         registry=CapabilityRegistry(capabilities),
         policy=engine,
@@ -695,6 +728,8 @@ def build_real_gateway(
         workflow_tools=workflow_tools,
         agent_tools=agent_tools,
         vision_tools=VisionTools(job_tools, frames) if frames is not None else None,
+        schedule_tools=schedule_tools,
+        presentation_tools=presentation_tools,
         document_tools=(
             DocumentTools(job_tools, documents, vectors)
             if documents is not None and vectors is not None
@@ -745,6 +780,7 @@ def build_real_gateway(
         sandbox=sandbox if profiles else None,
         repositories=repositories if profiles else {},
         frames=frames,
+        schedules=bool(schedulable),
         viewer=viewer,
         documents=documents,
         vectors=vectors if documents is not None else None,

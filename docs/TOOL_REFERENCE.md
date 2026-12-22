@@ -101,8 +101,8 @@ Store a PNG image or UTF-8 text privately on the server and get an opaque handle
 - Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
 - Release formats: summary.
 - Permitted by: private_artifacts_v1 (allow_execution); private_writes_v1 (authorize_effect).
-- Input: `media_type` (one of image/png, text/plain); `content_base64` (string); `label`? (one of L1, L2, L3); `ttl_days`? (integer).
-- Output: `artifact_id` (string); `media_type` (one of image/png, text/plain, application/json); `size_bytes` (integer); `label` (one of L0, L1, L2, L3, L4); `expires_at` (string).
+- Input: `media_type` (one of image/png, text/plain, application/vnd.openxmlformats-officedocument.presentationml.presentation); `content_base64` (string); `label`? (one of L1, L2, L3); `ttl_days`? (integer).
+- Output: `artifact_id` (string); `media_type` (one of image/png, text/plain, application/json, application/vnd.openxmlformats-officedocument.presentationml.presentation); `size_bytes` (integer); `label` (one of L0, L1, L2, L3, L4); `expires_at` (string).
 
 ### `list_artifacts` (0.1.0)
 
@@ -230,6 +230,64 @@ Remove one of your documents from search (the text artifact is kept).
 - Input: `document_id` (string).
 - Output: `document_id` (string); `deleted` (one of True).
 
+## Live vision
+
+Enabled by: `PEL_ENABLE_LOCAL_INFERENCE`, `PEL_ENABLE_VIEWER` and `PEL_ENABLE_LIVE_VISION`.
+
+### `start_vision_session` (0.1.0)
+
+Start a live vision session: the person opens the managed viewer's camera page and their sampled frames are observed by the local vision model. Frames stay in memory on the Spark and are never stored. Optional focus question; up to 10 minutes.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
+- Release formats: summary.
+- Permitted by: live_vision_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `focus`? (string); `interval_seconds`? (number); `minutes`? (integer).
+- Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `viewer_path` (string).
+
+### `get_vision_observations` (0.1.0)
+
+Read the latest observations (at most 20) of your live vision session, after an optional sequence number. Observations end with the session.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True.
+- Release formats: summary.
+- Permitted by: live_vision_v1 (allow_execution).
+- Input: `session_id` (string); `since`? (integer).
+- Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `focus`? (string); `interval_seconds`? (number); `frames_received`? (integer); `frames_processed`? (integer); `frames_skipped`? (integer); `observations` (array).
+
+### `update_vision_session` (0.1.0)
+
+Change your live session's focus question or frame interval while it runs.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
+- Release formats: summary.
+- Permitted by: live_vision_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `session_id` (string); `focus`? (string); `interval_seconds`? (number).
+- Output: `session_id` (string); `focus` (string); `interval_seconds` (number).
+
+### `stop_vision_session` (0.1.0)
+
+Stop your live vision session; its frames and observations are dropped.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
+- Release formats: summary.
+- Permitted by: live_vision_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `session_id` (string).
+- Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …).
+
+## Coder changes
+
+Enabled by: agents on, a coder profile and a repository registry (ADR-0023).
+
+### `apply_code_change` (0.1.0)
+
+Apply a change the coder agent proposed as one commit on a new local branch pel-coder/<change_id>. The first call returns APPROVAL_REQUIRED; a person reviews the exact diff and approves it on the Spark; call again. Nothing is pushed and the working tree is never changed.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
+- Release formats: summary.
+- Permitted by: private_code_v1 (allow_execution, authorize_read); private_writes_v1 (authorize_effect).
+- Input: `change_id` (string); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+
 ## Workflows
 
 Enabled by: templates in `workflows/` that need only enabled tools.
@@ -277,3 +335,37 @@ List the reviewed agent profiles you can run, with their tools and limits.
 - Permitted by: private_agents_v1 (allow_execution); private_code_v1 (allow_execution, authorize_read).
 - Input: none.
 - Output: `agents` (array).
+
+## Schedules
+
+Enabled by: whenever a schedulable tool is offered (ADR-0025).
+
+### `schedule_task` (0.1.0)
+
+Run one of your jobs (run_workflow, run_agent, ask or generate_text, with fixed arguments) every N minutes (15 or more) or daily at a time in a time zone. Each run is checked as a direct call; the schedule ends with the grant it was made under.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
+- Release formats: summary.
+- Permitted by: private_writes_v1 (authorize_effect); scheduled_tasks_v1 (allow_execution).
+- Input: `capability` (one of run_workflow, run_agent, ask, generate_text); `arguments` (value); `every_minutes`? (integer); `daily_at`? (string); `timezone`? (string); `max_runs`? (integer).
+- Output: `schedule_id` (string); `capability` (one of run_workflow, run_agent, ask, generate_text); `every_minutes` (integer/null); `daily_at` (string/null); `timezone` (string); `max_runs` (integer); `runs` (integer); `status` (one of active, ended); `ended_reason` (string/null); `next_run_at` (string/null); `recent_runs`? (array).
+
+### `list_schedules` (0.1.0)
+
+List your schedules (at most 50) with their last runs and the jobs they started.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True.
+- Release formats: summary.
+- Permitted by: scheduled_tasks_v1 (allow_execution).
+- Input: none.
+- Output: `schedules` (array).
+
+### `cancel_schedule` (0.1.0)
+
+End one of your schedules now; its saved arguments are erased.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
+- Release formats: summary.
+- Permitted by: private_writes_v1 (authorize_effect); scheduled_tasks_v1 (allow_execution).
+- Input: `schedule_id` (string).
+- Output: `schedule_id` (string); `capability` (one of run_workflow, run_agent, ask, generate_text); `every_minutes` (integer/null); `daily_at` (string/null); `timezone` (string); `max_runs` (integer); `runs` (integer); `status` (one of active, ended); `ended_reason` (string/null); `next_run_at` (string/null); `recent_runs`? (array).

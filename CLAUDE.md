@@ -164,6 +164,10 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   observations released like `analyze_image`; owner re-checked every 5 s. `/viewer` is served
   on the tailnet (owner approved 2026-12-22) with its own sign-in (`HostSignIn`); the console
   never is.
+- E5a (ADR-0025): schedules are rows that run ordinary jobs through `GatewayService.call` under
+  the live grant they were made with (ending with it); `.pptx` decks are checked as zips on upload
+  and parsed only in the confined sandbox (`extract_presentation`); `review_presentation_v1` is a
+  plain template. NemoClaw, OpenClaw and Hermes were read, not installed.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry

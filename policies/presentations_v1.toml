@@ -1,0 +1,10 @@
+id = "presentations_v1"
+version = 1
+effect = "permit"
+description = """People may have their own stored presentations (L2 and below) read inside the \
+sandbox, slide text and notes returned, and up to three of the deck's pictures stored as their \
+private artifacts for analyze_image (ADR-0025)."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin", "developer"]
+capabilities = ["extract_presentation"]
+recipient_profiles = ["external_safe"]

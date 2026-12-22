@@ -30,11 +30,13 @@ from pel_core.gateway.agent_tools import AgentTools
 from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.job_tools import JobTools
+from pel_core.gateway.schedule_tools import ScheduleTools
 from pel_core.gateway.vision_tools import VisionTools
 from pel_core.gateway.workflow_tools import WorkflowTools
 from pel_core.guard import ReleaseGuard, parse_arguments
 from pel_core.ledger import Disclosure, ReleaseCommitter
 from pel_core.policy import PolicyEngine
+from pel_core.presentations import PresentationTools
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.builtin import COMPARE_PRIVATELY, COMPUTE_PRIVATELY, LIST_CAPABILITIES
 from pel_core.runtime.aggregate import AggregateRequest, CompareRequest, FinanceStore
@@ -104,6 +106,8 @@ class GatewayService:
         workflow_tools: WorkflowTools | None = None,
         agent_tools: AgentTools | None = None,
         vision_tools: VisionTools | None = None,
+        schedule_tools: ScheduleTools | None = None,
+        presentation_tools: PresentationTools | None = None,
     ) -> None:
         self._registry = registry
         self._output_checks: dict[str, Draft202012Validator] = {}
@@ -125,6 +129,13 @@ class GatewayService:
         if agent_tools is not None:
             for name in ("run_agent", "list_agents", "apply_code_change"):
                 self._handlers[name] = _job_handler(getattr(agent_tools, name))
+        if presentation_tools is not None:
+            self._handlers["extract_presentation"] = _job_handler(
+                presentation_tools.extract_presentation
+            )
+        if schedule_tools is not None:
+            for name in ("schedule_task", "list_schedules", "cancel_schedule"):
+                self._handlers[name] = _job_handler(getattr(schedule_tools, name))
         if vision_tools is not None:
             for name in (
                 "start_vision_session",

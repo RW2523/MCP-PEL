@@ -108,6 +108,16 @@ The three planner misses were the same intent-labelling cases as before (`v2_r3`
 Most of the time is the 0.25 s CPU sample interval and three `nvidia-smi` calls. The console reuses
 a snapshot for 15 s, so it measures at most once every 15 s however many pages are open.
 
+## E5a presentation review (2026-12-22, this Spark)
+
+`tests/services/test_e5a_presentations_device.py`: the real gateway and workflow engine, Qwen4 on
+MCP-PEL's Ollama, a three-slide synthetic deck with one picture.
+
+| Case | Result |
+|---|---|
+| `review_presentation_v1`, cold (model load included) | 116 s; extract, picture described, review written |
+| Extraction in the confined sandbox (unit tier, 2 slides) | under 0.1 s |
+
 ## E4 live vision (2026-12-22, this Spark)
 
 `tests/services/test_e4_live_vision_device.py`: the real gateway and viewer, MCP-PEL's Ollama with

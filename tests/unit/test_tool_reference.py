@@ -12,6 +12,9 @@ EVERY_TOOL = {
     "delete_artifact", "generate_text", "analyze_image", "ask", "index_document",
     "search_documents", "answer_from_documents", "list_documents", "delete_document",
     "generate_image", "run_workflow", "list_workflows", "run_agent", "list_agents",
+    "apply_code_change", "start_vision_session", "get_vision_observations",
+    "update_vision_session", "stop_vision_session", "schedule_task", "list_schedules",
+    "cancel_schedule",
 }  # fmt: skip
 
 

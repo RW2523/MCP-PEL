@@ -14,7 +14,7 @@ from pydantic import Field, JsonValue
 from pel_core.artifacts import ArtifactRecord, ArtifactRefused, ArtifactStore, QuotaExceeded
 from pel_core.errors import PelError
 from pel_core.guard import parse_arguments
-from pel_core.media import MediaRefused, check_text, sanitize_png
+from pel_core.media import PPTX, MediaRefused, check_pptx, check_text, sanitize_png
 from pel_core.registry.artifacts import MAX_UPLOAD_BASE64
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 
@@ -22,7 +22,11 @@ Payload = dict[str, JsonValue]
 
 
 class StoreRequest(Contract):
-    media_type: Literal["image/png", "text/plain"]
+    media_type: Literal[
+        "image/png",
+        "text/plain",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ]
     content_base64: Annotated[str, Field(min_length=4, max_length=MAX_UPLOAD_BASE64)]
     label: Literal["L1", "L2", "L3"] = "L2"
     ttl_days: Annotated[int, Field(ge=1, le=30)] = 7
@@ -63,6 +67,8 @@ class ArtifactTools:
         try:
             if request.media_type == "image/png":
                 data, _ = sanitize_png(data)
+            elif request.media_type == PPTX:
+                check_pptx(data)  # as a zip only; parsed only in the sandbox (ADR-0025)
             else:
                 data = check_text(data).encode("utf-8")
             record = self.store.put(

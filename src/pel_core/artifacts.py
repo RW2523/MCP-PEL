@@ -37,9 +37,15 @@ from pel_core.clock import Clock
 from pel_core.db.tables import artifacts
 from pel_core.schemas import TrustedContext
 
-MediaType = Literal["application/json", "text/plain", "image/png"]
+MediaType = Literal[
+    "application/json",
+    "text/plain",
+    "image/png",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+]
 Label = Literal["L0", "L1", "L2", "L3", "L4"]
 MAX_ARTIFACT_BYTES = 16 * 1024 * 1024
+MEDIA_TYPES = frozenset(MediaType.__args__)  # type: ignore[attr-defined]
 MAX_TTL = timedelta(days=30)
 TEMP_PREFIX = ".tmp-"
 ORPHAN_GRACE = timedelta(minutes=10)
@@ -110,7 +116,7 @@ class ArtifactStore:
     ) -> ArtifactRecord:
         if len(data) > MAX_ARTIFACT_BYTES:
             raise ArtifactRefused("artifact too large")
-        if media_type not in ("application/json", "text/plain", "image/png"):
+        if media_type not in MEDIA_TYPES:
             raise ArtifactRefused("media type not allowed")
         if not timedelta(0) < ttl <= MAX_TTL:
             raise ArtifactRefused("lifetime out of range")

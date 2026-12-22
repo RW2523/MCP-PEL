@@ -1,7 +1,16 @@
 # Status
 
-Last updated 2026-12-22 (E4 live vision). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-22 (E5a internal agent workflows). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## E5a internal agent workflows (2026-12-22, ADR-0025)
+
+| Part | Label | Evidence |
+|---|---|---|
+| Scheduled tasks (`schedule_task`, `list_schedules`, `cancel_schedule`) | service-tested | `tests/unit/test_e5a_schedules.py`; `tests/services/test_e5a_schedules.py` (5): ordinary jobs through the one authorization path, ends with its grant, arguments erased, owner-only, refusals end it |
+| `.pptx` artifacts and `extract_presentation` (confined sandbox) | mock-tested on the real sandbox | `tests/unit/test_e5a_presentations.py` (14): zip bombs, traversal, DTD and entity attacks refused |
+| `review_presentation_v1` workflow | device-verified | `tests/services/test_e5a_presentations.py` (3); `tests/services/test_e5a_presentations_device.py` 1/1 on this GB10 with Qwen4: 116 s incl. model load, injection flagged not obeyed |
+| NemoClaw, OpenClaw, Hermes Agent | not installed (reference only) | playbooks read 2026-12-22; ideas reused (Deck Reviewer format, cron model); ADR-0025 |
 
 ## E4 live vision sessions (2026-12-22, ADR-0024)
 

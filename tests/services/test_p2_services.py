@@ -320,6 +320,7 @@ def test_real_mode_end_to_end(
         "store_artifact",
         "list_artifacts",
         "delete_artifact",
+        "extract_presentation",  # E5a (ADR-0025): needs only the artifact store and the sandbox
     ]
 
     result = live_real.call(analyst, "compute_privately", args())

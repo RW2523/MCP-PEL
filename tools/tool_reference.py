@@ -20,7 +20,10 @@ sys.path.insert(0, str(ROOT / "src"))
 from pel_core.agents.profiles import load_profiles  # noqa: E402
 from pel_core.gateway.mcp_server import _to_tool  # noqa: E402
 from pel_core.policy import load_policy_set  # noqa: E402
-from pel_core.registry.agents import agent_capabilities  # noqa: E402
+from pel_core.registry.agents import (  # noqa: E402
+    agent_capabilities,
+    apply_code_change_capability,
+)
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES  # noqa: E402
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES  # noqa: E402
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES  # noqa: E402
@@ -31,6 +34,8 @@ from pel_core.registry.jobs import (  # noqa: E402
     PLANNER_CAPABILITIES,
     VISION_CAPABILITIES,
 )
+from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES  # noqa: E402
+from pel_core.registry.schedules import schedule_capabilities  # noqa: E402
 from pel_core.registry.workflows import workflow_capabilities  # noqa: E402
 from pel_core.schemas import CapabilityDefinition, SideEffectClass  # noqa: E402
 from pel_core.workflows import load_templates  # noqa: E402
@@ -50,6 +55,11 @@ GROUPS: list[tuple[str, str, tuple[CapabilityDefinition, ...]]] = [
      IMAGE_GENERATION_CAPABILITIES),
     ("Document search (Qdrant)", "`PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_DOCUMENTS`",
      DOCUMENT_CAPABILITIES),
+    ("Live vision",
+     "`PEL_ENABLE_LOCAL_INFERENCE`, `PEL_ENABLE_VIEWER` and `PEL_ENABLE_LIVE_VISION`",
+     LIVE_VISION_CAPABILITIES),
+    ("Coder changes", "agents on, a coder profile and a repository registry (ADR-0023)",
+     (apply_code_change_capability(),)),
 ]  # fmt: skip
 
 
@@ -95,6 +105,11 @@ def render() -> str:
          workflow_capabilities(templates)),
         ("Agents", "`PEL_ENABLE_AGENTS`, the planner, and profiles in `agents/`",
          agent_capabilities(profiles)),
+        ("Schedules", "whenever a schedulable tool is offered (ADR-0025)",
+         schedule_capabilities({c.name: c.input_schema for g in GROUPS for c in g[2]}
+                               | {c.name: c.input_schema
+                                  for c in (*workflow_capabilities(templates),
+                                            *agent_capabilities(profiles))})),
     ]  # fmt: skip
     lines = [
         "# MCP tool reference",

@@ -38,6 +38,8 @@ from pel_core.registry.jobs import (
     VISION_CAPABILITIES,
 )
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES
+from pel_core.registry.presentations import EXTRACT_PRESENTATION
+from pel_core.registry.schedules import schedule_capabilities
 from pel_core.schemas import CapabilityDefinition, SideEffectClass
 from pel_core.settings import Settings
 from tests.conftest import POLICY_DIR
@@ -139,8 +141,14 @@ def test_every_write_capability_is_covered_by_the_write_permit() -> None:
         *DOCUMENT_CAPABILITIES, *JOB_CAPABILITIES, *INFERENCE_CAPABILITIES,
         *VISION_CAPABILITIES, *PLANNER_CAPABILITIES, *IMAGE_GENERATION_CAPABILITIES,
     )  # fmt: skip
-    # With the coder (ADR-0023) and live vision (ADR-0024).
-    definitions = (*definitions, apply_code_change_capability(), *LIVE_VISION_CAPABILITIES)
+    # With the coder (ADR-0023), live vision (ADR-0024) and schedules (ADR-0025).
+    definitions = (
+        *definitions,
+        apply_code_change_capability(),
+        *LIVE_VISION_CAPABILITIES,
+        EXTRACT_PRESENTATION,
+        *schedule_capabilities({c.name: c.input_schema for c in definitions}),
+    )
     writes = {d.name for d in definitions if d.side_effect is not SideEffectClass.NONE}
     writes |= {"run_workflow", "run_agent"}  # built from templates and profiles at start-up
     assert writes & executable <= writable, sorted((writes & executable) - writable)

@@ -268,3 +268,6 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   Qdrant's open files and stopped gateways from starting (`cannot reach the vector store`). Each
   test now deletes its own collection; the leftovers (synthetic test data only) were removed and
   `pel_documents` kept.
+- **A presentation review can be cut at 2,000 characters** (the workflow engine's output cap; the
+  GB10 run's eighth finding was cut). Only `.pptx` is read: no PDF or Keynote, and only PNG
+  pictures are described (JPEG pictures in a deck are skipped; no package installs).

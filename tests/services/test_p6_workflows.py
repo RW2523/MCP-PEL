@@ -227,8 +227,12 @@ def test_listing_and_input_checks(live_flow: LiveReal, tokens: Tokens) -> None:
     assert [w["workflow"] for w in listed] == [
         "department_brief_reviewed_v1",
         "department_brief_v1",
+        "review_presentation_v1",
     ]
-    assert all(w["inputs"] == ["department", "topic"] for w in listed)
+    briefs = [w for w in listed if w["workflow"].startswith("department_brief")]
+    assert all(w["inputs"] == ["department", "topic"] for w in briefs)
+    review = next(w for w in listed if w["workflow"] == "review_presentation_v1")
+    assert review["inputs"] == ["audience", "deck", "focus"]
     for arguments in (
         {"workflow": "ghost_v1", "inputs": {"department": "sales", "topic": "x"}},
         {"workflow": "department_brief_v1", "inputs": {"department": "hr", "topic": "x"}},

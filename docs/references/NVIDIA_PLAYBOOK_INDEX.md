@@ -54,7 +54,7 @@ entries; this index supersedes it for names and paths.
 | `station-gr00t` | Station | unmapped | not read |
 | `playbook-healthcare-agent` | playbook- prefix | unmapped | not read |
 | `station-healthcare-agent` | Station | unmapped | not read |
-| `hermes-agent` | Spark | P7 candidate (agent) | not read |
+| `hermes-agent` | Spark | P7 candidate (agent) | read 2026-12-22 (E5a, ADR-0025): own agent loop, gateway and scheduler; unpinned `curl \| sh` installers; default egress (Telegram, search, hosted models). **Not installed**; ideas reused (Deck Reviewer findings format, OpenClaw cron model) |
 | `playbook-hermes-agent` | playbook- prefix | P7 candidate (agent) | not read |
 | `playbook-hpc-sdk` | playbook- prefix | unmapped | not read |
 | `isaac` | Spark | unmapped | not read |
@@ -90,10 +90,10 @@ entries; this index supersedes it for names and paths.
 | `playbook-nccl` | playbook- prefix | multi-node only | not read |
 | `nemo-fine-tune` | Spark | P7 candidate | not read |
 | `playbook-nemo-fine-tune` | playbook- prefix | P7 candidate | not read |
-| `nemoclaw` | Spark | P7 candidate (agent) | not read |
+| `nemoclaw` | Spark | P7 candidate (agent) | read 2026-12-22 (E5a, ADR-0025): own agent loop, gateway and scheduler; unpinned `curl \| sh` installers; default egress (Telegram, search, hosted models). **Not installed**; ideas reused (Deck Reviewer findings format, OpenClaw cron model) |
 | `playbook-nemoclaw` | playbook- prefix | P7 candidate (agent) | not read |
 | `station-nemoclaw` | Station | P7 candidate (agent) | not read |
-| `nemoclaw-applications` | Spark | unmapped | not read |
+| `nemoclaw-applications` | Spark | unmapped | read 2026-12-22 (E5a, ADR-0025): own agent loop, gateway and scheduler; unpinned `curl \| sh` installers; default egress (Telegram, search, hosted models). **Not installed**; ideas reused (Deck Reviewer findings format, OpenClaw cron model) |
 | `playbook-nemoclaw-applications` | playbook- prefix | unmapped | not read |
 | `nemotron` | Spark | unmapped | not read |
 | `playbook-nemotron` | playbook- prefix | unmapped | not read |
@@ -107,7 +107,7 @@ entries; this index supersedes it for names and paths.
 | `ollama` | Spark | P4 — `generate_text`, `generate_embeddings` (first inference adapter; D6) | not read |
 | `open-webui` | Spark | inventory only (a chat UI; MCP-PEL is not a chat UI) | not read |
 | `playbook-open-webui` | playbook- prefix | inventory only (a chat UI; MCP-PEL is not a chat UI) | not read |
-| `openclaw` | Spark | P7 candidate (agent) | not read |
+| `openclaw` | Spark | P7 candidate (agent) | read 2026-12-22 (E5a, ADR-0025): own agent loop, gateway and scheduler; unpinned `curl \| sh` installers; default egress (Telegram, search, hosted models). **Not installed**; ideas reused (Deck Reviewer findings format, OpenClaw cron model) |
 | `playbook-openclaw` | playbook- prefix | P7 candidate (agent) | not read |
 | `openshell` | Spark | P7 — agent sandbox (`run_agent` → `compute`) | **read** (2026-12-21); adapted: pinned v0.1.12 binaries (not `curl \| sh`), loopback mTLS gateway, no OpenClaw or vLLM-on-0.0.0.0. **device-verified** (ADR-0017) |
 | `playbook-openshell` | playbook- prefix | P7 — isolated agent worker (`submit_code_task`) | not read |

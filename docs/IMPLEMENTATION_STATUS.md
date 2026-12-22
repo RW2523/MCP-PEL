@@ -158,12 +158,13 @@ The Mac test (A12) passed on 2026-12-21 and the owner approved the baseline: tag
 | E2 Worker pools on the existing job system (ADR-0021) | **done**: pools and priorities from the reviewed `pools/worker_pools_v1.toml` (migration 0015), claims by priority with aging then fairness then age, per-pool caps under a lock, pool backpressure, memory floor before claiming, fenced checkpoints; service-tested, throughput measured on the GB10 |
 | E3 Sandbox backends and coder (ADR-0022, ADR-0023) | **done**: confined backend beside OpenShell, one boundary suite (both pass on the device), per-profile memory and time limits, `PEL_AGENT_SANDBOX` (default openshell, no fallback), measured comparison. Coder profile `coder_v1` (owner approved 2026-12-22): owner-registered repositories, workspace held as data, tests in the sandbox, diffs as private artifacts, approval-gated local branch commits (migration 0016); device-verified with Qwen4 and OpenShell |
 | E4 Live vision sessions (ADR-0024) | **done on the Spark**: `vision_session` jobs in the vision pool, frames posted by the person's signed-in managed viewer and held in memory only (newest wins, never stored), Qwen4 observations released like `analyze_image`, owner re-checked every 5 s; device-verified on the GB10 (0.81 s per frame). The viewer is served on the tailnet (owner approved 2026-12-22) and checked over the tailnet name from the Spark; the Mac's own browser is the remaining check |
-| E5–E7 | proposed (`docs/EXTENDED_ROADMAP.md`) |
+| E5a Internal agent workflows (ADR-0025) | **done**: scheduled tasks (rows that run ordinary jobs through the one authorization path under a live grant, migration 0017) and presentation review (`.pptx` artifacts, migration 0018; `extract_presentation` in the confined sandbox; `review_presentation_v1` template, device-verified with Qwen4). NemoClaw, OpenClaw and Hermes read and not installed |
+| E5b–E7 | proposed (`docs/EXTENDED_ROADMAP.md`) |
 
 Not adopted in E1: Prometheus, Grafana, Node Exporter and a GPU exporter (each a download and a
 service: owner approval needed). `/metrics` is ready for any of them.
 
-Next unfinished task: extended phase E5a (internal agent workflows), per `docs/EXTENDED_ROADMAP.md`.
+Next unfinished task: extended phase E5b (external-effect workflows: an egress-gateway ADR first, with owner decisions), per `docs/EXTENDED_ROADMAP.md`.
 Waiting on the owner: whether agents should default to the confined backend. To use the coder on
 a real repository, the owner registers it in `~/.config/mcp-pel/coding_repositories.toml` (see
 `deploy/coding/repositories.example.toml`) and adds the role with `pelctl add-role`.

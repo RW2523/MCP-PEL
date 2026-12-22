@@ -40,6 +40,7 @@ OUTPUT_LABELS = {
     "compare_privately": "L1",  # a released yes/no about private data, as for agents (R14)
     "list_capabilities": "L0",
     "search_documents": "L2",  # only L0-L2 text is ever excerpted
+    "extract_presentation": "L2",  # only decks labelled L0-L2 are read (ADR-0025)
 }
 """Labels of capability outputs that do not depend on their inputs. Others inherit."""
 _ID = r"^[a-z][a-z0-9_]{0,39}$"

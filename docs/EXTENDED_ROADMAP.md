@@ -172,6 +172,9 @@ served on the tailnet (owner approved) and was checked over the tailnet name.
 
 ### E5a: Internal agent workflows
 
+**Status: done (2026-12-22), ADR-0025.** Schedules and presentation review, no new engine;
+device-verified with Qwen4 on the GB10.
+
 - **Scope:**
   - read the NemoClaw, OpenClaw and Hermes playbooks first;
   - `review_presentation` as a workflow template (extract, then `analyze_image`, then

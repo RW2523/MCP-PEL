@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from pel_core.media.pptx import PPTX
 from pel_core.registry.jobs import _closed
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 
@@ -16,7 +17,10 @@ MAX_UPLOAD_BASE64 = 6_000_000
 _RECORD = _closed(
     {
         "artifact_id": ARTIFACT_ID_SCHEMA,
-        "media_type": {"type": "string", "enum": ["image/png", "text/plain", "application/json"]},
+        "media_type": {
+            "type": "string",
+            "enum": ["image/png", "text/plain", "application/json", PPTX],
+        },
         "size_bytes": {"type": "integer", "minimum": 0},
         "label": {"type": "string", "enum": ["L0", "L1", "L2", "L3", "L4"]},
         "expires_at": {"type": "string", "format": "date-time"},
@@ -33,7 +37,7 @@ STORE_ARTIFACT = CapabilityDefinition(
     ),
     input_schema=_closed(
         {
-            "media_type": {"type": "string", "enum": ["image/png", "text/plain"]},
+            "media_type": {"type": "string", "enum": ["image/png", "text/plain", PPTX]},
             "content_base64": {"type": "string", "minLength": 4, "maxLength": MAX_UPLOAD_BASE64},
             "label": {"type": "string", "enum": ["L1", "L2", "L3"]},
             "ttl_days": {"type": "integer", "minimum": 1, "maximum": 30},

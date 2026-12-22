@@ -11,11 +11,18 @@ import pytest
 
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
-from pel_core.registry.jobs import INFERENCE_CAPABILITIES
+from pel_core.registry.jobs import INFERENCE_CAPABILITIES, VISION_CAPABILITIES
+from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates, validate_template
 
 REPO = Path(__file__).resolve().parents[2]
-CAPS = {c.name: c for c in (*BUILTIN_CAPABILITIES, *INFERENCE_CAPABILITIES, *DOCUMENT_CAPABILITIES)}
+CAPS = {
+    c.name: c
+    for c in (
+        *BUILTIN_CAPABILITIES, *INFERENCE_CAPABILITIES, *DOCUMENT_CAPABILITIES,
+        *VISION_CAPABILITIES, EXTRACT_PRESENTATION,
+    )
+}  # fmt: skip
 RAW = tomllib.loads((REPO / "workflows" / "department_brief_v1.toml").read_text())
 
 
@@ -33,7 +40,15 @@ def node(raw: dict[str, Any], node_id: str) -> dict[str, Any]:
 
 def test_the_repository_template_is_valid() -> None:
     loaded = load_templates(REPO / "workflows", CAPS)
-    assert set(loaded) == {"department_brief_v1", "department_brief_reviewed_v1"}
+    assert set(loaded) == {
+        "department_brief_v1", "department_brief_reviewed_v1", "review_presentation_v1"
+    }  # fmt: skip
+    # E5a (ADR-0025): the review falls back at each model step, and is not gated.
+    review = loaded["review_presentation_v1"]
+    assert review.gated == []
+    assert {n.id: n.fallback for n in review.nodes if n.fallback} == {
+        "look": "look_none", "review": "review_fixed"
+    }  # fmt: skip
     assert loaded["department_brief_reviewed_v1"].gated == ["brief", "brief_fixed"]
     assert len(loaded["department_brief_v1"].digest) == 64
 
