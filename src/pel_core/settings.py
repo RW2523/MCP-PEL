@@ -150,6 +150,23 @@ class Settings(BaseSettings):
     because it holds machine paths. Missing: no repository. Malformed: the gateway refuses to
     start."""
 
+    enable_egress: bool = False
+    """E5b (ADR-0027): the egress gateway. Off, MCP-PEL reaches nothing beyond loopback; on, only
+    the reviewed destinations, the owner's chat and the owner's calendar link."""
+
+    egress_destinations: Path = (
+        Path(__file__).resolve().parents[2] / "egress" / "destinations_v1.toml"
+    )
+    """Reviewed public destinations (news feeds, the Telegram Bot API)."""
+
+    owner_egress: Path = Path.home() / ".config" / "mcp-pel" / "egress.toml"
+    """Owner-only, outside Git: the owner's Telegram chat and calendar link, and whose they are."""
+
+    telegram_token_file: Path = (
+        Path.home() / ".config" / "mcp-pel" / "secrets" / "telegram_bot_token"
+    )
+    """Owner-only secret: the bot token. Never logged, never sent anywhere but Telegram."""
+
     pool_file: Path = Path(__file__).resolve().parents[2] / "pools" / "worker_pools_v1.toml"
     """Reviewed worker pools and job priorities (E2, ADR-0021). Any error refuses to start."""
 

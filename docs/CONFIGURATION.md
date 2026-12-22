@@ -49,6 +49,8 @@ The bind address is always 127.0.0.1 and is not a setting.
 | `PEL_JOB_LIMIT_PER_USER`, `PEL_JOB_LIMIT_PER_TENANT` | 8, 32 | Unfinished jobs allowed at once |
 | `PEL_AGENT_SANDBOX` | `openshell` | Agent computation backend (E3, ADR-0022): `openshell` (container + Landlock, about 1.6 s a run) or `confined` (MCP-PEL's Landlock + seccomp + rlimits as the host user, about 0.08 s). Unhealthy means the gateway refuses to start; no fallback |
 | `PEL_CODE_REPOSITORIES` | `~/.config/mcp-pel/coding_repositories.toml` | Repositories the coder agent may copy (E3, ADR-0023). Owner-only, outside Git; missing means no coder; malformed refuses to start. Example: `deploy/coding/repositories.example.toml` |
+| `PEL_ENABLE_EGRESS` | false | The egress gateway (E5b, ADR-0027): news feeds, the owner's Telegram chat and calendar link. Off: nothing beyond loopback |
+| `PEL_OWNER_EGRESS`, `PEL_TELEGRAM_TOKEN_FILE` | `~/.config/mcp-pel/egress.toml`, `~/.config/mcp-pel/secrets/telegram_bot_token` | Owner-only: the chat and calendar (each bound to one `user_id`) and the bot token |
 | `PEL_POOL_FILE` | `pools/worker_pools_v1.toml` | Reviewed worker pools and job priorities (E2, ADR-0021); an invalid file refuses to start. Replaces `PEL_WORKER_COUNT`, which is now refused |
 | `PEL_JOB_PAYLOAD_RETENTION_HOURS` | 24 | Job requests and results are erased after this |
 | `PEL_ENABLE_TEST_IDENTITY`, `PEL_ENABLE_MOCK_ADAPTERS`, `PEL_DEV_TOKEN_FILE` | off | Test mode only |

@@ -250,3 +250,7 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   milliseconds.
 - A vision model loads on its first request (108 s cold on the GB10): warm it when a live session
   starts, or every early frame is skipped behind the load.
+- Sandbox answers are capped at 16 KB: anything returning many items must trim by dropping items,
+  not only by shortening text (five real feeds at 30 items each overflowed it).
+- Column-level grants: a new column needs its own `GRANT INSERT (...)` for the app role, or every
+  insert fails with a ProgrammingError (migration 0019).

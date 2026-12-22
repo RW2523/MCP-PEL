@@ -89,6 +89,10 @@ def _job_handler(
     return handle
 
 
+EXTERNAL_EFFECTS = frozenset({"send_agent_notification"})
+"""The only external effects, each behind the egress gateway and an approval (ADR-0027)."""
+
+
 class GatewayService:
     def __init__(
         self,
@@ -110,6 +114,7 @@ class GatewayService:
         schedule_tools: ScheduleTools | None = None,
         presentation_tools: PresentationTools | None = None,
         forecast_tools: ForecastTools | None = None,
+        extra_tools: Mapping[str, Callable[[TrustedContext, Any], Payload]] | None = None,
     ) -> None:
         self._registry = registry
         self._output_checks: dict[str, Draft202012Validator] = {}
@@ -131,6 +136,8 @@ class GatewayService:
         if agent_tools is not None:
             for name in ("run_agent", "list_agents", "apply_code_change"):
                 self._handlers[name] = _job_handler(getattr(agent_tools, name))
+        for name, tool in (extra_tools or {}).items():  # E5b and later: one handler each
+            self._handlers[name] = _job_handler(tool)
         if forecast_tools is not None:
             self._handlers["estimate_job_resources"] = _job_handler(
                 forecast_tools.estimate_job_resources
@@ -245,9 +252,14 @@ class GatewayService:
         if not execution.allowed:
             raise PelError(ErrorCode.POLICY_DENIED, execution.reason)
         if definition.side_effect is not SideEffectClass.NONE:
-            # Writes are authorized on their own, apart from execution (R05). Only private
-            # writes exist in this release; any other effect class is refused outright.
-            if definition.side_effect is not SideEffectClass.PRIVATE_WRITE:
+            # Writes are authorized on their own, apart from execution (R05). External effects
+            # exist only for the reviewed few that go through the egress gateway and an
+            # approval (E5b, ADR-0027); any other effect class is refused outright.
+            allowed_external = (
+                definition.side_effect is SideEffectClass.EXTERNAL_EFFECT
+                and definition.name in EXTERNAL_EFFECTS
+            )
+            if definition.side_effect is not SideEffectClass.PRIVATE_WRITE and not allowed_external:
                 raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.EXPLICIT_DENY)
             effect = trace.note(self._policy.authorize_effect(ctx, definition.name))
             if not effect.allowed:

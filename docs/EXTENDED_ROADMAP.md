@@ -187,6 +187,9 @@ device-verified with Qwen4 on the GB10.
 
 ### E5b: External-effect workflows (after an egress ADR)
 
+**Status: built (2026-12-22), ADR-0027.** Feeds device-verified over the real internet; Telegram
+and calendar wait on the owner's bot token, chat and ICS link.
+
 - **Scope:**
   - an egress gateway (allowlisted destinations, no redirects, response size limits, audit);
   - `external_effect` capabilities enabled only through digest-bound approvals;

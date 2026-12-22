@@ -38,6 +38,7 @@ JOB_POLICY_NAMES = {
     "run_agent": "run_agent",
     "apply_code_change": "apply_code_change",
     "vision_session": "start_vision_session",
+    "send_agent_notification": "send_agent_notification",
     IMAGE_CAPABILITY: "analyze_image",
     "generate_image": "generate_image",
     "index_document": "index_document",
@@ -219,6 +220,12 @@ def _public_result(job: Job) -> Payload:
             "frames_skipped": int(result["frames_skipped"]),
             "ended": str(result["ended"]),
             **{k: None if v is None else int(v) for k, v in latency.items()},
+        }
+    if job.capability == "send_agent_notification":
+        return {
+            "sent": bool(result["sent"]),
+            "message_id": int(result["message_id"]),
+            "destination": str(result["destination"]),
         }
     if job.capability == "apply_code_change":
         return {

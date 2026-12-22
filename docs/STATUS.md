@@ -1,7 +1,16 @@
 # Status
 
-Last updated 2026-12-22 (E7 resource-aware planning). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-22 (E5b egress). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## E5b egress and external effects (2026-12-22, ADR-0027)
+
+| Part | Label | Evidence |
+|---|---|---|
+| Egress gateway (allowlist, public addresses only, pinned TLS, bounds, audit without secrets) | mock-tested | `tests/unit/test_e5b_egress.py` (40); security guard pins `egress/client.py` as the only outbound module |
+| News feeds over the real internet | device-verified | `tests/services/test_e5b_egress_device.py`: the 5 approved feeds, 30 items in 1.5 s, all `ok` |
+| Notifications, standing approvals, digest and meeting workflows | service-tested | `tests/services/test_e5b_egress.py` (5): exact-text approval, owner's chat only, one approval over two digests, private slots never sent |
+| Telegram and calendar on the real services | owner step pending | needs the bot token, chat id and ICS link in owner-only files (ADR-0027) |
 
 ## E7 resource-aware planning (2026-12-22, ADR-0026)
 

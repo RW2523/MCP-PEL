@@ -42,6 +42,7 @@ from pel_core.workflows.templates import (
     TRANSFORMS,
     NodeSpec,
     WorkflowTemplate,
+    references,
 )
 
 RUN_WORKFLOW = "run_workflow"
@@ -49,6 +50,8 @@ _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 FINAL = frozenset({ErrorCode.POLICY_DENIED, ErrorCode.UNAUTHORIZED, ErrorCode.RELEASE_DENIED})
 """Outcomes that stop a workflow outright. Everything else may use a fallback."""
 __all__ = ["FINAL", "RUN_WORKFLOW", "Unavailable", "WorkflowEngine", "grounded", "render"]
+NOTIFY = "send_agent_notification"
+"""Handled by the engine itself, not dispatched: gated, L0/L1 text, the owner's chat only."""
 
 
 @dataclass
@@ -124,9 +127,12 @@ class WorkflowEngine:
         lease: timedelta = timedelta(minutes=5),
         approvals: ApprovalStore | None = None,
         feasible: Callable[[str], bool] | None = None,
+        notify: Callable[[TrustedContext, str], int] | None = None,
     ) -> None:
         self._approvals = approvals
         self._feasible = feasible
+        self._notify = notify
+        """E5b (ADR-0027): sends text to the owner's own chat; only for gated nodes, L0/L1 only."""
         """E7: whether a model-backed capability can run now (app available, memory). When it
         cannot and the node has a fallback, the fallback runs at once instead of waiting."""
         self._templates = templates
@@ -242,10 +248,19 @@ class WorkflowEngine:
             self._check_approval(template, run, ctx)
         with run.lock:
             arguments = render(node.arguments, run.inputs, run.outputs)
-            inherited = [run.labels[d] for d in node.depends_on]
+            if node.capability in TRANSFORMS or node.capability == NOTIFY:
+                # Text built here carries the labels of the nodes it quotes, not of every node it
+                # waited for: a fixed "ready" message after a private step is L0 (E5b).
+                quoted = {name for kind, name, _p, _w in references(node.arguments)
+                          if kind == "node"}  # fmt: skip
+                inherited = [run.labels[d] for d in node.depends_on if d in quoted]
+            else:
+                inherited = [run.labels[d] for d in node.depends_on]
         entry: dict[str, Any] = {"node": standing_for or node.id, "capability": node.capability}
         if node.capability in TRANSFORMS:
             output: dict[str, Any] = {"result": {"text": str(arguments["text"])[:2000]}}
+        elif node.capability == NOTIFY:
+            output = self._notify_node(ctx, node, arguments, inherited)
         elif node.capability in self._handlers:
             output = self._adapter_node(ctx, node, run, arguments)
         else:
@@ -269,6 +284,26 @@ class WorkflowEngine:
             run.outputs[standing_for or node.id] = output
             run.labels[standing_for or node.id] = label
         return entry
+
+    def _notify_node(
+        self, ctx: TrustedContext, node: NodeSpec, arguments: dict[str, Any], labels: list[str]
+    ) -> dict[str, Any]:
+        """Send to the owner's own chat (E5b, ADR-0027): the node is gated (checked above), and
+        its text may carry only L0/L1 content; anything private is never put in a message."""
+        label = max(labels, key=LABEL_ORDER.index, default="L0")
+        if not node.requires_approval or self._notify is None:
+            raise HandlerFailed("notification_unavailable")
+        if LABEL_ORDER.index(label) > LABEL_ORDER.index("L1"):
+            self._service.record_step(ctx, NOTIFY, "denied", ErrorCode.RELEASE_DENIED)
+            raise HandlerFailed("notification_not_releasable")
+        text = str(arguments.get("text", ""))[:1000]
+        try:
+            message = self._notify(ctx, text)  # refuses anyone but the chat's owner
+        except Exception:
+            self._service.record_step(ctx, NOTIFY, "error", ErrorCode.BACKEND_UNHEALTHY)
+            raise Unavailable from None
+        self._service.record_step(ctx, NOTIFY, "allowed")
+        return {"result": {"sent": True, "message_id": message}}
 
     def _check_approval(self, template: WorkflowTemplate, run: _Run, ctx: TrustedContext) -> None:
         """commit: the job's approval must still be approved, unexpired and bound to it."""

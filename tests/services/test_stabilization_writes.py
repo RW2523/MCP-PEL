@@ -30,6 +30,7 @@ from pel_core.registry.agents import apply_code_change_capability
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
+from pel_core.registry.egress_tools import SEND_AGENT_NOTIFICATION
 from pel_core.registry.jobs import (
     IMAGE_GENERATION_CAPABILITIES,
     INFERENCE_CAPABILITIES,
@@ -147,6 +148,7 @@ def test_every_write_capability_is_covered_by_the_write_permit() -> None:
         apply_code_change_capability(),
         *LIVE_VISION_CAPABILITIES,
         EXTRACT_PRESENTATION,
+        SEND_AGENT_NOTIFICATION,
         *schedule_capabilities({c.name: c.input_schema for c in definitions}),
     )
     writes = {d.name for d in definitions if d.side_effect is not SideEffectClass.NONE}

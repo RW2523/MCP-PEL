@@ -57,6 +57,8 @@ from pel_core.coding.changes import ChangeStore
 from pel_core.coding.repositories import CodeRepository, RepositoryError, load_repositories
 from pel_core.db.engine import make_engine
 from pel_core.documents import DocumentRegistry
+from pel_core.egress import DestinationError, EgressClient, load_destinations, load_owner_egress
+from pel_core.egress.client import Fetch, Resolver
 from pel_core.forecast import Forecast
 from pel_core.gateway.agent_tools import AgentTools, CodeAccess
 from pel_core.gateway.artifact_tools import ArtifactTools
@@ -92,6 +94,14 @@ from pel_core.jobs.store import JobLimits
 from pel_core.jobs.vision import ANALYZE_IMAGE, AnalyzeImage
 from pel_core.jobs.worker import JOB_MEMORY_MIB
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
+from pel_core.meetings import MeetingTools
+from pel_core.news import READ_NEWS_FEEDS, NewsTools
+from pel_core.notifications import (
+    SEND_NOTIFICATION,
+    NotificationTools,
+    SendNotification,
+    TelegramNotifier,
+)
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.presentations import PresentationTools
 from pel_core.receipts import ReceiptSigner
@@ -104,6 +114,12 @@ from pel_core.registry.documents import (
     DOCUMENT_CAPABILITIES,
     INDEX_RESULT,
     SEARCH_RESULT,
+)
+from pel_core.registry.egress_tools import (
+    NOTIFY_RESULT,
+    PROPOSE_MEETING_TIMES,
+    SEND_AGENT_NOTIFICATION,
+    news_capability,
 )
 from pel_core.registry.forecast import estimate_capability
 from pel_core.registry.jobs import (
@@ -124,7 +140,7 @@ from pel_core.runtime.postgres_finance import PostgresFinanceStore
 from pel_core.sandbox.compute import ConfinedSandbox
 from pel_core.sandbox.runner import SandboxRunner
 from pel_core.schedules import SCHEDULABLE, Scheduler, ScheduleStore
-from pel_core.schemas import CapabilityDefinition
+from pel_core.schemas import CapabilityDefinition, TrustedContext
 from pel_core.schemas._base import stable_json
 from pel_core.secrets import read_secret
 from pel_core.settings import PelMode, Settings, require_test_mode
@@ -300,6 +316,9 @@ class RealGateway:
     """Scheduled tasks are on (E5a, ADR-0025): housekeeping fires due runs."""
     forecast: Forecast | None = None
     """Resource-aware planning inputs (E7, ADR-0026)."""
+    notifier: TelegramNotifier | None = None
+    """E5b (ADR-0027): the owner's Telegram chat, through the egress gateway."""
+    notify_owner: str | None = None
     viewer: Viewer | None = None
     """The managed viewer (P8), mounted at /viewer when ``PEL_ENABLE_VIEWER`` is on."""
     housekeeping_seconds: float = 30.0
@@ -309,10 +328,22 @@ class RealGateway:
     _worker_stop: threading.Event = field(default_factory=threading.Event)
     _worker_thread: list[threading.Thread] = field(default_factory=list)
 
+    def _notify(self, ctx: TrustedContext, text: str) -> int:
+        """A workflow's notify step: only to the chat's owner, never for an agent (ADR-0027)."""
+        if self.notifier is None or ctx.user_id != self.notify_owner or ctx.agent_id is not None:
+            raise PermissionError("not the chat's owner")
+        return self.notifier.send(text)
+
     def _granted_handlers(self) -> dict[str, Any]:
-        if self.lifecycle is None:
-            return {}
         handlers: dict[str, Any] = {}
+        if self.notifier is not None and self.notify_owner is not None:
+            handlers[SEND_NOTIFICATION] = SendNotification(
+                self.owners, ApprovalStore(self.app_engine, self.clock), self.notifier,
+                lambda ctx, capability, outcome: self.service.record_step(ctx, capability, outcome),
+                self.notify_owner,
+            )  # fmt: skip
+        if self.lifecycle is None:
+            return handlers
         if self.lifecycle.has(TEXT_APP):
             handlers[GENERATE_TEXT] = GenerateText(self.lifecycle)
             if self.frames is not None:
@@ -354,6 +385,7 @@ class RealGateway:
                 memory_mib=JOB_MEMORY_MIB,
                 approvals=ApprovalStore(self.app_engine, self.clock),
                 feasible=self.forecast.feasible_now if self.forecast is not None else None,
+                notify=self._notify if self.notifier is not None else None,
             )
         coding = None
         if self.repositories and self.artifacts is not None:
@@ -517,6 +549,18 @@ FORECAST_TOOLS = frozenset({
 """Job tools ``estimate_job_resources`` may be asked about (E7)."""
 
 
+_egress_log = logging.getLogger("pel.egress")
+
+
+def _egress_record(
+    destination: str, outcome: str, status: int | None, sent: int, received: int, seconds: float
+) -> None:
+    """Every egress request: destination id, outcome, status, sizes, time. Never a URL, token or
+    body (ADR-0027)."""
+    _egress_log.info("egress %s %s status=%s sent=%d received=%d %.2fs", destination, outcome,
+                     status, sent, received, seconds)  # fmt: skip
+
+
 def _gpu_temperature() -> Callable[[], float | None]:
     """The GPU temperature from ``nvidia-smi``, read at most every 15 s; None if unavailable."""
     probe = SystemProbe()
@@ -553,6 +597,7 @@ def build_real_gateway(
     adapters: Mapping[str, ApplicationAdapter] | None = None,
     vectors: QdrantStore | None = None,
     sandbox: AgentSandbox | None = None,
+    egress_network: tuple[Resolver, Fetch] | None = None,
 ) -> RealGateway:
     """Wire the real-mode gateway. Raises StartupError if anything it depends on is not right."""
     if settings.mode is not PelMode.REAL:
@@ -673,6 +718,47 @@ def build_real_gateway(
             documents = DocumentRegistry(app_engine, clock)
             capabilities = (*capabilities, *DOCUMENT_CAPABILITIES)
     job_tools = JobTools(job_store, artifacts=artifact_store)
+    # E5b (ADR-0027): the egress gateway, off unless switched on.
+    extra_tools: dict[str, Any] = {}
+    notifier: TelegramNotifier | None = None
+    notify_owner: str | None = None
+    if settings.enable_egress:
+        try:
+            destinations = load_destinations(settings.egress_destinations)
+            owner = load_owner_egress(settings.owner_egress)
+        except (DestinationError, OSError, ValueError) as error:
+            if app_state is not None:
+                app_state.release_control()
+            app_engine.dispose()
+            query_engine.dispose()
+            raise StartupError(f"invalid egress configuration: {error}") from None
+        if owner.calendar is not None:
+            destinations["calendar"] = owner.calendar
+        egress = (
+            EgressClient(destinations, record=_egress_record)
+            if egress_network is None
+            else EgressClient(destinations, record=_egress_record, resolver=egress_network[0],
+                              fetch=egress_network[1])  # tests: a stand-in internet
+        )  # fmt: skip
+        feeds = {d.id: d.description for d in destinations.values() if d.kind == "feed"}
+        if feeds and extractor.healthy():
+            capabilities = (*capabilities, news_capability(sorted(feeds)))
+            extra_tools[READ_NEWS_FEEDS] = NewsTools(egress, feeds, extractor).read_news_feeds
+        if owner.telegram_chat_id is not None and owner.telegram_user is not None:
+            telegram = TelegramNotifier(
+                egress, settings.telegram_token_file, owner.telegram_chat_id
+            )
+            notifier, notify_owner = telegram, owner.telegram_user
+            capabilities = (*capabilities, SEND_AGENT_NOTIFICATION)
+            extra_tools[SEND_NOTIFICATION] = NotificationTools(
+                job_tools, ApprovalStore(app_engine, clock), lambda: telegram.ready,
+                owner.telegram_user,
+            ).send_agent_notification  # fmt: skip
+        if owner.calendar is not None and owner.calendar_user is not None and extractor.healthy():
+            capabilities = (*capabilities, PROPOSE_MEETING_TIMES)
+            extra_tools[PROPOSE_MEETING_TIMES.name] = MeetingTools(
+                egress, extractor, owner.calendar_user, clock
+            ).propose_meeting_times
     try:
         templates = load_templates(
             settings.workflow_dir, {c.name: c for c in capabilities}, skip_unavailable=True
@@ -749,6 +835,12 @@ def build_real_gateway(
     if job_tools_offered:
         capabilities = (*capabilities, estimate_capability(job_tools_offered))
         forecast_tools = ForecastTools(forecast, engine, job_tools_offered)
+    if notifier is not None:  # get_job_result declares the notification job's result too
+        capabilities = tuple(
+            job_result_capability(*extra_results, NOTIFY_RESULT)
+            if c.name == "get_job_result" else c
+            for c in capabilities
+        )  # fmt: skip
     schedulable = {c.name: c.input_schema for c in capabilities if c.name in SCHEDULABLE}
     schedule_tools = None
     if schedulable:  # E5a (ADR-0025): only when there is work a schedule could start
@@ -771,6 +863,7 @@ def build_real_gateway(
         schedule_tools=schedule_tools,
         presentation_tools=presentation_tools,
         forecast_tools=forecast_tools,
+        extra_tools=extra_tools,
         document_tools=(
             DocumentTools(job_tools, documents, vectors)
             if documents is not None and vectors is not None
@@ -823,6 +916,8 @@ def build_real_gateway(
         frames=frames,
         schedules=bool(schedulable),
         forecast=forecast,
+        notifier=notifier,
+        notify_owner=notify_owner,
         viewer=viewer,
         documents=documents,
         vectors=vectors if documents is not None else None,

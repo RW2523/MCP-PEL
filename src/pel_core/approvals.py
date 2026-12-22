@@ -23,6 +23,8 @@ from pel_core.schemas import TrustedContext
 from pel_core.schemas._base import sha256_hex, stable_json
 
 APPROVAL_TTL = timedelta(hours=24)
+MAX_TTL = timedelta(days=30)
+"""The longest a standing approval may stay valid."""
 
 
 @dataclass(frozen=True)
@@ -68,25 +70,45 @@ class ApprovalStore:
         with self._engine.connect() as db:
             rows = db.execute(
                 text(
-                    f"SELECT id, decision, used_at FROM pel.approvals WHERE {_OWNER} "  # noqa: S608
-                    "AND plan_digest = :digest AND expires_at > :now ORDER BY requested_at DESC"
+                    f"SELECT id, decision, used_at, max_uses, uses FROM pel.approvals "  # noqa: S608
+                    f"WHERE {_OWNER} AND plan_digest = :digest AND expires_at > :now "
+                    "ORDER BY requested_at DESC"
                 ),
                 {**self._owner(ctx), "digest": digest, "now": now},
             ).all()
-        usable = next((r.id for r in rows if r.decision == "approved" and r.used_at is None), None)
+        usable = next(
+            (
+                r.id for r in rows
+                if r.decision == "approved"
+                and (r.used_at is None if r.max_uses == 1 else r.uses < r.max_uses)
+            ),
+            None,
+        )  # fmt: skip
         pending = next((r.id for r in rows if r.decision is None), None)
         denied = bool(rows) and rows[0].decision == "denied"
         return ApprovalState(usable, pending, denied)
 
-    def request(self, ctx: TrustedContext, digest: str, scope: Mapping[str, Any]) -> str:
+    def request(
+        self,
+        ctx: TrustedContext,
+        digest: str,
+        scope: Mapping[str, Any],
+        *,
+        max_uses: int = 1,
+        ttl: timedelta | None = None,
+    ) -> str:
+        """A pending request. ``max_uses`` above 1 makes it standing (E5b, ADR-0027): one
+        decision for up to that many runs of this exact plan, until it expires."""
+        if not 1 <= max_uses <= 500 or (ttl is not None and not timedelta(0) < ttl <= MAX_TTL):
+            raise ValueError("approval uses or lifetime out of range")
         now = self._clock()
         approval_id = f"apr-{secrets.token_hex(16)}"
         with self._engine.begin() as db:
             db.execute(
                 text(
                     "INSERT INTO pel.approvals (id, tenant_id, user_id, agent_id, plan_digest, "
-                    "scope, requested_at, expires_at) VALUES (:id, :tenant, :user, :agent, "
-                    ":digest, CAST(:scope AS jsonb), :now, :until)"
+                    "scope, requested_at, expires_at, max_uses) VALUES (:id, :tenant, :user, "
+                    ":agent, :digest, CAST(:scope AS jsonb), :now, :until, :max_uses)"
                 ),
                 {
                     **self._owner(ctx),
@@ -94,19 +116,36 @@ class ApprovalStore:
                     "digest": digest,
                     "scope": stable_json(dict(scope)).decode(),
                     "now": now,
-                    "until": now + self._ttl,
+                    "until": now + (ttl or self._ttl),
+                    "max_uses": max_uses,
                 },
             )
         return approval_id
 
     def consume(self, approval_id: str, ctx: TrustedContext, digest: str, job_id: str) -> bool:
-        """Bind an approved request to one job. False if it was used, expired or not approved."""
+        """Bind an approved request to one job (a standing one: one more of its uses). False if
+        it was used up, expired or not approved."""
         with self._engine.begin() as db:
+            standing = db.execute(
+                text(
+                    f"UPDATE pel.approvals SET uses = uses + 1 WHERE id = :id AND {_OWNER} "  # noqa: S608
+                    "AND plan_digest = :digest AND decision = 'approved' AND max_uses > 1 "
+                    "AND uses < max_uses AND expires_at > :now"
+                ),
+                {**self._owner(ctx), "id": approval_id, "digest": digest, "now": self._clock()},
+            ).rowcount
+            if standing:
+                db.execute(
+                    text("INSERT INTO pel.approval_uses (approval_id, job_id, at) "
+                         "VALUES (:id, :job, :now)"),
+                    {"id": approval_id, "job": job_id, "now": self._clock()},
+                )  # fmt: skip
+                return True
             changed = db.execute(
                 text(
                     f"UPDATE pel.approvals SET used_at = :now, used_job_id = :job WHERE id = :id "  # noqa: S608
                     f"AND {_OWNER} AND plan_digest = :digest AND decision = 'approved' "
-                    "AND used_at IS NULL AND expires_at > :now"
+                    "AND max_uses = 1 AND used_at IS NULL AND expires_at > :now"
                 ),
                 {
                     **self._owner(ctx),
@@ -123,9 +162,10 @@ class ApprovalStore:
         with self._engine.connect() as db:
             row = db.execute(
                 text(
-                    f"SELECT 1 FROM pel.approvals WHERE id = :id AND {_OWNER} "  # noqa: S608
-                    "AND plan_digest = :digest AND decision = 'approved' AND used_job_id = :job "
-                    "AND expires_at > :now"
+                    f"SELECT 1 FROM pel.approvals a WHERE id = :id AND {_OWNER} "  # noqa: S608
+                    "AND plan_digest = :digest AND decision = 'approved' AND expires_at > :now "
+                    "AND (used_job_id = :job OR EXISTS (SELECT 1 FROM pel.approval_uses u "
+                    "WHERE u.approval_id = a.id AND u.job_id = :job))"
                 ),
                 {
                     **self._owner(ctx),

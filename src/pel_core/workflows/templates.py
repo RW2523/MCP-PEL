@@ -27,7 +27,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, ValidationError
 
-from pel_core.schemas import CapabilityDefinition, Contract
+from pel_core.schemas import CapabilityDefinition, Contract, SideEffectClass
 
 MAX_NODES = 8
 MAX_DEPTH = 4
@@ -41,6 +41,8 @@ OUTPUT_LABELS = {
     "list_capabilities": "L0",
     "search_documents": "L2",  # only L0-L2 text is ever excerpted
     "extract_presentation": "L2",  # only decks labelled L0-L2 are read (ADR-0025)
+    "read_news_feeds": "L0",  # public feeds (ADR-0027)
+    "propose_meeting_times": "L2",  # the owner's own free times (ADR-0027)
 }
 """Labels of capability outputs that do not depend on their inputs. Others inherit."""
 _ID = r"^[a-z][a-z0-9_]{0,39}$"
@@ -76,6 +78,10 @@ class WorkflowTemplate(Contract):
     inputs: dict[str, InputSpec]
     nodes: tuple[NodeSpec, ...]
     outputs: dict[str, str]
+    standing_approval_days: Annotated[int, Field(ge=0, le=30)] = 0
+    """E5b (ADR-0027): when above 0, one approval of this exact plan covers repeated runs (a
+    schedule) for this many days, at most ``standing_approval_runs`` times."""
+    standing_approval_runs: Annotated[int, Field(ge=1, le=500)] = 60
     digest: str = ""
 
     @property
@@ -207,6 +213,13 @@ def validate_template(
     for node in template.nodes:
         if node.capability not in capabilities and node.capability not in TRANSFORMS:
             raise TemplateError("unknown_capability")
+        definition = capabilities.get(node.capability)
+        if (
+            definition is not None
+            and definition.side_effect is SideEffectClass.EXTERNAL_EFFECT
+            and not node.requires_approval
+        ):
+            raise TemplateError("external_effect_needs_approval")  # E5b (ADR-0027)
         if not set(node.depends_on) <= known or node.id in node.depends_on:
             raise TemplateError("dangling_edge")
         for kind, name, path, _whole in references(node.arguments):

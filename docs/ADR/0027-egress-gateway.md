@@ -1,7 +1,8 @@
 # ADR-0027: The egress gateway and external-effect workflows (E5b)
 
-Status: Proposed (2026-12-22). The owner's decisions are recorded below; the design is to be
-built and verified. Nothing reaches the internet until this is built and its tests pass.
+Status: Accepted (2026-12-22). Built and verified. The news feeds were verified over the real
+internet on the Spark; Telegram and the calendar wait on the owner's bot token, chat and ICS link
+(see Owner steps). Egress is off unless `PEL_ENABLE_EGRESS` is set.
 
 ## Context
 
@@ -96,6 +97,41 @@ The roadmap (E5b) also requires:
         "your meeting proposals are ready".
    - **`send_agent_notification`:** a fixed or digest-derived L0/L1 text to the owner's chat.
 
+## As built (2026-12-22)
+
+- **`pel_core.egress`** is the only module that connects beyond loopback; the security guard pins
+  it.
+  - It uses the standard library's HTTPS client, connected to the checked address, with the
+    system's certificate store and TLS 1.2 or newer.
+  - The public destinations are in `egress/destinations_v1.toml`. The owner's chat and calendar
+    are in `~/.config/mcp-pel/egress.toml` (mode 600), each bound to one MCP-PEL `user_id`. Only
+    that person may use them, never an agent.
+- **Tools.**
+  - `read_news_feeds`: read, L0; parsed in the sandbox; items shared fairly across the feeds.
+  - `propose_meeting_times`: read, L2; the ICS is parsed in the sandbox; slots are computed by
+    fixed rules.
+  - `send_agent_notification`: an external effect, the only one allowed in dispatch
+    (`EXTERNAL_EFFECTS`). Its exact text is approved, then it runs as a write job.
+- **Workflows.**
+  - `news_digest_v1` and `meeting_proposals_v1` end in a gated notify step, handled by the engine:
+    the owner's chat only, L0/L1 text only.
+  - Fixed text takes the labels of the nodes it quotes, so "proposals ready" after a private step
+    is L0.
+  - A template with an ungated external effect is refused.
+- **Standing approvals** (migration 0019): `max_uses` and `uses`, and `approval_uses` for each
+  job. Templates set `standing_approval_days` (up to 30) and `standing_approval_runs`.
+- **Results.**
+  - Unit: `tests/unit/test_e5b_egress.py` (40). Addresses, destinations, redirects, sizes, types,
+    audit without paths or tokens; RSS and Atom; DTDs refused; ICS with weekly repeats and
+    exclusions; deterministic slots; notifier; notify step; template rule; the overflow
+    regression.
+  - Service: `tests/services/test_e5b_egress.py` (5). A feed resolving to a private address is
+    never contacted; egress is off by default; exact-text approval; the owner's chat only;
+    standing approval over two digests; meeting slots private, fixed note only.
+  - Device: `tests/services/test_e5b_egress_device.py`. The five feeds over the real internet,
+    30 items in 1.5 s, all `ok`. This found that 150 items overflowed the sandbox's 16 KB answer;
+    the items are now shared and trimmed.
+
 ## Owner steps needed before verification on the Spark
 
 1. Create a Telegram bot with @BotFather, and send it `/start` from your own account.
@@ -103,7 +139,21 @@ The roadmap (E5b) also requires:
    `install -m 600 /dev/stdin ~/.config/mcp-pel/secrets/telegram_bot_token`, then paste it and
    press Ctrl-D.
 3. Copy your calendar's private ICS address (Google: Settings > your calendar > "Secret address
-   in iCal format"). It goes in the owner-only egress file. Treat it like a password.
+   in iCal format"). Treat it like a password.
+4. Write `~/.config/mcp-pel/egress.toml` (then `chmod 600`):
+
+   ```toml
+   [telegram]
+   chat_id = 123456789          # your own chat with the bot
+   user_id = "user-analyst-a"   # the MCP-PEL user it belongs to
+   [calendar]
+   ics_url = "https://calendar.google.com/calendar/ical/.../basic.ics"
+   user_id = "user-analyst-a"
+   ```
+
+   Find the chat id by sending the bot a message and opening
+   `https://api.telegram.org/bot<token>/getUpdates` in your own browser.
+5. Start the gateway with `PEL_ENABLE_EGRESS=true`.
 
 Each of these is the owner's; Claude never asks for the token or the address in chat.
 

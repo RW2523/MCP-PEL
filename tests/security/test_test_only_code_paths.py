@@ -82,7 +82,7 @@ def test_the_bind_address_is_a_constant_not_a_setting() -> None:
 def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     """One outbound HTTP client in the core: the issuer's key set, at a URL fixed at start-up."""
     banned = ("import requests", "import urllib", "import socket", "os.system", "import aiohttp")
-    http_users, process_users = [], []
+    http_users, process_users, egress_users = [], [], []
     for path in sorted(SRC.rglob("*.py")):
         source = path.read_text()
         name = path.relative_to(SRC).as_posix()
@@ -92,6 +92,11 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
             probe = source[source.index("def _probe(") : source.index("\ndef _job(")]
             source = source.replace(probe, "")
             assert "--probe" in source
+        if name == "egress/client.py":
+            # E5b (ADR-0027): the one module that connects beyond loopback. It may import socket
+            # only to resolve and to connect to the address it checked; asserted below.
+            source = source.replace("import socket\n", "", 1)
+            egress_users.append(name)
         for needle in banned:
             assert needle not in source, f"{needle!r} in {name}"
         if "import httpx" in source:
@@ -132,6 +137,22 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     # no standard input, MCP-PEL's client certificate and the loopback gateway only (P7).
     # system/telemetry: read-only nvidia-smi queries and `docker ps`, absolute paths, fixed
     # argument lists, no shell (E1, ADR-0020).
+    assert egress_users == ["egress/client.py"]
+    egress = (SRC / "egress" / "client.py").read_text()
+    assert "ssl.create_default_context()" in egress
+    for unsafe in ("CERT_NONE", "check_hostname = False", "verify=False", "_create_unverified"):
+        assert unsafe not in egress, unsafe
+    # The address is checked before any connection, and the connection goes to that address.
+    request = egress[egress.index("    def request(") :]
+    assert request.index("public(a)") < request.index("self._fetch(")
+    assert "socket.create_connection((self._address, 443)" in egress
+    # Nothing else in the core imports the standard library's HTTP or TLS clients.
+    for path in sorted(SRC.rglob("*.py")):
+        other = path.relative_to(SRC).as_posix()
+        if other != "egress/client.py":
+            text = path.read_text()
+            assert "import http.client" not in text, other
+            assert "import ssl" not in text, other
     # coding/git (E3, ADR-0023): /usr/bin/git plumbing with fixed argument lists, no hooks, an
     # empty global and system configuration, and never a command that reaches a remote.
     assert process_users == [

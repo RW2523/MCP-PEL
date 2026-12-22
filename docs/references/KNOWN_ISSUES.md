@@ -274,3 +274,7 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **Forecast run times leave out model loading and mix everyone's jobs (E7, ADR-0026).** A cold
   model (about 100 s on the GB10) shows only as `expect_cold_start`; run-time history covers all
   jobs of a kind on this Spark in the last 7 days, test jobs included, rounded to two figures.
+- **E5b's Telegram and calendar parts are verified only with stand-ins** until the owner adds the
+  bot token, chat id and ICS link (ADR-0027, "Owner steps"). The calendar reader expands DAILY
+  and WEEKLY repeats; other repeat rules count as one occurrence, and moved occurrences
+  (RECURRENCE-ID) may show as extra busy time (safe: fewer proposals, never a clash).

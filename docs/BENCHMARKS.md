@@ -108,6 +108,20 @@ The three planner misses were the same intent-labelling cases as before (`v2_r3`
 Most of the time is the 0.25 s CPU sample interval and three `nvidia-smi` calls. The console reuses
 a snapshot for 15 s, so it measures at most once every 15 s however many pages are open.
 
+## E5b feeds over the real internet (2026-12-22, this Spark)
+
+`tests/services/test_e5b_egress_device.py`: the egress gateway with real DNS and TLS, the five
+approved feeds, parsed in the confined sandbox.
+
+| Feed | Bytes | Time |
+|---|---|---|
+| Ars Technica | 75,983 | 0.24 s |
+| arXiv cs.AI | 1,997,346 | 0.38 s |
+| Hacker News | 10,978 | 0.44 s |
+| Hugging Face blog | 31,414 | 0.17 s |
+| NVIDIA Technical Blog | 755,745 | 0.43 s |
+| All five, fetched and parsed | 30 items | 1.5 s |
+
 ## E7 forecasts (2026-12-22, this Spark)
 
 `tests/services/test_e7_forecast_device.py`: Qwen4 on MCP-PEL's Ollama, six `generate_text` jobs

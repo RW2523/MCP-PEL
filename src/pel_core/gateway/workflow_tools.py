@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import timedelta
 from typing import Annotated, Any
 
 from pydantic import Field, JsonValue
@@ -60,9 +61,17 @@ class WorkflowTools:
         if state.usable is None:
             if state.denied:
                 raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.APPROVAL_DENIED)
+            standing = template.standing_approval_days > 0
+            scope: dict[str, Any] = {"workflow": template.key, "nodes": template.gated,
+                                     "inputs": dict(request.inputs)}  # fmt: skip
+            if standing:
+                scope["standing"] = {"days": template.standing_approval_days,
+                                     "runs": template.standing_approval_runs}  # fmt: skip
             pending = state.pending or self._approvals.request(
-                ctx, digest, {"workflow": template.key, "nodes": template.gated}
-            )
+                ctx, digest, scope,
+                max_uses=template.standing_approval_runs if standing else 1,
+                ttl=timedelta(days=template.standing_approval_days) if standing else None,
+            )  # fmt: skip
             raise PelError(
                 ErrorCode.APPROVAL_REQUIRED, ReasonCode.APPROVAL_PENDING, review_id=pending
             )

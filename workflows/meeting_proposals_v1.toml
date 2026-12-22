@@ -1,0 +1,28 @@
+# A reviewed workflow template (E5b, ADR-0027). Immutable: a change is a new version in a new file.
+# Free 30-minute slots in the next 7 days from the owner's own calendar (read-only). The slots are
+# private (L2) and returned to the owner only; Telegram gets a fixed "ready" line, never the times.
+id = "meeting_proposals"
+version = 1
+description = "Free 30-minute slots in the next 7 weekdays of your calendar; a 'ready' note to your Telegram."
+max_parallel = 1
+standing_approval_days = 30
+standing_approval_runs = 60
+
+[inputs.timezone]
+type = "string"
+max_length = 64
+
+[[nodes]]
+id = "propose"
+capability = "propose_meeting_times"
+arguments = { duration_minutes = 30, days_ahead = 7, timezone = "$input.timezone" }
+
+[[nodes]]
+id = "notify"
+capability = "send_agent_notification"
+depends_on = ["propose"]
+requires_approval = true
+arguments = { text = "MCP-PEL: your meeting proposals are ready. Ask MCP-PEL for them." }
+
+[outputs]
+slots = "$node.propose.result.slots"

@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from pel_core.agents.profiles import load_profiles  # noqa: E402
+from pel_core.egress import load_destinations  # noqa: E402
 from pel_core.gateway.app import FORECAST_TOOLS  # noqa: E402
 from pel_core.gateway.mcp_server import _to_tool  # noqa: E402
 from pel_core.policy import load_policy_set  # noqa: E402
@@ -28,6 +29,11 @@ from pel_core.registry.agents import (  # noqa: E402
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES  # noqa: E402
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES  # noqa: E402
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES  # noqa: E402
+from pel_core.registry.egress_tools import (  # noqa: E402
+    PROPOSE_MEETING_TIMES,
+    SEND_AGENT_NOTIFICATION,
+    news_capability,
+)
 from pel_core.registry.forecast import estimate_capability  # noqa: E402
 from pel_core.registry.jobs import (  # noqa: E402
     IMAGE_GENERATION_CAPABILITIES,
@@ -65,6 +71,11 @@ GROUPS: list[tuple[str, str, tuple[CapabilityDefinition, ...]]] = [
      (apply_code_change_capability(),)),
     ("Presentations", "always (real mode), with the confined sandbox (ADR-0025)",
      (EXTRACT_PRESENTATION,)),
+    ("Egress: news, notifications, calendar",
+     "`PEL_ENABLE_EGRESS`; the chat and calendar from the owner egress file (ADR-0027)",
+     (news_capability(sorted(d.id for d in load_destinations(
+         ROOT / "egress" / "destinations_v1.toml").values() if d.kind == "feed")),
+      SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES)),
 ]  # fmt: skip
 
 

@@ -29,7 +29,7 @@ JOB_MEMORY_MIB = {
     "mock_long_task": 64, "generate_text": 64, "ask": 64, "analyze_image": 128,
     "index_document": 128, "search_documents": 64, "answer_from_documents": 64,
     "generate_image": 128, "run_workflow": 64, "run_agent": 64, "apply_code_change": 64,
-    "vision_session": 128,
+    "vision_session": 128, "send_agent_notification": 32,
 }  # fmt: skip
 """Memory each job reserves for itself (estimates until measured on this Spark). An
 application's own memory is reserved by the lifecycle manager when it starts."""

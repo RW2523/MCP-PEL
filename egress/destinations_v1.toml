@@ -1,0 +1,41 @@
+# Reviewed public egress destinations (E5b, ADR-0027). The only places MCP-PEL may reach beyond
+# loopback, besides the owner's private destinations in ~/.config/mcp-pel/egress.toml (the
+# calendar link). Owner decision 2026-12-22. Adding one is a reviewed change to this file.
+id = "destinations"
+version = 1
+
+[[destination]]
+id = "nvidia_blog"
+kind = "feed"
+url = "https://developer.nvidia.com/blog/feed"
+description = "NVIDIA Technical Blog"
+
+[[destination]]
+id = "arxiv_cs_ai"
+kind = "feed"
+url = "https://rss.arxiv.org/rss/cs.AI"
+description = "arXiv cs.AI new papers"
+
+[[destination]]
+id = "huggingface_blog"
+kind = "feed"
+url = "https://huggingface.co/blog/feed.xml"
+description = "Hugging Face blog"
+
+[[destination]]
+id = "hacker_news"
+kind = "feed"
+url = "https://news.ycombinator.com/rss"
+description = "Hacker News front page"
+
+[[destination]]
+id = "ars_technica"
+kind = "feed"
+url = "https://feeds.arstechnica.com/arstechnica/index"
+description = "Ars Technica"
+
+[[destination]]
+id = "telegram"
+kind = "telegram"
+url = "https://api.telegram.org/bot"
+description = "Telegram Bot API: sendMessage to the owner's own chat only"
