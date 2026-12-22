@@ -271,3 +271,6 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **A presentation review can be cut at 2,000 characters** (the workflow engine's output cap; the
   GB10 run's eighth finding was cut). Only `.pptx` is read: no PDF or Keynote, and only PNG
   pictures are described (JPEG pictures in a deck are skipped; no package installs).
+- **Forecast run times leave out model loading and mix everyone's jobs (E7, ADR-0026).** A cold
+  model (about 100 s on the GB10) shows only as `expect_cold_start`; run-time history covers all
+  jobs of a kind on this Spark in the last 7 days, test jobs included, rounded to two figures.

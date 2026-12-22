@@ -14,7 +14,7 @@ EVERY_TOOL = {
     "generate_image", "run_workflow", "list_workflows", "run_agent", "list_agents",
     "apply_code_change", "start_vision_session", "get_vision_observations",
     "update_vision_session", "stop_vision_session", "schedule_task", "list_schedules",
-    "cancel_schedule",
+    "cancel_schedule", "extract_presentation", "estimate_job_resources",
 }  # fmt: skip
 
 

@@ -214,6 +214,9 @@ device-verified with Qwen4 on the GB10.
 
 ### E7: Resource-aware planning
 
+**Status: done (2026-12-22), ADR-0026.** Measured, rounded forecasts; workflows use reviewed
+fallbacks when a model cannot run; admission still decides; device-verified on the GB10.
+
 - **Scope:**
   - give PCAD and the planner measured inputs (app availability, memory, GPU load, thermal,
     worker queues, priority, history-based duration estimates);

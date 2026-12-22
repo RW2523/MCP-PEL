@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -57,9 +57,11 @@ from pel_core.coding.changes import ChangeStore
 from pel_core.coding.repositories import CodeRepository, RepositoryError, load_repositories
 from pel_core.db.engine import make_engine
 from pel_core.documents import DocumentRegistry
+from pel_core.forecast import Forecast
 from pel_core.gateway.agent_tools import AgentTools, CodeAccess
 from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.document_tools import DocumentTools
+from pel_core.gateway.forecast_tools import ForecastTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
 from pel_core.gateway.schedule_tools import ScheduleTools
@@ -103,6 +105,7 @@ from pel_core.registry.documents import (
     INDEX_RESULT,
     SEARCH_RESULT,
 )
+from pel_core.registry.forecast import estimate_capability
 from pel_core.registry.jobs import (
     IMAGE_GENERATION_CAPABILITIES,
     INFERENCE_CAPABILITIES,
@@ -126,6 +129,7 @@ from pel_core.schemas._base import stable_json
 from pel_core.secrets import read_secret
 from pel_core.settings import PelMode, Settings, require_test_mode
 from pel_core.synthetic import generate
+from pel_core.system import SystemProbe
 from pel_core.system.commands import CommandRunner
 from pel_core.vector import QdrantStore
 from pel_core.viewer.app import Viewer
@@ -294,6 +298,8 @@ class RealGateway:
     """Live vision frame slots (E4, ADR-0024), shared by the viewer and the session jobs."""
     schedules: bool = False
     """Scheduled tasks are on (E5a, ADR-0025): housekeeping fires due runs."""
+    forecast: Forecast | None = None
+    """Resource-aware planning inputs (E7, ADR-0026)."""
     viewer: Viewer | None = None
     """The managed viewer (P8), mounted at /viewer when ``PEL_ENABLE_VIEWER`` is on."""
     housekeeping_seconds: float = 30.0
@@ -347,6 +353,7 @@ class RealGateway:
                 resources=ResourceLedger(self.app_engine, self.clock),
                 memory_mib=JOB_MEMORY_MIB,
                 approvals=ApprovalStore(self.app_engine, self.clock),
+                feasible=self.forecast.feasible_now if self.forecast is not None else None,
             )
         coding = None
         if self.repositories and self.artifacts is not None:
@@ -500,6 +507,30 @@ class RealGateway:
             self.app_state.release_control()
         self.app_engine.dispose()
         self.query_engine.dispose()
+
+
+FORECAST_TOOLS = frozenset({
+    "submit_mock_task", "generate_text", "ask", "analyze_image", "generate_image",
+    "index_document", "search_documents", "answer_from_documents", "run_workflow", "run_agent",
+    "start_vision_session",
+})  # fmt: skip
+"""Job tools ``estimate_job_resources`` may be asked about (E7)."""
+
+
+def _gpu_temperature() -> Callable[[], float | None]:
+    """The GPU temperature from ``nvidia-smi``, read at most every 15 s; None if unavailable."""
+    probe = SystemProbe()
+    last: list[Any] = [0.0, None]
+
+    def read() -> float | None:
+        now = time.monotonic()
+        if now - last[0] > 15:
+            reading = probe.gpu().get("temperature.gpu")
+            value = reading.value if reading is not None and reading.available else None
+            last[:] = [now, float(value) if isinstance(value, int | float) else None]
+        return last[1]  # type: ignore[no-any-return]
+
+    return read
 
 
 def _record_policy_version(engine: Engine, policies: PolicySet) -> None:
@@ -709,6 +740,15 @@ def build_real_gateway(
         job_result_capability(*extra_results) if c.name == "get_job_result" else c
         for c in capabilities
     )
+    # E7 (ADR-0026): what to expect before starting a job tool, measured and rounded.
+    forecast = Forecast(
+        app_engine, clock, lifecycle=lifecycle, pools=pools, gpu_temperature=_gpu_temperature()
+    )
+    job_tools_offered = [c.name for c in capabilities if c.name in FORECAST_TOOLS]
+    forecast_tools = None
+    if job_tools_offered:
+        capabilities = (*capabilities, estimate_capability(job_tools_offered))
+        forecast_tools = ForecastTools(forecast, engine, job_tools_offered)
     schedulable = {c.name: c.input_schema for c in capabilities if c.name in SCHEDULABLE}
     schedule_tools = None
     if schedulable:  # E5a (ADR-0025): only when there is work a schedule could start
@@ -730,6 +770,7 @@ def build_real_gateway(
         vision_tools=VisionTools(job_tools, frames) if frames is not None else None,
         schedule_tools=schedule_tools,
         presentation_tools=presentation_tools,
+        forecast_tools=forecast_tools,
         document_tools=(
             DocumentTools(job_tools, documents, vectors)
             if documents is not None and vectors is not None
@@ -781,6 +822,7 @@ def build_real_gateway(
         repositories=repositories if profiles else {},
         frames=frames,
         schedules=bool(schedulable),
+        forecast=forecast,
         viewer=viewer,
         documents=documents,
         vectors=vectors if documents is not None else None,

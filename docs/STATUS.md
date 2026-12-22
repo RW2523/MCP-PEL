@@ -1,7 +1,15 @@
 # Status
 
-Last updated 2026-12-22 (E5a internal agent workflows). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-22 (E7 resource-aware planning). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## E7 resource-aware planning (2026-12-22, ADR-0026)
+
+| Part | Label | Evidence |
+|---|---|---|
+| `Forecast`, app outlook, `would_fit` | mock-tested | `tests/unit/test_e7_forecast.py` (18) |
+| `estimate_job_resources`, resource fallbacks in workflows, admission still decides | service-tested | `tests/services/test_e7_forecast.py` (4): measured history, no prompt or person in it; a model that cannot fit makes `review_presentation_v1` use its fallbacks in seconds; a full pool forecast as `try_later` and refused by admission |
+| Estimates against the real model and GPU | device-verified | `tests/services/test_e7_forecast_device.py` 1/1 on this GB10: `expect_cold_start`, then `run_now` after six Qwen4 jobs; GPU temperature measured |
 
 ## E5a internal agent workflows (2026-12-22, ADR-0025)
 

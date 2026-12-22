@@ -321,6 +321,7 @@ def test_real_mode_end_to_end(
         "list_artifacts",
         "delete_artifact",
         "extract_presentation",  # E5a (ADR-0025): needs only the artifact store and the sandbox
+        "estimate_job_resources",  # E7 (ADR-0026): offered whenever a job tool is
     ]
 
     result = live_real.call(analyst, "compute_privately", args())

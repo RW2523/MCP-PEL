@@ -168,6 +168,9 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   the live grant they were made with (ending with it); `.pptx` decks are checked as zips on upload
   and parsed only in the confined sandbox (`extract_presentation`); `review_presentation_v1` is a
   plain template. NemoClaw, OpenClaw and Hermes were read, not installed.
+- E7 (ADR-0026): `pel_core.forecast` is measured, rounded and advisory (app outlook, pool load by
+  admission's own rule, job history, GPU temperature); `estimate_job_resources` for callers;
+  workflows take reviewed fallbacks when a model cannot run. It never admits anything.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry

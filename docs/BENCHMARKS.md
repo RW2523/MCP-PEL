@@ -108,6 +108,17 @@ The three planner misses were the same intent-labelling cases as before (`v2_r3`
 Most of the time is the 0.25 s CPU sample interval and three `nvidia-smi` calls. The console reuses
 a snapshot for 15 s, so it measures at most once every 15 s however many pages are open.
 
+## E7 forecasts (2026-12-22, this Spark)
+
+`tests/services/test_e7_forecast_device.py`: Qwen4 on MCP-PEL's Ollama, six `generate_text` jobs
+(the first loads the model).
+
+| Case | Result |
+|---|---|
+| Estimate before any job | `expect_cold_start` (application cold) |
+| Estimate after six jobs (99 s, model load included) | `run_now`, typical run 1 s (rounded), GPU not hot |
+| `review_presentation_v1` when the model cannot fit (service test) | finished on fallbacks in under 15 s, model never called |
+
 ## E5a presentation review (2026-12-22, this Spark)
 
 `tests/services/test_e5a_presentations_device.py`: the real gateway and workflow engine, Qwen4 on

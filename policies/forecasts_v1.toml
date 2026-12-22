@@ -1,0 +1,10 @@
+id = "forecasts_v1"
+version = 1
+effect = "permit"
+description = """People may ask what to expect before starting a job tool they may use: model \
+readiness, pool load, typical run time (rounded, from all jobs of that kind), advice. No request, \
+result or person is ever part of it (ADR-0026)."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin", "developer"]
+capabilities = ["estimate_job_resources"]
+recipient_profiles = ["external_safe"]

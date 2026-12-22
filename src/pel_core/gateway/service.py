@@ -29,6 +29,7 @@ from pel_core.errors import PelError
 from pel_core.gateway.agent_tools import AgentTools
 from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.document_tools import DocumentTools
+from pel_core.gateway.forecast_tools import ForecastTools
 from pel_core.gateway.job_tools import JobTools
 from pel_core.gateway.schedule_tools import ScheduleTools
 from pel_core.gateway.vision_tools import VisionTools
@@ -108,6 +109,7 @@ class GatewayService:
         vision_tools: VisionTools | None = None,
         schedule_tools: ScheduleTools | None = None,
         presentation_tools: PresentationTools | None = None,
+        forecast_tools: ForecastTools | None = None,
     ) -> None:
         self._registry = registry
         self._output_checks: dict[str, Draft202012Validator] = {}
@@ -129,6 +131,10 @@ class GatewayService:
         if agent_tools is not None:
             for name in ("run_agent", "list_agents", "apply_code_change"):
                 self._handlers[name] = _job_handler(getattr(agent_tools, name))
+        if forecast_tools is not None:
+            self._handlers["estimate_job_resources"] = _job_handler(
+                forecast_tools.estimate_job_resources
+            )
         if presentation_tools is not None:
             self._handlers["extract_presentation"] = _job_handler(
                 presentation_tools.extract_presentation

@@ -123,8 +123,12 @@ class WorkflowEngine:
         memory_mib: Mapping[str, int] | None = None,
         lease: timedelta = timedelta(minutes=5),
         approvals: ApprovalStore | None = None,
+        feasible: Callable[[str], bool] | None = None,
     ) -> None:
         self._approvals = approvals
+        self._feasible = feasible
+        """E7: whether a model-backed capability can run now (app available, memory). When it
+        cannot and the node has a fallback, the fallback runs at once instead of waiting."""
         self._templates = templates
         self._service = service
         self._handlers = {
@@ -206,7 +210,13 @@ class WorkflowEngine:
     def _attempt(
         self, template: WorkflowTemplate, node: NodeSpec, run: _Run
     ) -> tuple[list[dict[str, Any]], bool]:
+        skip = (
+            node.fallback is not None and self._feasible is not None
+            and node.capability in self._handlers and not self._feasible(node.capability)
+        )  # fmt: skip
         try:
+            if skip:
+                raise Unavailable  # resource-aware: no point waiting for what cannot run now
             return [self._node(template, node, run)], False
         except Unavailable:
             if node.fallback is None:
@@ -218,7 +228,8 @@ class WorkflowEngine:
                 # A fallback that is itself unavailable ends the run like any failed step (R13);
                 # before, the error escaped the handler.
                 raise HandlerFailed("workflow_step_failed") from None
-            return [{"node": node.id, "capability": node.capability, "outcome": "unavailable",
+            outcome = "resource_fallback" if skip else "unavailable"
+            return [{"node": node.id, "capability": node.capability, "outcome": outcome,
                      "label": None}, entry], True  # fmt: skip
 
     def _node(

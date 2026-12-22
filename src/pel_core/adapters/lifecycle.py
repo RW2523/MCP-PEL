@@ -142,6 +142,31 @@ class LifecycleManager:
     def state(self, app_id: str) -> AppState:
         return self._apps[app_id].state
 
+    def outlook(self, app_id: str) -> tuple[str, str]:
+        """(``ready`` | ``cold`` | ``unavailable``, reason) for planning (E7). A forecast only:
+        ``ensure_ready`` still decides, and may evict idle applications to make room."""
+        app = self._apps[app_id]
+        now = self._clock()
+        with app.lock:
+            if app.state is AppState.READY:
+                return "ready", "ready"
+            if app.state in (AppState.FAILED, AppState.INCOMPATIBLE):
+                if app.not_before is None or now < app.not_before:
+                    return "unavailable", app.state.value
+            elif app.not_before is not None and now < app.not_before:
+                return "unavailable", "backing_off"
+            if app.state in (AppState.STARTING, AppState.STOPPING, AppState.UNHEALTHY):
+                return "cold", app.state.value
+            if self._resources is not None:
+                need = max(1, int(app.adapter.manifest().resources.peak_memory_gib * 1024))
+                evictable = any(
+                    other.state is AppState.READY and not other.leases
+                    for other_id, other in self._apps.items() if other_id != app_id
+                )  # fmt: skip
+                if not evictable and not self._resources.would_fit(need):
+                    return "unavailable", "insufficient_resources"
+            return "cold", app.state.value
+
     def active_leases(self, app_id: str) -> int:
         return len(self._apps[app_id].leases)
 

@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from pel_core.agents.profiles import load_profiles  # noqa: E402
+from pel_core.gateway.app import FORECAST_TOOLS  # noqa: E402
 from pel_core.gateway.mcp_server import _to_tool  # noqa: E402
 from pel_core.policy import load_policy_set  # noqa: E402
 from pel_core.registry.agents import (  # noqa: E402
@@ -27,6 +28,7 @@ from pel_core.registry.agents import (  # noqa: E402
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES  # noqa: E402
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES  # noqa: E402
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES  # noqa: E402
+from pel_core.registry.forecast import estimate_capability  # noqa: E402
 from pel_core.registry.jobs import (  # noqa: E402
     IMAGE_GENERATION_CAPABILITIES,
     INFERENCE_CAPABILITIES,
@@ -35,6 +37,7 @@ from pel_core.registry.jobs import (  # noqa: E402
     VISION_CAPABILITIES,
 )
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES  # noqa: E402
+from pel_core.registry.presentations import EXTRACT_PRESENTATION  # noqa: E402
 from pel_core.registry.schedules import schedule_capabilities  # noqa: E402
 from pel_core.registry.workflows import workflow_capabilities  # noqa: E402
 from pel_core.schemas import CapabilityDefinition, SideEffectClass  # noqa: E402
@@ -60,6 +63,8 @@ GROUPS: list[tuple[str, str, tuple[CapabilityDefinition, ...]]] = [
      LIVE_VISION_CAPABILITIES),
     ("Coder changes", "agents on, a coder profile and a repository registry (ADR-0023)",
      (apply_code_change_capability(),)),
+    ("Presentations", "always (real mode), with the confined sandbox (ADR-0025)",
+     (EXTRACT_PRESENTATION,)),
 ]  # fmt: skip
 
 
@@ -105,6 +110,8 @@ def render() -> str:
          workflow_capabilities(templates)),
         ("Agents", "`PEL_ENABLE_AGENTS`, the planner, and profiles in `agents/`",
          agent_capabilities(profiles)),
+        ("Resource estimates", "whenever a job tool is offered (ADR-0026)",
+         (estimate_capability(sorted({c.name for g in GROUPS for c in g[2]} & FORECAST_TOOLS)),)),
         ("Schedules", "whenever a schedulable tool is offered (ADR-0025)",
          schedule_capabilities({c.name: c.input_schema for g in GROUPS for c in g[2]}
                                | {c.name: c.input_schema

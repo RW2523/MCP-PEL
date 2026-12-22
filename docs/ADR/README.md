@@ -32,3 +32,4 @@ the implementer.
 | [0023](0023-coder-agent.md) | The coder agent profile | Accepted (E3) |
 | [0024](0024-live-vision-sessions.md) | Live vision sessions | Accepted (E4) |
 | [0025](0025-internal-agent-workflows.md) | Internal agent workflows: schedules and presentation review | Accepted (E5a) |
+| [0026](0026-resource-aware-planning.md) | Resource-aware planning | Accepted (E7) |

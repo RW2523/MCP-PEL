@@ -288,6 +288,20 @@ Apply a change the coder agent proposed as one commit on a new local branch pel-
 - Input: `change_id` (string); `wait_seconds`? (integer).
 - Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
 
+## Presentations
+
+Enabled by: always (real mode), with the confined sandbox (ADR-0025).
+
+### `extract_presentation` (0.1.0)
+
+Read one of your stored .pptx presentations (labels L2 and below): each slide's title, text and speaker notes, read inside MCP-PEL's sandbox. Up to 3 PNG pictures from the deck are stored as your private artifacts (one day) for analyze_image.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
+- Release formats: summary.
+- Permitted by: presentations_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `artifact_id` (string).
+- Output: `result` (object).
+
 ## Workflows
 
 Enabled by: templates in `workflows/` that need only enabled tools.
@@ -299,7 +313,7 @@ Run one reviewed multi-step workflow. Every step is authorized on its own; resul
 - Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
 - Release formats: summary.
 - Permitted by: private_workflows_v1 (allow_execution); private_writes_v1 (authorize_effect).
-- Input: `workflow` (one of department_brief_reviewed_v1, department_brief_v1); `inputs` (object); `wait_seconds`? (integer).
+- Input: `workflow` (one of department_brief_reviewed_v1, department_brief_v1, review_presentation_v1); `inputs` (object); `wait_seconds`? (integer).
 - Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
 
 ### `list_workflows` (0.1.0)
@@ -335,6 +349,20 @@ List the reviewed agent profiles you can run, with their tools and limits.
 - Permitted by: private_agents_v1 (allow_execution); private_code_v1 (allow_execution, authorize_read).
 - Input: none.
 - Output: `agents` (array).
+
+## Resource estimates
+
+Enabled by: whenever a job tool is offered (ADR-0026).
+
+### `estimate_job_resources` (0.1.0)
+
+Before starting a job tool you may use: whether its model application is ready, cold or unavailable, how busy its worker pool is, a typical run time from the last 7 days (rounded), and advice. Measured, never a promise; admission still decides.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True.
+- Release formats: summary.
+- Permitted by: forecasts_v1 (allow_execution).
+- Input: `tool` (one of analyze_image, answer_from_documents, ask, generate_image, generate_text, index_document, …).
+- Output: `tool` (string); `capability` (string); `advice` (one of run_now, expect_wait, expect_cold_start, try_later, unavailable); `application` (one of none, ready, cold, unavailable); `application_reason` (string); `pool_load` (one of idle, busy, full); `expected_wait` (one of none, under_1_min, 1_to_5_min, over_5_min, refused_until_room, unknown); `typical_run_seconds` (integer/null); `slow_run_seconds` (integer/null); `gpu_hot` (boolean/null).
 
 ## Schedules
 

@@ -107,6 +107,21 @@ class ResourceLedger:
             )
         return reservation
 
+    def would_fit(self, memory_mib: int) -> bool:
+        """Whether ``reserve`` would grant this much now (E7, a forecast only: nothing is
+        reserved, and the answer may be stale a moment later; admission still decides)."""
+        now = self._clock()
+        with self._engine.connect() as db:
+            used = db.execute(
+                select(func.coalesce(func.sum(reservations.c.memory_mib), 0)).where(
+                    reservations.c.released_at.is_(None), reservations.c.expires_at > now
+                )
+            ).scalar_one()
+        return (
+            int(used) + memory_mib <= self.capacity_mib - self.headroom_mib
+            and self._available() - memory_mib >= self.headroom_mib
+        )
+
     def renew(self, reservation: Reservation, ttl: timedelta) -> bool:
         now = self._clock()
         with self._engine.begin() as db:

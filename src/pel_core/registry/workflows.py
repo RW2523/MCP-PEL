@@ -33,7 +33,10 @@ def workflow_result_schema(templates: Mapping[str, WorkflowTemplate]) -> dict[st
                     {
                         "node": {"type": "string", "maxLength": 40},
                         "capability": {"type": "string", "maxLength": 40},
-                        "outcome": {"type": "string", "enum": ["succeeded", "unavailable"]},
+                        "outcome": {
+                            "type": "string",
+                            "enum": ["succeeded", "unavailable", "resource_fallback"],
+                        },
                         "label": {"type": ["string", "null"], "enum": [*LABELS, None]},
                         "receipt_id": {"type": "string", "maxLength": 64},
                         "document_ids": {
