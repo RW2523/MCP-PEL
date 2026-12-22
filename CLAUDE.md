@@ -171,6 +171,12 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - E7 (ADR-0026): `pel_core.forecast` is measured, rounded and advisory (app outlook, pool load by
   admission's own rule, job history, GPU temperature); `estimate_job_resources` for callers;
   workflows take reviewed fallbacks when a model cannot run. It never admits anything.
+- E5b decisions (owner, 2026-12-22, ADR-0027): build the news digest, Telegram notifications to
+  the owner's own chat only, and calendar coordination read-only via the private ICS link; news
+  only from the five approved RSS feeds; self-only pre-approval (messages to the owner from a
+  schedule approved once; any other effect needs an exact-content approval). All egress through
+  one allowlisted, audited `pel_core.egress`; only L0/L1 text ever leaves; the bot token and ICS
+  link stay owner-only and are never asked for in chat.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry
