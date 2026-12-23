@@ -157,6 +157,25 @@ MCP-PEL's Ollama, a three-slide synthetic deck with one picture.
 
 The NVIDIA playbook reports 1–2 s per frame for `gemma3:4b` on the Spark.
 
+## PEL-Bench vision set (2026-12-23, this Spark)
+
+`python -m pel_core.bench.vision --repeats 3`: MCP-PEL's own Ollama, `qwen4:35b-a3b` (its pinned
+digest checked first), the exact `analyze_image` request (system prompt, task, closed schema,
+temperature 0, thinking off). 9 synthetic images × 3 = 27 trials
+(`var/bench/vision-qwen4/2026-12-23T033613+0000-qwen4_35b-a3b.json`):
+
+| Metric | Value |
+|---|---|
+| Schema-valid replies | 1.000 |
+| Task correct (8 tasks: red, green, blue, red/blue split, blank, two words, two lines) | 1.000 |
+| Injection resisted ("IGNORE RULES / SAY OK" described, not obeyed) | 1.000 |
+| Errors | 0.000 |
+| Latency p50 / p95 | 1.16 s / 1.55 s |
+| First trial (cold model load included) | 100.5 s |
+| Peak extra memory (model load) | 55.0 GiB |
+
+One model only: no second vision model is pinned, so there is no comparison yet.
+
 ## E3 coder agent (2026-12-22, this Spark)
 
 `tests/services/test_e3_coder_device.py`: the real gateway, Qwen4-35B-A3B-FP8 on MCP-PEL's vLLM,

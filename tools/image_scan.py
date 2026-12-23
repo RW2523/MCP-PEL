@@ -50,6 +50,14 @@ def pinned_images() -> list[tuple[str, str]]:
             found.append(("openshell lock", value))
 
     walk(lock)
+    # Final stabilization: the monitoring stack and the K3s image lock (E6, ADR-0030).
+    monitoring = (ROOT / "deploy/monitoring/monitoring.sh").read_text()
+    pinned = re.findall(r"^[A-Z_]*IMAGE=(\S+@sha256:[0-9a-f]{64})$", monitoring, re.M)
+    found += [("monitoring.sh", m) for m in pinned]
+    k3s = json.loads((ROOT / "deploy/k3s/k3s.lock.json").read_text())
+    for value in (k3s.get("images") or {}).values():
+        if isinstance(value, str) and re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", value):
+            found.append(("k3s lock", value))
     unique: dict[str, str] = {}
     for where, ref in found:
         unique.setdefault(ref, where)
@@ -66,6 +74,22 @@ def scan(ref: str) -> dict[str, Any]:
         return {"error": ran.stderr.strip().splitlines()[-1][:200] if ran.stderr else "failed"}
     result: dict[str, Any] = json.loads(ran.stdout)
     return result
+
+
+def scan_binary(path: Path) -> dict[str, Any]:
+    """The K3s binary (Go modules it was built from), scanned in place: nothing is pulled."""
+    ran = subprocess.run(  # noqa: S603 - a fixed, checksum-verified binary and fixed arguments
+        [str(TRIVY), "rootfs", "--quiet", "--format", "json", "--scanners", "vuln",
+         "--skip-version-check", "--skip-db-update", "--cache-dir", str(CACHE), str(path)],
+        capture_output=True, text=True, timeout=3600, check=False,
+    )  # fmt: skip
+    if ran.returncode != 0:
+        return {"error": ran.stderr.strip().splitlines()[-1][:200] if ran.stderr else "failed"}
+    result: dict[str, Any] = json.loads(ran.stdout)
+    return result
+
+
+K3S_BINARY = Path.home() / ".local/share/mcp-pel/k3s/v1.36.8+k3s1/k3s-arm64"
 
 
 def summarize(document: dict[str, Any]) -> tuple[Counter[str], Counter[str], str]:
@@ -101,6 +125,27 @@ def main() -> int:
         short = ref if len(ref) < 70 else ref[:47] + "…" + ref[-12:]
         rows.append(f"| `{short}` | {where} | {os_name} | {counts} | {fixed} | |")
         print(f"{where}: {counts}")
+    if K3S_BINARY.is_file():
+        document = scan_binary(K3S_BINARY)
+        if "error" in document:
+            failed = document["error"]
+            rows.append(f"| `k3s-arm64 v1.36.8+k3s1` | k3s lock | — | scan failed: {failed} | | |")
+        elif not document.get("Results"):
+            # Trivy recognised no packages: the K3s binary is a self-extracting bundle. Not
+            # analysed is not clean, so it is not reported as zero findings.
+            rows.append(
+                "| `k3s-arm64 v1.36.8+k3s1` (binary) | k3s lock | — | not analysed: "
+                "Trivy finds no packages in this self-extracting bundle | | |"
+            )
+            print("k3s binary: not analysed")
+        else:
+            total, fixable, _ = summarize(document)
+            worst += total["CRITICAL"]
+            counts = " / ".join(str(total[level]) for level in LEVELS)
+            fixed = " / ".join(str(fixable[level]) for level in LEVELS)
+            name = "`k3s-arm64 v1.36.8+k3s1` (binary)"
+            rows.append(f"| {name} | k3s lock | Go modules | {counts} | {fixed} | |")
+            print(f"k3s binary: {counts}")
     lines = [
         "# Container image scan (Trivy)",
         "",
@@ -122,7 +167,10 @@ def main() -> int:
         "container runs without network egress, as a non-root user, read-only, with no "
         "capabilities.",
     ]
-    REPORT.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    # Keep the hand-written assessment: a regenerated table must not erase the judgement on it.
+    previous = REPORT.read_text(encoding="utf-8") if REPORT.is_file() else ""
+    kept = previous[previous.index("\n## Assessment") :] if "\n## Assessment" in previous else ""
+    REPORT.write_text("\n".join(lines).rstrip() + "\n" + kept, encoding="utf-8")
     print(f"wrote {REPORT.relative_to(ROOT)}; critical findings: {worst}")
     return 0
 

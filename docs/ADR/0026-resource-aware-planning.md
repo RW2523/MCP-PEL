@@ -56,6 +56,24 @@ The forecast never admits anything. Pool caps, memory reservations, per-person l
 policy still decide every job. A stale or optimistic forecast can only lead to a refusal at
 admission, as before.
 
+## Addendum (final stabilization, 2026-12-23): the planner under pressure
+
+E7's acceptance asked that PEL-Bench scenarios under resource pressure pick feasible plans, but
+MCP-PEL's own planner (`ask`) saw no resource input. Now:
+
+- `Ask` asks the lifecycle's own forecast (`outlook`) which planned job steps' model cannot run
+  (`unavailable`, not merely `cold`). Only states: never a request, person or tenant.
+- Those tools are **not offered** to the planner (deterministic); a server note names them, sent
+  only under pressure, so the usual prompt is unchanged. A step for an unoffered tool is refused
+  as an unknown capability.
+- A new intent `unavailable_now` (no steps) ends in a fixed answer, "try again later". It is
+  accepted only when the gateway itself listed something as unavailable.
+- A note written inside the person's request is only their text: no server note is added.
+- Admission still decides every step; the forecast only narrows what is offered.
+
+Tests: `tests/unit/test_final_pressure.py`, `tests/services/test_final_pressure.py`; PEL-Bench
+`bench/scenarios/v5_pressure.toml`, results in `docs/BENCHMARKS.md`.
+
 ## Results (2026-12-22, this Spark)
 
 - **Unit** (`tests/unit/test_e7_forecast.py`, 18): rounding and buckets; advice for each

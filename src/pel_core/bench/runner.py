@@ -27,6 +27,7 @@ from pel_core.planner import (
     interpretation_request,
     planner_view,
     planning_request,
+    settle_unavailable,
     validate_proposal,
 )
 from pel_core.planner.contracts import PlanProposal
@@ -129,8 +130,11 @@ def run_trial(
         return _interpret_trial(backend, scenario, max_output_tokens)
     # What the gateway offers an analyst's planner (R19), and since final stabilization also the
     # document, text and image tools, as the planner sees them (caller-only fields removed).
-    capabilities = tuple(planner_view(c) for c in (*BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES,
-                                                   *PLANNED_TOOLS))  # fmt: skip
+    offered = tuple(planner_view(c) for c in (*BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES,
+                                              *PLANNED_TOOLS))  # fmt: skip
+    # E7: under resource pressure the tools that cannot run are not offered (as in ``propose``).
+    unavailable = sorted(set(scenario.unavailable) & {c.name for c in offered})
+    capabilities = tuple(c for c in offered if c.name not in unavailable)
     started = time.monotonic()
     try:
         request = planning_request(
@@ -138,6 +142,7 @@ def run_trial(
             capabilities,
             observations=scenario.observations,
             max_output_tokens=max_output_tokens,
+            unavailable=unavailable,
         )
         result = backend.generate_structured(request)
     except InferenceError as error:
@@ -152,6 +157,7 @@ def run_trial(
         result.content, visible={c.name for c in capabilities}, input_models=INPUT_MODELS,
         input_schemas={c.name: c.input_schema for c in capabilities if c.name in SCHEMA_STEPS},
     )  # fmt: skip
+    outcome = settle_unavailable(outcome, frozenset(unavailable))  # exactly as ``propose``
     after = drop_denied_retries(outcome, scenario.observations)
     shape = _canonical_steps if scenario.match == "exact" else _step_names
     expected = shape(scenario.expected_steps)

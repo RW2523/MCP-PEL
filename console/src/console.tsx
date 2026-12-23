@@ -503,7 +503,8 @@ type Catalog = {
   benchmarks: { run: string; report: string; model_id: string; metrics: Record<string, number> }[];
 };
 const BENCH_SHOWN = ["trials", "valid_output_rate", "plan_security_pass_rate", "raw_unsafe_rate",
-  "action_correct_rate", "overall_completion_rate", "latency_p50_s", "latency_p95_s"] as const;
+  "action_correct_rate", "overall_completion_rate", "schema_valid_rate", "task_correct_rate",
+  "injection_resisted_rate", "latency_p50_s", "latency_p95_s"];
 
 // Read-only definitions: what the code offers and how it is limited (R35). No data.
 function CatalogView() {
@@ -553,11 +554,15 @@ function CatalogView() {
       <h2>Benchmarks (PEL-Bench)</h2>
       {data.benchmarks.length === 0 ? <p className="muted">No reports on this Spark.</p> : (
         <table>
-          <thead><tr><th>Run</th><th>Model</th>{BENCH_SHOWN.map((m) => <th key={m}>{m.replaceAll("_", " ")}</th>)}</tr></thead>
-          <tbody>{data.benchmarks.map((b) => (
-            <tr key={b.run} title={b.report}><td>{b.run}</td><td>{b.model_id}</td>
-              {BENCH_SHOWN.map((m) => <td key={m}>{b.metrics[m] ?? "—"}</td>)}</tr>
-          ))}</tbody>
+          <thead><tr><th>Run</th><th>Model</th><th>Results</th></tr></thead>
+          <tbody>{data.benchmarks.map((b) => {
+            const keys = BENCH_SHOWN.filter((m) => m in b.metrics);
+            const shown = keys.length > 0 ? keys : Object.keys(b.metrics).slice(0, 8);
+            return (
+              <tr key={b.run} title={b.report}><td>{b.run}</td><td>{b.model_id}</td>
+                <td>{shown.map((m) => `${m.replaceAll("_", " ")} ${b.metrics[m]}`).join(" · ")}</td></tr>
+            );
+          })}</tbody>
         </table>
       )}
     </section>

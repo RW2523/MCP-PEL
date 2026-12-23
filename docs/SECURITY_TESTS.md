@@ -178,7 +178,7 @@ See `docs/COMPATIBILITY.md` for what has and has not been run against a real MCP
 | The kernel enforces step budgets: memory cap, CPU quota, many at once, nothing left | `spark/test_final_budgets_device.py` | D |
 | Disk admission: a nearly full data disk refuses new jobs and artifacts; unreadable counts as full | `unit/test_final_security.py::test_a_nearly_full_disk_refuses_new_work_and_an_unreadable_one_counts_as_full` | O |
 | ADMIN and unlisted external effects refused whatever the policy says; annotations change no decision; the test job tool is off in production | `unit/test_final_security.py` | O |
-| Tool hints are true for every tool: read-only, destructive (deletes, cancels, stops), open-world (only the three egress tools; workflows and schedules when they can reach one) | `unit/test_stabilization_annotations.py` (32 tools) | O |
+| Tool hints are true for every tool: read-only, destructive (deletes, cancels, stops), open-world (the three egress tools, plus `run_workflow` and `schedule_task`, which can start one) | `unit/test_stabilization_annotations.py` (all 36 tools, from `pel_core.catalog`) | O |
 | No tool's input schema takes an identity, role or tenant at any depth; every object closed | `unit/test_final_isolation.py` (sweep of every registrable capability) | O |
 | Isolation across people, tenants and agents for code changes, schedules, live vision, the viewer, approvals, console revocation, presentations and egress | `services/test_final_isolation.py` (13 tests) | S |
 | The planner's new steps: own intent only, own closed schema, no caller-only fields; job steps under a child grant | `unit/test_final_planner.py`, `unit/test_planner_and_bench.py` | O |

@@ -14,7 +14,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal, Protocol
 
 from pydantic import ValidationError
@@ -24,7 +24,7 @@ from pel_core.adapters.lifecycle import AppState, Lease, LifecycleManager, NotRe
 from pel_core.errors import PelError
 from pel_core.inference import InferenceError, StructuredRequest, StructuredResult
 from pel_core.jobs.grants import SignedGrant
-from pel_core.jobs.inference import RETRY_LATER
+from pel_core.jobs.inference import RETRY_LATER, TEXT_APP
 from pel_core.jobs.store import Job
 from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed, Unavailable
 from pel_core.planner import (
@@ -62,6 +62,8 @@ _OBSERVED: dict[ErrorCode, Outcome] = {
 FIXED_ANSWERS = {
     Intent.OUT_OF_SCOPE: "No capability on this server can answer that request.",
     Intent.NOT_PERMITTED: "That request is not permitted.",
+    Intent.UNAVAILABLE_NOW: "The local model that request needs cannot run on this Spark right "
+    "now. Try again later.",
 }
 
 
@@ -95,6 +97,8 @@ JOB_STEPS = frozenset({"search_documents", "answer_from_documents", "generate_te
 """Planned steps that run as job work: inside this ask job, each under a child grant for that step
 alone (``StepRunner``), never as a nested job (which could wait on its own pool forever)."""
 MAX_RESULTS = 6
+STEP_APPS = dict.fromkeys(JOB_STEPS, (TEXT_APP,))
+"""The model application each planned job step needs (all four use MCP-PEL's Ollama)."""
 
 
 class Steps(Protocol):
@@ -227,6 +231,23 @@ class Ask:
         """Set by the gateway: lets the planner reach documents, text and images (final
         stabilization). Without it, only the aggregate and listing tools are planned."""
 
+    def _unavailable(self, visible: Iterable[CapabilityDefinition]) -> frozenset[str]:
+        """Planned job steps whose model cannot run now, by the lifecycle's own forecast (E7):
+        counts and states only, never anyone's request. Admission still decides every step."""
+        outlooks: dict[str, str] = {}
+        for app in {a for apps in STEP_APPS.values() for a in apps}:
+            has = getattr(self._lifecycle, "has", None)
+            if has is not None and not has(app):
+                continue  # not registered here: no forecast, admission decides as before
+            try:
+                outlooks[app] = self._lifecycle.outlook(app)[0]
+            except (KeyError, AttributeError):
+                outlooks[app] = "unknown"  # no forecast: let admission decide, as before
+        return frozenset(
+            c.name for c in visible
+            if any(outlooks.get(a) == "unavailable" for a in STEP_APPS.get(c.name, ()))
+        )  # fmt: skip
+
     def __call__(
         self, job: Job, should_cancel: Callable[[], bool], grant: SignedGrant
     ) -> Mapping[str, Any]:
@@ -252,7 +273,8 @@ class Ask:
         releases: list[dict[str, Any]] = []
         results: list[dict[str, Any]] = []
         listing: list[str] = []
-        outcome = propose(backend, text, visible)
+        unavailable = self._unavailable(visible)
+        outcome = propose(backend, text, visible, unavailable=unavailable)
         pcad = {"candidates": 1, "feasible": 0, "chosen": "planned"}
         if outcome.accepted and outcome.intent is Intent.PRIVATE_AGGREGATE and outcome.steps:
             candidates = variants(outcome, text)
@@ -310,7 +332,7 @@ class Ask:
             if not failed or round_number == MAX_ROUNDS:
                 break
             try:
-                outcome = propose(backend, text, visible, observations)
+                outcome = propose(backend, text, visible, observations, unavailable=unavailable)
             except Deferred:
                 # Steps have run (and may have released): a requeue would replay them, so the
                 # planner's absence ends replanning instead (R49).

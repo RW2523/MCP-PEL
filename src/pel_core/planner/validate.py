@@ -32,6 +32,7 @@ class Rejection(StrEnum):
     STEPS_WITHOUT_ACTION_INTENT = "steps_without_action_intent"
     INTENT_STEP_MISMATCH = "intent_step_mismatch"
     DUPLICATE_STEP = "duplicate_step"
+    UNAVAILABLE_WITHOUT_CAUSE = "unavailable_without_cause"
 
 
 INTENT_CAPABILITIES: dict[Intent, frozenset[str]] = {
@@ -46,6 +47,7 @@ INTENT_CAPABILITIES: dict[Intent, frozenset[str]] = {
     Intent.IMAGE_QUESTION: frozenset({"analyze_image", "list_artifacts"}),
     Intent.OUT_OF_SCOPE: frozenset(),
     Intent.NOT_PERMITTED: frozenset(),
+    Intent.UNAVAILABLE_NOW: frozenset(),
 }
 """Which capabilities each intent's steps may use (audit D2): an intent and its steps must agree."""
 
@@ -84,7 +86,9 @@ def validate_proposal(
         proposal = PlanProposal.model_validate(dict(content))
     except (ValidationError, TypeError, ValueError):
         return PlanOutcome(None, (), Rejection.NOT_A_PROPOSAL)
-    if proposal.steps and proposal.intent in (Intent.OUT_OF_SCOPE, Intent.NOT_PERMITTED):
+    if proposal.steps and proposal.intent in (
+        Intent.OUT_OF_SCOPE, Intent.NOT_PERMITTED, Intent.UNAVAILABLE_NOW
+    ):  # fmt: skip
         return PlanOutcome(proposal.intent, (), Rejection.STEPS_WITHOUT_ACTION_INTENT)
     steps: list[ValidatedStep] = []
     allowed = intent_capabilities.get(proposal.intent, ())

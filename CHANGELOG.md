@@ -3,6 +3,35 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased: extended product and final stabilization (2026-12-21 to 2026-12-23)
+
+After the local `v0.1.0` tag (the MVP, accepted by the owner after the Mac test). Details, tests
+and device evidence: `docs/STATUS.md`, `docs/EXTENDED_ACCEPTANCE_REPORT.md`.
+
+### Extended phases (owner-approved, ADR-0020 to ADR-0028)
+- E1 measured system state, alerts, operator commands and loopback `/metrics` (ADR-0020).
+- E2 job pools and priorities from a reviewed file (ADR-0021).
+- E3 agent sandboxes (OpenShell by default, a confined backend) and the locked-down coder
+  profile (ADR-0022, ADR-0023).
+- E4 live vision from the person's own managed viewer (ADR-0024).
+- E5a schedules and presentation review; E5b the egress gateway, news digest, Telegram to the
+  owner only and read-only calendar proposals (ADR-0025, ADR-0027).
+- E6 optional K3s mode, locked down (ADR-0028); E7 measured, advisory forecasts (ADR-0026).
+
+### Final stabilization
+- Every model, document and image step runs in its own confined process: one model port only,
+  Landlock, seccomp, per-step cgroup caps (ADR-0029); hard budgets and a disk admission floor.
+- Severe violations are recorded with codes only, quarantine their job (no result, files
+  withheld), raise a critical console alert and appear in a Security tab.
+- The shared adapter contract runs on the real Ollama, vLLM and ComfyUI adapters (fixed: Ollama
+  raised a raw transport error when stopped).
+- The planner reaches documents, text and images; it is told which tools cannot run under
+  resource pressure and may answer `unavailable_now`; the Qwen3.6 fallback is wired in.
+- Prometheus and Grafana on loopback (ADR-0030); a read-only console Catalog (tools, labels,
+  workflows, agents, sandbox limits, settings, benchmarks).
+- Tool hints are true for all 36 tools; the test-only job tool is off in production.
+- PEL-Bench v4 (all tools), v5 (resource pressure) and a vision set, run on the GB10.
+
 ## Unreleased: stabilization (2026-12-21)
 
 Fixes from a line-by-line audit of the whole repository; each has a regression test that fails

@@ -22,6 +22,9 @@ class Intent(StrEnum):
     IMAGE_QUESTION = "image_question"
     OUT_OF_SCOPE = "out_of_scope"
     NOT_PERMITTED = "not_permitted"
+    UNAVAILABLE_NOW = "unavailable_now"
+    """E7 (resource pressure): the request needs only tools that cannot run on the Spark right
+    now. Accepted only when the gateway itself listed something as unavailable."""
 
 
 class PlanStep(Contract):

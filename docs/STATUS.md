@@ -1,7 +1,34 @@
 # Status
 
-Last updated 2026-12-22 (E5b egress). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-23 (final stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## Final stabilization (2026-12-22 to 2026-12-23, ADR-0029, ADR-0030)
+
+Commands run on this Spark (aarch64, GB10) on branch `final-stabilization`; final-revision results
+are in `docs/EXTENDED_ACCEPTANCE_REPORT.md`.
+
+| What | Evidence | Label |
+|---|---|---|
+| Confined step per model, document and image call (one model port, Landlock, seccomp, cgroup caps) | `tests/unit/test_isolated_steps.py` (real kernel), `tests/spark/test_final_budgets_device.py` 3/3; P4 suite and live vision with confined steps | device-verified (Ollama text, live vision); vLLM, ComfyUI and documents confined: see the acceptance report |
+| Severe violations: incident, quarantine, critical alert, Security tab | `tests/unit/test_final_incidents.py` 10, `tests/services/test_final_incidents.py` 3, `tests/services/test_final_console_catalog.py` 2 | tested off-device (services) |
+| Shared adapter contract on the real adapters (G02) | `tests/contract/test_adapter_contract_real.py` 9 | tested off-device |
+| Planner over all tools; resource pressure (`unavailable_now`); Qwen3.6 fallback | `tests/unit/test_final_planner.py`, `test_final_pressure.py`, `tests/services/test_final_pressure.py`; PEL-Bench v4/v5 on the GB10 (`docs/BENCHMARKS.md`) | device-verified (PEL-Bench) |
+| PEL-Bench vision set | `python -m pel_core.bench.vision`: 27/27 schema-valid and correct, injection resisted | device-verified (Qwen4 only) |
+| Console Catalog and Security tabs | services tests above; browser `roles.spec.ts` 17/17 | tested off-device (browser) |
+| Monitoring (Prometheus, Grafana on loopback) | `tests/unit/test_monitoring.py`; ADR-0030 run | device-verified |
+| Dependency scan | `tools/vuln_scan.py`: 132 packages, 0 advisories (2026-12-23) | done |
+| Backup and restore drill | `tools/backup.py round-trip`: PASSED, schema 0021, audit chain intact (48,289 events), 2,279 receipts. Warnings are test residue: 36 rows without files from `tmp_path` stores; 15 files changed on purpose by `test_e3_coder.py` (a tampered diff must be refused) | done |
+
+## E6 orchestrated mode (2026-12-22, ADR-0028)
+
+| What | Evidence | Label |
+|---|---|---|
+| Locked-down K3s v1.36.8 install, node Ready, 4 time-sliced GPU shares | owner ran `sudo deploy/k3s/install.sh`; `make k3s-verify` | device-verified |
+| RBAC (two narrow identities), 15 admission refusals, pod escape probe | `tests/services/test_e6_k3s_device.py` | device-verified |
+| Ollama as a Deployment on 127.0.0.1; P4 and E7 GPU suites in both modes (3/3 each) | `docs/BENCHMARKS.md` | device-verified |
+| `route_localnet` fix, console on the live cluster, vLLM and ComfyUI Deployments, K3s ports from another interface | in the repository; needs the owner's installer re-run | **not verified** |
+| Network rules after a reboot | waits for the owner's reboot | **not verified** |
 
 ## E5b egress and external effects (2026-12-22, ADR-0027)
 

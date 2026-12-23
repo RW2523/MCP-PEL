@@ -9,38 +9,22 @@ from __future__ import annotations
 
 import pytest
 
+from pel_core.catalog import all_groups
 from pel_core.gateway.mcp_server import _to_tool
-from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
-from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
-from pel_core.registry.documents import DOCUMENT_CAPABILITIES
-from pel_core.registry.egress_tools import (
-    PROPOSE_MEETING_TIMES,
-    SEND_AGENT_NOTIFICATION,
-    news_capability,
-)
-from pel_core.registry.jobs import (
-    IMAGE_GENERATION_CAPABILITIES,
-    INFERENCE_CAPABILITIES,
-    JOB_CAPABILITIES,
-    PLANNER_CAPABILITIES,
-    VISION_CAPABILITIES,
-)
-from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES
-from pel_core.registry.presentations import EXTRACT_PRESENTATION
-from pel_core.registry.schedules import schedule_capabilities
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 
-ALL = (
-    *BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES, *ARTIFACT_CAPABILITIES, *DOCUMENT_CAPABILITIES,
-    *JOB_CAPABILITIES, *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES, *PLANNER_CAPABILITIES,
-    *IMAGE_GENERATION_CAPABILITIES, *LIVE_VISION_CAPABILITIES, EXTRACT_PRESENTATION,
-    news_capability(["feed_a"]), SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES,
-    *schedule_capabilities({"ask": {"type": "object", "additionalProperties": False,
-                                    "properties": {"question": {"type": "string"}}}}),
-)  # fmt: skip
+# Every tool the code can offer, as the gateway marks it (final stabilization: before, a hand-made
+# list of 32 left out the workflow, agent, coder and forecast tools).
+ALL = tuple(d for _, _, definitions in all_groups()[0] for d in definitions)
 DESTRUCTIVE = {"delete_artifact", "delete_document", "cancel_job", "stop_vision_session",
                "cancel_schedule"}  # fmt: skip
-OPEN_WORLD = {"read_news_feeds", "send_agent_notification", "propose_meeting_times"}
+OPEN_WORLD = {
+    "read_news_feeds",
+    "send_agent_notification",
+    "propose_meeting_times",
+    "run_workflow",
+    "schedule_task",
+}  # the last two: a template can notify the owner
 
 
 @pytest.mark.parametrize("definition", ALL, ids=lambda d: d.name)
@@ -69,3 +53,7 @@ def test_a_read_cannot_be_declared_destructive() -> None:
             side_effect=SideEffectClass.NONE, release_formats=frozenset({ReleaseFormat.SUMMARY}),
             destructive=True,
         )  # fmt: skip
+
+
+def test_every_tool_is_covered() -> None:
+    assert len({d.name for d in ALL}) == len(ALL) == 36  # docs/TOOL_REFERENCE.md lists the same

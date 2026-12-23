@@ -200,7 +200,7 @@ _OUTCOMES = [
 ASK_OUTCOMES = frozenset(_OUTCOMES)
 ASK_INTENTS = frozenset({
     "private_aggregate", "capability_question", "document_question", "text_task",
-    "image_question", "out_of_scope", "not_permitted",
+    "image_question", "out_of_scope", "not_permitted", "unavailable_now",
 })  # fmt: skip
 ASK_STEP_RESULTS = ("search_documents", "answer_from_documents", "list_documents",
                     "generate_text", "analyze_image", "list_artifacts")  # fmt: skip
@@ -218,16 +218,7 @@ def ask_result_schema(*step_outputs: dict[str, Any]) -> dict[str, Any]:
         {
             "intent": {
                 "type": ["string", "null"],
-                "enum": [
-                    "private_aggregate",
-                    "capability_question",
-                    "document_question",
-                    "text_task",
-                    "image_question",
-                    "out_of_scope",
-                    "not_permitted",
-                    None,
-                ],
+                "enum": [*sorted(ASK_INTENTS), None],  # one list: ASK_INTENTS
             },
             "rejection": {"type": ["string", "null"], "maxLength": 64},
             "answer": {"type": ["string", "null"], "maxLength": 600},

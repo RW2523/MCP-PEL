@@ -80,8 +80,9 @@ def main() -> int:
         "https://osv.dev. Sent: package names and versions only (owner-approved).",
         "",
         f"Checked: {counts['PyPI']} Python packages (`uv.lock`) and {counts['npm']} npm packages "
-        "(`console/package-lock.json`). Container images and model files were not scanned "
-        "(Trivy not approved); the GPU driver, CUDA and DGX OS are outside this scan.",
+        "(`console/package-lock.json`). Container images are scanned separately with Trivy "
+        "(`tools/image_scan.py`, `docs/IMAGE_SCAN.md`); model files, the GPU driver, CUDA and "
+        "DGX OS are outside both scans.",
         "",
     ]
     if not found:

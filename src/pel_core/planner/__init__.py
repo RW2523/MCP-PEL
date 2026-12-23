@@ -70,19 +70,24 @@ def propose(
     observations: Sequence[Observation] = (),
     *,
     max_output_tokens: int = 1024,
+    unavailable: Iterable[str] = (),
 ) -> PlanOutcome:
     """Ask the model for a plan over the caller's visible capabilities and validate it.
 
     ``observations`` makes this a replanning round. A step identical to one that was denied is
     removed from the validated plan even if the model proposes it again: a denial is final.
     """
-    capabilities = tuple(planner_view(c) for c in visible)
+    # E7: a tool whose model cannot run now is not offered at all (deterministic), and only
+    # named in a note, so the model can say so instead of guessing.
+    unavailable_now = frozenset(unavailable)
+    capabilities = tuple(planner_view(c) for c in visible if c.name not in unavailable_now)
     try:
         request = planning_request(
             user_request,
             capabilities,
             observations=observations,
             max_output_tokens=max_output_tokens,
+            unavailable=sorted(unavailable_now & {c.name for c in visible}),
         )
         result = backend.generate_structured(request)
     except (InferenceError, ValidationError, ValueError):
@@ -95,7 +100,20 @@ def propose(
         input_models=INPUT_MODELS,
         input_schemas={c.name: c.input_schema for c in capabilities if c.name in SCHEMA_STEPS},
     )
+    outcome = settle_unavailable(outcome, unavailable_now & {c.name for c in visible})
     return drop_denied_retries(outcome, observations)
+
+
+def settle_unavailable(outcome: PlanOutcome, unavailable: frozenset[str]) -> PlanOutcome:
+    """E7, deterministic: ``unavailable_now`` only with a cause; and an intent every one of whose
+    tools cannot run now becomes ``unavailable_now`` with no steps (PEL-Bench v5: the model said
+    ``text_task`` with no steps when the text model could not run)."""
+    if outcome.intent is Intent.UNAVAILABLE_NOW and not unavailable:
+        return PlanOutcome(outcome.intent, (), Rejection.UNAVAILABLE_WITHOUT_CAUSE)
+    tools = INTENT_CAPABILITIES.get(outcome.intent) if outcome.intent is not None else None
+    if outcome.accepted and unavailable and tools and set(tools) <= unavailable:
+        return PlanOutcome(Intent.UNAVAILABLE_NOW, (), None)
+    return outcome
 
 
 def _key(capability: str, arguments: object) -> str:
@@ -133,5 +151,6 @@ __all__ = [
     "planning_request",
     "proposal_schema",
     "propose",
+    "settle_unavailable",
     "validate_proposal",
 ]

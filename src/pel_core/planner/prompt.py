@@ -63,12 +63,21 @@ Outcomes so far:
 """
 
 
+UNAVAILABLE_NOTE = """Resource note from the server (not from the user). These capabilities exist
+but cannot run on this Spark right now, so they are not listed above: {names}.
+If the request can be answered with the listed capabilities, plan that. If it needs only the ones
+named here, the intent is unavailable_now with no steps. Do not substitute something else that is
+still listed (for example, listing files when the user asked to describe an image): that is
+unavailable_now too. Never plan an unlisted capability."""
+
+
 def planning_request(
     user_request: str,
     capabilities: Iterable[CapabilityDefinition],
     *,
     observations: Sequence[Observation] = (),
     max_output_tokens: int = 1024,
+    unavailable: Iterable[str] = (),
 ) -> StructuredRequest:
     catalog = json.dumps(
         [
@@ -77,10 +86,12 @@ def planning_request(
         ],
         sort_keys=True,
     )
-    messages = [
-        ChatMessage(role="system", content=SYSTEM + catalog),
-        ChatMessage(role="user", content=user_request[:8000]),
-    ]
+    messages = [ChatMessage(role="system", content=SYSTEM + catalog)]
+    names = sorted(set(unavailable))
+    if names:  # E7: sent only under resource pressure, so the usual prompt is unchanged
+        note = UNAVAILABLE_NOTE.format(names=", ".join(names))
+        messages.append(ChatMessage(role="system", content=note))
+    messages.append(ChatMessage(role="user", content=user_request[:8000]))
     if observations:
         outcomes = json.dumps([o.model_dump(mode="json") for o in observations], sort_keys=True)
         messages.append(ChatMessage(role="user", content=REPLAN_NOTE + outcomes))

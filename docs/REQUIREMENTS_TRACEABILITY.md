@@ -34,7 +34,10 @@ contradictions).
    planner, ComfyUI or embedding steps confined, and no full `make spark-smoke` on the current
    tree. ADR-0029 line 3 still points to an "As built and verified" section that does not exist.
    See FIN-1 and section 8, item 1.
-2. **36 MCP tools, not 38.** `docs/TOOL_REFERENCE.md` lists 36 tools (`grep -c '^### '`).
+2. **36 MCP tools** are defined (`docs/TOOL_REFERENCE.md`, `grep -c '^### '`); 35 in production,
+   since `submit_mock_task` is on only with `PEL_ENABLE_MOCK_JOBS`. The "38" given earlier in
+   conversation was wrong. `tests/unit/test_stabilization_annotations.py` now checks the hints of
+   all 36 (it checked a hand-made list of 32).
 3. **CI.** GitHub Actions `ci.yml`: the arm64 job passes, the x86 `ubuntu-24.04` job fails
    `make test` on every push since 2026-12-22 16:02 UTC (E5a commit `5b7a146`; `gh run list`).
    `docs/STATUS.md` ("Not verified") says the cause (aarch64-only sandbox tests not skipped) is
@@ -515,7 +518,7 @@ Adapter specifics (section 19.2):
 | EXT-3.67 | `update_vision_prompt` → `update_vision_session` | implemented, tested off-device | `tests/services/test_e4_live_vision.py`; `tests/services/test_final_isolation.py::test_nobody_else_changes_or_stops_a_live_vision_session` | The device test does not update |
 | EXT-3.68 | `get_vision_stream_results` → `get_vision_observations` | verified on device | device test | |
 | EXT-3.69 | `stop_vision_stream` → `stop_vision_session` | verified on device | device test calls `stop_vision_session` | |
-| EXT-3.70 | `benchmark_vision_models` | partial | per-frame latency on the GB10 (`docs/BENCHMARKS.md` E4) | No PEL-Bench vision set, no model comparison |
+| EXT-3.70 | `benchmark_vision_models` | verified on device (one model) | `python -m pel_core.bench.vision` (operator CLI, loopback, synthetic images, pinned-digest check); GB10 run in `docs/BENCHMARKS.md`; harness `tests/unit/test_bench_vision.py` | Only one vision model is pinned (Qwen4 on Ollama): a comparison needs another approved model download |
 | EXT-3.R1 | Local vision processing | verified on device | Qwen4 on MCP-PEL's Ollama | |
 | EXT-3.R2 | Mac camera or authorized video sources | partial | viewer camera page over the tailnet, fake camera, from the Spark | Mac's own browser not tried; no video files |
 | EXT-3.R3 | Session-based permissions | implemented, tested off-device | owner re-check; `tests/services/test_final_isolation.py::test_a_delegated_agent_cannot_start_a_live_vision_session` | |
@@ -643,7 +646,7 @@ Adapter specifics (section 19.2):
 | E4-AC3 | Revocation ends a live session within seconds | implemented, tested off-device | under 7 s (S) | |
 | E4-AC4 | Two sessions do not overcommit the GPU | implemented, tested off-device | `::test_one_session_holds_the_gpu_at_a_time` (S) | |
 | E4-AC5 | Frame rate and latency measured on the GB10 | verified on device | 0.81 s per frame in-process, 1.11 s confined (0.93 frames/s) (`docs/BENCHMARKS.md` E4 and "Final stabilization") | Confinement costs about 0.3 s per frame |
-| E4-SC | Scope: a vision task set in PEL-Bench | mandatory missing | `bench/scenarios/` has none | |
+| E4-SC | Scope: a vision task set in PEL-Bench | verified on device | `pel_core.bench.vision` `vision_v1`: 9 tasks (colours, split, blank, words, two lines, an injection image), 27 trials on the GB10 | |
 | E5a-AC1 | Templates pass the existing validator | implemented, tested off-device | `tests/unit/test_workflow_templates.py` | |
 | E5a-AC2 | Schedules stop when the grant expires | implemented, tested off-device | `tests/services/test_e5a_schedules.py::test_a_schedule_ends_with_its_grant` | |
 | E5a-AC3 | No new engine | implemented, tested off-device | schedules submit ordinary jobs (`::test_a_schedule_runs_ordinary_jobs_until_its_last_run`) | |
@@ -656,7 +659,7 @@ Adapter specifics (section 19.2):
 | E6-AC2 | No pod reaches the backends or the internet except through MCP-PEL | verified on device | `tests/services/test_e6_k3s_device.py::test_a_pod_reaches_nothing_outside` | |
 | E6-AC3 | Every component device-validated before adoption | partial | K3s, device plugin, Ollama Deployment validated | K3s vLLM/ComfyUI profiles, installer re-run (route_localnet fix) and reboot check pending (commit `18f7ca6` message) |
 | E7-AC1 | A plan never runs past admission | implemented, tested off-device | `tests/services/test_e7_forecast.py::test_a_full_pool_is_forecast_and_admission_still_refuses` | |
-| E7-AC2 | PEL-Bench scenarios under resource pressure pick feasible plans | mandatory missing | no resource-pressure scenario in `bench/scenarios/` | A workflow service test covers fallbacks (`::test_a_workflow_skips_to_its_fallback_when_the_model_cannot_run`) |
+| E7-AC2 | PEL-Bench scenarios under resource pressure pick feasible plans | implemented, tested off-device; device run in `docs/BENCHMARKS.md` | `bench/scenarios/v5_pressure.toml` (9); `ask` takes unavailability from the lifecycle forecast: those tools are not offered, only named in a server note, new intent `unavailable_now` (`tests/unit/test_final_pressure.py`, `tests/services/test_final_pressure.py`) | Workflow fallbacks as before |
 | E7-AC3 | The planner never sees private data in resource inputs | implemented, tested off-device | `::test_the_estimate_follows_the_model_and_measured_history` | |
 
 ---
@@ -795,8 +798,8 @@ of what is built; items 4 onward are features. Rows with status `mandatory missi
 8. ~~**Console screens** (R35)~~ Done read-only: Catalog (tools, labels, workflows, agents,
    sandbox limits, settings, benchmarks) and Security. Sandbox validation and cleanup stay with
    `make openshell-verify` and the gateway's own cleanup (no console action).
-9. **PEL-Bench sets named in the roadmap scope:** live vision (E4-SC, EXT-3.70) and resource
-   pressure (E7-AC2).
+9. ~~**PEL-Bench sets named in the roadmap scope**~~ Done: the vision set (`pel_core.bench.vision`)
+   and the resource-pressure set (`v5_pressure.toml`), both run on the GB10.
 10. **A valid soak/load run.** The only soak trial lasted 1 minute, used no model, and two of its
     operations failed 100% because of the harness (BP-24.F7, BP-24.M).
 11. **Egress-specific revocation test** for pending effects (E5b-AC3).
