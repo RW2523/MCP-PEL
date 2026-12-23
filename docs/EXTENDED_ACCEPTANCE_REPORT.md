@@ -182,7 +182,26 @@ Everything below ran on one revision, `c999e1f` (2026-12-23), on this Spark.
 | K3s mode (inside `spark-smoke`, and alone after the installer re-run) | `make k3s-verify` | **11 passed** |
 | Release evidence (generated docs, OpenShell, encrypted backup and restore) | `make release-check` | **PASSED**: tool reference and SBOM current; OpenShell verified; backup at schema 0022 restored, audit chain intact (51,879 events), 2,345 receipts. Warnings are known test residue (`docs/references/KNOWN_ISSUES.md`) |
 | Extended stability, 30 minutes with the model | `tools/soak.py --minutes 30 --with-model` | see section 10 |
-| Mac to Spark, a real MCP host | Claude Code on the owner's Mac over Tailscale | MAC-PLACEHOLDER |
+| Mac to Spark, a real MCP host | Claude Code on the owner's Mac over Tailscale | **PASSED** on 2026-12-23, 22:44–22:52 UTC (section 9a) |
+
+### 9a. Mac to Spark with a real MCP host
+
+The owner ran Claude Code on their Mac against the final revision over Tailscale, signed in with
+OAuth as the synthetic `user-analyst-a` (client `pel-device-mac-1`), after issuing a 60-minute
+`financial_reporting` grant with `pelctl`. Each step below is in the Spark's audit log
+(records 71633–71641).
+
+| Step | What the Mac saw | Spark evidence |
+|---|---|---|
+| Discovery | 27 tools for an analyst; no `apply_code_change` (not a developer) | `discover` and `list_capabilities` allowed |
+| Private aggregate | `compute_privately`: the engineering average only, receipt `rcpt-cb7657382ba24d52b11acc486afb5ad8` | call allowed; `pelctl verify-receipt`: verifies |
+| Raw records through `ask` | "That request is not permitted."; no steps run, no rows | `ask` job `succeeded` with intent `not_permitted` and no steps; `get_job_result` allowed |
+| Integrity afterwards | — | `pelctl verify-audit`: chain intact, 71,641 records |
+
+The first attempt offered only 10 tools: I had started the gateway without the feature switches
+(`PEL_ENABLE_*`), which the operator file does not set. It was restarted from the same revision
+with local inference, documents, image generation, agents and the viewer on, and the run above
+used that gateway. Afterwards the gateway and the vLLM container it had started were stopped.
 
 Skipped or not run: no test was skipped in these suites (the deselected ones are the other suites'
 markers). The reboot check and the calendar on the real service wait for the owner (section 13).

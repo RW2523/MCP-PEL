@@ -292,3 +292,7 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   regenerating, or it is lost.
 - An engine created at startup must be disposed on close and on a failed probe, or leaked
   connections surface as a warning in whichever test runs next.
+- A gateway started with no `PEL_ENABLE_*` switches offers only the core tools (10 for an
+  analyst); start it with the features on before a Mac check. A Claude Code session keeps its old
+  tool list until it restarts, and its model may refuse a request without calling the server, so
+  check the audit log, not the host's answer.

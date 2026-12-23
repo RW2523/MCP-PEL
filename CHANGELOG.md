@@ -3,9 +3,10 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
-## Unreleased: extended product and final stabilization (2026-12-21 to 2026-12-23)
+## v0.2.0 (local tag, not published): extended product and final stabilization (2026-12-21 to 2026-12-23)
 
-After the local `v0.1.0` tag (the MVP, accepted by the owner after the Mac test). Details, tests
+After the local `v0.1.0` tag (the MVP, accepted by the owner after the Mac test). The final
+revision passed the Mac check over Tailscale on 2026-12-23. Details, tests
 and device evidence: `docs/STATUS.md`, `docs/EXTENDED_ACCEPTANCE_REPORT.md`.
 
 ### Extended phases (owner-approved, ADR-0020 to ADR-0028)

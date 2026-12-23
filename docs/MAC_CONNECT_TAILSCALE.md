@@ -20,7 +20,10 @@ make stack-up                            # Keycloak restarts with its public hos
 uv run python tools/keycloak_setup.py    # audience follows the new resource URL
 uv run pelctl seed-dev-registry          # registry follows the new issuer
 deploy/tailnet/serve.sh enable           # forwards only /mcp, metadata and sign-in paths
-uv run python -m pel_core.gateway        # real mode
+uv run python -m pel_core.gateway        # real mode, core tools only
+# The full tool set needs the feature switches; the operator file does not set them:
+# PEL_ENABLE_LOCAL_INFERENCE=true PEL_ENABLE_DOCUMENTS=true PEL_ENABLE_IMAGE_GENERATION=true \
+#   PEL_ENABLE_AGENTS=true PEL_ENABLE_VIEWER=true uv run python -m pel_core.gateway
 # Live vision from the Mac camera (E4): also set PEL_ENABLE_VIEWER=true PEL_ENABLE_LIVE_VISION=true
 # PEL_ENABLE_LOCAL_INFERENCE=true, then open https://<spark>.ts.net/viewer/#vision on the Mac
 ```
