@@ -1,4 +1,5 @@
-"""P4.2 on this DGX Spark: generate_text end to end with the real Ollama container.
+"""P4.2 on this DGX Spark: generate_text end to end with the real Ollama container (in either
+mode, E6: Docker, or a K3s pod with ``PEL_ORCHESTRATOR=k3s``).
 
 Real Keycloak token -> gateway -> Cedar -> PostgreSQL job -> execution grant -> lifecycle lease
 and memory reservation -> MCP-PEL's own Ollama on the GB10 -> typed result. The gateway's
@@ -15,6 +16,7 @@ from sqlalchemy import Engine, text
 
 from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.gateway.app import build_real_gateway
+from pel_core.orchestration import app_profile
 from pel_core.settings import Settings
 from tests.services.conftest import Tokens, serve
 
@@ -22,9 +24,10 @@ pytestmark = pytest.mark.spark
 
 
 def running() -> bool:
-    argv = ["docker", "ps", "--format", "{{.Names}}"]  # fixed and read-only
-    names = subprocess.run(argv, capture_output=True, text=True, check=True).stdout.split()  # noqa: S603
-    return "mcp-pel-ollama" in names
+    """Ask the configured mode's own reviewed profile (Docker container or K3s pod, E6)."""
+    argv = [str(app_profile("ollama")), "status"]  # fixed and read-only
+    out = subprocess.run(argv, capture_output=True, text=True, check=True).stdout  # noqa: S603
+    return any(word in out.split() for word in ("Up", "Running"))
 
 
 def test_generate_text_on_the_gpu_through_the_gateway(

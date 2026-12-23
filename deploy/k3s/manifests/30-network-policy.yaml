@@ -1,0 +1,26 @@
+# No pod in mcp-pel talks to anything, in or out (E6, ADR-0028). The one opening: connections
+# this machine starts to a pod's 127.0.0.1 host port, which reach the pod from the bridge
+# address. The host firewall guard (guard.nft) enforces the same thing again, independently.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: mcp-pel
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: host-port-from-this-machine
+  namespace: mcp-pel
+spec:
+  podSelector:
+    matchLabels:
+      org.mcp-pel/host-port: "true"
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.42.0.1/32

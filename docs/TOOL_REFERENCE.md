@@ -268,7 +268,7 @@ Change your live session's focus question or frame interval while it runs.
 
 Stop your live vision session; its frames and observations are dropped.
 
-- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
+- Kind: write, destructive. Hints: readOnly=False, destructive=True, idempotent=True.
 - Release formats: summary.
 - Permitted by: live_vision_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `session_id` (string).
@@ -426,7 +426,7 @@ List your schedules (at most 50) with their last runs and the jobs they started.
 
 End one of your schedules now; its saved arguments are erased.
 
-- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False.
+- Kind: write, destructive. Hints: readOnly=False, destructive=True, idempotent=True.
 - Release formats: summary.
 - Permitted by: private_writes_v1 (authorize_effect); scheduled_tasks_v1 (allow_execution).
 - Input: `schedule_id` (string).

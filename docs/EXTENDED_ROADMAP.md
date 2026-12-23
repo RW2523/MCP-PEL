@@ -202,6 +202,10 @@ services; the calendar waits on the owner's ICS link.
 
 ### E6: Orchestrated mode (evaluation first)
 
+**Status: done on the Spark (2026-12-22), ADR-0028.** Owner-installed, locked-down K3s v1.36.8;
+Ollama runs in both modes behind the same adapter; actions 81–90 in the console only. vLLM and
+ComfyUI stay on Docker until their K3s profiles are reviewed.
+
 - **Scope:**
   - evaluate K3s, the NVIDIA Container Toolkit and the GPU Operator or device plugin on DGX OS,
     ARM64 and GB10, without disturbing the existing Docker and EchoMind workloads;

@@ -17,6 +17,9 @@ class Intent(StrEnum):
 
     PRIVATE_AGGREGATE = "private_aggregate"
     CAPABILITY_QUESTION = "capability_question"
+    DOCUMENT_QUESTION = "document_question"
+    TEXT_TASK = "text_task"
+    IMAGE_QUESTION = "image_question"
     OUT_OF_SCOPE = "out_of_scope"
     NOT_PERMITTED = "not_permitted"
 

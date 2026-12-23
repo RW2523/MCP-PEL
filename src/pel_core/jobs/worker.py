@@ -42,6 +42,22 @@ _SAVER: ContextVar[Callable[[Mapping[str, Any]], bool] | None] = ContextVar(
 )
 
 
+_LIVE_GRANTS: dict[str, SignedGrant] = {}
+"""The freshest re-authorized grant of each running job attempt, by the grant id its handler was
+given (final stabilization). A job's first grant lives only as long as its lease (seconds); the
+worker re-checks owner and policy every few seconds and issues a new one, and a confined adapter
+step (ADR-0029) must present a grant that is valid *now*."""
+_LIVE_LOCK = threading.Lock()
+
+
+def current_grant(original: SignedGrant) -> SignedGrant:
+    """The latest grant the worker re-issued for the job ``original`` was handed to, or
+    ``original`` if there is none (outside a job, or a child grant of a workflow step, which is
+    issued fresh for its step)."""
+    with _LIVE_LOCK:
+        return _LIVE_GRANTS.get(original.grant_id, original)
+
+
 def save_checkpoint(data: Mapping[str, Any]) -> bool:
     """Save a checkpoint for the job attempt running in this thread (E2, ADR-0021).
 
@@ -57,6 +73,11 @@ def save_checkpoint(data: Mapping[str, Any]) -> bool:
 """A handler that calls an adapter, which needs the verified grant (P4)."""
 
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
+
+
+class Unavailable(Exception):
+    """A step could not produce a usable result (not a denial). Shared by the workflow engine,
+    agents and ask (``pel_core.workflows.steps``)."""
 
 
 class Canceled(Exception):
@@ -162,7 +183,12 @@ class Worker:
                 return True
             last_check[0] = time.monotonic()
             try:
-                return self.verifier.verify(self.issuer.issue(job, self.lease), job)
+                fresh = self.issuer.issue(job, self.lease)
+                if not self.verifier.verify(fresh, job) or fresh is None or grant is None:
+                    return False
+                with _LIVE_LOCK:
+                    _LIVE_GRANTS[grant.grant_id] = fresh  # what confined steps present from now
+                return True
             except Exception as error:
                 # Fail closed: an authorization check that cannot run stops the job.
                 _logger.warning("reauthorization failed: %s", type(error).__name__)
@@ -234,6 +260,9 @@ class Worker:
         finally:
             stop.set()
             thread.join(timeout=5)
+            if grant is not None:
+                with _LIVE_LOCK:
+                    _LIVE_GRANTS.pop(grant.grant_id, None)
         if revoked.is_set():
             # Authorization ended while it ran: whatever it produced is discarded.
             deferred = None

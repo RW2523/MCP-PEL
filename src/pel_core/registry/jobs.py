@@ -198,89 +198,123 @@ _OUTCOMES = [
     "succeeded", "POLICY_DENIED", "RELEASE_DENIED", "INVALID_SCHEMA", "TIMEOUT", "INTERNAL_ERROR",
 ]  # fmt: skip
 ASK_OUTCOMES = frozenset(_OUTCOMES)
-ASK_INTENTS = frozenset(
-    {"private_aggregate", "capability_question", "out_of_scope", "not_permitted"}
-)
+ASK_INTENTS = frozenset({
+    "private_aggregate", "capability_question", "document_question", "text_task",
+    "image_question", "out_of_scope", "not_permitted",
+})  # fmt: skip
+ASK_STEP_RESULTS = ("search_documents", "answer_from_documents", "list_documents",
+                    "generate_text", "analyze_image", "list_artifacts")  # fmt: skip
+ASK_MAX_RESULTS = 6
 ASK_MAX_STEPS = 12
 ASK_MAX_RELEASES = 12
 ASK_MAX_LISTED = 64
-ASK_RESULT = _closed(
-    {
-        "intent": {
-            "type": ["string", "null"],
-            "enum": [
-                "private_aggregate",
-                "capability_question",
-                "out_of_scope",
-                "not_permitted",
-                None,
-            ],
-        },
-        "rejection": {"type": ["string", "null"], "maxLength": 64},
-        "answer": {"type": ["string", "null"], "maxLength": 600},
-        "grounded": {"type": "boolean"},
-        "steps": {
-            "type": "array",
-            "maxItems": ASK_MAX_STEPS,
-            "items": _closed(
-                {
-                    "capability": {"type": "string", "maxLength": 64},
-                    "outcome": {"type": "string", "enum": _OUTCOMES},
-                },
-                ["capability", "outcome"],
-            ),
-        },
-        "releases": {
-            "type": "array",
-            "maxItems": ASK_MAX_RELEASES,
-            "items": {"oneOf": [COMPUTE_PRIVATELY.output_schema, COMPARE_PRIVATELY.output_schema]},
-        },
-        "pcad": _closed(
-            {
-                "candidates": {"type": "integer", "minimum": 1},
-                "feasible": {"type": "integer", "minimum": 0},
-                "chosen": {"type": "string", "enum": ["planned", "predicate"]},
-            },
-            ["candidates", "feasible", "chosen"],
-        ),
-        "capabilities": {
-            "type": "array",
-            "maxItems": ASK_MAX_LISTED,
-            "items": {"type": "string", "maxLength": 64},
-        },
-    },
-    ["intent", "rejection", "answer", "grounded", "steps", "releases", "capabilities", "pcad"],
-)
 
-ASK = CapabilityDefinition(
-    name="ask",
-    version="0.1.0",
-    description=(
-        "Ask in plain words. A local model plans it; every step is authorized and released "
-        "like a direct call; numbers in the answer are checked against released results. "
-        "Waits up to wait_seconds; poll get_job_status then get_job_result if still running."
-    ),
-    input_schema=_closed(
+
+def ask_result_schema(*step_outputs: dict[str, Any]) -> dict[str, Any]:
+    """The ask result. ``results`` holds what planned document, text and image steps released,
+    each in that tool's own result shape: the fixed text and image shapes, plus the document and
+    listing shapes the gateway passes in (they live in modules that import this one)."""
+    schema = _closed(
         {
-            "request": {"type": "string", "minLength": 1, "maxLength": 2000},
-            "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 20},
-            "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$"},
+            "intent": {
+                "type": ["string", "null"],
+                "enum": [
+                    "private_aggregate",
+                    "capability_question",
+                    "document_question",
+                    "text_task",
+                    "image_question",
+                    "out_of_scope",
+                    "not_permitted",
+                    None,
+                ],
+            },
+            "rejection": {"type": ["string", "null"], "maxLength": 64},
+            "answer": {"type": ["string", "null"], "maxLength": 600},
+            "grounded": {"type": "boolean"},
+            "steps": {
+                "type": "array",
+                "maxItems": ASK_MAX_STEPS,
+                "items": _closed(
+                    {
+                        "capability": {"type": "string", "maxLength": 64},
+                        "outcome": {"type": "string", "enum": _OUTCOMES},
+                    },
+                    ["capability", "outcome"],
+                ),
+            },
+            "releases": {
+                "type": "array",
+                "maxItems": ASK_MAX_RELEASES,
+                "items": {
+                    "oneOf": [COMPUTE_PRIVATELY.output_schema, COMPARE_PRIVATELY.output_schema]
+                },
+            },
+            "pcad": _closed(
+                {
+                    "candidates": {"type": "integer", "minimum": 1},
+                    "feasible": {"type": "integer", "minimum": 0},
+                    "chosen": {"type": "string", "enum": ["planned", "predicate"]},
+                },
+                ["candidates", "feasible", "chosen"],
+            ),
+            "capabilities": {
+                "type": "array",
+                "maxItems": ASK_MAX_LISTED,
+                "items": {"type": "string", "maxLength": 64},
+            },
         },
-        ["request"],
-    ),
-    output_schema=_closed(
-        {
-            "job_id": JOB_ID_SCHEMA,
-            "state": STATE_SCHEMA,
-            "attempts": {"type": "integer"},
-            "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
-            "result": ASK_RESULT,
-        },
-        ["job_id", "state", "attempts"],
-    ),
-    side_effect=SideEffectClass.PRIVATE_WRITE,
-    release_formats=frozenset({ReleaseFormat.SUMMARY}),
-)
+        ["intent", "rejection", "answer", "grounded", "steps", "releases", "capabilities", "pcad"],
+    )
+    schema["properties"]["results"] = {
+        "type": "array",
+        "maxItems": ASK_MAX_RESULTS,
+        "items": _closed(
+            {"capability": {"type": "string", "enum": list(ASK_STEP_RESULTS)},
+             "output": {"anyOf": [TEXT_RESULT, IMAGE_RESULT, *step_outputs]}},
+            ["capability", "output"],
+        ),
+    }  # fmt: skip
+    return schema
+
+
+ASK_RESULT = ask_result_schema()
+
+
+def ask_capability(result: dict[str, Any] | None = None) -> CapabilityDefinition:
+    """The ask tool; the gateway passes the full result schema (with document results)."""
+    return CapabilityDefinition(
+        name="ask",
+        version="0.1.0",
+        description=(
+            "Ask in plain words. A local model plans it; every step is authorized and released "
+            "like a direct call; numbers in the answer are checked against released results. "
+            "Waits up to wait_seconds; poll get_job_status then get_job_result if still running."
+        ),
+        input_schema=_closed(
+            {
+                "request": {"type": "string", "minLength": 1, "maxLength": 2000},
+                "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 20},
+                "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$"},
+            },
+            ["request"],
+        ),
+        output_schema=_closed(
+            {
+                "job_id": JOB_ID_SCHEMA,
+                "state": STATE_SCHEMA,
+                "attempts": {"type": "integer"},
+                "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+                "result": result or ASK_RESULT,
+            },
+            ["job_id", "state", "attempts"],
+        ),
+        side_effect=SideEffectClass.PRIVATE_WRITE,
+        release_formats=frozenset({ReleaseFormat.SUMMARY}),
+    )
+
+
+ASK = ask_capability()
 """Registered only when the planner app is configured (P4.5)."""
 
 _AGENT_LABELS = ["L0", "L1", "L2", "L3", "L4"]
@@ -365,7 +399,9 @@ AGENT_RESULT: dict[str, Any] = _closed(
 )
 
 
-def job_result_capability(*extra_results: dict[str, Any]) -> CapabilityDefinition:
+def job_result_capability(
+    *extra_results: dict[str, Any], ask: dict[str, Any] | None = None
+) -> CapabilityDefinition:
     """``get_job_result``, declaring every result shape this gateway can return.
 
     Document and workflow results depend on what is enabled at start-up (the workflow shape lists
@@ -385,7 +421,7 @@ def job_result_capability(*extra_results: dict[str, Any]) -> CapabilityDefinitio
                     "oneOf": [
                         _MOCK_RESULT,
                         TEXT_RESULT,
-                        ASK_RESULT,
+                        ask or ASK_RESULT,
                         IMAGE_RESULT,
                         GENERATED_IMAGE_RESULT,
                         AGENT_RESULT,
@@ -405,6 +441,10 @@ GET_JOB_RESULT = job_result_capability()
 
 
 JOB_CAPABILITIES = (SUBMIT_MOCK_TASK, GET_JOB_STATUS, CANCEL_JOB, GET_JOB_RESULT)
+"""Every job tool, the test one included (for references and schema checks)."""
+TEST_ONLY_CAPABILITIES = frozenset({SUBMIT_MOCK_TASK.name})
+"""Registered only when ``PEL_ENABLE_MOCK_JOBS`` is on (service tests and drills), never by a
+production gateway (final stabilization)."""
 INFERENCE_CAPABILITIES = (GENERATE_TEXT,)
 VISION_CAPABILITIES = (ANALYZE_IMAGE,)
 PLANNER_CAPABILITIES = (ASK,)

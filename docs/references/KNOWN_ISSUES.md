@@ -278,3 +278,15 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   (ADR-0027, "Owner steps"); Telegram was verified on the real service on 2026-12-22. The calendar reader expands DAILY
   and WEEKLY repeats; other repeat rules count as one occurrence, and moved occurrences
   (RECURRENCE-ID) may show as extra busy time (safe: fewer proposals, never a clash).
+- **K3s's first install turned on `route_localnet` for every interface (E6, ADR-0028).** kube-proxy
+  does this for NodePorts on 127.0.0.1. Fixed in the reviewed files (`iptables-localhost-nodeports=false`,
+  the unit resets it to 0 at every start, the guard drops outside packets to 127.0.0.0/8); a
+  re-run of `sudo deploy/k3s/install.sh` applies them. The CNI port mapper still sets it on the
+  pod bridge `cni0` alone, for the 127.0.0.1 host ports; the guard drops new connections from it.
+- **Orchestrated mode covers Ollama only (E6).** vLLM and ComfyUI keep their Docker profiles in
+  `k3s` mode until each gets a reviewed K3s profile and the owner imports its image (vLLM's is
+  about 20 GB). The views say where each application runs.
+- **K3s identities are long-lived namespace tokens (E6).** Owner-only files, namespace `mcp-pel`
+  only, never the admin credential; rotating them means re-running the installer. Kubernetes sees
+  only its own GPU shares, not Docker's or EchoMind's GPU use: MCP-PEL's resource ledger stays the
+  memory authority in both modes. K3s is not started at boot.

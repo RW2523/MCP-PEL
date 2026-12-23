@@ -20,15 +20,16 @@ from typing import Any, Literal, Protocol
 from pydantic import ValidationError
 
 from pel_core.adapters import AdapterCanceled, AdapterRefused
-from pel_core.adapters.lifecycle import LifecycleManager, NotReady
+from pel_core.adapters.lifecycle import AppState, Lease, LifecycleManager, NotReady
 from pel_core.errors import PelError
 from pel_core.inference import InferenceError, StructuredRequest, StructuredResult
 from pel_core.jobs.grants import SignedGrant
 from pel_core.jobs.inference import RETRY_LATER
 from pel_core.jobs.store import Job
-from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed
+from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed, Unavailable
 from pel_core.planner import (
     INPUT_MODELS,
+    SCHEMA_STEPS,
     Intent,
     Observation,
     PlanOutcome,
@@ -41,6 +42,9 @@ from pel_core.schemas import CapabilityDefinition, ErrorCode, TrustedContext
 
 ASK = "ask"
 PLANNER_APP = "vllm-qwen4"
+FALLBACK_APP = "vllm-qwen36"
+"""The reviewed fallback planner, registered when its weights are present (owner decision
+2026-12-20); used only when the primary cannot run here."""
 MAX_ROUNDS = 2
 """The first plan plus at most one replan."""
 MAX_EXECUTED_STEPS = 6
@@ -86,6 +90,21 @@ class Service(Protocol):
 
 
 DATA_CAPABILITIES = frozenset({"compute_privately", "compare_privately"})
+JOB_STEPS = frozenset({"search_documents", "answer_from_documents", "generate_text",
+                       "analyze_image"})  # fmt: skip
+"""Planned steps that run as job work: inside this ask job, each under a child grant for that step
+alone (``StepRunner``), never as a nested job (which could wait on its own pool forever)."""
+MAX_RESULTS = 6
+
+
+class Steps(Protocol):
+    """``pel_core.workflows.steps.StepRunner``: one authorized step under a child grant."""
+
+    def adapter_call(self, ctx: TrustedContext, parent: Job, capability: str,
+                     arguments: dict[str, Any], should_cancel: Callable[[], bool],
+                     ) -> dict[str, Any]: ...  # fmt: skip
+
+
 _OPERATIONS = {"calculate_average": "average", "calculate_total": "total", "count": "count"}
 _FIELDS = {"salary_usd": "salary"}
 
@@ -106,7 +125,12 @@ def predicate_answer(releases: list[dict[str, Any]]) -> str:
 
 class LeasedBackend:
     """An ``InferenceBackend`` that holds a lifecycle lease on the planner app for each call and
-    passes the job's verified grant to the adapter."""
+    passes the job's verified grant to the adapter.
+
+    ``fallback``: the reviewed fallback planner (Qwen3.6, owner decision 2026-12-20), used only
+    when the primary cannot run here (it failed for good, or is incompatible), or when the
+    fallback is already the one running (the two share port 8000 and most of the memory). A
+    planner that is merely busy, starting or short of memory defers the job instead, as before."""
 
     def __init__(
         self,
@@ -115,26 +139,42 @@ class LeasedBackend:
         grant: SignedGrant,
         should_cancel: Callable[[], bool],
         holder: str,
+        fallback: str | None = None,
     ) -> None:
         self._lifecycle = lifecycle
         self._app = app_id
         self._grant = grant
         self._should_cancel = should_cancel
         self._holder = holder
+        has = getattr(lifecycle, "has", None)  # stand-in lifecycles in tests may lack it
+        self._fallback = fallback if fallback and has is not None and has(fallback) else None
         self.model_id = app_id
+
+    def _lease(self) -> Lease:
+        order = [self._app]
+        if self._fallback is not None:
+            fallback_ready = self._lifecycle.state(self._fallback) is AppState.READY
+            order = [self._fallback, self._app] if fallback_ready else [self._app, self._fallback]
+        for position, app_id in enumerate(order):
+            try:
+                lease = self._lifecycle.ensure_ready(app_id, holder=self._holder)
+            except NotReady as not_ready:
+                if not_ready.reason in RETRY_LATER:
+                    raise Deferred(f"app_{not_ready.reason}") from None
+                if position == len(order) - 1:
+                    raise InferenceError(ErrorCode.BACKEND_UNHEALTHY) from None
+                continue
+            self.model_id = app_id
+            return lease
+        raise InferenceError(ErrorCode.BACKEND_UNHEALTHY)
 
     def generate_structured(self, request: StructuredRequest) -> StructuredResult:
         if self._should_cancel():
             raise Canceled
-        try:
-            lease = self._lifecycle.ensure_ready(self._app, holder=self._holder)
-        except NotReady as not_ready:
-            if not_ready.reason in RETRY_LATER:
-                raise Deferred(f"app_{not_ready.reason}") from None
-            raise InferenceError(ErrorCode.BACKEND_UNHEALTHY) from None
+        lease = self._lease()
         try:
             output = (
-                self._lifecycle.adapter(self._app)
+                self._lifecycle.adapter(self.model_id)
                 .execute(
                     "llm.structured",
                     request.model_dump(mode="json"),
@@ -155,6 +195,22 @@ class LeasedBackend:
             raise InferenceError(ErrorCode.BACKEND_UNHEALTHY) from None
 
 
+def _answer_from(results: list[dict[str, Any]]) -> tuple[str | None, bool]:
+    """The answer a planned document, text or image step already produced, as that tool released
+    it: an answer from documents keeps its own grounding verdict (withheld unless every number and
+    citation traces to a cited excerpt); text and captions are returned as they are, not grounded.
+    Listings and search excerpts carry no sentence of their own."""
+    for entry in reversed(results):
+        output = entry["output"]
+        if entry["capability"] == "answer_from_documents" and output.get("answer"):
+            return str(output["answer"])[:600], bool(output.get("grounded"))
+        if entry["capability"] == "generate_text" and output.get("text"):
+            return str(output["text"])[:600], False
+        if entry["capability"] == "analyze_image" and output.get("caption"):
+            return str(output["caption"])[:600], False
+    return None, False
+
+
 class Ask:
     def __init__(
         self,
@@ -167,6 +223,9 @@ class Ask:
         self._owners = owners
         self._lifecycle = lifecycle
         self._app = app_id
+        self.steps: Steps | None = None
+        """Set by the gateway: lets the planner reach documents, text and images (final
+        stabilization). Without it, only the aggregate and listing tools are planned."""
 
     def __call__(
         self, job: Job, should_cancel: Callable[[], bool], grant: SignedGrant
@@ -183,13 +242,15 @@ class Ask:
         if ctx is None:
             raise HandlerFailed("not_authorized")
         text = str(job.request["request"])
-        visible = tuple(
-            c for c in self._service.visible_capabilities(ctx) if c.name in INPUT_MODELS
+        plannable = set(INPUT_MODELS) | (SCHEMA_STEPS if self.steps is not None else set())
+        visible = tuple(c for c in self._service.visible_capabilities(ctx) if c.name in plannable)
+        backend = LeasedBackend(
+            self._lifecycle, self._app, grant, should_cancel, job.id, fallback=FALLBACK_APP
         )
-        backend = LeasedBackend(self._lifecycle, self._app, grant, should_cancel, job.id)
 
         observations: list[Observation] = []
         releases: list[dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         listing: list[str] = []
         outcome = propose(backend, text, visible)
         pcad = {"candidates": 1, "feasible": 0, "chosen": "planned"}
@@ -217,12 +278,24 @@ class Ask:
                 if len(observations) >= MAX_EXECUTED_STEPS:
                     break
                 try:
-                    payload = self._service.call(ctx, step.capability, step.arguments)
+                    if step.capability in JOB_STEPS and self.steps is not None:
+                        payload = self.steps.adapter_call(
+                            ctx, job, step.capability, dict(step.arguments), should_cancel
+                        )
+                    else:
+                        payload = self._service.call(ctx, step.capability, step.arguments)
                     observed: Outcome = "succeeded"
                 except PelError as error:
                     payload = None
                     observed = _OBSERVED.get(error.code, "INTERNAL_ERROR")
                     failed = True
+                except HandlerFailed as failure:
+                    payload = None
+                    observed = "POLICY_DENIED" if failure.code == "not_authorized" else (
+                        "INTERNAL_ERROR")  # fmt: skip
+                    failed = True
+                except Unavailable:
+                    payload, observed, failed = None, "INTERNAL_ERROR", True
                 observations.append(
                     Observation(
                         capability=step.capability, arguments=step.arguments, outcome=observed
@@ -230,6 +303,8 @@ class Ask:
                 )
                 if payload is not None and step.capability in DATA_CAPABILITIES:
                     releases.append(payload)
+                if payload is not None and step.capability in SCHEMA_STEPS:
+                    results.append({"capability": step.capability, "output": payload})
                 if payload is not None and step.capability == "list_capabilities":
                     listing = [str(c["name"]) for c in payload.get("capabilities", [])]
             if not failed or round_number == MAX_ROUNDS:
@@ -252,6 +327,8 @@ class Ask:
         elif releases:
             values = [r for r in releases if r["release"]["format"] == "aggregate"]
             answer, grounded = self._interpret(backend, text, values)
+        elif results:
+            answer, grounded = _answer_from(results)
         return {
             "intent": first.intent.value if first.intent is not None else None,
             "rejection": first.rejection.value if first.rejection is not None else None,
@@ -261,6 +338,7 @@ class Ask:
             "releases": releases,
             "capabilities": sorted(listing),
             "pcad": pcad,
+            "results": results[:MAX_RESULTS],
         }
 
     @staticmethod

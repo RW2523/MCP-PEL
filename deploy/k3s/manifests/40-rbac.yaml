@@ -1,0 +1,134 @@
+# Two narrow identities (E6, ADR-0028); the cluster's admin credential stays root-only in
+# /etc/rancher/k3s/k3s.yaml and is never given to MCP-PEL.
+# - mcp-pel-apps: the gateway. Runs MCP-PEL's applications and jobs in mcp-pel only. It cannot
+#   touch network policies, quotas, admission policies, volumes, secrets, services or any other
+#   namespace, and every pod it makes must still pass mcp-pel-pods.
+# - mcp-pel-observer: the operator console. Reads only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mcp-pel-apps
+  namespace: mcp-pel
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mcp-pel-observer
+  namespace: mcp-pel
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcp-pel-apps
+  namespace: mcp-pel
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log", "events", "persistentvolumeclaims", "resourcequotas"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcp-pel-observer
+  namespace: mcp-pel
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods", "events", "persistentvolumeclaims", "resourcequotas"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: mcp-pel-nodes-read
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["node.k8s.io"]
+    resources: ["runtimeclasses"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-pel-apps
+  namespace: mcp-pel
+subjects:
+  - kind: ServiceAccount
+    name: mcp-pel-apps
+    namespace: mcp-pel
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mcp-pel-apps
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcp-pel-observer
+  namespace: mcp-pel
+subjects:
+  - kind: ServiceAccount
+    name: mcp-pel-observer
+    namespace: mcp-pel
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mcp-pel-observer
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: mcp-pel-nodes-read
+subjects:
+  - kind: ServiceAccount
+    name: mcp-pel-apps
+    namespace: mcp-pel
+  - kind: ServiceAccount
+    name: mcp-pel-observer
+    namespace: mcp-pel
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: mcp-pel-nodes-read
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mcp-pel-apps-token
+  namespace: mcp-pel
+  annotations:
+    kubernetes.io/service-account.name: mcp-pel-apps
+type: kubernetes.io/service-account-token
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mcp-pel-observer-token
+  namespace: mcp-pel
+  annotations:
+    kubernetes.io/service-account.name: mcp-pel-observer
+type: kubernetes.io/service-account-token

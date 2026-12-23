@@ -101,3 +101,96 @@ def prometheus_text(
         _add(lines, seen, "pel_alerts", "Active alerts by severity", "gauge", count,
              {"severity": severity})  # fmt: skip
     return "\n".join(lines) + "\n"
+
+
+# --- operational metrics from the database (final stabilization) -----------------------------
+
+OPERATIONS = {
+    "workers": (
+        "SELECT name, coalesce(pool, '-') AS pool, state, jobs_done, jobs_failed, busy_seconds, "
+        "extract(epoch FROM last_seen - started_at) AS uptime, "
+        "extract(epoch FROM now() - last_seen) AS age FROM pel.worker_status"
+    ),
+    "unfinished": "SELECT pool, state, count(*) AS n FROM pel.jobs "
+    "WHERE state NOT IN ('succeeded', 'failed', 'canceled', 'timed_out') GROUP BY 1, 2",
+    "finished": "SELECT pool, state, count(*) AS n FROM pel.jobs WHERE updated_at > now() - "
+    "interval '1 hour' AND state IN ('succeeded', 'failed', 'canceled', 'timed_out') GROUP BY 1, 2",
+    "failures": "SELECT pool, coalesce(error_code, 'none') AS code, count(*) AS n FROM pel.jobs "
+    "WHERE updated_at > now() - interval '1 hour' AND state IN ('failed', 'timed_out') "
+    "GROUP BY 1, 2",
+    "latency": (
+        "WITH runs AS (SELECT j.pool, j.created_at, "
+        "min(e.at) FILTER (WHERE e.to_state = 'running') AS started, "
+        "max(e.at) FILTER (WHERE e.to_state = 'succeeded') AS done "
+        "FROM pel.jobs j JOIN pel.job_events e ON e.job_id = j.id "
+        "WHERE j.state = 'succeeded' AND j.updated_at > now() - interval '1 hour' "
+        "GROUP BY j.id, j.pool, j.created_at) "
+        "SELECT pool, count(*) AS n, "
+        "percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM done - started)) AS run50, "
+        "percentile_cont(0.9) WITHIN GROUP (ORDER BY extract(epoch FROM done - started)) AS run90, "
+        "percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM started - created_at)) "
+        "AS wait50 FROM runs WHERE started IS NOT NULL AND done >= started GROUP BY pool"
+    ),
+    "reservations": "SELECT holder_kind, coalesce(sum(memory_mib), 0) AS mib FROM pel.reservations "
+    "WHERE released_at IS NULL AND expires_at > now() GROUP BY 1",
+    "refusals": "SELECT coalesce(body_canonical::jsonb ->> 'reason', '-') AS reason, "
+    "body_canonical::jsonb ->> 'outcome' AS outcome, count(*) AS n FROM pel.audit_events "
+    "WHERE at > now() - interval '1 hour' "
+    "AND (body_canonical::jsonb ->> 'outcome') IN ('denied', 'error') GROUP BY 1, 2",
+    "app_failures": "SELECT app_id, failures FROM pel.app_instances",
+}
+
+
+def operational_text(rows: Mapping[str, list[Any]], disk_free_mib: int | None,
+                     disk_floor_mib: int) -> str:  # fmt: skip
+    """Workers, job throughput and latency, reservations, refusals and failures: counts, states,
+    reason and error codes, and seconds. No person, tenant, capability argument or result."""
+    lines: list[str] = []
+    seen: set[str] = set()
+    for r in rows.get("workers", []):
+        labels = {"worker": r.name, "pool": r.pool}
+        reporting = float(r.age or 0) <= 30 and r.state != "stopped"
+        _add(lines, seen, "pel_worker_busy", "Job worker running a job (1) or not (0)", "gauge",
+             1 if reporting and r.state == "busy" else 0, labels)  # fmt: skip
+        _add(lines, seen, "pel_worker_reporting", "Job worker publishing its state (1) or not (0)",
+             "gauge", 1 if reporting else 0, labels)  # fmt: skip
+        _add(lines, seen, "pel_worker_jobs", "Jobs a worker finished since it started", "gauge",
+             r.jobs_done, labels | {"outcome": "succeeded"})  # fmt: skip
+        _add(lines, seen, "pel_worker_jobs", "Jobs a worker finished since it started", "gauge",
+             r.jobs_failed, labels | {"outcome": "failed"})  # fmt: skip
+        if float(r.uptime or 0) >= 1:
+            _add(lines, seen, "pel_worker_utilization", "Share of a worker's time spent on jobs",
+                 "gauge", round(float(r.busy_seconds) / float(r.uptime), 4), labels)  # fmt: skip
+    for r in rows.get("unfinished", []):
+        _add(lines, seen, "pel_jobs_unfinished", "Unfinished jobs by pool and state", "gauge",
+             r.n, {"pool": r.pool, "state": r.state})  # fmt: skip
+    for r in rows.get("finished", []):
+        _add(lines, seen, "pel_jobs_finished_last_hour", "Jobs finished in the last hour", "gauge",
+             r.n, {"pool": r.pool, "state": r.state})  # fmt: skip
+    for r in rows.get("failures", []):
+        _add(lines, seen, "pel_job_failures_last_hour", "Failed jobs in the last hour by code",
+             "gauge", r.n, {"pool": r.pool, "code": r.code})  # fmt: skip
+    for r in rows.get("latency", []):
+        for name, value, help_text in (
+            ("pel_job_run_seconds_p50", r.run50, "Median run time of jobs finished this hour"),
+            ("pel_job_run_seconds_p90", r.run90, "90th percentile run time, this hour"),
+            ("pel_job_wait_seconds_p50", r.wait50, "Median queue wait, this hour"),
+        ):
+            if value is not None:
+                _add(lines, seen, name, help_text, "gauge", round(float(value), 3),
+                     {"pool": r.pool})  # fmt: skip
+    for r in rows.get("reservations", []):
+        _add(lines, seen, "pel_reserved_memory_by_holder_mib", "Reserved memory by holder kind",
+             "gauge", r.mib, {"holder": r.holder_kind})  # fmt: skip
+    for r in rows.get("refusals", []):
+        _add(lines, seen, "pel_refusals_last_hour", "Refused or failed calls in the last hour",
+             "gauge", r.n, {"reason": r.reason, "outcome": r.outcome})  # fmt: skip
+    for r in rows.get("app_failures", []):
+        _add(lines, seen, "pel_app_failures", "Consecutive start or health failures", "gauge",
+             r.failures, {"app": r.app_id})  # fmt: skip
+    if disk_free_mib is not None:
+        _add(lines, seen, "pel_disk_free_mib", "Free space on MCP-PEL's data disk", "gauge",
+             disk_free_mib)  # fmt: skip
+    _add(lines, seen, "pel_disk_floor_mib", "Below this, new jobs and artifacts are refused",
+         "gauge", disk_floor_mib)  # fmt: skip
+    return "\n".join(lines) + ("\n" if lines else "")

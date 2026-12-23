@@ -54,6 +54,10 @@ class CapabilityDefinition(Contract):
     destructive: bool = False
     """Removes or stops something the caller had (a delete, a cancel). Shown to MCP hosts as
     ``destructiveHint`` so they can ask before calling (stabilization R07)."""
+    open_world: bool = False
+    """It reaches beyond the Spark boundary (the egress gateway, ADR-0027): MCP's
+    ``openWorldHint``. A hint for hosts only: what may leave is decided by the egress allowlist,
+    the effect permit and approvals, never by this flag."""
 
     @model_validator(mode="after")
     def _destructive_is_a_write(self) -> Self:

@@ -179,6 +179,23 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   link stay owner-only and are never asked for in chat. Built 2026-12-22: `PEL_ENABLE_EGRESS`
   (off by default); a new destination is a reviewed change to `egress/destinations_v1.toml`;
   `send_agent_notification` is the only allowed external effect (`EXTERNAL_EFFECTS`).
+- E6 (ADR-0028, owner approved 2026-12-22): `PEL_ORCHESTRATOR=standalone|k3s` (default
+  standalone). The owner installs K3s with `sudo deploy/k3s/install.sh` (pinned, offline, not at
+  boot); `make k3s-verify` checks it without sudo. Every pod must pass the admission policy
+  `mcp-pel-pods`; a new K3s app profile is a reviewed change with its image imported by the owner
+  (only `mcp-pel.local/` images exist). MCP-PEL uses the narrow `apps`/`observer` kubeconfigs,
+  never the admin one. Job workers stay gateway threads in both modes; scale, drain and restart
+  are console requests the gateway carries out between jobs (`pel_core.orchestration`).
+- Final stabilization decisions (owner, 2026-12-22): Prometheus v3.13.7 and Grafana 13.3.4
+  approved (pinned ARM64 images, loopback only, scraping only the console's `/metrics`); job
+  execution: the owner first chose one confined worker process, then (after live-vision frames
+  and the single lifecycle controller showed it needs two new IPC channels) **a confined process
+  per job step**: each model, document or image step runs in its own short-lived executor
+  (Landlock files and connect-only to its one model port, seccomp, per-job cgroup CPU, memory and
+  process caps, no database); the gateway keeps sign-in, policy, scheduling, model start/stop and
+  release; the reboot check happens when the owner reboots at a time that suits EchoMind; Trivy's
+  database refresh and an OSV query are approved for the final scans. **Do not push or publish a
+  release without the owner's authorization** (local commits and a local tag only).
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry

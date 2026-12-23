@@ -1,0 +1,159 @@
+# Model stores, offered read-only, and vLLM's compile cache, the one writable volume (E6,
+# ADR-0028). Only the owner's install creates volumes;
+# the gateway's identity cannot, so no pod can mount any other host path. @HOME@ and @NODE@
+# are filled in by install.sh.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: mcp-pel-local
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: Immediate
+reclaimPolicy: Retain
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: mcp-pel-ollama-models
+spec:
+  capacity:
+    storage: 500Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: mcp-pel-local
+  volumeMode: Filesystem
+  claimRef:
+    namespace: mcp-pel
+    name: ollama-models
+  local:
+    path: "@HOME@/.local/share/mcp-pel/ollama/models"
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["@NODE@"]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models
+  namespace: mcp-pel
+spec:
+  storageClassName: mcp-pel-local
+  accessModes: ["ReadOnlyMany"]
+  volumeName: mcp-pel-ollama-models
+  resources:
+    requests:
+      storage: 500Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: mcp-pel-qwen4-weights
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: mcp-pel-local
+  volumeMode: Filesystem
+  claimRef:
+    namespace: mcp-pel
+    name: qwen4-weights
+  local:
+    path: "@HOME@/.local/share/mcp-pel/models/Qwen4-35B-A3B-FP8"
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["@NODE@"]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: qwen4-weights
+  namespace: mcp-pel
+spec:
+  storageClassName: mcp-pel-local
+  accessModes: ["ReadOnlyMany"]
+  volumeName: mcp-pel-qwen4-weights
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: mcp-pel-vllm-cache
+spec:
+  capacity:
+    storage: 50Gi
+  accessModes: ["ReadWriteOnce"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: mcp-pel-local
+  volumeMode: Filesystem
+  claimRef:
+    namespace: mcp-pel
+    name: vllm-cache
+  local:
+    path: "@HOME@/.local/share/mcp-pel/vllm-cache"
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["@NODE@"]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vllm-cache
+  namespace: mcp-pel
+spec:
+  storageClassName: mcp-pel-local
+  accessModes: ["ReadWriteOnce"]
+  volumeName: mcp-pel-vllm-cache
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: mcp-pel-comfyui-checkpoints
+spec:
+  capacity:
+    storage: 20Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: mcp-pel-local
+  volumeMode: Filesystem
+  claimRef:
+    namespace: mcp-pel
+    name: comfyui-checkpoints
+  local:
+    path: "@HOME@/.local/share/mcp-pel/comfyui/models/checkpoints"
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: ["@NODE@"]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: comfyui-checkpoints
+  namespace: mcp-pel
+spec:
+  storageClassName: mcp-pel-local
+  accessModes: ["ReadOnlyMany"]
+  volumeName: mcp-pel-comfyui-checkpoints
+  resources:
+    requests:
+      storage: 20Gi

@@ -1,0 +1,11 @@
+# Grafana's only data source: MCP-PEL's own Prometheus, by its container name on the no-egress
+# network. Read-only; editing is off.
+apiVersion: 1
+datasources:
+  - name: MCP-PEL
+    uid: mcp-pel-prometheus
+    type: prometheus
+    access: proxy
+    url: http://mcp-pel-prometheus:9090
+    isDefault: true
+    editable: false

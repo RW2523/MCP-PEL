@@ -36,6 +36,9 @@ IMAGE_LICENCES = {
     "quay.io/ai-openshell/supervisor": "Apache-2.0",
     "quay.io/ai-openshell/sandbox": "Apache-2.0",
     "python": "PSF-2.0",
+    "nvcr.io/nvidia/k8s-device-plugin": "Apache-2.0",
+    "prom/prometheus": "Apache-2.0",
+    "grafana/grafana": "AGPL-3.0-only",
 }
 """Licences of the images' main software, as their projects publish them (reviewed when pinned)."""
 
@@ -118,6 +121,18 @@ def openshell_components() -> list[dict[str, Any]]:
             for path, digest in sorted(lock["binaries"].items())]  # fmt: skip
 
 
+def k3s_components() -> list[dict[str, Any]]:
+    path = ROOT / "deploy" / "k3s" / "k3s.lock.json"
+    if not path.is_file():
+        return []
+    k3s = json.loads(path.read_text())["k3s"]
+    return [{"type": "application", "name": f"k3s/{name}", "version": k3s["version"],
+             "hashes": [{"alg": "SHA-256", "content": digest.removeprefix("sha256:")}],
+             "licenses": [{"expression": k3s["licence"]}],
+             "properties": [{"name": "mcp-pel:source", "value": "deploy/k3s/k3s.lock.json"}]}
+            for name, digest in sorted(k3s["files"].items())]  # fmt: skip
+
+
 def model_components() -> list[dict[str, Any]]:
     out = []
     ollama = json.loads((ROOT / "deploy/model-profiles/ollama-models.lock.json").read_text())
@@ -151,6 +166,7 @@ def build() -> tuple[str, str]:
         "Console packages (console/package-lock.json)": npm_components(),
         "Container images (pinned by digest)": image_components(),
         "NVIDIA OpenShell binaries": openshell_components(),
+        "K3s (orchestrated mode, E6)": k3s_components(),
         "Models": model_components(),
     }
     components = [c for group in groups.values() for c in group]

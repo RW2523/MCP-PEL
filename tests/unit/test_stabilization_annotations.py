@@ -13,6 +13,11 @@ from pel_core.gateway.mcp_server import _to_tool
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
+from pel_core.registry.egress_tools import (
+    PROPOSE_MEETING_TIMES,
+    SEND_AGENT_NOTIFICATION,
+    news_capability,
+)
 from pel_core.registry.jobs import (
     IMAGE_GENERATION_CAPABILITIES,
     INFERENCE_CAPABILITIES,
@@ -20,14 +25,22 @@ from pel_core.registry.jobs import (
     PLANNER_CAPABILITIES,
     VISION_CAPABILITIES,
 )
+from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES
+from pel_core.registry.presentations import EXTRACT_PRESENTATION
+from pel_core.registry.schedules import schedule_capabilities
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 
 ALL = (
     *BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES, *ARTIFACT_CAPABILITIES, *DOCUMENT_CAPABILITIES,
     *JOB_CAPABILITIES, *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES, *PLANNER_CAPABILITIES,
-    *IMAGE_GENERATION_CAPABILITIES,
+    *IMAGE_GENERATION_CAPABILITIES, *LIVE_VISION_CAPABILITIES, EXTRACT_PRESENTATION,
+    news_capability(["feed_a"]), SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES,
+    *schedule_capabilities({"ask": {"type": "object", "additionalProperties": False,
+                                    "properties": {"question": {"type": "string"}}}}),
 )  # fmt: skip
-DESTRUCTIVE = {"delete_artifact", "delete_document", "cancel_job"}
+DESTRUCTIVE = {"delete_artifact", "delete_document", "cancel_job", "stop_vision_session",
+               "cancel_schedule"}  # fmt: skip
+OPEN_WORLD = {"read_news_feeds", "send_agent_notification", "propose_meeting_times"}
 
 
 @pytest.mark.parametrize("definition", ALL, ids=lambda d: d.name)
@@ -38,7 +51,7 @@ def test_annotations_match_what_the_tool_does(definition: CapabilityDefinition) 
     assert hints.read_only_hint is reads
     assert hints.destructive_hint is (definition.name in DESTRUCTIVE)
     assert hints.idempotent_hint is (reads or definition.name in DESTRUCTIVE)
-    assert hints.open_world_hint is False
+    assert hints.open_world_hint is (definition.name in OPEN_WORLD)  # final stabilization
 
 
 def test_every_delete_or_cancel_is_marked_destructive() -> None:

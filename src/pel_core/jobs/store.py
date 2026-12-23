@@ -22,6 +22,7 @@ from typing import Any
 from sqlalchemy import Connection, Engine, and_, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from pel_core.budgets import DiskGuard
 from pel_core.clock import Clock
 from pel_core.db.tables import job_events, jobs
 from pel_core.jobs.pools import DEFAULT_POOL, DEFAULT_PRIORITY, MAX_PRIORITY, PoolConfig
@@ -128,11 +129,14 @@ class PostgresJobStore:
         clock: Clock,
         limits: JobLimits | None = None,
         pools: PoolConfig | None = None,
+        disk: DiskGuard | None = None,
     ) -> None:
         self._engine = engine
         self._clock = clock
         self._limits = limits
         self.pools = pools
+        self.disk = disk
+        """Admission on free disk space (final stabilization): below the floor, no new job."""
 
     # --- writes inside one transaction -------------------------------------
 
@@ -236,6 +240,8 @@ class PostgresJobStore:
             .on_conflict_do_nothing(constraint="jobs_owner_idempotency_key_key")
             .returning(*_SELECTED)
         )
+        if self.disk is not None and not self.disk.ok():
+            raise JobRefused("disk_low")  # admission: a nearly full data disk takes no new job
         with self._engine.begin() as db:
             if idempotency_key is None:
                 # Serialize identical keyless submits from one principal, then reuse an

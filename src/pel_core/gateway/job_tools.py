@@ -24,8 +24,10 @@ from pel_core.registry.jobs import (
     ASK_INTENTS,
     ASK_MAX_LISTED,
     ASK_MAX_RELEASES,
+    ASK_MAX_RESULTS,
     ASK_MAX_STEPS,
     ASK_OUTCOMES,
+    ASK_STEP_RESULTS,
 )
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 
@@ -173,16 +175,21 @@ def _public_change(change: dict[str, Any]) -> dict[str, JsonValue]:
 
 def _public_result(job: Job) -> Payload:
     """Only the declared fields of a finished job's result, re-typed. Never the request."""
-    result = job.result or {}
-    if job.capability == TEXT_CAPABILITY:
+    return _shape(job.capability, job.result or {})
+
+
+def _shape(capability: str, result: dict[str, Any]) -> Payload:
+    """One capability's result in its declared public shape (also used for an ask's planned
+    steps, final stabilization)."""
+    if capability == TEXT_CAPABILITY:
         return {
             "text": str(result["text"]),
             "model": str(result["model"]),
             "completion_tokens": int(result["completion_tokens"]),
         }
-    if job.capability == ASK_CAPABILITY:
+    if capability == ASK_CAPABILITY:
         return _public_ask(result)
-    if job.capability == "run_workflow":
+    if capability == "run_workflow":
         lineage: list[JsonValue] = []
         for entry in result.get("lineage", [])[:16]:
             item: dict[str, JsonValue] = {
@@ -210,9 +217,9 @@ def _public_result(job: Job) -> Payload:
             "lineage": lineage,
             "fallbacks_used": list[JsonValue](str(f) for f in result.get("fallbacks_used", [])[:8]),
         }
-    if job.capability == "run_agent":
+    if capability == "run_agent":
         return _public_agent(result)
-    if job.capability == "vision_session":  # counts and timings only (ADR-0024)
+    if capability == "vision_session":  # counts and timings only (ADR-0024)
         latency = {k: result.get(k) for k in ("median_latency_ms", "max_latency_ms")}
         return {
             "frames_received": int(result["frames_received"]),
@@ -221,13 +228,13 @@ def _public_result(job: Job) -> Payload:
             "ended": str(result["ended"]),
             **{k: None if v is None else int(v) for k, v in latency.items()},
         }
-    if job.capability == "send_agent_notification":
+    if capability == "send_agent_notification":
         return {
             "sent": bool(result["sent"]),
             "message_id": int(result["message_id"]),
             "destination": str(result["destination"]),
         }
-    if job.capability == "apply_code_change":
+    if capability == "apply_code_change":
         return {
             "change_id": str(result["change_id"]),
             "repository": str(result["repository"]),
@@ -238,20 +245,20 @@ def _public_result(job: Job) -> Payload:
             "added": int(result["added"]),
             "removed": int(result["removed"]),
         }
-    if job.capability == "generate_image":
+    if capability == "generate_image":
         return {
             "artifact_id": str(result["artifact_id"]),
             "width": int(result["width"]),
             "height": int(result["height"]),
             "seed": int(result["seed"]),
         }
-    if job.capability == "index_document":
+    if capability == "index_document":
         return {
             "document_id": str(result["document_id"]),
             "chunks": int(result["chunks"]),
             "label": str(result["label"]),
         }
-    if job.capability == "search_documents":
+    if capability == "search_documents":
         return {
             "results": list[JsonValue](
                 {
@@ -264,7 +271,7 @@ def _public_result(job: Job) -> Payload:
                 for r in result.get("results", [])[:10]
             )
         }
-    if job.capability == "answer_from_documents":
+    if capability == "answer_from_documents":
         answer = result.get("answer")
 
         def excerpts(key: str) -> list[JsonValue]:
@@ -284,7 +291,7 @@ def _public_result(job: Job) -> Payload:
             "citations": excerpts("citations"),
             "sources": excerpts("sources"),
         }
-    if job.capability == IMAGE_CAPABILITY:
+    if capability == IMAGE_CAPABILITY:
         return {
             "artifact_id": str(result["artifact_id"]),
             "task": str(result["task"]),
@@ -324,6 +331,20 @@ def _public_ask(result: dict[str, Any]) -> Payload:
             },
         }
 
+    def step_result(r: dict[str, Any]) -> Payload:
+        capability, output = str(r["capability"]), dict(r["output"])
+        if capability == "list_artifacts":  # a direct call's payload, already in its shape
+            return {
+                "capability": capability,
+                "output": {"artifacts": list(output["artifacts"])[:100]},
+            }
+        if capability == "list_documents":
+            return {
+                "capability": capability,
+                "output": {"documents": list(output["documents"])[:200]},
+            }
+        return {"capability": capability, "output": _shape(capability, output)}
+
     answer = result.get("answer")
     intent = result.get("intent")
     pcad = result.get("pcad") or {}
@@ -349,6 +370,11 @@ def _public_ask(result: dict[str, Any]) -> Payload:
             "feasible": max(int(pcad.get("feasible", 0)), 0),
             "chosen": chosen if chosen in {"planned", "predicate"} else "planned",
         },
+        "results": [
+            step_result(r)
+            for r in result.get("results", [])[:ASK_MAX_RESULTS]
+            if r.get("capability") in ASK_STEP_RESULTS
+        ],
     }
 
 

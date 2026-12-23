@@ -32,7 +32,12 @@ pytestmark = pytest.mark.services
 
 @pytest.fixture(scope="session")
 def real_settings() -> Settings:
-    return Settings.from_operator_file().model_copy(update={"policy_dir": POLICY_DIR})
+    return Settings.from_operator_file().model_copy(
+        update={
+            "policy_dir": POLICY_DIR,
+            "enable_mock_jobs": True,
+        }  # service tests use the test job
+    )
 
 
 @pytest.fixture(scope="session")

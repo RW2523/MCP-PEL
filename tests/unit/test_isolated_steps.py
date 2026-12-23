@@ -1,0 +1,123 @@
+"""Model, document and image steps run confined (final stabilization, ADR-0029), on this
+machine's real kernel (Landlock ABI 7, seccomp, systemd user scopes).
+
+- The step can connect to its one model port and to nothing else: not PostgreSQL, Keycloak,
+  Qdrant, the LAN or the internet; no UDP (so no DNS), no UNIX sockets (so not the Docker socket),
+  no raw sockets; it cannot read MCP-PEL's secrets, write outside its work directory or start a
+  program.
+- Without a valid signed grant for a capability allowed on that application, nothing runs.
+- Refusal codes come back unchanged; a timeout or cancellation kills the step.
+- The gateway wraps real adapters only; stand-ins with a test transport stay in-process.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from pel_core.adapters.base import AdapterRefused
+from pel_core.adapters.ollama import OllamaAdapter
+from pel_core.jobs.grants import GRANT_FORMAT, SignedGrant, _b64
+from pel_core.receipts import canonical_json
+from pel_core.sandbox.isolated_adapter import IsolatedAdapter, StepLimits
+from pel_core.sandbox.runner import SandboxFailed, run_confined
+from pel_core.sandbox.scope import user_scopes_available
+
+
+def signed(key: Ed25519PrivateKey, capability: str, minutes: int = 5) -> SignedGrant:
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC)
+    body = {
+        "format": GRANT_FORMAT, "grant_id": "grant-test-1", "key_id": "key-test",
+        "job_id": "job-test", "attempt": 1, "capability": capability,
+        "request_digest": "0" * 64, "tenant_id": "tenant-synth-a", "user_id": "user-analyst-a",
+        "agent_id": None, "issued_at": (now - timedelta(seconds=5)).isoformat(),
+        "expires_at": (now + timedelta(minutes=minutes)).isoformat(),
+    }  # fmt: skip
+    canonical = canonical_json(body).decode()
+    return SignedGrant("grant-test-1", "key-test", canonical, _b64(key.sign(canonical.encode())))
+
+
+def test_a_step_reaches_its_model_port_and_nothing_else(tmp_path: Path) -> None:
+    result = run_confined(
+        ["pel_core.sandbox.adapter_executor", "--app", "ollama", "--probe",
+         "--probe-home", str(Path.home())], {},
+        work_root=tmp_path, memory_mib=1024, cpu_seconds=30, max_tasks=32,
+        cgroup=user_scopes_available(), timeout_seconds=60, should_cancel=lambda: False,
+    )  # fmt: skip
+    for name in ("tcp_postgres", "tcp_keycloak", "tcp_qdrant", "tcp_lan_ssh", "tcp_internet"):
+        assert result[name] == "EACCES", (name, result)  # Landlock: not this port
+    for name in ("udp_socket", "unix_socket", "raw_socket"):
+        assert result[name] == "EPERM", (name, result)  # seccomp: TCP stream sockets only
+    assert result["read_secrets"] == "EACCES"  # pragma: allowlist secret (a probe name)
+    assert result["write_home"] == "EACCES"
+    assert result["exec_shell"] in ("EACCES", "PermissionError")
+    assert result["model_port"] == 11435
+    assert result["tcp_model_port"] in ("allowed", "ECONNREFUSED")  # the kernel lets it connect
+    assert not (Path.home() / "pel-step-probe").exists()
+
+
+def step(tmp_path: Path, key: Ed25519PrivateKey | None, **limits: Any) -> IsolatedAdapter:
+    return IsolatedAdapter(
+        OllamaAdapter(profile=Path("/bin/true")), "ollama",
+        lambda: key.public_key() if key else None, tmp_path, StepLimits(**limits),
+    )  # fmt: skip
+
+
+def chat() -> dict[str, Any]:
+    return {"model": "qwen4:35b-a3b", "messages": [{"role": "user", "content": "hi"}],
+            "max_tokens": 4}  # fmt: skip
+
+
+def test_a_step_without_a_valid_grant_for_this_application_runs_nothing(tmp_path: Path) -> None:
+    key = Ed25519PrivateKey.generate()
+    adapter = step(tmp_path, key)
+    with pytest.raises(AdapterRefused, match="no_grant"):
+        adapter.execute("ollama.chat", chat(), None)
+    stranger = Ed25519PrivateKey.generate()
+    for grant in (signed(stranger, "generate_text"),  # signed by another key
+                  signed(key, "generate_image"),  # a capability that may not use Ollama
+                  signed(key, "generate_text", minutes=-10)):  # expired  # fmt: skip
+        with pytest.raises(AdapterRefused, match="step_not_authorized"):
+            adapter.execute("ollama.chat", chat(), grant)
+
+
+def test_refusal_codes_survive_the_process_boundary(tmp_path: Path) -> None:
+    key = Ed25519PrivateKey.generate()
+    adapter = step(tmp_path, key)
+    with pytest.raises(AdapterRefused, match=r"^unknown_operation$"):
+        adapter.execute("ollama.pull", {}, signed(key, "generate_text"))
+    with pytest.raises(AdapterRefused, match=r"^invalid_parameters$"):
+        adapter.execute("ollama.chat", {"bogus": 1}, signed(key, "generate_text"))
+
+
+def test_a_cancelled_or_late_step_is_killed(tmp_path: Path) -> None:
+    started = time.monotonic()
+    with pytest.raises(SandboxFailed, match="timeout"):
+        run_confined(
+            ["pel_core.sandbox.adapter_executor", "--app", "ollama"], {},
+            work_root=tmp_path, memory_mib=1024, cpu_seconds=30, max_tasks=32,
+            cgroup=False, timeout_seconds=0.05, should_cancel=lambda: False,
+        )  # fmt: skip
+    assert time.monotonic() - started < 10
+    argv = ["/usr/bin/pgrep", "-f", "pel_core.sandbox.adapter_executor"]
+    leftovers = subprocess.run(argv, capture_output=True, text=True, check=False).stdout.split()  # noqa: S603 - fixed argv
+    assert str(os.getpid()) not in leftovers
+
+
+def test_only_real_adapters_are_wrapped(tmp_path: Path) -> None:
+    from pel_core.gateway import app as gateway_app
+
+    assert "IsolatedAdapter" in Path(gateway_app.__file__).read_text()
+    assert IsolatedAdapter(OllamaAdapter(profile=Path("/bin/true")), "ollama", lambda: None,
+                           tmp_path).inner.manifest().id == "ollama"  # fmt: skip
+    with pytest.raises(ValueError, match="no confined step"):
+        IsolatedAdapter(OllamaAdapter(profile=Path("/bin/true")), "mock-app", lambda: None,
+                        tmp_path)  # fmt: skip

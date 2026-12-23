@@ -1,0 +1,118 @@
+# MCP-PEL's planner in orchestrated mode (E6, ADR-0028): the same vLLM container as the reviewed
+# Docker profile deploy/model-profiles/qwen4-35b-a3b-fp8.sh, as a Deployment. Applied by
+# vllm-qwen4.sh with the gateway's narrow identity; mcp-pel-pods refuses it if loosened.
+#   Docker profile                       here
+#   -p 127.0.0.1:8000:8000               hostPort 8000 on hostIP 127.0.0.1
+#   no-NAT network, --dns 127.0.0.1      default-deny network policy + host guard, dead resolver
+#   --read-only, --cap-drop ALL, no-new-privileges, --user, --memory 100g
+#                                        the same securityContext and memory limit
+#   --tmpfs /tmp size=8g, --shm-size 16g scratch volume (8Gi) and memory-backed /dev/shm (16Gi)
+#   -v weights:ro, -v cache:rw           the owner-made claims qwen4-weights (read-only) and
+#                                        vllm-cache (the one writable claim the policy allows)
+#   --gpus all                           runtime class nvidia + one time-sliced GPU share
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-qwen4
+  namespace: mcp-pel
+  labels:
+    org.mcp-pel/app: vllm-qwen4
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      org.mcp-pel/app: vllm-qwen4
+  template:
+    metadata:
+      labels:
+        org.mcp-pel/app: vllm-qwen4
+        org.mcp-pel/host-port: "true"
+    spec:
+      runtimeClassName: nvidia
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      dnsPolicy: None
+      dnsConfig:
+        nameservers: ["127.0.0.1"]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: @UID@
+        runAsGroup: @GID@
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: vllm
+          image: mcp-pel.local/vllm-openai:pinned-edd92a63
+          imagePullPolicy: Never
+          args:
+            - /models/qwen4-35b-a3b-fp8
+            - --served-model-name=qwen4-35b-a3b-fp8
+            - --host=0.0.0.0
+            - --port=8000
+            - --trust-remote-code
+            - --tensor-parallel-size=1
+            - --enable-prefix-caching
+            - --disable-flashinfer-autotune
+            - --kv-cache-dtype=nvfp4
+            - --attention-config.indexer_kv_dtype=fp8
+            - --reasoning-parser=qwen4
+            - --language-model-only
+            - --gpu-memory-utilization=0.6
+            - --max-model-len=32768
+            - --max-num-seqs=4
+          ports:
+            - containerPort: 8000
+              hostPort: 8000
+              hostIP: 127.0.0.1
+          env:
+            - {name: HOME, value: /pel-cache}
+            - {name: USER, value: pel}
+            - {name: LOGNAME, value: pel}
+            - {name: XDG_CACHE_HOME, value: /pel-cache}
+            - {name: VLLM_CACHE_ROOT, value: /pel-cache/vllm}
+            - {name: TRITON_CACHE_DIR, value: /pel-cache/triton}
+            - {name: TORCHINDUCTOR_CACHE_DIR, value: /pel-cache/torchinductor}
+            - {name: HF_HOME, value: /pel-cache/huggingface}
+            - {name: HF_HUB_OFFLINE, value: "1"}
+            - {name: TRANSFORMERS_OFFLINE, value: "1"}
+            - {name: VLLM_NO_USAGE_STATS, value: "1"}
+            - {name: DO_NOT_TRACK, value: "1"}
+            - {name: VLLM_USE_RUST_FRONTEND, value: "1"}
+            - {name: VLLM_ENGINE_READY_TIMEOUT_S, value: "1800"}
+            - {name: NVIDIA_DRIVER_CAPABILITIES, value: "compute,utility"}
+          resources:
+            requests:
+              cpu: "2"
+              memory: 4Gi
+              nvidia.com/gpu: 1
+            limits:
+              memory: 100Gi
+              nvidia.com/gpu: 1
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: weights, mountPath: /models/qwen4-35b-a3b-fp8, readOnly: true}
+            - {name: cache, mountPath: /pel-cache}
+            - {name: tmp, mountPath: /tmp}
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+        - name: weights
+          persistentVolumeClaim:
+            claimName: qwen4-weights
+            readOnly: true
+        - name: cache
+          persistentVolumeClaim:
+            claimName: vllm-cache
+        - name: tmp
+          emptyDir:
+            sizeLimit: 8Gi
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Gi

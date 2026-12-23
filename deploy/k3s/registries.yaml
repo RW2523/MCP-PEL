@@ -1,0 +1,7 @@
+# Installed as /etc/rancher/k3s/registries.yaml. No registry is reachable: every pull goes to a
+# dead address, and config.yaml turns the default endpoint off. Images come only from the files
+# install.sh puts in /var/lib/rancher/k3s/agent/images/ (checked against images.sha256).
+mirrors:
+  "*":
+    endpoint:
+      - "https://127.0.0.1:9"

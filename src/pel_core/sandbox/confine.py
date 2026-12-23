@@ -7,7 +7,9 @@ cannot be used (checked 2026-12-20). Three kernel mechanisms need no privilege a
   read-write work directory), all TCP bind and connect denied, abstract UNIX sockets and signals
   to processes outside the sandbox blocked.
 - **seccomp**: ``socket()`` fails, so no network and no connection to UNIX socket files such as
-  the Docker socket (which Landlock alone would not stop); ``io_uring``, ``ptrace``, ``bpf``,
+  the Docker socket (which Landlock alone would not stop). An adapter step (final stabilization)
+  may instead open IPv4/IPv6 *stream* sockets only, and Landlock then lets it connect to its
+  listed ports and nothing else (no bind, no UDP, so no DNS); ``io_uring``, ``ptrace``, ``bpf``,
   ``perf_event_open``, cross-process memory access, keyrings, mounts, namespaces and kernel
   modules fail too.
 - **rlimits**: address space, CPU time, file size, open files; no core dumps.
@@ -96,6 +98,9 @@ NET_CONNECT_TCP = 1 << 1
 SCOPE_ABSTRACT_UNIX_SOCKET = 1 << 0
 SCOPE_SIGNAL = 1 << 1
 RULE_PATH_BENEATH = 1
+RULE_NET_PORT = 2
+SYS_SOCKET = 198
+AF_INET, AF_INET6, SOCK_STREAM, SOCK_TYPE_MASK = 2, 10, 1, 0xF
 MINIMUM_ABI = 6
 
 
@@ -114,6 +119,11 @@ class _RulesetAttr(ctypes.Structure):
 class _PathBeneathAttr(ctypes.Structure):
     _pack_ = 1
     _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
+
+
+class _NetPortAttr(ctypes.Structure):
+    _pack_ = 1
+    _fields_ = [("allowed_access", ctypes.c_uint64), ("port", ctypes.c_uint64)]
 
 
 class _SockFilter(ctypes.Structure):
@@ -143,7 +153,9 @@ def _no_new_privileges() -> None:
     _check(_libc.prctl(38, 1, 0, 0, 0), "PR_SET_NO_NEW_PRIVS")
 
 
-def _apply_landlock(read_only: Iterable[Path], read_write: Iterable[Path]) -> None:
+def _apply_landlock(
+    read_only: Iterable[Path], read_write: Iterable[Path], connect_ports: Iterable[int] = ()
+) -> None:
     abi = landlock_abi()
     if abi < MINIMUM_ABI:
         raise ConfinementError(f"Landlock ABI {abi} is below the required {MINIMUM_ABI}")
@@ -177,13 +189,23 @@ def _apply_landlock(read_only: Iterable[Path], read_write: Iterable[Path]) -> No
                 )
             finally:
                 os.close(fd)
+        for port in connect_ports:
+            if not 0 < port < 65536:
+                raise ConfinementError("bad port")
+            net = _NetPortAttr(allowed_access=NET_CONNECT_TCP, port=port)
+            _check(
+                _libc.syscall(SYS_LANDLOCK_ADD_RULE, ruleset, RULE_NET_PORT, ctypes.byref(net), 0),
+                f"landlock_add_rule(port {port})",
+            )
         _check(_libc.syscall(SYS_LANDLOCK_RESTRICT_SELF, ruleset, 0), "landlock_restrict_self")
     finally:
         os.close(ruleset)
 
 
-def _apply_seccomp() -> None:
-    denied = sorted(set(_DENIED_SYSCALLS_AARCH64.values()))
+def _apply_seccomp(tcp: bool = False) -> None:
+    """``tcp``: allow ``socket(AF_INET|AF_INET6, SOCK_STREAM, ...)`` and nothing else of
+    ``socket()``; Landlock decides which ports such a socket may connect to."""
+    denied = sorted(set(_DENIED_SYSCALLS_AARCH64.values()) - ({SYS_SOCKET} if tcp else set()))
     count = len(denied)
     program = [
         _SockFilter(0x20, 0, 0, 4),  # ld arch
@@ -191,6 +213,21 @@ def _apply_seccomp() -> None:
         _SockFilter(0x06, 0, 0, 0x80000000),  # ret KILL_PROCESS
         _SockFilter(0x20, 0, 0, 0),  # ld nr
     ]
+    if tcp:
+        # if nr == socket: (domain is AF_INET or AF_INET6) and (type & mask) == SOCK_STREAM,
+        # else EPERM. seccomp_data: nr@0, arch@4, ip@8, args[0]@16, args[1]@24 (low words).
+        program += [
+            _SockFilter(0x15, 0, 8, SYS_SOCKET),  # jeq socket ? next : skip the 8 below
+            _SockFilter(0x20, 0, 0, 16),  # ld args[0] (domain)
+            _SockFilter(0x15, 1, 0, AF_INET),  # jeq AF_INET -> type check
+            _SockFilter(0x15, 0, 4, AF_INET6),  # jeq AF_INET6 ? type check : deny
+            _SockFilter(0x20, 0, 0, 24),  # ld args[1] (type)
+            _SockFilter(0x54, 0, 0, SOCK_TYPE_MASK),  # and mask
+            _SockFilter(0x15, 0, 1, SOCK_STREAM),  # jeq stream ? allow : deny
+            _SockFilter(0x06, 0, 0, 0x7FFF0000),  # ret ALLOW
+            _SockFilter(0x06, 0, 0, 0x00050000 | 1),  # ret ERRNO(EPERM)
+            _SockFilter(0x20, 0, 0, 0),  # ld nr again for the deny list
+        ]
     for index, number in enumerate(denied):
         program.append(_SockFilter(0x15, count - index, 0, number))  # jeq nr -> ret errno
     program.append(_SockFilter(0x06, 0, 0, 0x7FFF0000))  # ret ALLOW
@@ -240,12 +277,16 @@ def confine(
     memory_mib: int,
     cpu_seconds: int,
     max_tasks: int | None = None,
+    connect_ports: Iterable[int] = (),
 ) -> None:
     """Confine the current process for good. Raises ConfinementError if any layer fails.
-    ``max_tasks``: a process and thread cap when no systemd scope provides one."""
+    ``max_tasks``: a process and thread cap when no systemd scope provides one.
+    ``connect_ports``: TCP ports the process may connect to (an adapter step's one model port);
+    empty means no network at all."""
     if platform.system() != "Linux" or platform.machine() != "aarch64":
         raise ConfinementError("confinement is implemented for Linux aarch64 only")
     _no_new_privileges()
     _apply_rlimits(memory_mib, cpu_seconds, max_tasks)
-    _apply_landlock(list(read_only), list(read_write))
-    _apply_seccomp()
+    ports = sorted(set(connect_ports))
+    _apply_landlock(list(read_only), list(read_write), ports)
+    _apply_seccomp(tcp=bool(ports))

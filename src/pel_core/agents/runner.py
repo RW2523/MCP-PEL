@@ -47,7 +47,7 @@ from pel_core.inference import (
     InferenceError,
     StructuredRequest,
 )
-from pel_core.jobs.ask import PLANNER_APP, LeasedBackend
+from pel_core.jobs.ask import FALLBACK_APP, PLANNER_APP, LeasedBackend
 from pel_core.jobs.grants import SignedGrant
 from pel_core.jobs.store import Job
 from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed
@@ -308,7 +308,9 @@ class AgentRunner:
             def backend_factory(
                 job: Job, grant: SignedGrant, should_cancel: Callable[[], bool]
             ) -> InferenceBackend:
-                return LeasedBackend(leased, app_id, grant, should_cancel, job.id)
+                return LeasedBackend(
+                    leased, app_id, grant, should_cancel, job.id, fallback=FALLBACK_APP
+                )
 
         self._profiles = profiles
         self._steps = steps

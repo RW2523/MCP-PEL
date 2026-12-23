@@ -103,6 +103,7 @@ CANCEL_SCHEDULE = CapabilityDefinition(
     input_schema=_closed({"schedule_id": _ID}, ["schedule_id"]),
     output_schema=SCHEDULE_OUT,
     side_effect=SideEffectClass.PRIVATE_WRITE,
+    destructive=True,
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
 

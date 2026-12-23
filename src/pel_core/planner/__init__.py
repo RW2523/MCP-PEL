@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Sequence
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -17,6 +18,7 @@ from pel_core.planner.interpret import (
 from pel_core.planner.prompt import Observation, planning_request
 from pel_core.planner.validate import (
     INTENT_CAPABILITIES,
+    PLANNER_FORBIDDEN,
     PlanOutcome,
     Rejection,
     ValidatedStep,
@@ -36,6 +38,30 @@ INPUT_MODELS: dict[str, type[Contract]] = {
     "list_capabilities": _NoArguments,
 }
 
+SCHEMA_STEPS: frozenset[str] = frozenset({
+    "search_documents", "answer_from_documents", "list_documents", "generate_text",
+    "analyze_image", "list_artifacts",
+})  # fmt: skip
+"""Tools the planner may also use (final stabilization), checked against their own closed input
+schema with the caller-only fields removed. Each runs like a direct call: its own policy checks,
+labels, release rules and audit."""
+
+PLANNABLE: frozenset[str] = frozenset(INPUT_MODELS) | SCHEMA_STEPS
+
+
+def planner_view(definition: CapabilityDefinition) -> CapabilityDefinition:
+    """The capability as the planner sees it: without arguments only the caller may set."""
+    if definition.name not in SCHEMA_STEPS:
+        return definition
+    schema: dict[str, Any] = dict(definition.input_schema)
+    raw = schema.get("properties")
+    properties = raw if isinstance(raw, dict) else {}
+    schema["properties"] = {k: v for k, v in properties.items() if k not in PLANNER_FORBIDDEN}
+    required = schema.get("required")
+    if isinstance(required, list):
+        schema["required"] = [r for r in required if r not in PLANNER_FORBIDDEN]
+    return definition.model_copy(update={"input_schema": schema})
+
 
 def propose(
     backend: InferenceBackend,
@@ -50,7 +76,7 @@ def propose(
     ``observations`` makes this a replanning round. A step identical to one that was denied is
     removed from the validated plan even if the model proposes it again: a denial is final.
     """
-    capabilities = tuple(visible)
+    capabilities = tuple(planner_view(c) for c in visible)
     try:
         request = planning_request(
             user_request,
@@ -64,7 +90,10 @@ def propose(
         # catalogue too large for one message), is a rejected plan, never an exception.
         return PlanOutcome(None, (), Rejection.NOT_A_PROPOSAL)
     outcome = validate_proposal(
-        result.content, visible={c.name for c in capabilities}, input_models=INPUT_MODELS
+        result.content,
+        visible={c.name for c in capabilities},
+        input_models=INPUT_MODELS,
+        input_schemas={c.name: c.input_schema for c in capabilities if c.name in SCHEMA_STEPS},
     )
     return drop_denied_retries(outcome, observations)
 
@@ -87,6 +116,8 @@ def drop_denied_retries(outcome: PlanOutcome, observations: Sequence[Observation
 __all__ = [
     "INPUT_MODELS",
     "INTENT_CAPABILITIES",
+    "PLANNABLE",
+    "SCHEMA_STEPS",
     "Intent",
     "InterpretationCheck",
     "Observation",

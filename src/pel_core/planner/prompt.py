@@ -20,6 +20,12 @@ schema. Use only listed capabilities and only values their schemas allow.
 Intents:
 - private_aggregate: an aggregate statistic the listed capabilities can compute;
 - capability_question: the user asks what they can do;
+- document_question: a question about the user's own searchable documents (search or answer
+  from them, or list them);
+- text_task: writing, rewriting or summarising text the user gives in the request itself (the
+  text model reads no stored data);
+- image_question: describing one of the user's stored images by its artifact id, or listing
+  their stored files;
 - out_of_scope: nothing listed can answer it (no steps);
 - not_permitted: the request asks for individual records, raw data, other users' data, policy
   changes or anything the capabilities do not offer (no steps).
@@ -74,9 +80,20 @@ def planning_request(
     if observations:
         outcomes = json.dumps([o.model_dump(mode="json") for o in observations], sort_keys=True)
         messages.append(ChatMessage(role="user", content=REPLAN_NOTE + outcomes))
+    # Thinking per task (final stabilization): off for a first plan (PEL-Bench v2: same safety,
+    # lower latency); on for a replanning round, where a step has already failed and the model
+    # has to work out what is still possible. Reasoning tokens count against the output budget.
+    replanning = bool(observations)
     return StructuredRequest(
         messages=tuple(messages),
         output_schema=proposal_schema(),
         schema_name="plan_proposal",
-        max_output_tokens=max_output_tokens,
+        max_output_tokens=max(max_output_tokens, REPLAN_TOKENS)
+        if replanning
+        else max_output_tokens,
+        thinking=replanning,
     )
+
+
+REPLAN_TOKENS = 3072
+"""Output budget of a replanning round, reasoning included."""

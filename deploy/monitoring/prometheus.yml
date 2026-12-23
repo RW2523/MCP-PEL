@@ -1,0 +1,12 @@
+# MCP-PEL's Prometheus (final stabilization, ADR-0030). One target: the operator console's
+# /metrics on the no-egress Docker network (@SCRAPE@ is filled in by monitoring.sh). Measurements
+# and counts only: no person, tenant, prompt, document, token or result is ever exposed there.
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 30s
+scrape_configs:
+  - job_name: mcp-pel-console
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["@SCRAPE@:9466"]

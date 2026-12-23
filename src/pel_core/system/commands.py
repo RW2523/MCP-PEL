@@ -8,6 +8,9 @@ records the result. The console never stops a container or deletes a file itself
   holds it (``busy``): a running job is never cut short by an unload.
 - ``storage_cleanup``: run the artifact sweep (expired, orphaned and interrupted files) and the
   job-payload purge now, instead of at the next scheduled pass.
+- ``scale_workers`` (a pool, ``amount``), ``drain_worker`` and ``restart_worker`` (a worker): the
+  gateway's job workers (E6, ADR-0028, ``pel_core.orchestration.workers``). They take effect
+  between jobs; the pool file's worker count stays the ceiling.
 
 A request left pending longer than ``EXPIRY`` (for example because the gateway was stopped)
 expires instead of running late.
@@ -29,10 +32,12 @@ if TYPE_CHECKING:
     from pel_core.adapters.lifecycle import LifecycleManager
     from pel_core.artifacts import ArtifactStore
     from pel_core.jobs.store import PostgresJobStore
+    from pel_core.orchestration.workers import WorkerControl
 
 _logger = logging.getLogger(__name__)
 
 EXPIRY = timedelta(minutes=5)
+WORKER_ACTIONS = frozenset({"scale_workers", "drain_worker", "restart_worker"})
 BATCH = 10
 
 
@@ -44,6 +49,7 @@ class CommandRunner:
     artifacts: ArtifactStore | None
     jobs: PostgresJobStore
     job_retention: timedelta
+    workers: WorkerControl | None = None
 
     def run_pending(self) -> int:
         """Carry out pending requests; returns how many were finished."""
@@ -57,13 +63,13 @@ class CommandRunner:
         for _ in range(BATCH):
             with self.engine.begin() as db:
                 row = db.execute(text(
-                    "SELECT id, action, target FROM pel.operator_commands "
+                    "SELECT id, action, target, amount FROM pel.operator_commands "
                     "WHERE status = 'pending' ORDER BY requested_at LIMIT 1 "
                     "FOR UPDATE SKIP LOCKED"
                 )).first()  # fmt: skip
                 if row is None:
                     break
-                status, outcome, counts = self._carry_out(row.action, row.target)
+                status, outcome, counts = self._carry_out(row.action, row.target, row.amount)
                 db.execute(text(
                     "UPDATE pel.operator_commands SET status = :s, outcome = :o, "
                     "counts = CAST(:c AS jsonb), finished_at = :now WHERE id = :id"
@@ -73,8 +79,19 @@ class CommandRunner:
                 _logger.info("operator command %s %s: %s", row.action, status, outcome)
         return finished
 
-    def _carry_out(self, action: str, target: str) -> tuple[str, str, dict[str, int] | None]:
+    def _carry_out(
+        self, action: str, target: str, amount: int | None = None
+    ) -> tuple[str, str, dict[str, int] | None]:
         try:
+            if action in WORKER_ACTIONS:
+                if self.workers is None:
+                    return "refused", "no_workers", None
+                if action == "scale_workers":
+                    outcome = self.workers.scale(target, amount if amount is not None else -1)
+                    return ("done" if outcome == "scaled" else "refused"), outcome, None
+                outcome = (self.workers.drain(target) if action == "drain_worker"
+                           else self.workers.request_restart(target))  # fmt: skip
+                return ("refused" if outcome == "unknown_worker" else "done"), outcome, None
             if action == "unload_app":
                 if self.lifecycle is None or not self.lifecycle.has(target):
                     return "refused", "unknown_app", None

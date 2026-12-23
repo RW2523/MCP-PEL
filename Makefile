@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: console-install console-build console-run test-browser openshell-verify openshell-start openshell-stop help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
+.PHONY: console-install console-build console-run test-browser openshell-verify k3s-verify openshell-start openshell-stop help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
         stack-secrets stack-up stack-stop stack-status test-services check-all bench-check spark-smoke \
         docs release-check measure \
         secrets-scan check spark-preflight fixtures-summary
@@ -98,6 +98,9 @@ test-browser:  ## Browser tests per role for the console and viewer (needs make 
 
 openshell-verify:  ## Check MCP-PEL's OpenShell install (binaries, images, keys, config, gateway)
 	$(UV) run python tools/openshell_setup.py verify
+
+k3s-verify:  ## Check MCP-PEL's K3s without sudo (E6): GPU, identities, admission, pod lockdown, Ollama
+	$(UV) run pytest -m spark tests/services/test_e6_k3s_device.py -v -s
 
 openshell-start:  ## Start MCP-PEL's OpenShell gateway (user service, loopback, mTLS)
 	systemctl --user start mcp-pel-openshell-gateway.service

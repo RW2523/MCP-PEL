@@ -1,0 +1,13 @@
+# Kubernetes API audit (installed as /etc/rancher/k3s/audit-policy.yaml): who changed what, at
+# metadata level only, so no Secret or ConfigMap content is ever written to the log.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: ["RequestReceived"]
+rules:
+  - level: None
+    verbs: ["get", "list", "watch"]
+  - level: None
+    users: ["system:kube-proxy", "system:apiserver"]
+  - level: None
+    userGroups: ["system:nodes"]
+  - level: Metadata

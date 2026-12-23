@@ -57,6 +57,7 @@ const TABS = [
   { key: "playground", label: "Policy playground", action: "console_simulate" },
   { key: "registry", label: "People and devices", action: "console_registry" },
   { key: "system", label: "System", action: "console_system" },
+  { key: "orchestration", label: "Orchestration", action: "console_system" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -370,6 +371,121 @@ function SystemView({ canSeeAlerts, canOperate }: { canSeeAlerts: boolean; canOp
   );
 }
 
+type Unavailable = { available: false; note?: string };
+type Orchestrator = {
+  mode: "standalone" | "k3s";
+  docker: { available: boolean; version?: string };
+  k3s?: { available: boolean; version?: string; ready?: boolean; note?: string };
+  apps: Record<string, "docker" | "k3s">;
+};
+type WorkerRow = {
+  name: string; pool: string | null; state: string; last_seen: string | null; jobs_done: number;
+  jobs_failed: number; restarts: number; busy_seconds: number; utilization: number | null;
+};
+type PoolRow = { pool: string; queued: number; running: number; succeeded_last_hour: number; failed_last_hour: number };
+type ContainerRow = { name: string; runtime: string; state?: string; phase?: string; status?: string; ready?: boolean; restarts?: number };
+type NodeRow = { name: string; kind: string; ready: boolean; allocatable?: Record<string, string | null> };
+type Workload = { app_id: string; runs_in: string; lifecycle_state: string; failures: number; deployment?: { replicas: number; ready: number } };
+const listOf = <T,>(value: T[] | Unavailable | undefined): T[] => (Array.isArray(value) ? value : []);
+const noteOf = (value: unknown): string | null =>
+  value && !Array.isArray(value) && typeof value === "object" && "note" in value ? String((value as Unavailable).note ?? "unavailable") : null;
+
+// Orchestration (E6, ADR-0028): where applications run, the job workers, MCP-PEL's own
+// containers. Scale, drain and restart are requests the gateway carries out between jobs.
+function OrchestrationView({ canOperate }: { canOperate: boolean }) {
+  const status = useLoad<Orchestrator>("api/v1/orchestrator");
+  const nodes = useLoad<{ nodes: NodeRow[] }>("api/v1/orchestrator/nodes");
+  const metrics = useLoad<{ workers: WorkerRow[]; pools: PoolRow[]; containers: { name: string; cpu: string; memory: string; pids: string }[] | Unavailable; budgets?: { resource: string; kind: string; mechanism: string; scope: string }[] }>("api/v1/orchestrator/metrics");
+  const containers = useLoad<{ docker: ContainerRow[] | Unavailable; k3s?: ContainerRow[] | Unavailable }>("api/v1/orchestrator/containers");
+  const workloads = useLoad<{ workloads: Workload[] }>("api/v1/orchestrator/workloads");
+  const [notice, setNotice] = useState<string | null>(null);
+  const ask = (path: string, what: string) => {
+    setNotice(null);
+    post<{ command_id: string }>(path, {}).then(
+      () => setNotice(`${what}: requested. The gateway carries it out between jobs.`),
+      (e: unknown) => setNotice(e instanceof ApiError && e.status === 409 ? `${what}: already requested.` : describe(e)),
+    );
+  };
+  const refresh = () => { status.reload(); nodes.reload(); metrics.reload(); containers.reload(); workloads.reload(); };
+  if (status.error) return <p role="alert">{status.error}</p>;
+  if (!status.data) return <p>Loading…</p>;
+  const s = status.data;
+  const workers = metrics.data?.workers ?? [];
+  const pools = Array.from(new Set(workers.map((w) => w.pool).filter((p): p is string => !!p)));
+  return (
+    <section>
+      <p className="muted"><button onClick={refresh}>Refresh</button></p>
+      <h2>Mode</h2>
+      <p>
+        {s.mode === "k3s" ? "Orchestrated (K3s)" : "Standalone (Docker)"} · Docker {s.docker.available ? s.docker.version : "unavailable"}
+        {s.k3s && <> · K3s {s.k3s.available ? `${s.k3s.version}, ${s.k3s.ready ? "ready" : "not ready"}` : s.k3s.note}</>}
+      </p>
+      <h2>Applications</h2>
+      <table><tbody>{(workloads.data?.workloads ?? []).map((w) => (
+        <tr key={w.app_id}><td>{w.app_id}</td><td>runs in {w.runs_in}</td><td>{w.lifecycle_state}</td>
+          <td>{w.deployment ? `${w.deployment.ready}/${w.deployment.replicas} ready` : ""}</td><td>{w.failures} failures</td></tr>
+      ))}</tbody></table>
+      <h2>Nodes</h2>
+      <table><tbody>{(nodes.data?.nodes ?? []).map((n) => (
+        <tr key={n.name}><td>{n.name}</td><td>{n.kind}</td><td>{n.ready ? "ready" : "not ready"}</td>
+          <td className="muted">{n.allocatable ? Object.entries(n.allocatable).map(([k, v]) => `${k} ${v ?? "?"}`).join(", ") : ""}</td></tr>
+      ))}</tbody></table>
+      <h2>Job workers</h2>
+      {notice && <p role="status">{notice}</p>}
+      <table>
+        <thead><tr><th>Worker</th><th>Pool</th><th>State</th><th>Done</th><th>Failed</th><th>Restarts</th><th>Busy</th><th></th></tr></thead>
+        <tbody>{workers.map((w) => (
+          <tr key={w.name}><td>{w.name}</td><td>{w.pool ?? "—"}</td><td>{w.state}</td><td>{w.jobs_done}</td><td>{w.jobs_failed}</td>
+            <td>{w.restarts}</td><td>{w.utilization === null ? "—" : `${Math.round(w.utilization * 100)} %`}</td>
+            <td>{canOperate && <>
+              <button onClick={() => ask(`api/v1/commands/drain_worker/${encodeURIComponent(w.name)}`, `Drain ${w.name}`)}>Drain</button>{" "}
+              <button onClick={() => ask(`api/v1/commands/restart_worker/${encodeURIComponent(w.name)}`, `Restart ${w.name}`)}>Restart</button>
+            </>}</td></tr>
+        ))}</tbody>
+      </table>
+      {canOperate && pools.length > 0 && (
+        <p>Workers claiming jobs:{" "}
+          {pools.map((pool) => {
+            const size = workers.filter((w) => w.pool === pool).length;
+            const claiming = workers.filter((w) => w.pool === pool && w.state !== "draining").length;
+            return (
+              <label key={pool}>{pool}{" "}
+                <select defaultValue={claiming} onChange={(e) => ask(`api/v1/commands/scale_workers/${encodeURIComponent(pool)}/${e.target.value}`, `Scale ${pool} to ${e.target.value}`)}>
+                  {Array.from({ length: size + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
+                </select>{" "}
+              </label>
+            );
+          })}
+        </p>
+      )}
+      <p className="muted">The pool file's worker count is the ceiling. A running job is never cut short; a restart also ends a drain.</p>
+      <h2>Pools (last hour)</h2>
+      <table><tbody>{(metrics.data?.pools ?? []).map((p) => (
+        <tr key={p.pool}><td>{p.pool}</td><td>{p.queued} queued</td><td>{p.running} running</td>
+          <td>{p.succeeded_last_hour} succeeded</td><td>{p.failed_last_hour} failed</td></tr>
+      ))}</tbody></table>
+      <h2>Containers</h2>
+      <table><tbody>
+        {[...listOf(containers.data?.docker), ...listOf(containers.data?.k3s)].map((c) => (
+          <tr key={`${c.runtime}-${c.name}`}><td>{c.name}</td><td>{c.runtime}</td><td>{c.state ?? c.phase}</td>
+            <td className="muted">{c.status ?? (c.ready === undefined ? "" : `${c.ready ? "ready" : "not ready"}, ${c.restarts ?? 0} restarts`)}</td></tr>
+        ))}
+      </tbody></table>
+      {noteOf(containers.data?.k3s) && <p className="muted">K3s: {noteOf(containers.data?.k3s)}</p>}
+      <h2>Resource budgets</h2>
+      <p className="muted">hard: the kernel or runtime enforces it · admission: refused or queued before it starts · scheduling: when work runs · estimate: advice only.</p>
+      <table><tbody>{(metrics.data?.budgets ?? []).map((b, i) => (
+        <tr key={i}><td>{b.resource}</td><td><strong>{b.kind}</strong></td><td>{b.mechanism}</td><td className="muted">{b.scope}</td></tr>
+      ))}</tbody></table>
+      <h2>Container use (Docker, measured now)</h2>
+      <table><tbody>{listOf(metrics.data?.containers).map((c) => (
+        <tr key={c.name}><td>{c.name}</td><td>CPU {c.cpu}</td><td>{c.memory}</td><td>{c.pids} processes</td></tr>
+      ))}</tbody></table>
+      {noteOf(metrics.data?.containers) && <p className="muted">{noteOf(metrics.data?.containers)}</p>}
+    </section>
+  );
+}
+
 function AuditView() {
   const { data, error } = useLoad<Audit>("api/v1/audit");
   if (error) return <p role="alert">{error}</p>;
@@ -496,6 +612,7 @@ function App() {
           {current?.key === "approvals" && <ApprovalsView canDecide={session.allowed.includes("console_decide")} />}
           {current?.key === "registry" && <RegistryView canRevoke={session.allowed.includes("console_revoke")} />}
           {current?.key === "system" && <SystemView canSeeAlerts={session.allowed.includes("console_alerts")} canOperate={session.allowed.includes("console_operate")} />}
+          {current?.key === "orchestration" && <OrchestrationView canOperate={session.allowed.includes("console_operate")} />}
           {current?.key === "audit" && <AuditView />}
           {current?.key === "playground" && <PlaygroundView />}
         </>

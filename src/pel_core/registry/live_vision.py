@@ -93,6 +93,7 @@ STOP_VISION_SESSION = CapabilityDefinition(
     input_schema=_closed(dict(_SESSION), ["session_id"]),
     output_schema=_closed({**_SESSION, "state": STATE_SCHEMA}, ["session_id", "state"]),
     side_effect=SideEffectClass.PRIVATE_WRITE,
+    destructive=True,  # it ends a running session
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
 LIVE_VISION_CAPABILITIES = (

@@ -48,6 +48,7 @@ def news_capability(sources: Sequence[str]) -> CapabilityDefinition:
             ["result"],
         ),
         side_effect=SideEffectClass.NONE,
+        open_world=True,  # fetches the approved feeds
         release_formats=frozenset({ReleaseFormat.SUMMARY}),
     )  # fmt: skip
 
@@ -76,6 +77,7 @@ SEND_AGENT_NOTIFICATION = CapabilityDefinition(
         ["job_id", "state", "attempts"],
     ),
     side_effect=SideEffectClass.EXTERNAL_EFFECT,
+    open_world=True,  # a message to the owner's Telegram chat
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )  # fmt: skip
 PROPOSE_MEETING_TIMES = CapabilityDefinition(
@@ -106,5 +108,6 @@ PROPOSE_MEETING_TIMES = CapabilityDefinition(
         ["result"],
     ),
     side_effect=SideEffectClass.NONE,
+    open_world=True,  # reads the owner's calendar link
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )  # fmt: skip

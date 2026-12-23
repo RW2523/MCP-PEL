@@ -23,6 +23,7 @@ from pel_core.jobs.grants import GrantIssuer, GrantVerifier
 from pel_core.jobs.states import JobState
 from pel_core.jobs.store import Job, request_digest
 from pel_core.jobs.worker import Deferred, GrantedHandler, HandlerFailed
+from pel_core.jobs.worker import Unavailable as Unavailable  # re-exported for the engines
 from pel_core.resources import ResourceLedger
 from pel_core.schemas import ErrorCode, TrustedContext
 
@@ -39,10 +40,6 @@ class Service(Protocol):
         outcome: str,
         error_code: ErrorCode | None = None,
     ) -> None: ...
-
-
-class Unavailable(Exception):
-    """A step could not produce a usable result (not a denial)."""
 
 
 class StepRunner:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from enum import StrEnum
+from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -58,6 +59,10 @@ class Settings(BaseSettings):
     enable_mock_adapters: bool = False
     """Register in-memory mock adapters. Test mode only."""
 
+    enable_mock_jobs: bool = False
+    """Register the test job tool ``submit_mock_task`` (it touches no data; service tests and
+    drills use it). Off: a production gateway offers no test-only tool."""
+
     job_limit_per_user: Annotated[int, Field(ge=1, le=100)] = 8
     """Unfinished jobs one person may have at once; more are refused (P6.2)."""
 
@@ -102,6 +107,12 @@ class Settings(BaseSettings):
     """Loopback port for the gateway. The bind address is not configurable in this phase."""
 
     console_port: Annotated[int, Field(ge=1024, le=65535)] = 8766
+
+    monitoring_scrape_address: IPv4Address | None = None
+    """Monitoring (final stabilization): also serve the console's ``/metrics`` (and nothing else)
+    on this address, port 9466, for MCP-PEL's own Prometheus. It must be the host's address on the
+    no-egress Docker network (``deploy/monitoring/monitoring.sh`` prints it); never 0.0.0.0, a
+    public or a tailnet address. Unset: ``/metrics`` stays on 127.0.0.1 only."""
     """Loopback port for the operator console (P8), a separate process with admin authority only.
     The managed viewer is served by the gateway itself, under /viewer."""
 
@@ -167,6 +178,30 @@ class Settings(BaseSettings):
     )
     """Owner-only secret: the bot token. Never logged, never sent anywhere but Telegram."""
 
+    isolate_adapter_steps: bool = True
+    """Run every model, document and image step in its own confined process (ADR-0029): cgroup
+    caps, Landlock files and one model port, seccomp. Off only for diagnosis; the release gate
+    requires it on."""
+
+    min_free_disk_mib: Annotated[int, Field(ge=0, le=1_048_576)] = 20_480
+    """Admission (final stabilization): below this much free space on the data disk, new jobs and
+    new artifacts are refused (``RESOURCE_QUEUED`` / ``QUOTA_EXCEEDED``) instead of filling it."""
+
+    orchestrator: Literal["standalone", "k3s"] = "standalone"
+    """Where MCP-PEL's applications run (E6, ADR-0028): Docker (standalone, the default) or the
+    owner-installed, locked-down K3s. Same adapters, lifecycle, jobs and policies either way;
+    only each application's reviewed profile differs. An application without a reviewed K3s
+    profile keeps its Docker profile, and the operator views say where each one runs."""
+
+    k3s_apps_kubeconfig: Path = Path.home() / ".config" / "mcp-pel" / "k3s" / "apps.kubeconfig"
+    """The gateway's narrow K3s identity (namespace mcp-pel only), written by the owner's
+    install. Never the cluster's admin credential."""
+
+    k3s_observer_kubeconfig: Path = (
+        Path.home() / ".config" / "mcp-pel" / "k3s" / "observer.kubeconfig"
+    )
+    """The console's read-only K3s identity (E6)."""
+
     pool_file: Path = Path(__file__).resolve().parents[2] / "pools" / "worker_pools_v1.toml"
     """Reviewed worker pools and job priorities (E2, ADR-0021). Any error refuses to start."""
 
@@ -226,6 +261,16 @@ class Settings(BaseSettings):
         )
         if unknown:
             raise ValueError("refusing to start: unknown settings: " + ", ".join(unknown))
+        return self
+
+    @model_validator(mode="after")
+    def _scrape_address_is_a_private_bridge(self) -> Self:
+        address = self.monitoring_scrape_address
+        if address is not None and not (
+            address.is_private and not address.is_loopback and not address.is_unspecified
+            and address not in IPv4Network("100.64.0.0/10")
+        ):  # fmt: skip
+            raise ValueError("monitoring_scrape_address must be a private Docker bridge address")
         return self
 
     @model_validator(mode="after")

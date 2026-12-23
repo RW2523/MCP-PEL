@@ -47,3 +47,7 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | Qdrant 1.20.4 (unprivileged) | vectors for document search | CPU only; loopback | **verified 2026-12-21** |
 | OpenShell 0.1.12 (gateway, supervisor, sandbox, Docker driver; ARM64 release binaries) | agent sandboxes | gateway as a user service; Docker driver; Landlock ABI 7 and seccomp enforced in the workload; about 1.5 s per sandbox | **verified 2026-12-21** |
 | OpenShell 0.1.13 | — | release ships no Docker driver (#6705); gateway cannot start with Docker | **unsupported** (upstream packaging) |
+| K3s v1.36.8+k3s1 (ARM64 binary, offline images; containerd 2.3.8-k3s1.36) | orchestrated mode (E6) | single node, flannel host-gw, CoreDNS and extras off; node Ready within seconds of start | **verified 2026-12-22** |
+| NVIDIA k8s-device-plugin v0.20.2 (with Container Toolkit 1.19.1, runtime class `nvidia`) | GPU in K3s pods | GB10 advertised as 4 time-sliced `nvidia.com/gpu` shares; `nvidia-smi -L` in a pod sees the GB10 | **verified 2026-12-22** |
+| k8s-device-plugin before v0.17.4 | — | exits on GB10: NVML reports no dedicated GPU memory (gpu-operator#1794) | **unsupported** |
+| NVIDIA DRA driver (k8s-dra-driver-gpu) | — | kubelet plugin fails on GB10 (`GetMemoryInfo` not supported, dra-driver-nvidia-gpu#1073) | **unsupported** (not used) |

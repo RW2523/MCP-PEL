@@ -71,122 +71,169 @@ class SandboxRunner:
         public_key: Ed25519PublicKey,
         should_cancel: Callable[[], bool] = lambda: False,
     ) -> dict[str, Any]:
-        workdir = Path(tempfile.mkdtemp(prefix="job-", dir=self.work_root))
+        message = {
+            "job": {
+                "id": job.id, "attempts": job.attempts, "capability": job.capability,
+                "request_digest": job.request_digest, "tenant_id": job.tenant_id,
+                "user_id": job.user_id, "agent_id": job.agent_id, "request": job.request,
+            },
+            "grant": grant_document(grant),
+            "public_key": public_key_pem(public_key),
+        }  # fmt: skip
+        return run_confined(
+            ["pel_core.sandbox.executor", *(["--probe"] if self.probe else [])],
+            message, work_root=self.work_root, memory_mib=self.memory_mib,
+            cpu_seconds=self.cpu_seconds, max_tasks=self.max_tasks, cgroup=bool(self.cgroup),
+            timeout_seconds=self.timeout_seconds, should_cancel=should_cancel,
+        )  # fmt: skip
+
+
+def grant_document(grant: SignedGrant) -> dict[str, str]:
+    return {"grant_id": grant.grant_id, "key_id": grant.key_id,
+            "body_canonical": grant.body_canonical, "signature": grant.signature}  # fmt: skip
+
+
+def public_key_pem(key: Ed25519PublicKey) -> str:
+    return key.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    ).decode("ascii")
+
+
+def run_confined(
+    module: list[str],
+    message: dict[str, Any],
+    *,
+    work_root: Path,
+    memory_mib: int,
+    cpu_seconds: int,
+    max_tasks: int,
+    cgroup: bool,
+    timeout_seconds: float,
+    should_cancel: Callable[[], bool],
+    max_output: int = MAX_OUTPUT_BYTES,
+    cpu_quota_percent: int | None = None,
+) -> dict[str, Any]:
+    """Run one of MCP-PEL's confined modules (``python -I -m <module> ...``) with an empty
+    environment, a new session, a fresh owner-only work directory and, where this machine allows
+    it, a systemd user scope with memory, process and CPU caps for the whole process tree. The
+    module confines itself before it reads ``message`` from stdin. Timeout and cancellation kill
+    the process group; only one bounded JSON object of the expected shape is accepted back."""
+    workdir = Path(tempfile.mkdtemp(prefix="job-", dir=work_root))
+    command = [
+        sys.executable, "-I", "-m", module[0], *module[1:],
+        "--workdir", str(workdir),
+        "--memory-mib", str(memory_mib),
+        "--cpu-seconds", str(cpu_seconds),
+    ]  # fmt: skip
+    if not cgroup:
+        command += ["--max-tasks", str(max_tasks)]  # no TasksMax without a scope (R52)
+    environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
+    if cgroup:
+        # A scope of its own: a pids limit and a memory limit for the whole job, children
+        # included (and a CPU share when asked). ``env -i`` gives the module the same two
+        # variables as before; the session variables are only for systemd-run.
+        properties = ["-p", f"TasksMax={max_tasks}", "-p", f"MemoryMax={memory_mib}M",
+                      "-p", "MemorySwapMax=0"]  # fmt: skip
+        if cpu_quota_percent is not None:
+            properties += ["-p", f"CPUQuota={cpu_quota_percent}%"]
         command = [
-            sys.executable, "-I", "-m", "pel_core.sandbox.executor",
-            "--workdir", str(workdir),
-            "--memory-mib", str(self.memory_mib),
-            "--cpu-seconds", str(self.cpu_seconds),
+            SYSTEMD_RUN, "--user", "--scope", "--quiet", *properties, "--",
+            ENV, "-i", "PATH=/usr/bin:/bin", "LANG=C.UTF-8", *command,
         ]  # fmt: skip
-        if self.probe:
-            command.append("--probe")
-        if not self.cgroup:
-            command += ["--max-tasks", str(self.max_tasks)]  # no TasksMax without a scope (R52)
-        environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
-        if self.cgroup:
-            # A scope of its own: a pids limit and a memory limit for the whole job, children
-            # included. ``env -i`` gives the executor the same two variables as before; the
-            # session variables are only for systemd-run to reach the user manager.
-            command = [
-                SYSTEMD_RUN, "--user", "--scope", "--quiet",
-                "-p", f"TasksMax={self.max_tasks}", "-p", f"MemoryMax={self.memory_mib}M",
-                "-p", "MemorySwapMax=0", "--",
-                ENV, "-i", "PATH=/usr/bin:/bin", "LANG=C.UTF-8", *command,
-            ]  # fmt: skip
-            environment |= _session_environment()
-        message = json.dumps(
-            {
-                "job": {
-                    "id": job.id, "attempts": job.attempts, "capability": job.capability,
-                    "request_digest": job.request_digest, "tenant_id": job.tenant_id,
-                    "user_id": job.user_id, "agent_id": job.agent_id, "request": job.request,
-                },
-                "grant": {
-                    "grant_id": grant.grant_id, "key_id": grant.key_id,
-                    "body_canonical": grant.body_canonical, "signature": grant.signature,
-                },
-                "public_key": public_key.public_bytes(
-                    serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-                ).decode("ascii"),
-            }
-        ).encode("utf-8")  # fmt: skip
+        environment |= _session_environment()
+    payload = json.dumps(message).encode("utf-8")
+    try:
+        process = subprocess.Popen(  # noqa: S603 - fixed argv, our own module
+            command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            env=environment,
+            cwd=workdir,
+            start_new_session=True,
+            close_fds=True,
+        )
         try:
-            process = subprocess.Popen(  # noqa: S603 - fixed argv, our own module
-                command,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                env=environment,
-                cwd=workdir,
-                start_new_session=True,
-                close_fds=True,
-            )
-            try:
-                return self._collect(process, message, should_cancel)
-            finally:
-                if process.poll() is None:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait(timeout=5)
-                for pipe in (process.stdin, process.stdout):
-                    if pipe is not None and not pipe.closed:
-                        pipe.close()
+            return _collect(process, payload, should_cancel, timeout_seconds, max_output)
         finally:
-            shutil.rmtree(workdir, ignore_errors=True)
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=5)
+            for pipe in (process.stdin, process.stdout):
+                if pipe is not None and not pipe.closed:
+                    pipe.close()
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
 
-    def _collect(
-        self, process: subprocess.Popen[bytes], message: bytes, should_cancel: Callable[[], bool]
-    ) -> dict[str, Any]:
-        if process.stdin is None or process.stdout is None:
-            raise SandboxFailed("no_pipes")
+
+def _collect(
+    process: subprocess.Popen[bytes],
+    message: bytes,
+    should_cancel: Callable[[], bool],
+    timeout_seconds: float,
+    max_output: int,
+) -> dict[str, Any]:
+    if process.stdin is None or process.stdout is None:
+        raise SandboxFailed("no_pipes")
+    stdin = process.stdin
+
+    # Write in the background: a large input (an image) must not block on a child that has not
+    # started reading yet, or cancellation and the timeout would not be seen.
+    def feed() -> None:
         try:
-            process.stdin.write(message)
-            process.stdin.close()
-        except BrokenPipeError:
+            stdin.write(message)
+            stdin.close()
+        except (BrokenPipeError, ValueError, OSError):
             pass
-        # Drain stdout while the child runs: a child writing more than the pipe buffer
-        # (64 KiB) would otherwise block until the timeout. Bytes past the limit are read and
-        # dropped so the child never blocks.
-        received: list[bytes] = []
-        total = [0]
-        stdout = process.stdout
 
-        def drain() -> None:
-            while chunk := stdout.read(65536):
-                if total[0] <= MAX_OUTPUT_BYTES:
-                    received.append(chunk)
-                total[0] += len(chunk)
+    writer = threading.Thread(target=feed, daemon=True)
+    writer.start()
+    # Drain stdout while the child runs: a child writing more than the pipe buffer (64 KiB)
+    # would otherwise block until the timeout. Bytes past the limit are read and dropped so the
+    # child never blocks.
+    received: list[bytes] = []
+    total = [0]
+    stdout = process.stdout
 
-        reader = threading.Thread(target=drain, daemon=True)
-        reader.start()
-        deadline = time.monotonic() + self.timeout_seconds
-        while process.poll() is None:
-            if should_cancel():
-                os.killpg(process.pid, signal.SIGKILL)
-                raise SandboxFailed("canceled")
-            if time.monotonic() > deadline:
-                os.killpg(process.pid, signal.SIGKILL)
-                raise SandboxFailed("timeout")
-            time.sleep(0.02)
-        reader.join(timeout=5)
-        output = b"".join(received)
-        if total[0] > MAX_OUTPUT_BYTES or reader.is_alive():
-            raise SandboxFailed("output_too_large")
-        try:
-            document = json.loads(output)
-        except ValueError:
-            raise SandboxFailed("bad_output") from None
-        if not isinstance(document, dict):
-            raise SandboxFailed("bad_output")
-        if document.get("ok") is not True:
-            error = document.get("error")
-            safe = (
-                error if isinstance(error, str) and error.replace("_", "").isalnum() else "failed"
-            )
-            raise SandboxFailed(safe[:64])
-        result = document.get("result")
-        if not isinstance(result, dict) or not _check_scalars(result):
-            raise SandboxFailed("bad_output")
-        return result
+    def drain() -> None:
+        while chunk := stdout.read(65536):
+            if total[0] <= max_output:
+                received.append(chunk)
+            total[0] += len(chunk)
+
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
+    deadline = time.monotonic() + timeout_seconds
+    while process.poll() is None:
+        if should_cancel():
+            os.killpg(process.pid, signal.SIGKILL)
+            raise SandboxFailed("canceled")
+        if time.monotonic() > deadline:
+            os.killpg(process.pid, signal.SIGKILL)
+            raise SandboxFailed("timeout")
+        time.sleep(0.02)
+    reader.join(timeout=5)
+    output = b"".join(received)
+    if total[0] > max_output or reader.is_alive():
+        raise SandboxFailed("output_too_large")
+    try:
+        document = json.loads(output)
+    except ValueError:
+        raise SandboxFailed("bad_output") from None
+    if not isinstance(document, dict):
+        raise SandboxFailed("bad_output")
+    if document.get("ok") is not True:
+        error = document.get("error")
+        safe = (
+            error
+            if isinstance(error, str) and error.replace("_", "").replace(":", "").isalnum()
+            else "failed"
+        )
+        raise SandboxFailed(safe[:64])
+    result = document.get("result")
+    if not isinstance(result, dict) or not _check_scalars(result):
+        raise SandboxFailed("bad_output")
+    return result
 
 
 def _check_scalars(value: Any) -> bool:

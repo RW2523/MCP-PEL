@@ -144,6 +144,34 @@ class GrantVerifier:
         self._keys = dict(public_keys)
         self._clock = clock
 
+    def signed_body(self, grant: SignedGrant | None) -> dict[str, Any] | None:
+        """The grant's body if its signature, format, ids and time window are valid; None
+        otherwise. Used where the job row is not at hand (a confined adapter step checks the
+        grant it was given before it does anything; final stabilization)."""
+        if grant is None:
+            return None
+        key = self._keys.get(grant.key_id)
+        if key is None:
+            return None
+        try:
+            key.verify(_unb64(grant.signature), grant.body_canonical.encode("utf-8"))
+            body = json.loads(grant.body_canonical)
+        except (InvalidSignature, ValueError):
+            return None
+        if not isinstance(body, dict) or canonical_json(body).decode() != grant.body_canonical:
+            return None
+        if (body.get("format"), body.get("grant_id"), body.get("key_id")) != (
+            GRANT_FORMAT,
+            grant.grant_id,
+            grant.key_id,
+        ):
+            return None
+        now = _iso(self._clock())
+        issued, expires = body.get("issued_at"), body.get("expires_at")
+        if not (isinstance(issued, str) and isinstance(expires, str) and issued <= now < expires):
+            return None
+        return body
+
     def verify(self, grant: SignedGrant | None, job: Job) -> bool:
         if grant is None:
             return False

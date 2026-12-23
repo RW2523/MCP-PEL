@@ -1,0 +1,29 @@
+# Installed as /etc/systemd/system/k3s.service. Adapted from the unit K3s's installer writes
+# (k3s-io/k3s install.sh, v1.36.8+k3s1); that installer itself is not used. Not enabled at boot:
+# MCP-PEL's orchestrated mode is started on purpose (sudo systemctl start k3s).
+[Unit]
+Description=Lightweight Kubernetes for MCP-PEL (K3s v1.36.8+k3s1)
+Documentation=https://docs.k3s.io
+Wants=network-online.target
+After=network-online.target mcp-pel-k3s-guard.service
+Requires=mcp-pel-k3s-guard.service
+
+[Service]
+Type=notify
+KillMode=process
+Delegate=yes
+LimitNOFILE=1048576
+LimitNPROC=infinity
+LimitCORE=infinity
+TasksMax=infinity
+TimeoutStartSec=0
+Restart=on-failure
+RestartSec=5s
+ExecStartPre=-/sbin/modprobe br_netfilter
+ExecStartPre=-/sbin/modprobe overlay
+# route_localnet back to the kernel default (0); an earlier K3s run may have turned it on.
+ExecStartPre=-/sbin/sysctl -q -w net.ipv4.conf.all.route_localnet=0
+ExecStart=/usr/local/bin/k3s server
+
+[Install]
+WantedBy=multi-user.target

@@ -25,6 +25,10 @@ class StructuredRequest(Contract):
     max_output_tokens: Annotated[int, Field(ge=16, le=8192)] = 1024
     temperature: Annotated[float, Field(ge=0.0, le=1.0)] = 0.0
     timeout_seconds: Annotated[float, Field(gt=0, le=600)] = 120.0
+    thinking: bool = False
+    """Let the model reason before answering (final stabilization: set per task). Off for
+    planning and interpretation, where PEL-Bench measured the same safety at lower latency; on
+    for a replanning round after a step failed. Backends without the switch ignore it."""
 
 
 class StructuredResult(Contract):

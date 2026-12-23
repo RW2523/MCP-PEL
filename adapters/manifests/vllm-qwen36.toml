@@ -1,0 +1,51 @@
+# MCP-PEL's planning-model fallback (owner decision 2026-12-20): Qwen3.6-35B-A3B-FP8 on vLLM,
+# text-only. Hardened profile deploy/model-profiles/qwen36-35b-a3b-fp8.sh (stabilization R10).
+id = "vllm-qwen36"
+display_name = "vLLM serving Qwen3.6-35B-A3B-FP8 (planner fallback)"
+category = "inference"
+version = "0.36.0"  # cu130 nightly image (profile tested 2026-12-21); the digest pins the exact build
+source = "https://github.com/vllm-project/vllm"
+license = "Apache-2.0"
+support = "mock-tested"  # profile device-tested (3/3); as the gateway planner: see STATUS.md
+
+[platform]
+architecture = "aarch64"
+accelerator = "nvidia_gb10"
+
+[runtime]
+type = "container"
+profile = "model-profiles.qwen36-35b-a3b-fp8"
+image_digest = "sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776"
+
+[lifecycle]
+startup_mode = "on_demand"
+startup_timeout_seconds = 1200
+idle_timeout_seconds = 900
+max_restarts = 2
+
+[health]
+method = "GET"
+path = "/health"
+
+# The MCP tools this application serves (R16: registered tool names; a test keeps them so).
+[[capabilities]]
+name = "ask"
+operation = "llm.structured"
+
+[[capabilities]]
+name = "run_agent"
+operation = "llm.structured"
+
+[security]
+network_mode = "restricted"
+allow_user_supplied_commands = false
+allow_custom_nodes = false
+approved_workflows_only = true
+
+[resources]
+# Measured on this Spark 2026-12-21 with the hardened profile (device test, 3 runs): MemAvailable
+# fell by 74.4-75.8 GiB while serving (utilization 0.6, 32K context, NVFP4 KV cache). Peak keeps
+# headroom for start-up.
+memory_gib = 76.0
+peak_memory_gib = 82.0
+measured = true

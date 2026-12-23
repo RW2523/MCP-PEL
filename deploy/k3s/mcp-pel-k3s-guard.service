@@ -1,0 +1,17 @@
+# Installed as /etc/systemd/system/mcp-pel-k3s-guard.service. Loads guard.nft before K3s starts,
+# and K3s refuses to start without it (Requires= in k3s.service).
+[Unit]
+Description=MCP-PEL K3s host firewall guard (ADR-0028)
+Before=k3s.service
+After=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/mcp-pel/k3s/guard.nft
+ExecReload=/usr/sbin/nft -f /etc/mcp-pel/k3s/guard.nft
+ExecStop=/usr/sbin/nft delete table inet mcp_pel_k3s
+
+[Install]
+WantedBy=multi-user.target

@@ -27,7 +27,7 @@ from typing import Annotated, Any, Literal
 import anyio
 from pydantic import Field, ValidationError
 from sqlalchemy import Engine, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -39,7 +39,9 @@ from starlette.staticfiles import StaticFiles
 from pel_core.audit.chain import ChainCheck, verify_chain
 from pel_core.audit.log import AuditEvent, new_event_id
 from pel_core.audit.postgres import PostgresAuditLog, read_chain
+from pel_core.budgets import DiskGuard
 from pel_core.clock import Clock, utc_now
+from pel_core.orchestration.view import OrchestratorView
 from pel_core.policy import CedarPolicyEngine
 from pel_core.schemas import (
     Contract,
@@ -53,7 +55,7 @@ from pel_core.schemas import (
 from pel_core.system import SystemProbe, as_json
 from pel_core.system.alerts import as_dicts as alert_dicts
 from pel_core.system.alerts import evaluate
-from pel_core.system.metrics import prometheus_text
+from pel_core.system.metrics import OPERATIONS, operational_text, prometheus_text
 from pel_core.web.failclosed import FailClosed
 from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, Handler, SignIn, error, json_response
@@ -70,6 +72,9 @@ ACTIONS = ("console_status", "console_jobs", "console_audit", "console_approvals
            "console_system", "console_alerts", "console_operate")  # fmt: skip
 SNAPSHOT_SECONDS = 15.0
 APP_ID = re.compile(r"[a-z][a-z0-9-]{0,63}")
+TARGETED_COMMANDS = ("unload_app", "drain_worker", "restart_worker")
+MAX_WORKERS = 64
+ORCHESTRATOR_VIEWS = ("status", "nodes", "workers", "containers", "workloads", "metrics")
 """A measured snapshot is reused this long (E1.2), so open pages do not re-measure."""
 
 
@@ -131,6 +136,10 @@ class Console:
     clock: Clock = utc_now
     static_dir: Path | None = None
     probe: SystemProbe = field(default_factory=SystemProbe)
+    orchestration: OrchestratorView | None = None
+    disk: DiskGuard | None = None
+    """The data disk's free space against the admission floor, for monitoring."""
+    """Orchestration views (E6, ADR-0028): Docker and, in orchestrated mode, K3s, read only."""
     """Measured system state (E1, ADR-0020): read-only."""
     _snapshot: tuple[float, dict[str, Any]] | None = field(default=None, repr=False)
     _snapshot_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
@@ -415,23 +424,30 @@ class Console:
         )
 
     def request_command(self, request: Request, ctx: TrustedContext) -> Response:
-        """Ask the gateway to unload an application or clean up storage now (E1.3). The console
-        only records the request; the gateway carries it out under its own rules."""
+        """Ask the gateway to unload an application or clean up storage now (E1.3), or to scale,
+        drain or restart its job workers (E6). The console only records the request; the
+        gateway carries it out under its own rules."""
         action = request.path_params["action"]
         target = request.path_params.get("app_id", "")
-        if action not in ("unload_app", "storage_cleanup") or (
-            (action == "unload_app") != bool(target) or not APP_ID.fullmatch(target or "a")
-        ):
+        amount = request.path_params.get("amount")
+        named = bool(target) and APP_ID.fullmatch(target) is not None
+        valid = (
+            (action == "storage_cleanup" and not target and amount is None)
+            or (action in TARGETED_COMMANDS and named and amount is None)
+            or (action == "scale_workers" and named and isinstance(amount, int)
+                and 0 <= amount <= MAX_WORKERS)
+        )  # fmt: skip
+        if not valid:
             self._record(ctx, "console_operate", "denied", ReasonCode.INVALID_INPUT)
             return _error("invalid_request", 400)
         command_id = f"cmd-{secrets.token_hex(16)}"
         try:
             with self.engine.begin() as db:
                 db.execute(text(
-                    "INSERT INTO pel.operator_commands (id, action, target, tenant_id, "
-                    "requested_by) VALUES (:id, :a, :t, :tenant, :user)"
-                ), {"id": command_id, "a": action, "t": target, "tenant": ctx.tenant_id,
-                    "user": ctx.user_id})  # fmt: skip
+                    "INSERT INTO pel.operator_commands (id, action, target, amount, tenant_id, "
+                    "requested_by) VALUES (:id, :a, :t, :n, :tenant, :user)"
+                ), {"id": command_id, "a": action, "t": target, "n": amount,
+                    "tenant": ctx.tenant_id, "user": ctx.user_id})  # fmt: skip
         except IntegrityError:
             return _error("already_pending", 409)
         self._record(ctx, "console_operate", "allowed")
@@ -440,12 +456,13 @@ class Console:
     def commands(self, request: Request, ctx: TrustedContext) -> Response:
         with self.engine.connect() as db:
             rows = db.execute(text(
-                "SELECT id, action, target, requested_by, requested_at, status, outcome, counts, "
-                "finished_at FROM pel.operator_commands WHERE tenant_id = :t "
+                "SELECT id, action, target, amount, requested_by, requested_at, status, outcome, "
+                "counts, finished_at FROM pel.operator_commands WHERE tenant_id = :t "
                 "ORDER BY requested_at DESC LIMIT 50"
             ), {"t": ctx.tenant_id}).all()  # fmt: skip
         return _json({"commands": [
             {"command_id": r.id, "action": r.action, "target": r.target or None,
+             "amount": r.amount,
              "requested_by": r.requested_by, "requested_at": _iso(r.requested_at),
              "status": r.status, "outcome": r.outcome, "counts": r.counts,
              "finished_at": _iso(r.finished_at)} for r in rows]})  # fmt: skip
@@ -453,12 +470,44 @@ class Console:
     def metrics(self, request: Request) -> Response:
         """Prometheus text format on loopback: measurements and counts only, never a person,
         prompt, document, token or result (ADR-0020). Unavailable readings are omitted."""
+        return Response(self.metrics_text(), media_type="text/plain; version=0.0.4",
+                        headers={"cache-control": "no-store"})  # fmt: skip
+
+    def metrics_text(self) -> str:
+        """Measured system state plus operational counts (final stabilization)."""
         snapshot = self._measured()
         reserved, apps = self._mcp_pel_state()
-        return Response(prometheus_text(snapshot, reserved, apps,
-                                        evaluate(snapshot, reserved_mib=reserved, apps=apps)),
-                        media_type="text/plain; version=0.0.4",
-                        headers={"cache-control": "no-store"})  # fmt: skip
+        rows: dict[str, list[Any]] = {}
+        with self.engine.connect() as db:
+            for name, query in OPERATIONS.items():
+                try:
+                    with db.begin_nested():
+                        rows[name] = list(db.execute(text(query)).all())
+                except SQLAlchemyError:
+                    rows[name] = []  # a missing grant or table reads as no data, not as zero
+        free = self.disk.free_mib() if self.disk is not None else None
+        floor = self.disk.min_free_mib if self.disk is not None else 0
+        return prometheus_text(
+            snapshot, reserved, apps, evaluate(snapshot, reserved_mib=reserved, apps=apps)
+        ) + operational_text(rows, free, floor)
+
+    # --- orchestration (E6, ADR-0028): actions 81-83, 85, 86, 89, 90; read only ----------------
+
+    def orchestrator(self, request: Request, ctx: TrustedContext) -> Response:
+        part = request.path_params.get("part", "status")
+        view = self.orchestration
+        if view is None or part not in ORCHESTRATOR_VIEWS:
+            return _error("not_found", 404)
+        return _json(getattr(view, part)())
+
+    def orchestrator_item(self, request: Request, ctx: TrustedContext) -> Response:
+        part, name = request.path_params["part"], request.path_params["name"]
+        view = self.orchestration
+        found = (
+            view.worker(name) if view is not None and part == "workers"
+            else view.container(name) if view is not None and part == "containers" else None
+        )  # fmt: skip
+        return _error("not_found", 404) if found is None else _json(found)
 
     # --- registry: see, and revoke (R31) ---------------------------------------------------------
 
@@ -564,6 +613,12 @@ class Console:
                   g("console_operate", writes=True)(self.request_command), methods=["POST"]),
             Route("/api/v1/commands/{action:str}/{app_id:str}",
                   g("console_operate", writes=True)(self.request_command), methods=["POST"]),
+            Route("/api/v1/commands/{action:str}/{app_id:str}/{amount:int}",
+                  g("console_operate", writes=True)(self.request_command), methods=["POST"]),
+            Route("/api/v1/orchestrator", g("console_system")(self.orchestrator)),
+            Route("/api/v1/orchestrator/{part:str}", g("console_system")(self.orchestrator)),
+            Route("/api/v1/orchestrator/{part:str}/{name:str}",
+                  g("console_system")(self.orchestrator_item)),
             Route("/api/v1/grants/{grant_id:str}/revoke",
                   g("console_revoke", writes=True)(self.revoke_grant), methods=["POST"]),
             Route("/api/v1/devices/{client_id:str}/revoke",

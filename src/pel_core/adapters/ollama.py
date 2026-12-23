@@ -1,7 +1,9 @@
 """The Ollama adapter (P4): MCP-PEL's own Ollama container, its own model copy.
 
-- Start and stop run the reviewed profile ``deploy/model-profiles/ollama.sh`` with a fixed
-  argument list; nothing else about the container can be chosen at run time.
+- Start and stop run the reviewed profile with a fixed argument list; nothing else about the
+  container can be chosen at run time. The profile is ``deploy/model-profiles/ollama.sh``
+  (Docker) or, in orchestrated mode, ``deploy/k3s/apps/ollama.sh`` (K3s, E6): same interface,
+  same 127.0.0.1 port.
 - Readiness includes **model identity**: a model is usable only if Ollama reports exactly the
   manifest digest recorded in ``deploy/model-profiles/ollama-models.lock.json``.
 - ``execute`` offers two operations, ``chat`` and ``embed``, only for allowlisted models, with
@@ -32,6 +34,7 @@ from pel_core.adapters.contracts import (
 )
 from pel_core.adapters.manifests import load_manifest
 from pel_core.jobs.grants import SignedGrant
+from pel_core.orchestration import app_profile
 from pel_core.schemas import Contract
 
 REPO = Path(__file__).resolve().parents[3]
@@ -80,7 +83,7 @@ class OllamaAdapter:
         base_url: str = "http://127.0.0.1:11435",
         lock: Mapping[str, Mapping[str, Any]] | None = None,
         transport: httpx2.BaseTransport | None = None,
-        profile: Path = PROFILE,
+        profile: Path | None = None,
         manifest: AdapterManifest | None = None,
         startup_poll: float = 0.5,
     ) -> None:
@@ -89,7 +92,7 @@ class OllamaAdapter:
         self._base = base_url
         self._lock = {name: dict(entry) for name, entry in (lock or load_lock()).items()}
         self._transport = transport
-        self._profile = profile
+        self._profile = profile or app_profile("ollama")
         self._manifest = manifest or load_manifest(MANIFEST)
         self._poll = startup_poll
 

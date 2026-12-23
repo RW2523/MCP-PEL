@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: mcp-pel
+    folder: MCP-PEL
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

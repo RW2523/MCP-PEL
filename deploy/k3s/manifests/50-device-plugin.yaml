@@ -1,0 +1,77 @@
+# NVIDIA's Kubernetes device plugin v0.20.2 (E6, ADR-0028), adapted from NVIDIA's static
+# manifest deployments/static/nvidia-device-plugin.yml at tag v0.20.2 (commit fe4a5c22).
+# v0.17.4 or later is required on GB10: older releases exit on unified memory ("error getting
+# device memory: Not Supported"). The GPU Operator is not used: DGX OS already provides the
+# driver and the NVIDIA Container Toolkit (1.19.1), which K3s finds by itself.
+# Changes: image from the local store by MCP-PEL's name for the pinned digest; the nvidia
+# runtime class; no API credential and a dead resolver; time-slicing into 4 shares, so
+# MCP-PEL's own resource ledger (not Kubernetes) decides whether a model fits in memory.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mcp-pel-device-plugin
+  namespace: kube-system
+data:
+  config.yaml: |
+    version: v1
+    flags:
+      migStrategy: none
+      failOnInitError: true
+    sharing:
+      timeSlicing:
+        failRequestsGreaterThanOne: true
+        resources:
+          - name: nvidia.com/gpu
+            replicas: 4
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: nvidia-device-plugin-daemonset
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels:
+      name: nvidia-device-plugin-ds
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        name: nvidia-device-plugin-ds
+    spec:
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      priorityClassName: "system-node-critical"
+      runtimeClassName: nvidia
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      dnsPolicy: None
+      dnsConfig:
+        nameservers: ["127.0.0.1"]
+      containers:
+        - image: mcp-pel.local/k8s-device-plugin:v0.20.2-7673383d
+          imagePullPolicy: Never
+          name: nvidia-device-plugin-ctr
+          args: ["--config-file=/config/config.yaml"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: kubelet-device-plugins-dir
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: config
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: kubelet-device-plugins-dir
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+            type: Directory
+        - name: config
+          configMap:
+            name: mcp-pel-device-plugin

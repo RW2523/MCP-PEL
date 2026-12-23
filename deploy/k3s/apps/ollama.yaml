@@ -1,0 +1,91 @@
+# MCP-PEL's own Ollama in orchestrated mode (E6, ADR-0028): the same container as the reviewed
+# Docker profile deploy/model-profiles/ollama.sh, as a Kubernetes Deployment. Applied by
+# deploy/k3s/apps/ollama.sh with the gateway's narrow identity; the admission policy
+# mcp-pel-pods refuses it if any of the settings below is loosened. @UID@ and @GID@ are filled
+# in by the script with the owner's ids, as `--user` is in the Docker profile.
+#   Docker profile                      here
+#   -p 127.0.0.1:11435:11434            hostPort 11435 on hostIP 127.0.0.1
+#   network without NAT, --dns 127.0.0.1  network policy default-deny + host guard, dead resolver
+#   --read-only, --cap-drop ALL, no-new-privileges, --user, --memory 80g, --pids-limit
+#                                       the same securityContext, memory limit, kubelet pid cap
+#   -v models:/models:ro                the owner-made read-only claim ollama-models
+#   --gpus all                          runtime class nvidia + one time-sliced GPU share
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  namespace: mcp-pel
+  labels:
+    org.mcp-pel/app: ollama
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      org.mcp-pel/app: ollama
+  template:
+    metadata:
+      labels:
+        org.mcp-pel/app: ollama
+        org.mcp-pel/host-port: "true"
+    spec:
+      runtimeClassName: nvidia
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 20
+      dnsPolicy: None
+      dnsConfig:
+        nameservers: ["127.0.0.1"]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: @UID@
+        runAsGroup: @GID@
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ollama
+          image: mcp-pel.local/ollama:pinned-d7716607
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 11434
+              hostPort: 11435
+              hostIP: 127.0.0.1
+          env:
+            - {name: HOME, value: /home/ollama}
+            - {name: OLLAMA_MODELS, value: /models}
+            - {name: OLLAMA_HOST, value: "0.0.0.0:11434"}
+            - {name: OLLAMA_NOPRUNE, value: "1"}
+            - {name: OLLAMA_KEEP_ALIVE, value: 10m}
+            - {name: OLLAMA_MAX_LOADED_MODELS, value: "2"}
+            - {name: OLLAMA_NUM_PARALLEL, value: "2"}
+            - {name: NVIDIA_DRIVER_CAPABILITIES, value: "compute,utility"}
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1Gi
+              nvidia.com/gpu: 1
+            limits:
+              memory: 80Gi
+              nvidia.com/gpu: 1
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: models, mountPath: /models, readOnly: true}
+            - {name: home, mountPath: /home/ollama}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: ollama-models
+            readOnly: true
+        - name: home
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi

@@ -51,6 +51,8 @@ The bind address is always 127.0.0.1 and is not a setting.
 | `PEL_CODE_REPOSITORIES` | `~/.config/mcp-pel/coding_repositories.toml` | Repositories the coder agent may copy (E3, ADR-0023). Owner-only, outside Git; missing means no coder; malformed refuses to start. Example: `deploy/coding/repositories.example.toml` |
 | `PEL_ENABLE_EGRESS` | false | The egress gateway (E5b, ADR-0027): news feeds, the owner's Telegram chat and calendar link. Off: nothing beyond loopback |
 | `PEL_OWNER_EGRESS`, `PEL_TELEGRAM_TOKEN_FILE` | `~/.config/mcp-pel/egress.toml`, `~/.config/mcp-pel/secrets/telegram_bot_token` | Owner-only: the chat and calendar (each bound to one `user_id`) and the bot token |
+| `PEL_ORCHESTRATOR` | `standalone` | Where applications run (E6, ADR-0028): `standalone` (Docker) or `k3s` (the owner-installed, locked-down K3s; an app without a reviewed K3s profile keeps Docker). In `k3s` the gateway refuses to start unless K3s is ready and its credential owner-only; no fallback |
+| `PEL_K3S_APPS_KUBECONFIG`, `PEL_K3S_OBSERVER_KUBECONFIG` | `~/.config/mcp-pel/k3s/apps.kubeconfig`, `…/observer.kubeconfig` | The gateway's narrow K3s identity and the console's read-only one, written by `deploy/k3s/install.sh` (mode 600) |
 | `PEL_POOL_FILE` | `pools/worker_pools_v1.toml` | Reviewed worker pools and job priorities (E2, ADR-0021); an invalid file refuses to start. Replaces `PEL_WORKER_COUNT`, which is now refused |
 | `PEL_JOB_PAYLOAD_RETENTION_HOURS` | 24 | Job requests and results are erased after this |
 | `PEL_ENABLE_TEST_IDENTITY`, `PEL_ENABLE_MOCK_ADAPTERS`, `PEL_DEV_TOKEN_FILE` | off | Test mode only |

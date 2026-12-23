@@ -34,3 +34,4 @@ the implementer.
 | [0025](0025-internal-agent-workflows.md) | Internal agent workflows: schedules and presentation review | Accepted (E5a) |
 | [0026](0026-resource-aware-planning.md) | Resource-aware planning | Accepted (E7) |
 | [0027](0027-egress-gateway.md) | Egress gateway and external-effect workflows | Accepted (E5b) |
+| [0028](0028-orchestrated-mode.md) | Orchestrated mode on a locked-down K3s | Accepted (E6) |

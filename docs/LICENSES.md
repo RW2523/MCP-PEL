@@ -146,12 +146,15 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | typescript | 7.1.2 | Apache-2.0 |  |
 | vite | 8.4.4 | MIT |  |
 
-## Container images (pinned by digest) (9)
+## Container images (pinned by digest) (12)
 
 | Component | Version | Licence | Flag |
 |---|---|---|---|
+| grafana/grafana | sha256:5fe99657a248… | AGPL-3.0-only | copyleft: review use |
+| nvcr.io/nvidia/k8s-device-plugin | sha256:7673383d44a8… | Apache-2.0 |  |
 | ollama/ollama | sha256:d77166071334… | MIT |  |
 | postgres | sha256:5bf055c7e002… | PostgreSQL |  |
+| prom/prometheus | sha256:61fa7448e788… | Apache-2.0 |  |
 | python | sha256:4c47124a8391… | PSF-2.0 |  |
 | qdrant/qdrant | sha256:da8c67842e3d… | Apache-2.0 |  |
 | quay.io/ai-openshell/sandbox | sha256:922a8626cf22… | Apache-2.0 |  |
@@ -169,6 +172,13 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | openshell/openshell-sandbox | 0.1.12 | Apache-2.0 |  |
 | openshell/openshell-supervisor | 0.1.12 | Apache-2.0 |  |
 | openshell/openshell-driver-docker | 0.1.12 | Apache-2.0 |  |
+
+## K3s (orchestrated mode, E6) (2)
+
+| Component | Version | Licence | Flag |
+|---|---|---|---|
+| k3s/k3s-airgap-images-arm64.tar.zst | v1.36.8+k3s1 | Apache-2.0 |  |
+| k3s/k3s-arm64 | v1.36.8+k3s1 | Apache-2.0 |  |
 
 ## Models (5)
 

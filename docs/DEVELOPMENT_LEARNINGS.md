@@ -254,3 +254,15 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   not only by shortening text (five real feeds at 30 items each overflowed it).
 - Column-level grants: a new column needs its own `GRANT INSERT (...)` for the app role, or every
   insert fails with a ProgrammingError (migration 0019).
+- No NVIDIA DGX Spark playbook uses Kubernetes (all Docker, @ c2de3cef): K3s's and NVIDIA's own
+  Kubernetes docs are the references. On GB10 use `k8s-device-plugin` v0.17.4 or later (older
+  releases exit on unified memory); the GPU Operator adds nothing on DGX OS (driver and toolkit
+  are preinstalled), and K3s registers the `nvidia` runtime class by itself.
+- kube-proxy turns on `route_localnet` for every interface unless
+  `--iptables-localhost-nodeports=false`: check host sysctls before and after installing an
+  orchestrator. The CNI port mapper still sets it on the pod bridge alone, for 127.0.0.1 host ports.
+- Pod Security Admission levels forbid every host port, even 127.0.0.1: a ValidatingAdmissionPolicy
+  (CEL, GA since 1.30) expresses MCP-PEL's own stricter rules, and the API server enforces them for
+  every creator. Test it with Jobs that each break one rule and read the FailedCreate events.
+- `k3s kubectl` as a non-root user warns about the root-only `/etc/rancher/k3s/config.yaml`; point
+  `K3S_CONFIG_FILE` at an empty file to silence it.

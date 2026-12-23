@@ -12,6 +12,7 @@ release steps, so the test path and the real path cannot drift apart in what the
 
 from __future__ import annotations
 
+import functools
 import logging
 import threading
 import time
@@ -21,6 +22,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.lowlevel import Server
@@ -51,6 +53,7 @@ from pel_core.approvals import ApprovalStore
 from pel_core.artifacts import ArtifactStore
 from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
+from pel_core.budgets import DiskGuard
 from pel_core.clock import Clock, utc_now
 from pel_core.coding.apply import APPLY_CODE_CHANGE, ApplyCodeChange
 from pel_core.coding.changes import ChangeStore
@@ -77,7 +80,7 @@ from pel_core.identity.registry import RegistryIdentityResolver
 from pel_core.identity.tokens import GATEWAY_SCOPE, JwtVerifier
 from pel_core.identity.transport import RegistryTokenVerifier
 from pel_core.jobs import GrantIssuer, GrantVerifier, PostgresJobStore, Worker, mock_long_task
-from pel_core.jobs.ask import ASK, PLANNER_APP, Ask
+from pel_core.jobs.ask import ASK, FALLBACK_APP, PLANNER_APP, Ask
 from pel_core.jobs.documents import (
     ANSWER_FROM_DOCUMENTS,
     INDEX_DOCUMENT,
@@ -102,17 +105,21 @@ from pel_core.notifications import (
     SendNotification,
     TelegramNotifier,
 )
+from pel_core.orchestration import app_profile
+from pel_core.orchestration.kube import Kubectl
+from pel_core.orchestration.workers import WorkerControl
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.presentations import PresentationTools
 from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.agents import agent_capabilities, apply_code_change_capability
-from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
+from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES, LIST_ARTIFACTS
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import (
     ANSWER_RESULT,
     DOCUMENT_CAPABILITIES,
     INDEX_RESULT,
+    LIST_DOCUMENTS,
     SEARCH_RESULT,
 )
 from pel_core.registry.egress_tools import (
@@ -127,7 +134,10 @@ from pel_core.registry.jobs import (
     INFERENCE_CAPABILITIES,
     JOB_CAPABILITIES,
     PLANNER_CAPABILITIES,
+    TEST_ONLY_CAPABILITIES,
     VISION_CAPABILITIES,
+    ask_capability,
+    ask_result_schema,
     job_result_capability,
 )
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES, VISION_SESSION_RESULT
@@ -137,12 +147,14 @@ from pel_core.registry.workflows import workflow_capabilities, workflow_result_s
 from pel_core.resources import DEFAULT_HEADROOM_MIB, ResourceLedger, meminfo_mib
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
+from pel_core.sandbox.adapter_executor import APPS as STEP_APPS
 from pel_core.sandbox.compute import ConfinedSandbox
+from pel_core.sandbox.isolated_adapter import IsolatedAdapter
 from pel_core.sandbox.runner import SandboxRunner
 from pel_core.schedules import SCHEDULABLE, Scheduler, ScheduleStore
 from pel_core.schemas import CapabilityDefinition, TrustedContext
 from pel_core.schemas._base import stable_json
-from pel_core.secrets import read_secret
+from pel_core.secrets import SecretFileError, check_owner_only, read_secret
 from pel_core.settings import PelMode, Settings, require_test_mode
 from pel_core.synthetic import generate
 from pel_core.system import SystemProbe
@@ -153,7 +165,7 @@ from pel_core.viewer.server import build_viewer, tailnet_origin
 from pel_core.vision.live import VISION_SESSION, LiveFrames, VisionSession
 from pel_core.web.failclosed import FailClosed
 from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates
-from pel_core.workflows.engine import RUN_WORKFLOW, WorkflowEngine
+from pel_core.workflows.engine import NOTIFY, RUN_WORKFLOW, WorkflowEngine
 from pel_core.workflows.steps import StepRunner
 
 LOOPBACK_HOST = "127.0.0.1"
@@ -167,6 +179,8 @@ arguments much lower (2 KiB by default)."""
 _logger = logging.getLogger("pel.gateway")
 POOL_POLL_SECONDS = 0.5
 """Idle poll interval of pool workers (E2): more workers, so each polls less often."""
+WORKER_PUBLISH_SECONDS = 5.0
+"""How often worker states reach pel.worker_status for the console (E6)."""
 
 _NO_ISSUER = AnyHttpUrl("http://issuer.invalid")
 """Test mode has no authorization server; the SDK still requires an issuer URL."""
@@ -325,8 +339,16 @@ class RealGateway:
     job_retention: timedelta = timedelta(hours=24)
     worker_count: int = 2
     """Generic workers, used only when the job store has no pool file (tests, dev mode)."""
+    _control: list[WorkerControl] = field(default_factory=list)
+    grant_key: list[Ed25519PublicKey] = field(default_factory=list)
+    """Shared with the confined adapter steps: the public key of this gateway's grants."""
     _worker_stop: threading.Event = field(default_factory=threading.Event)
     _worker_thread: list[threading.Thread] = field(default_factory=list)
+
+    @property
+    def worker_control(self) -> WorkerControl | None:
+        """The operator's view of and say over the job workers (E6, ADR-0028), once started."""
+        return self._control[0] if self._control else None
 
     def _notify(self, ctx: TrustedContext, text: str) -> int:
         """A workflow's notify step: only to the chat's owner, never for an agent (ADR-0027)."""
@@ -372,6 +394,7 @@ class RealGateway:
             policy_names=JOB_POLICY_NAMES,
         )
         handlers = self._granted_handlers()
+        self.grant_key[:] = [issuer.public_key]  # confined adapter steps verify grants with it
         verifier = GrantVerifier({issuer.key_id: issuer.public_key}, self.clock)
         if self.workflows:
             handlers[RUN_WORKFLOW] = WorkflowEngine(
@@ -401,6 +424,19 @@ class RealGateway:
                 record=lambda ctx, capability, outcome: self.service.record_step(
                     ctx, capability, outcome
                 ),
+            )  # fmt: skip
+        if isinstance(handlers.get(ASK), Ask):
+            # The planner's document, text and image steps run inside the ask job, each under a
+            # child grant for that step alone (final stabilization); never a composite job.
+            planned = {
+                k: v for k, v in handlers.items()
+                if k in {"generate_text", "analyze_image", "search_documents",
+                         "answer_from_documents"}
+            }  # fmt: skip
+            handlers[ASK].steps = StepRunner(
+                service=self.service, owners=self.owners, issuer=issuer, verifier=verifier,
+                handlers=planned, resources=ResourceLedger(self.app_engine, self.clock),
+                memory_mib=JOB_MEMORY_MIB,
             )  # fmt: skip
         if self.agents:
             # An agent can never reach a composite job (another agent, a workflow, the planner),
@@ -444,20 +480,30 @@ class RealGateway:
                 can_claim=memory_floor_met if min_free_mib else None,
             )
 
+        # Each worker has a short, stable name the operator steers it by (E6): <pool>-<n>.
+        control = WorkerControl(self.app_engine, self.clock, worker_id)
+        self._control[:] = [control]
+        makers: list[tuple[str, Callable[[], Worker]]] = []
         if self.jobs.pools is not None:
             # One set of workers per pool (E2, ADR-0021); each claims only its own pool's jobs.
-            workers = [
-                worker(f"{worker_id}-{name}-{index}", name, spec.min_free_mib)
-                for name, spec in self.jobs.pools.pools.items()
-                for index in range(1, spec.workers + 1)
-            ]
+            for name, spec in self.jobs.pools.pools.items():
+                for index in range(1, spec.workers + 1):
+                    control.add(f"{name}-{index}", name, index)
+                    make = functools.partial(
+                        worker, f"{worker_id}-{name}-{index}", name, spec.min_free_mib
+                    )
+                    makers.append((f"{name}-{index}", make))
             poll_seconds = max(poll_seconds, POOL_POLL_SECONDS)
         else:
-            workers = [
-                worker(f"{worker_id}-{index}" if self.worker_count > 1 else worker_id)
-                for index in range(1, self.worker_count + 1)
-            ]
+            for index in range(1, self.worker_count + 1):
+                control.add(f"worker-{index}", None, index)
+                make = functools.partial(
+                    worker, f"{worker_id}-{index}" if self.worker_count > 1 else worker_id
+                )
+                makers.append((f"worker-{index}", make))
+        control.load()  # the operator's saved scale and drain settings (E6)
         last_housekeeping = [0.0]
+        last_published = [0.0]
 
         def housekeeping() -> None:
             # Erase expired job payloads; stop idle applications and keep running ones'
@@ -475,7 +521,7 @@ class RealGateway:
 
         commands = CommandRunner(
             self.app_engine, self.clock, self.lifecycle, self.artifacts, self.jobs,
-            self.job_retention,
+            self.job_retention, workers=control,
         )  # fmt: skip
 
         scheduler = (
@@ -505,21 +551,40 @@ class RealGateway:
                     commands.run_pending()  # operator requests (E1.3): every pass, not every 30 s
                 except Exception as error:
                     _logger.warning("operator command error: %s", type(error).__name__)
+                if time.monotonic() - last_published[0] >= WORKER_PUBLISH_SECONDS:
+                    last_published[0] = time.monotonic()
+                    try:
+                        control.publish()  # worker states for the console (E6)
+                    except Exception as error:
+                        _logger.warning("worker status error: %s", type(error).__name__)
                 self._worker_stop.wait(1.0)
 
-        def loop(worker: Worker) -> None:
+        def loop(name: str, make: Callable[[], Worker]) -> None:
+            # Drain, scale and restart act between jobs only: a running job is never cut short.
+            worker = make()
             while not self._worker_stop.is_set():
                 try:
                     self.jobs.reconcile()
-                    if worker.run_once() is None:
+                    if control.take_restart(name):
+                        worker = make()
+                    if not control.may_claim(name):
+                        self._worker_stop.wait(poll_seconds)
+                        continue
+                    control.busy(name)
+                    job = worker.run_once()
+                    control.idle(name, job.state.value if job is not None else None)
+                    if job is None:
                         self._worker_stop.wait(poll_seconds)
                 except Exception as error:
+                    control.idle(name, None)
                     _logger.warning("worker loop error: %s", type(error).__name__)
                     self._worker_stop.wait(poll_seconds)
 
         threads = [
-            threading.Thread(target=loop, args=(w,), name=w.worker_id, daemon=True) for w in workers
-        ]
+            threading.Thread(target=loop, args=(name, make), name=f"{worker_id}-{name}",
+                             daemon=True)
+            for name, make in makers
+        ]  # fmt: skip
         threads.append(
             threading.Thread(
                 target=housekeeping_loop, name=f"{worker_id}-housekeeping", daemon=True
@@ -533,12 +598,39 @@ class RealGateway:
         self._worker_stop.set()
         for thread in self._worker_thread:
             thread.join(timeout=10)
+        if self.worker_control is not None:
+            try:
+                self.worker_control.publish(stopped=True)
+            except Exception as error:
+                _logger.warning("worker status error: %s", type(error).__name__)
         if self.lifecycle is not None:
             self.lifecycle.stop_all()
         if self.app_state is not None:
             self.app_state.release_control()
         self.app_engine.dispose()
         self.query_engine.dispose()
+
+
+def _mark_open_world(
+    capabilities: tuple[CapabilityDefinition, ...], templates: Mapping[str, WorkflowTemplate]
+) -> tuple[CapabilityDefinition, ...]:
+    """``run_workflow`` and ``schedule_task`` reach beyond the Spark when something they can start
+    does: a template step that uses an egress tool or notifies the owner, or a schedulable tool
+    that does. The hint follows the loaded templates and tools; it never grants anything."""
+    reaching = {c.name for c in capabilities if c.open_world}
+    workflow = any(
+        node.capability in reaching or node.capability == NOTIFY
+        for template in templates.values() for node in template.nodes
+    )  # fmt: skip
+    if workflow:
+        reaching.add("run_workflow")
+    marked = []
+    for c in capabilities:
+        schedules_reach = c.name == "schedule_task" and bool(reaching.intersection(SCHEDULABLE))
+        if (c.name == "run_workflow" and workflow) or schedules_reach:
+            c = c.model_copy(update={"open_world": True})
+        marked.append(c)
+    return tuple(marked)
 
 
 FORECAST_TOOLS = frozenset({
@@ -602,6 +694,17 @@ def build_real_gateway(
     """Wire the real-mode gateway. Raises StartupError if anything it depends on is not right."""
     if settings.mode is not PelMode.REAL:
         raise StartupError("the real-mode gateway runs only with PEL_MODE=real")
+    if settings.orchestrator == "k3s" and adapters is None:
+        # Orchestrated mode (E6, ADR-0028) only on the owner-installed K3s, with the gateway's
+        # narrow identity; never a silent fall-back to Docker. Checked before anything is opened.
+        try:
+            check_owner_only(settings.k3s_apps_kubeconfig)
+        except SecretFileError:
+            raise StartupError(
+                "orchestrated mode: the K3s credential is missing or not owner-only"
+            ) from None
+        if not Kubectl(settings.k3s_apps_kubeconfig).ready():
+            raise StartupError("orchestrated mode: K3s is not running (sudo systemctl start k3s)")
     try:
         policies = load_policy_set(settings.policy_dir)
         engine = CedarPolicyEngine(policies, clock=clock)
@@ -633,11 +736,13 @@ def build_real_gateway(
         app_engine.dispose()
         query_engine.dispose()
         raise StartupError(f"invalid worker pool file: {error}") from None
+    disk = DiskGuard(settings.artifact_dir.parent, settings.min_free_disk_mib)
     job_store = PostgresJobStore(
         app_engine,
         clock,
         JobLimits(per_user=settings.job_limit_per_user, per_tenant=settings.job_limit_per_tenant),
         pools,
+        disk=disk,
     )
     lifecycle = None
     app_state = None
@@ -645,13 +750,15 @@ def build_real_gateway(
     capabilities: tuple[CapabilityDefinition, ...] = (
         *BUILTIN_CAPABILITIES,
         *PREDICATE_CAPABILITIES,
-        *JOB_CAPABILITIES,
+        *(c for c in JOB_CAPABILITIES
+          if settings.enable_mock_jobs or c.name not in TEST_ONLY_CAPABILITIES),
         *ARTIFACT_CAPABILITIES,
-    )
+    )  # fmt: skip
     artifact_store = ArtifactStore(
         app_engine, settings.artifact_dir, clock,
         quota_user_bytes=settings.artifact_quota_mib_per_user * 2**20,
         quota_total_bytes=settings.artifact_quota_mib_total * 2**20,
+        disk=disk,
     )  # fmt: skip
     frames: LiveFrames | None = None
     extractor = ConfinedSandbox(Path.home() / ".local/share/mcp-pel/work/extract")
@@ -659,17 +766,56 @@ def build_real_gateway(
     if extractor.healthy():  # E5a (ADR-0025): .pptx parsed only inside the confined sandbox
         capabilities = (*capabilities, EXTRACT_PRESENTATION)
         presentation_tools = PresentationTools(artifact_store, extractor)
+    grant_key: list[Ed25519PublicKey] = []  # the workers' grant key, set by start_worker
+
+    def isolate(app_id: str, adapter: ApplicationAdapter) -> ApplicationAdapter:
+        reviewed = isinstance(adapter, (OllamaAdapter, VllmAdapter, ComfyUIAdapter))
+        if (
+            not reviewed
+            or getattr(adapter, "_transport", None) is not None
+            or app_id not in STEP_APPS
+        ):
+            return adapter
+        return IsolatedAdapter(
+            adapter, app_id, lambda: grant_key[0] if grant_key else None,
+            Path.home() / ".local" / "share" / "mcp-pel" / "work" / "steps",
+        )  # fmt: skip
+
     if settings.enable_local_inference or adapters is not None:
         app_state = PostgresAppStateStore(app_engine, clock)
         apps: dict[str, ApplicationAdapter] = (
             dict(adapters)
             if adapters is not None
             else {
-                TEXT_APP: OllamaAdapter(),
-                PLANNER_APP: VllmAdapter(),
-                **({IMAGE_APP: ComfyUIAdapter()} if settings.enable_image_generation else {}),
+                TEXT_APP: OllamaAdapter(profile=app_profile(TEXT_APP, settings.orchestrator)),
+                PLANNER_APP: VllmAdapter(
+                    profile=app_profile(PLANNER_APP, settings.orchestrator),
+                    reviewed_profile=app_profile(PLANNER_APP, "standalone"),
+                ),
+                # The reviewed fallback planner, only where its weights and hashes are present.
+                **(
+                    {FALLBACK_APP: fallback}
+                    if (fallback := VllmAdapter.for_app(FALLBACK_APP))
+                    .check_compatibility()
+                    .compatible
+                    else {}
+                ),
+                **(
+                    {
+                        IMAGE_APP: ComfyUIAdapter(
+                            profile=app_profile(IMAGE_APP, settings.orchestrator)
+                        )
+                    }
+                    if settings.enable_image_generation
+                    else {}
+                ),
             }
         )
+        if settings.isolate_adapter_steps:
+            # Each model, document and image step runs in a confined process (ADR-0029); the
+            # control plane (start, stop, health) stays here. Stand-ins with a test transport
+            # cannot cross a process and stay in-process (service tests only).
+            apps = {app_id: isolate(app_id, adapter) for app_id, adapter in apps.items()}
         lifecycle = LifecycleManager(
             apps,
             clock,
@@ -822,10 +968,17 @@ def build_real_gateway(
         extra_results.append(workflow_result_schema(templates))
     if frames is not None:
         extra_results.append(VISION_SESSION_RESULT)
+    # The ask result names every result shape a planned step can release (final stabilization).
+    ask_results = [LIST_ARTIFACTS.output_schema]
+    if documents is not None:
+        ask_results += [SEARCH_RESULT, ANSWER_RESULT, LIST_DOCUMENTS.output_schema]
+    full_ask = ask_result_schema(*ask_results)
     capabilities = tuple(
-        job_result_capability(*extra_results) if c.name == "get_job_result" else c
+        job_result_capability(*extra_results, ask=full_ask) if c.name == "get_job_result"
+        else ask_capability(full_ask) if c.name == ASK
+        else c
         for c in capabilities
-    )
+    )  # fmt: skip
     # E7 (ADR-0026): what to expect before starting a job tool, measured and rounded.
     forecast = Forecast(
         app_engine, clock, lifecycle=lifecycle, pools=pools, gpu_temperature=_gpu_temperature()
@@ -837,7 +990,7 @@ def build_real_gateway(
         forecast_tools = ForecastTools(forecast, engine, job_tools_offered)
     if notifier is not None:  # get_job_result declares the notification job's result too
         capabilities = tuple(
-            job_result_capability(*extra_results, NOTIFY_RESULT)
+            job_result_capability(*extra_results, NOTIFY_RESULT, ask=full_ask)
             if c.name == "get_job_result" else c
             for c in capabilities
         )  # fmt: skip
@@ -846,6 +999,7 @@ def build_real_gateway(
     if schedulable:  # E5a (ADR-0025): only when there is work a schedule could start
         capabilities = (*capabilities, *schedule_capabilities(schedulable))
         schedule_tools = ScheduleTools(ScheduleStore(app_engine, clock), engine, schedulable)
+    capabilities = _mark_open_world(capabilities, templates)
     service = GatewayService(
         registry=CapabilityRegistry(capabilities),
         policy=engine,
@@ -896,6 +1050,7 @@ def build_real_gateway(
         app.router.routes.append(Mount("/viewer", app=viewer.app(hosts)))
     app.router.routes.extend(health_routes(app_engine, keys))
     return RealGateway(
+        grant_key=grant_key,
         app=app,
         service=service,
         app_engine=app_engine,

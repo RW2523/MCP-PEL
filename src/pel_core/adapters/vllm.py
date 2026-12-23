@@ -39,6 +39,10 @@ MANIFEST = REPO / "adapters" / "manifests" / "vllm-qwen4.toml"
 PROFILE = REPO / "deploy" / "model-profiles" / "qwen4-35b-a3b-fp8.sh"
 WEIGHTS = Path.home() / ".local" / "share" / "mcp-pel" / "models" / "Qwen4-35B-A3B-FP8"
 SERVED = "qwen4-35b-a3b-fp8"
+QWEN36_PROFILE = REPO / "deploy" / "model-profiles" / "qwen36-35b-a3b-fp8.sh"
+QWEN36_WEIGHTS = Path.home() / ".local" / "share" / "mcp-pel" / "models" / "Qwen3.6-35B-A3B-FP8"
+QWEN36_SERVED = "qwen3.6-35b-a3b-fp8"
+QWEN36_MANIFEST = REPO / "adapters" / "manifests" / "vllm-qwen36.toml"
 _LOOPBACK = re.compile(r"^http://127\.0\.0\.1:(\d{4,5})$")
 
 QWEN4_NO_THINKING: dict[str, Any] = {"chat_template_kwargs": {"enable_thinking": False}}
@@ -53,6 +57,8 @@ class VllmAdapter:
         served_model: str = SERVED,
         extra_body: Mapping[str, Any] | None = None,
         profile: Path = PROFILE,
+        reviewed_profile: Path | None = None,
+        reviewed_files: tuple[str, ...] = ("code.sha256", "config.sha256"),
         weights: Path = WEIGHTS,
         manifest: AdapterManifest | None = None,
         transport: httpx2.BaseTransport | None = None,
@@ -64,10 +70,42 @@ class VllmAdapter:
         self._served = served_model
         self._extra_body = dict(QWEN4_NO_THINKING if extra_body is None else extra_body)
         self._profile = profile
+        self._reviewed = reviewed_profile or profile
+        """The profile whose reviewed hashes apply: the K3s profile (E6) checks the Docker
+        profile's hash files before it applies its Deployment."""
+        self._reviewed_files = reviewed_files
         self._weights = weights
         self._manifest = manifest or load_manifest(MANIFEST)
         self._transport = transport
         self._poll = startup_poll
+
+    @classmethod
+    def for_app(cls, app: str, **overrides: Any) -> VllmAdapter:
+        """The reviewed planner (``vllm-qwen4``) or its reviewed fallback (``vllm-qwen36``, owner
+        decision 2026-12-20): same port, operation and checks; its own profile, weights, served
+        name and manifest. Thinking stays off by default for both (set per task by the caller)."""
+        if app == "vllm-qwen4":
+            return cls(**overrides)
+        if app == "vllm-qwen36":
+            settings: dict[str, Any] = {
+                "served_model": QWEN36_SERVED, "profile": QWEN36_PROFILE,
+                "weights": QWEN36_WEIGHTS, "manifest": load_manifest(QWEN36_MANIFEST),
+                # Qwen3.6 ships no model code: only its configuration is pinned, and its profile
+                # refuses any Python file in the model directory.
+                "reviewed_files": ("config.sha256",),
+            }  # fmt: skip
+            return cls(**(settings | overrides))
+        raise ValueError(f"no reviewed vLLM profile for {app}")
+
+    def _body_for(self, request: StructuredRequest) -> dict[str, Any]:
+        """Thinking per task (final stabilization): the Qwen chat template's switch, on only when
+        the request asks for it. Other extra settings pass through unchanged."""
+        body = dict(self._extra_body)
+        kwargs = dict(body.get("chat_template_kwargs") or {})
+        if "enable_thinking" in kwargs or request.thinking:
+            kwargs["enable_thinking"] = request.thinking
+            body["chat_template_kwargs"] = kwargs
+        return body
 
     def _get(self, path: str) -> httpx2.Response:
         with httpx2.Client(transport=self._transport, timeout=5.0, follow_redirects=False) as http:
@@ -82,8 +120,8 @@ class VllmAdapter:
         reasons = []
         if not self._profile.is_file():
             reasons.append("profile_missing")
-        for suffix in ("code.sha256", "config.sha256"):
-            if not self._profile.with_name(f"{self._profile.stem}.{suffix}").is_file():
+        for suffix in self._reviewed_files:
+            if not self._reviewed.with_name(f"{self._reviewed.stem}.{suffix}").is_file():
                 reasons.append("reviewed_hashes_missing")
         if not (self._weights / "config.json").is_file():
             reasons.append("weights_missing")
@@ -145,7 +183,7 @@ class VllmAdapter:
         backend = OpenAICompatibleBackend(
             base_url=f"{self._base}/v1",
             served_model=self._served,
-            extra_body=self._extra_body,
+            extra_body=self._body_for(request),
             transport=self._transport,
         )
         try:

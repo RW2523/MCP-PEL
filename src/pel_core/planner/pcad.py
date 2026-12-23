@@ -14,6 +14,13 @@ then the cheaper. Here the alternatives are response forms: when the request is 
 The disclosure figures are a fixed, conservative scale, not a privacy proof: a predicate releases
 one bit, an exact aggregate is counted as 32 bits, a capability list as none. Cumulative leakage
 across calls is the ledger's job (budgets, differencing, the per-cohort predicate cap).
+
+Latency and cost are measurements from this Spark where they exist (final stabilization; before,
+they were fixed placeholders, and cost was all zeros): p50 over MCP from docs/BENCHMARKS.md
+(2026-12-21), and the memory each step reserves in the resource ledger (these three reserve
+none: they run as one SQL statement). ``compare_privately`` was not measured on its own; it
+takes the same path as ``compute_privately``, so it carries that figure and is marked an
+estimate. Anything else gets a deliberately large estimate, so a known path always wins a tie.
 """
 
 from __future__ import annotations
@@ -25,8 +32,13 @@ from dataclasses import dataclass
 from pel_core.planner.validate import PlanOutcome, ValidatedStep
 
 DISCLOSURE_BITS = {"list_capabilities": 0, "compare_privately": 1, "compute_privately": 32}
-LATENCY_SECONDS = {"list_capabilities": 0.01, "compare_privately": 0.05, "compute_privately": 0.05}
+LATENCY_SECONDS = {"list_capabilities": 0.0212, "compare_privately": 0.0282,
+                   "compute_privately": 0.0282}  # fmt: skip
+"""p50 over MCP on this Spark (BENCHMARKS.md, 2026-12-21)."""
+LATENCY_BASIS = {"list_capabilities": "measured", "compute_privately": "measured",
+                 "compare_privately": "estimate"}  # fmt: skip
 COST_MIB = {"list_capabilities": 0, "compare_privately": 0, "compute_privately": 0}
+"""Memory each step reserves in the resource ledger: none, measured (one SQL statement each)."""
 _COMPARISON = re.compile(
     r"\b(above|over|more than|greater than|exceeds?|higher than|"
     r"below|under|less than|lower than|fewer than)\s+(?:usd\s*|\$)?(\d[\d,]{0,12})\b",

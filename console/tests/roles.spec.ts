@@ -205,6 +205,19 @@ test("an operator requests a storage clean-up and sees it listed", async ({ page
   await expect(page.getByRole("cell", { name: "storage_cleanup" }).first()).toBeVisible();
 });
 
+test("an operator sees orchestration and asks for a worker drain", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.console, "operator-a");
+  await page.getByRole("button", { name: "Orchestration" }).click();
+  await expect(page.getByRole("heading", { name: "Job workers" })).toBeVisible();
+  await expect(page.getByText(/Standalone \(Docker\)|Orchestrated \(K3s\)/)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "mcp-pel-postgres" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "ollama", exact: true })).toBeVisible();
+  // Without the CSRF token the server refuses, whatever the page shows.
+  const refused = await page.request.post(`${f.console}/api/v1/commands/drain_worker/cpu-1`, { data: {} });
+  expect(refused.status()).toBe(403);
+});
+
 test("a person feeds their camera to a live session and sees observations", async ({ page }) => {
   const f = fixture();
   failOnDialog(page);

@@ -33,6 +33,7 @@ from typing import Literal
 
 from sqlalchemy import Connection, Engine, func, insert, select, text, update
 
+from pel_core.budgets import DiskGuard
 from pel_core.clock import Clock
 from pel_core.db.tables import artifacts
 from pel_core.schemas import TrustedContext
@@ -83,12 +84,14 @@ class ArtifactStore:
         *,
         quota_user_bytes: int | None = None,
         quota_total_bytes: int | None = None,
+        disk: DiskGuard | None = None,
     ) -> None:
         self._engine = engine
         self._dir = directory
         self._clock = clock
         self.quota_user_bytes = quota_user_bytes
         self.quota_total_bytes = quota_total_bytes
+        self.disk = disk
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         directory.chmod(0o700)
         if stat.S_IMODE(directory.stat().st_mode) != 0o700:
@@ -171,6 +174,8 @@ class ArtifactStore:
         return record
 
     def _check_quota(self, db: Connection, owner: TrustedContext, size: int) -> None:
+        if self.disk is not None and not self.disk.ok():
+            raise QuotaExceeded("the data disk is nearly full")
         if self.quota_user_bytes is None and self.quota_total_bytes is None:
             return
         live = (artifacts.c.deleted_at.is_(None)) & (artifacts.c.expires_at > self._clock())

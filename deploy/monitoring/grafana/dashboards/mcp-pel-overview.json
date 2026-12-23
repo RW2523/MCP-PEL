@@ -1,0 +1,519 @@
+{
+  "uid": "mcp-pel-overview",
+  "title": "MCP-PEL overview",
+  "editable": false,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "tags": [
+    "mcp-pel"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "CPU utilization",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_cpu_utilization_percent",
+          "legendFormat": "cpu"
+        },
+        {
+          "refId": "B",
+          "expr": "pel_load_average",
+          "legendFormat": "load {{window}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "GPU utilization",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_gpu_utilization_percent",
+          "legendFormat": "gpu"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Unified memory",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "mbytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_memory_mib{kind=~\"total|available\"}",
+          "legendFormat": "{{kind}}"
+        },
+        {
+          "refId": "B",
+          "expr": "pel_reserved_memory_mib",
+          "legendFormat": "reserved by MCP-PEL"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Reservations by holder",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "mbytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_reserved_memory_by_holder_mib",
+          "legendFormat": "{{holder}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Storage",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "mbytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_storage_mib",
+          "legendFormat": "{{category}}"
+        },
+        {
+          "refId": "B",
+          "expr": "pel_disk_free_mib",
+          "legendFormat": "data disk free"
+        },
+        {
+          "refId": "C",
+          "expr": "pel_disk_floor_mib",
+          "legendFormat": "admission floor"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Temperature",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_gpu_temperature_celsius",
+          "legendFormat": "gpu"
+        },
+        {
+          "refId": "B",
+          "expr": "pel_temperature_celsius",
+          "legendFormat": "{{sensor}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "GPU power",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_gpu_power_watts",
+          "legendFormat": "gpu"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Application health",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_app_ready",
+          "legendFormat": "{{app}} ready"
+        },
+        {
+          "refId": "B",
+          "expr": "pel_app_failures",
+          "legendFormat": "{{app}} failures"
+        },
+        {
+          "refId": "C",
+          "expr": "pel_container_up",
+          "legendFormat": "{{name}} up"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Worker utilization",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_worker_utilization",
+          "legendFormat": "{{worker}}"
+        },
+        {
+          "refId": "B",
+          "expr": "pel_worker_busy",
+          "legendFormat": "{{worker}} busy"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Job throughput (last hour)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_jobs_finished_last_hour",
+          "legendFormat": "{{pool}} {{state}}"
+        },
+        {
+          "refId": "B",
+          "expr": "pel_jobs_unfinished",
+          "legendFormat": "{{pool}} {{state}} (unfinished)"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Job latency",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_job_run_seconds_p50",
+          "legendFormat": "{{pool}} run p50"
+        },
+        {
+          "refId": "B",
+          "expr": "pel_job_run_seconds_p90",
+          "legendFormat": "{{pool}} run p90"
+        },
+        {
+          "refId": "C",
+          "expr": "pel_job_wait_seconds_p50",
+          "legendFormat": "{{pool}} wait p50"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Security refusals (last hour)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_refusals_last_hour",
+          "legendFormat": "{{outcome}} {{reason}}"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Service failures",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mcp-pel-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pel_job_failures_last_hour",
+          "legendFormat": "{{pool}} {{code}}"
+        },
+        {
+          "refId": "B",
+          "expr": "pel_alerts",
+          "legendFormat": "alerts {{severity}}"
+        }
+      ]
+    }
+  ]
+}

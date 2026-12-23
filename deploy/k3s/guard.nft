@@ -1,0 +1,32 @@
+#!/usr/sbin/nft -f
+# mcp-pel-k3s-guard (E6, ADR-0028): host firewall rules for MCP-PEL's K3s, in a table of their
+# own. A drop here is final, whatever K3s, Docker or Tailscale add later; an accept here decides
+# nothing, so this table can only make the machine stricter. Removed by uninstall.sh.
+#
+# 1. K3s's own ports answer this machine only (API 6443, supervisor 6444, kubelet and
+#    components 10248-10259, containerd stream 10010; VXLAN and WireGuard in case they appear).
+# 2. Pods never open a connection to this machine: they may only answer connections the host
+#    opened (the 127.0.0.1 host ports MCP-PEL's adapters use).
+# 3. Pods reach nothing beyond their own bridge: no internet, no LAN, no tailnet, no Docker
+#    networks; and nothing outside reaches into a pod.
+# 4. Nothing from another interface reaches a loopback address (127.0.0.0/8), whatever
+#    route_localnet says: loopback services (PostgreSQL, Keycloak, the adapters' ports) stay
+#    loopback-only.
+table inet mcp_pel_k3s
+delete table inet mcp_pel_k3s
+table inet mcp_pel_k3s {
+  chain input {
+    type filter hook input priority filter - 10; policy accept;
+    iifname "lo" accept
+    iifname "cni0" ct state established,related accept
+    iifname "cni0" drop
+    ip daddr 127.0.0.0/8 drop
+    tcp dport { 6443, 6444, 10010, 10248-10259 } drop
+    udp dport { 8472, 51820, 51821 } drop
+  }
+  chain forward {
+    type filter hook forward priority filter - 10; policy accept;
+    iifname "cni0" oifname != "cni0" drop
+    oifname "cni0" iifname != "cni0" drop
+  }
+}

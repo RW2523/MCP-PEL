@@ -1,0 +1,100 @@
+# MCP-PEL's ComfyUI in orchestrated mode (E6, ADR-0028): the same container as the reviewed
+# Docker profile deploy/model-profiles/comfyui.sh, as a Deployment, applied by comfyui.sh with
+# the gateway's narrow identity. Custom nodes, API nodes and metadata stay off; the checkpoint
+# is the owner-made read-only claim comfyui-checkpoints; scratch is memory or a sized volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: comfyui
+  namespace: mcp-pel
+  labels:
+    org.mcp-pel/app: comfyui
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      org.mcp-pel/app: comfyui
+  template:
+    metadata:
+      labels:
+        org.mcp-pel/app: comfyui
+        org.mcp-pel/host-port: "true"
+    spec:
+      runtimeClassName: nvidia
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 20
+      dnsPolicy: None
+      dnsConfig:
+        nameservers: ["127.0.0.1"]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: @UID@
+        runAsGroup: @GID@
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: comfyui
+          image: mcp-pel.local/comfyui:0.28.2-243875b7
+          imagePullPolicy: Never
+          command: ["sh", "-c"]
+          args:
+            - >-
+              mkdir -p /pel-comfy/home /pel-comfy/cache /pel-comfy/input /pel-comfy/output
+              /pel-comfy/temp /pel-comfy/user &&
+              exec python3 main.py --listen 0.0.0.0 --port 8188
+              --disable-all-custom-nodes --disable-api-nodes --disable-metadata
+              --disable-auto-launch
+              --input-directory /pel-comfy/input --output-directory /pel-comfy/output
+              --temp-directory /pel-comfy/temp --user-directory /pel-comfy/user
+          ports:
+            - containerPort: 8188
+              hostPort: 8188
+              hostIP: 127.0.0.1
+          env:
+            - {name: HOME, value: /pel-comfy/home}
+            - {name: USER, value: pel}
+            - {name: LOGNAME, value: pel}
+            - {name: XDG_CACHE_HOME, value: /pel-comfy/cache}
+            - {name: TRITON_CACHE_DIR, value: /pel-comfy/cache/triton}
+            - {name: TORCHINDUCTOR_CACHE_DIR, value: /pel-comfy/cache/torchinductor}
+            - {name: HF_HUB_OFFLINE, value: "1"}
+            - {name: TRANSFORMERS_OFFLINE, value: "1"}
+            - {name: DO_NOT_TRACK, value: "1"}
+            - {name: NVIDIA_DRIVER_CAPABILITIES, value: "compute,utility"}
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+              nvidia.com/gpu: 1
+            limits:
+              memory: 32Gi
+              nvidia.com/gpu: 1
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: checkpoints, mountPath: /opt/comfyui/models/checkpoints, readOnly: true}
+            - {name: work, mountPath: /pel-comfy}
+            - {name: tmp, mountPath: /tmp}
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+        - name: checkpoints
+          persistentVolumeClaim:
+            claimName: comfyui-checkpoints
+            readOnly: true
+        - name: work
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 4Gi
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 4Gi
