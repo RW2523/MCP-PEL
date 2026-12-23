@@ -199,6 +199,16 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - HR managed view (owner, 2026-12-23): build it **viewer-only** for `hr_admin` (blueprint §6.2,
   demo step 1): individual synthetic HR records in the managed viewer, never over MCP or to any
   model, under a time-limited grant the owner issues with `pelctl`, every record view audited.
+- Final stabilization notes (2026-12-23):
+  - severe violations go through `pel_core.incidents` (codes only; the worker quarantines the
+    job); add a new kind there, never a second alert path;
+  - `pel_core.catalog` is the one list of tool groups (tool reference, console catalog,
+    annotation test, open-world hints); add a new tool group there;
+  - `ask` gets unavailable tools from the lifecycle forecast; `settle_unavailable` is shared by
+    the planner and PEL-Bench; ask's result intents come from `ASK_INTENTS` only;
+  - `run_confined` starts only `CONFINED_MODULES`; each database role keeps one purpose (add a
+    role rather than widen one);
+  - `make test` also runs the static checks in `tests/security`: run it, not only the unit folder.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry

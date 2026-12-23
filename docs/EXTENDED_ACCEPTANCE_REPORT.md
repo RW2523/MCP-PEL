@@ -124,8 +124,9 @@ Identical workloads (the same device tests in both modes):
 |---|---|---|
 | `generate_text`, cold / warm | 94.0 s / 0.3 s (2026-12-22) | 97.1 s / 0.8 s (2026-12-22); 99.9 s / 1.1 s (2026-12-23) |
 | P4 and E7 GPU suites | 3/3 each | 3/3 each |
-| `ask` with the real planner (vLLM) | see section 9 (`spark-smoke`) | passed, 172 s including the cold start |
-| `generate_image` (ComfyUI) | see section 9 | passed |
+| `ask` with the real planner (vLLM), cold | 85 s (final revision) | 172 s (2026-12-23) |
+| vLLM ready | 109 s | 94.7 s (final revision) |
+| `generate_image` (ComfyUI) | passed, 14 s | passed |
 
 The **reboot check** waits for the owner. K3s and its guard are not started at boot, so after a
 reboot their rules are absent until the owner starts K3s.
@@ -170,7 +171,37 @@ Limits that remain are in `THREAT_MODEL.md` and `docs/LIMITATIONS.md`:
 
 ## 9. Test results (final revision)
 
-FINAL-RESULTS-PLACEHOLDER
+Everything below ran on one revision, `c999e1f` (2026-12-23), on this Spark.
+
+| Suite | Command | Result |
+|---|---|---|
+| Lint, types, offline tests, secret scan | `make check` | **1433 passed**; ruff and mypy clean (358 files); secret scan clean |
+| Services (PostgreSQL, Keycloak, Qdrant) | `make test-services` | **363 passed** (6 min 44 s) |
+| Browser (Playwright, per role) | `make test-browser` | **18 passed** |
+| Device (GB10: Ollama, vLLM Qwen4 and Qwen3.6, ComfyUI, Qdrant, OpenShell, K3s, drills) | `make spark-smoke` | **71 passed** (48 min 43 s), no model app left running |
+| K3s mode (inside `spark-smoke`, and alone after the installer re-run) | `make k3s-verify` | **11 passed** |
+| Release evidence (generated docs, OpenShell, encrypted backup and restore) | `make release-check` | **PASSED**: tool reference and SBOM current; OpenShell verified; backup at schema 0022 restored, audit chain intact (51,879 events), 2,345 receipts. Warnings are known test residue (`docs/references/KNOWN_ISSUES.md`) |
+| Extended stability, 30 minutes with the model | `tools/soak.py --minutes 30 --with-model` | see section 10 |
+| Mac to Spark, a real MCP host | Claude Code on the owner's Mac over Tailscale | MAC-PLACEHOLDER |
+
+Skipped or not run: no test was skipped in these suites (the deselected ones are the other suites'
+markers). The reboot check and the calendar on the real service wait for the owner (section 13).
+One intermittent offline failure was seen once during development and not reproduced in five
+later runs (unidentified).
+
+Device timings on the final revision (Docker mode unless marked):
+
+| What | Time |
+|---|---|
+| vLLM (Qwen4) ready / on K3s | 109 s / 94.7 s |
+| Qwen3.6 fallback ready; `ask` answered through it | 281 s; 257 s |
+| `ask` with the real planner, cold | 85 s |
+| `generate_text` cold / warm | 96.8 s / 1.1 s |
+| `generate_image` | 14 s |
+| `analyze_image`, cold | 110 s |
+| Live vision: first observation / median per frame | 112 s / 1.11 s |
+| Agent (OpenShell), cold; coder agent, cold | 122 s; 189 s |
+| Ollama / ComfyUI ready on K3s | 6.4 s / 7.4 s |
 
 ## 10. Benchmarks (this Spark)
 
@@ -186,7 +217,18 @@ PEL-Bench, Qwen4-35B-A3B-FP8, thinking off (`docs/BENCHMARKS.md`):
   p50 1.16 s, p95 1.55 s; cold load 100.5 s.
 - **Confined steps**: `generate_text` cold 106.3 s, warm 0.8 s; live vision 1.11 s median per
   frame. Budgets: a memory cap stops the step; a 50 % CPU quota gives 1.75 s of CPU in 3 s.
-- **Stability**: SOAK-PLACEHOLDER
+- **Stability** (`tools/soak.py --minutes 30 --with-model`, final revision,
+  `var/soak/soak-20261223T191311Z.json`):
+  - about 16,000 calls: 6,256 job-status reads, 3,343 listings, 1,710 artifact writes, lists and
+    deletes each, 1,393 test jobs, and 288 real `generate_text` calls through confined steps
+    (p50 1.04 s, p95 1.31 s);
+  - control-plane p50 11–33 ms, p95 under 45 ms;
+  - exactly 50 aggregates released, then 3,293 refused as `RELEASE_DENIED`: the per-grant
+    disclosure budget held under load;
+  - no other refusal or failure;
+  - second half against first: memory +3.3 MiB, threads +0.1, open files −0.2, database
+    connections 0, so nothing grew without bound;
+  - no confined-step process left afterwards.
 
 ## 11. Resources
 
