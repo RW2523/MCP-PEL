@@ -28,6 +28,7 @@ from starlette.staticfiles import StaticFiles
 from pel_core.artifacts import ArtifactStore
 from pel_core.audit.log import AuditEvent, AuditSink, new_event_id
 from pel_core.clock import Clock, utc_now
+from pel_core.hr import HrRecords
 from pel_core.policy import CedarPolicyEngine
 from pel_core.schemas import ErrorCode, ReasonCode, TrustedContext
 from pel_core.vision.live import MAX_FRAME_BYTES, LiveFrames, owner_of
@@ -38,6 +39,9 @@ SESSION_COOKIE = "pel_viewer_session"
 STATE_COOKIE = "pel_viewer_state"
 LIST_ACTION = "viewer_list_artifacts"
 VIEW_ACTION = "view_artifact"
+HR_ACTION = "view_hr_records"
+"""Individual HR records (owner decision 2026-12-23): hr_admin, an hr_case grant, this viewer."""
+HR_RESOURCE, HR_OPERATION = "hr_records", "view_records"
 VISION_ACTION = "viewer_vision"
 """The camera page (E4, ADR-0024): list one's live sessions, post frames, read observations."""
 PAGE_HEADERS = {
@@ -72,6 +76,8 @@ class Viewer:
     static_dir: Path | None = None
     frames: LiveFrames | None = None
     """Live vision slots (E4); None when live vision is off."""
+    hr: HrRecords | None = None
+    """The HR managed view's data access; None when its database role is not set up."""
 
     @property
     def sessions(self) -> SessionStore:
@@ -94,7 +100,46 @@ class Viewer:
         if found is None:
             return error("sign_in_required", 401)
         session, ctx = found
-        return json_response({"user_id": ctx.user_id, "csrf": session.csrf})
+        hr = self.hr is not None and self._hr_allowed(ctx)
+        return json_response({"user_id": ctx.user_id, "csrf": session.csrf, "hr_records": hr})
+
+    # --- the HR managed view (owner decision 2026-12-23) -----------------------------------------
+
+    def _hr_allowed(self, ctx: TrustedContext) -> bool:
+        if not self.policy.allow_execution(ctx, HR_ACTION).allowed:
+            return False
+        return self.policy.authorize_read(ctx, HR_ACTION, HR_RESOURCE, HR_OPERATION).allowed
+
+    def _hr_context(self, request: Request) -> TrustedContext | Response:
+        found = self.signin.identify(request)
+        if found is None:
+            return error("sign_in_required", 401)
+        _, ctx = found
+        if self.hr is None or not self._hr_allowed(ctx):
+            self._record(ctx, HR_ACTION, "denied", ReasonCode.NO_MATCHING_POLICY)
+            return error("forbidden", 403)
+        return ctx
+
+    def hr_departments(self, request: Request) -> Response:
+        ctx = self._hr_context(request)
+        if isinstance(ctx, Response):
+            return ctx
+        assert self.hr is not None  # noqa: S101 - checked in _hr_context
+        listed = self.hr.departments(ctx.tenant_id)  # the person's own tenant, never the request's
+        self._record(ctx, HR_ACTION, "allowed")
+        return json_response({"departments": listed})  # no-store, like every JSON response
+
+    def hr_records(self, request: Request) -> Response:
+        ctx = self._hr_context(request)
+        if isinstance(ctx, Response):
+            return ctx
+        assert self.hr is not None  # noqa: S101 - checked in _hr_context
+        records = self.hr.records(ctx.tenant_id, request.path_params["department"])
+        if records is None:
+            self._record(ctx, HR_ACTION, "denied", ReasonCode.INVALID_INPUT)
+            return error("not_found", 404)
+        self._record(ctx, HR_ACTION, "allowed")  # every record view is audited
+        return json_response({"records": records})
 
     def list_artifacts(self, request: Request, ctx: TrustedContext) -> Response:
         records = self.artifacts.list_for_owner(ctx, limit=100)
@@ -194,6 +239,8 @@ class Viewer:
             Route("/api/session", self.session),
             Route("/api/artifacts", listing(self.list_artifacts)),
             Route("/api/artifacts/{artifact_id:str}/content", self.content),
+            Route("/api/hr/departments", self.hr_departments),
+            Route("/api/hr/records/{department:str}", self.hr_records),
         ]
         if self.frames is not None:
             routes += [

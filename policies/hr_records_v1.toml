@@ -1,0 +1,13 @@
+id = "hr_records_v1"
+version = 1
+effect = "permit"
+description = """HR administrators with an active hr_case grant may view individual HR records of \
+their own tenant in the managed viewer, a browser on an enrolled device. Never through an MCP host, \
+so never to a model. Every view is audited."""
+checks = ["allow_execution", "authorize_read"]
+roles = ["hr_admin"]
+capabilities = ["view_hr_records"]
+recipient_profiles = ["managed_viewer"]
+purpose = "hr_case"
+resources = ["hr_records"]
+operations = ["view_records"]

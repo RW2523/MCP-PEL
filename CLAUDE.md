@@ -196,6 +196,9 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   release; the reboot check happens when the owner reboots at a time that suits EchoMind; Trivy's
   database refresh and an OSV query are approved for the final scans. **Do not push or publish a
   release without the owner's authorization** (local commits and a local tag only).
+- HR managed view (owner, 2026-12-23): build it **viewer-only** for `hr_admin` (blueprint §6.2,
+  demo step 1): individual synthetic HR records in the managed viewer, never over MCP or to any
+  model, under a time-limited grant the owner issues with `pelctl`, every record view audited.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry

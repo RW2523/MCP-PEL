@@ -74,6 +74,7 @@ from pel_core.gateway.service import GatewayService
 from pel_core.gateway.vision_tools import VisionTools
 from pel_core.gateway.workflow_tools import WorkflowTools
 from pel_core.guard import ReleaseGuard
+from pel_core.hr import HrRecords
 from pel_core.identity.dev import DevIdentityProvider
 from pel_core.identity.jwks import IssuerKeys
 from pel_core.identity.registry import RegistryIdentityResolver
@@ -613,15 +614,32 @@ class RealGateway:
             self.app_state.release_control()
         self.app_engine.dispose()
         self.query_engine.dispose()
+        if self.viewer is not None and self.viewer.hr is not None:
+            self.viewer.hr.engine.dispose()
 
 
 from pel_core.catalog import FORECAST_TOOLS as FORECAST_TOOLS  # noqa: E402 - shared list
 from pel_core.catalog import mark_open_world as _mark_open_world  # noqa: E402
 
-"""Job tools ``estimate_job_resources`` may be asked about (E7)."""
-
-
 _egress_log = logging.getLogger("pel.egress")
+
+
+def _hr_records(settings: Settings) -> HrRecords | None:
+    """The HR managed view's own database role, or no HR view (fail closed) when it is not set
+    up on this Spark (``make stack-up`` and ``tools/stack_roles.py``)."""
+    try:
+        engine = make_engine(settings, "hr")
+    except Exception as error:
+        _logger.warning("HR managed view off: %s", type(error).__name__)
+        return None
+    try:
+        with engine.connect() as db:
+            db.execute(text("SELECT count(*) FROM finance.hr_departments('')"))
+    except Exception as error:
+        engine.dispose()
+        _logger.warning("HR managed view off: %s", type(error).__name__)
+        return None
+    return HrRecords(engine)
 
 
 def _egress_record(
@@ -1032,6 +1050,7 @@ def build_real_gateway(
             viewer = build_viewer(
                 settings, clock, keys=keys, resolver=resolver, policy=engine,
                 artifacts=artifact_store, audit=PostgresAuditLog(app_engine), frames=frames,
+                hr=_hr_records(settings),
             )  # fmt: skip
         except Exception as error:
             if app_state is not None:

@@ -238,6 +238,21 @@ test("an operator reads the catalog and the security list; an analyst sees neith
   expect((await page.request.get(`${f.console}/api/v1/incidents`)).status()).toBe(403);
 });
 
+test("an HR administrator with an HR case grant sees records; an analyst does not", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.viewer, "hr-admin-a");
+  await page.getByRole("button", { name: "HR records" }).click();
+  await expect(page.getByText(/Every view is recorded in the audit log/)).toBeVisible();
+  await page.getByRole("button", { name: /^engineering \(\d+\)$/ }).click();
+  await expect(page.getByRole("columnheader", { name: "Salary (USD)" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "engineering" }).first()).toBeVisible();
+  await noTokensInTheBrowser(page);
+  await page.context().clearCookies();
+  await signIn(page, f.viewer, "analyst-a");
+  await expect(page.getByRole("button", { name: "HR records" })).toHaveCount(0);
+  expect((await page.request.get(`${f.viewer}/api/hr/records/engineering`)).status()).toBe(403);
+});
+
 test("a person feeds their camera to a live session and sees observations", async ({ page }) => {
   const f = fixture();
   failOnDialog(page);

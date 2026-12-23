@@ -188,6 +188,7 @@ See `docs/COMPATIBILITY.md` for what has and has not been run against a real MCP
 | Defence in depth: with the gateway's grant check bypassed, the confined step still refuses a foreign, expired or wrong-capability grant, as an incident | `unit/test_isolated_steps.py::test_the_confined_step_still_checks_the_grant_itself` | O (aarch64) |
 | Every real adapter meets the shared contract (typed refusals when stopped, without a grant, for unknown operations) | `contract/test_adapter_contract_real.py` | O |
 | Console catalog and Security tab: operators only; no secret setting; incidents carry no content | `services/test_final_console_catalog.py`, browser `roles.spec.ts` | S, B |
+| HR managed view: only hr_admin, only with an hr_case grant, only in the viewer, own tenant only; revocation at once; every view audited; never over MCP; the loader refuses any other permit; `pel_hr` and `pel_query` each reach only their own functions | `unit/test_hr_records_policy.py`, `services/test_hr_managed_view.py`, browser `roles.spec.ts` | O, S, B |
 
 ## Open (partly covered), most important first
 

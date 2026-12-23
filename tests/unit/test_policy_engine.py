@@ -60,6 +60,7 @@ def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: Poli
         "financial_predicates_v1",
         "financial_reporting_v1",
         "forecasts_v1",
+        "hr_records_v1",  # the HR managed view (owner decision 2026-12-23)
         "live_vision_v1",
         "local_image_generation_v1",
         "local_inference_v1",

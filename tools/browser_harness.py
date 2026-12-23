@@ -27,6 +27,7 @@ from sqlalchemy import text
 
 from pel_core.adapters.manifests import load_manifest
 from pel_core.adapters.ollama import MANIFEST, OllamaAdapter
+from pel_core.cli import issue_grant, revoke_grant
 from pel_core.clock import utc_now
 from pel_core.console.server import build_console
 from pel_core.db.engine import make_engine
@@ -133,7 +134,9 @@ def main() -> int:
             ), {"id": approval_id, "d": secrets.token_hex(32), "s": json.dumps(scope),
                 "now": now, "until": now + timedelta(minutes=30)})  # fmt: skip
             approvals[key] = approval_id
-    migrator.dispose()
+    # The HR managed view: an hr_case grant for the synthetic HR administrator, as the owner
+    # would issue it with pelctl; revoked when the harness stops.
+    hr_grant = issue_grant(migrator, "user-hr-admin-a", "hr_case", 30, "browser-harness")
 
     fixture_path.write_text(json.dumps({
         "console": f"http://127.0.0.1:{settings.console_port}",
@@ -153,6 +156,8 @@ def main() -> int:
     time.sleep(0.5)
     gateway.close()
     console.close()
+    revoke_grant(migrator, hr_grant)
+    migrator.dispose()
     return 0
 
 

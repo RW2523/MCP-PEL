@@ -170,7 +170,7 @@ Tiers used in the evidence column: **O** offline (`make check`), **S** services
 
 | ID | Requirement | Status | Evidence | Note |
 |---|---|---|---|---|
-| BP-9.1a | Full authorized record only to an entitled managed human | partial | Viewer shows a person's own artifacts (ADR-0018) | No record-level managed view (BP-18.3) |
+| BP-9.1a | Full authorized record only to an entitled managed human | implemented, tested off-device | Viewer (ADR-0018) and the HR managed view (ADR-0031): `tests/services/test_hr_managed_view.py`, browser | Synthetic records only |
 | BP-9.1b | Field projection and deterministic redaction | optional / not adopted | Fixed typed outputs instead | Redaction deliberately not relied on |
 | BP-9.1c | Opaque handles bound to subject and expiry, re-authorized on use | implemented, tested off-device | `tests/services/test_p3_artifacts.py`; hostile handles read as nothing | No pseudonyms for people |
 | BP-9.1d | Aggregates with group floor, bounded templates, differencing protection | verified on device | A6; baselines on this Spark; A12 | |
@@ -324,7 +324,7 @@ Tiers used in the evidence column: **O** offline (`make check`), **S** services
 |---|---|---|---|---|
 | BP-17.1 | Modular monolith with package boundaries and isolated workers | implemented, tested off-device | ADR-0001 (`src/pel_core/`) | Layout deviations recorded in STATUS |
 | BP-17.2 | Never commit private data, `.env`, keys, tokens or weights | implemented, tested off-device | `tests/security/test_repo_hygiene.py`; `make secrets-scan` | |
-| BP-18.3 | Demo: employee denied, analyst aggregate, HR managed access, external raw denied, expired denied | partial | A1–A12 cover all but HR | **HR managed record view not built**: `hr_admin` is only refused (`docs/DEMO_2026-12-21.md` line 12) |
+| BP-18.3 | Demo: employee denied, analyst aggregate, HR managed access, external raw denied, expired denied | implemented, tested off-device | A1–A12; HR managed access in the viewer under an `hr_case` grant (ADR-0031) | |
 | BP-18.8 | GPU measurement and measured profiles on the Spark | verified on device | manifests carry measured peaks (P4.1, P4.4, P5.4) | |
 
 ### 1.16 Sections 19–20: NVIDIA catalog (inventory summary, not backlog)
@@ -363,7 +363,7 @@ Adapter specifics (section 19.2):
 
 | ID | Scenario | Status | Evidence | Note |
 |---|---|---|---|---|
-| BP-21.1 | Private workforce aggregate and eligibility, 10+ synthetic cohort, differencing | verified on device | A1–A12; `compare_privately`; baselines | HR row view missing (BP-18.3) |
+| BP-21.1 | Private workforce aggregate and eligibility, 10+ synthetic cohort, differencing | verified on device | A1–A12; `compare_privately`; baselines; HR row view (ADR-0031) | |
 | BP-21.2a | Expense intelligence over an approved DB view | partial | Only the synthetic finance dataset and its templates | |
 | BP-21.2b | Legal/confidential knowledge: ingest, embed, ACL retrieval, cited answers | verified on device | P5.3 | Graph extraction deferred |
 | BP-21.2c | Private training and quantization pipeline | deferred by owner | — | |
@@ -431,7 +431,7 @@ Adapter specifics (section 19.2):
 | BP-27.2 | Compose-based synthetic demo on loopback | implemented, tested off-device | `deploy/compose.yaml`; `tools/demo.py` checks listeners (R29) | |
 | BP-27.3 | Adapter template, contract tests and adapter guide | implemented, tested off-device | `docs/references/APPLICATION_INTEGRATION_GUIDE.md`; `tests/contract/` | |
 | BP-27.4 | SBOM and changelog per release | implemented, tested off-device | `tools/sbom.py --check` (`make docs`) | `tools/sbom.py` modified in the working tree |
-| BP-27.5 | Release demonstration steps 1–6 | partial | `docs/DEMO_2026-12-21.md` (steps 1–5); repository published by the owner | Step 1's HR managed-view grant not built |
+| BP-27.5 | Release demonstration steps 1–6 | partial | `docs/DEMO_2026-12-21.md` (steps 1–5); repository published by the owner; step 1's HR grant now exists (ADR-0031) | HR step added to the demo document (section 6); not part of the 2026-12-21 run |
 | BP-27.6 | Name, package and trademark checks before publishing | partial | Published as `RW2523/MCP-PEL` | No recorded trademark or package-name check |
 | BP-30.1 | A Mac uses a standard MCP connection to request authorized local compute | verified on device | A12 | |
 | BP-30.2 | Private data stays behind the Spark boundary except approved releases | verified on device | no-route containers, receipts, viewer-only raw content | Within documented limits |
@@ -793,8 +793,7 @@ of what is built; items 4 onward are features. Rows with status `mandatory missi
    MS-P0).
 6. ~~**Severe-violation alerting and job quarantine**~~ Done (BP-16.SV, R33): incidents, quarantine,
    a critical console alert, the Security tab and a metric.
-7. **HR managed record view.** Blueprint §18 step 3, §21.1 and the §27 demo step 1 (BP-18.3,
-   BP-9.1a).
+7. ~~**HR managed record view.**~~ Done, viewer only (ADR-0031, owner decision 2026-12-23).
 8. ~~**Console screens** (R35)~~ Done read-only: Catalog (tools, labels, workflows, agents,
    sandbox limits, settings, benchmarks) and Security. Sandbox validation and cleanup stay with
    `make openshell-verify` and the gateway's own cleanup (no console action).

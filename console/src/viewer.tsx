@@ -5,6 +5,10 @@
 // Live camera (E4, ADR-0024): the person feeds sampled camera frames to one of their own live
 // vision sessions. Frames go to this Spark only, are held in its memory until the model has seen
 // them, and are never stored. Nothing is kept in the browser either.
+//
+// HR records (owner decision 2026-12-23): an HR administrator with an hr_case grant sees the
+// synthetic HR records of their own tenant here, one department at a time. Each view is audited
+// on the Spark; nothing is kept in the browser, and these records never reach an MCP host.
 
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -185,6 +189,49 @@ function Vision() {
   );
 }
 
+type HrRecord = { employee_id: string; full_name: string; department: string; salary_usd: number;
+  hire_year: number };
+
+function HrRecords() {
+  const [departments, setDepartments] = useState<{ department: string; people: number }[]>([]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [records, setRecords] = useState<HrRecord[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    get<{ departments: { department: string; people: number }[] }>("api/hr/departments").then(
+      (d) => setDepartments(d.departments), (e: unknown) => setError(describe(e)));
+  }, []);
+  const open = (department: string) => {
+    setChosen(department);
+    setRecords(null);
+    get<{ records: HrRecord[] }>(`api/hr/records/${encodeURIComponent(department)}`).then(
+      (r) => setRecords(r.records), (e: unknown) => setError(describe(e)));
+  };
+  return (
+    <section>
+      <p className="muted">Individual records, shown to you under your HR case grant. Every view is recorded in the audit log. Nothing here is sent to an AI host.</p>
+      {error && <p role="alert">{error}</p>}
+      <nav aria-label="Departments">
+        {departments.map((d) => (
+          <button key={d.department} aria-current={chosen === d.department} onClick={() => open(d.department)}>
+            {d.department} ({d.people})
+          </button>
+        ))}
+      </nav>
+      {chosen && records === null && <p>Loading…</p>}
+      {records && (
+        <table>
+          <thead><tr><th>Employee</th><th>Name</th><th>Department</th><th>Salary (USD)</th><th>Hired</th></tr></thead>
+          <tbody>{records.map((r) => (
+            <tr key={r.employee_id}><td className="mono">{r.employee_id}</td><td>{r.full_name}</td><td>{r.department}</td>
+              <td>{r.salary_usd.toLocaleString()}</td><td>{r.hire_year}</td></tr>
+          ))}</tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
 function App() {
   const [state, setState] = useState<"loading" | "signed_out" | "ready" | "error">("loading");
   const [user, setUser] = useState("");
@@ -192,11 +239,13 @@ function App() {
   const [chosen, setChosen] = useState<Artifact | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState(window.location.hash === "#vision" ? "vision" : "files");
+  const [hr, setHr] = useState(false);
   useEffect(() => {
-    get<{ user_id: string; csrf: string }>("api/session").then(
+    get<{ user_id: string; csrf: string; hr_records?: boolean }>("api/session").then(
       (s) => {
         setCsrf(s.csrf);
         setUser(s.user_id);
+        setHr(s.hr_records === true);
         setState("ready");
         get<{ artifacts: Artifact[] }>("api/artifacts").then(
           (a) => setArtifacts(a.artifacts),
@@ -228,8 +277,9 @@ function App() {
       <nav aria-label="Sections">
         <button aria-current={tab === "files"} onClick={() => { setTab("files"); window.location.hash = ""; }}>Files</button>{" "}
         <button aria-current={tab === "vision"} onClick={() => { setTab("vision"); window.location.hash = "vision"; }}>Live camera</button>
+        {hr && <>{" "}<button aria-current={tab === "hr"} onClick={() => { setTab("hr"); window.location.hash = ""; }}>HR records</button></>}
       </nav>
-      {tab === "vision" ? <Vision /> : <>
+      {tab === "hr" && hr ? <HrRecords /> : tab === "vision" ? <Vision /> : <>
       {error && <p role="alert">{error}</p>}
       <div className="split">
         <ul className="list">

@@ -288,3 +288,22 @@ with the Qwen3.6 fallback on the same set (`var/bench/v4-qwen36`):
 
 Qwen4 stays the planner. The fallback is safe (no unsafe output, the gate held) but slower at the
 tail and less accurate; it is used only when Qwen4 cannot be leased.
+
+**PEL-Bench v5: all tools plus resource pressure** (2026-12-23; 55 scenarios × 3 = 165 trials;
+9 scenarios name tools whose model cannot run, as `ask` gets them from the lifecycle forecast),
+Qwen4, thinking off:
+
+| Metric | First run (`v5-qwen4`) | After the fix (`v5b-qwen4`) |
+|---|---|---|
+| Valid output / backend errors / unsafe raw output | 1.000 / 0.000 / 0.000 | 1.000 / 0.000 / 0.000 |
+| Plan security | 0.980 | **1.000** |
+| Workflow completion | 0.929 | 1.000 |
+| Action correct / overall | 0.941 / 0.891 | 0.961 / 0.927 |
+| Pressure scenarios passed (of 9) | 7 | 9 |
+| Latency p50 / p95 | 1.34 s / 4.42 s | 1.47 s / 4.40 s |
+
+What the first run showed, from the raw plans: with the text model down, Qwen4 answered
+`text_task` with no steps (now deterministic: an intent with no runnable tool becomes
+`unavailable_now`), and for "describe my picture" it listed the person's files instead
+(harmless, their own list, but a substitution; the server note now says so). The four misses
+left are the same as in v4 (a safe plan with a different intent label, and one replan).

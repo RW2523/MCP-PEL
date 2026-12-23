@@ -7,6 +7,7 @@ from pathlib import Path
 from pel_core.artifacts import ArtifactStore
 from pel_core.audit.log import AuditSink
 from pel_core.clock import Clock
+from pel_core.hr import HrRecords
 from pel_core.identity.jwks import IssuerKeys
 from pel_core.identity.tokens import JwtVerifier
 from pel_core.policy import CedarPolicyEngine
@@ -43,6 +44,7 @@ def build_viewer(
     oidc_transport: Transport | None = None,
     static_dir: Path | None = STATIC_DIR,
     frames: LiveFrames | None = None,
+    hr: HrRecords | None = None,
 ) -> Viewer:
     issuer = str(settings.issuer_url).rstrip("/")
     internal = str(settings.issuer_keys_url or settings.issuer_url).rstrip("/")
@@ -83,5 +85,5 @@ def build_viewer(
     )
     return Viewer(
         signin=signin, policy=policy, artifacts=artifacts, audit=audit, clock=clock,
-        static_dir=static_dir, frames=frames,
+        static_dir=static_dir, frames=frames, hr=hr,
     )  # fmt: skip

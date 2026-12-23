@@ -23,6 +23,8 @@ secrets:
     file: ${HOME}/.config/mcp-pel/secrets/pg_keycloak
   pg_console:
     file: ${HOME}/.config/mcp-pel/secrets/pg_console
+  pg_hr:
+    file: ${HOME}/.config/mcp-pel/secrets/pg_hr
 
 services:
   postgres:
@@ -41,7 +43,7 @@ services:
       - log_statement=none
       - -c
       - log_min_error_statement=panic
-    secrets: [pg_superuser, pg_migrator, pg_app, pg_query, pg_keycloak, pg_console]
+    secrets: [pg_superuser, pg_migrator, pg_app, pg_query, pg_keycloak, pg_console, pg_hr]
     # Runs as the host user that owns the secret files (mode 600), so they stay unreadable to
     # every other account. The data directory is created by `make stack-secrets` with mode 700.
     user: "${STACK_UID}:${STACK_GID}"

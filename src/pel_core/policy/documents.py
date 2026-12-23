@@ -34,6 +34,10 @@ it can be given or withheld independently of execution, reads and releases (stab
 """
 VIEW_ARTIFACT = "view_artifact"
 """The one action an artifact-access permit may name (P8, the managed viewer)."""
+VIEW_HR_RECORDS = "view_hr_records"
+"""Individual HR records (owner decision 2026-12-23): only hr_admin, only in the managed viewer,
+only under a purpose (a grant), with execution and read checks and nothing else."""
+HR_ROLE = "hr_admin"
 OPERATOR_ROLE = "pel_operator"
 CONSOLE_PREFIX = "console_"
 """Console actions (P8). Admin authority: only the operator role, and nothing else for it."""
@@ -91,6 +95,18 @@ class PolicyDocument(Contract):
             # Raw artifact content goes only to a person's managed viewer, never to an MCP host.
             raise ValueError(
                 "an artifact-access permit names only view_artifact, for the managed viewer only"
+            )
+        if VIEW_HR_RECORDS in self.capabilities and (
+            self.capabilities != {VIEW_HR_RECORDS}
+            or self.recipient_profiles != {RecipientProfile.MANAGED_VIEWER}
+            or self.roles != {HR_ROLE}
+            or self.purpose is None
+            or self.checks != {PolicyCheck.EXECUTION, PolicyCheck.READ}
+        ):
+            # Records reach a person in the managed viewer, never an MCP host or a model.
+            raise ValueError(
+                "an HR-records permit names only view_hr_records, for hr_admin in the managed "
+                "viewer, under a purpose, with execution and read checks only"
             )
         console = {c for c in self.capabilities if c.startswith(CONSOLE_PREFIX)}
         if console and (console != self.capabilities or self.roles != {OPERATOR_ROLE}):

@@ -28,7 +28,7 @@ network with no outbound route and no outside DNS.
 
 ```bash
 make stack-up                          # creates owner-only secrets in ~/.config/mcp-pel/secrets
-uv run python tools/stack_roles.py     # only on a database created before P8
+uv run python tools/stack_roles.py     # on a database created before 2026-12-23 (pel_console, pel_hr)
 uv run alembic upgrade head
 uv run python tools/keycloak_setup.py  # synthetic users and clients; secrets stay owner-only
 uv run pelctl generate-receipt-key

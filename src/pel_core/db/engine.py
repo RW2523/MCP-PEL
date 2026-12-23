@@ -3,6 +3,7 @@
 ``app``      the gateway's control plane: registry reads, ledger, receipts, audit.
 ``query``    may only execute the registered aggregate function.
 ``migrator`` schema migrations and synthetic fixture loading; never used by the gateway.
+``hr``       the HR managed view: may only execute the two HR record functions (2026-12-23).
 ``console``  the operator console (admin authority, P8): job metadata by column, app state,
              reservations, audit; writes approval decisions and its own audit events only.
 """
@@ -17,17 +18,18 @@ from sqlalchemy.engine import URL
 from pel_core.secrets import read_secret
 from pel_core.settings import Settings
 
-Role = Literal["app", "query", "migrator", "console"]
+Role = Literal["app", "query", "migrator", "console", "hr"]
 
 _USERS: dict[Role, tuple[str, str]] = {
     "app": ("pel_app", "pg_app"),
     "query": ("pel_query", "pg_query"),
     "migrator": ("pel_migrator", "pg_migrator"),
     "console": ("pel_console", "pg_console"),
+    "hr": ("pel_hr", "pg_hr"),
 }
 
 _STATEMENT_TIMEOUT_MS: dict[Role, int] = {
-    "app": 5_000, "query": 5_000, "migrator": 600_000, "console": 5_000,
+    "app": 5_000, "query": 5_000, "migrator": 600_000, "console": 5_000, "hr": 5_000,
 }  # fmt: skip
 
 
