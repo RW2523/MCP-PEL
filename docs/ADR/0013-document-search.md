@@ -10,8 +10,10 @@ Status: Accepted (2026-12-21). Qdrant image owner-approved 2026-12-21.
 2. **Three independent filters on every search**: Qdrant's query must match the caller's tenant
    *and* the document ids the registry allows; every hit is then re-checked against the registry.
    Each is tested on its own.
-3. **Labels decide text release**: excerpts (at most 400 characters) only for L0–L2; L3+ documents
-   are cited by id without text, and their text is never shown to the model.
+3. **Labels decide text release**: excerpts (at most 400 characters) only for L0–L2. L3+ documents
+   are not indexed at all (amended 2026-12-23, remediation S5): embedding them showed their text to
+   the local embedding model, which the threat model forbids. They stay in the private store and
+   the managed viewer. (Before, they were embedded and cited by id without text.)
 4. **Cited answers are checked deterministically**: at least one excerpt is cited and every cited
    one exists; markers in the prose, if any, name only cited excerpts; every number in the answer
    appears in a cited excerpt. Otherwise the answer is withheld and the retrieved sources are

@@ -59,6 +59,7 @@ class FakeOllama:
     def __init__(self) -> None:
         self.answer: Any = None
         self.prompts: list[str] = []
+        self.embedded: list[str] = []
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         if request.url.path == "/api/version":
@@ -68,6 +69,7 @@ class FakeOllama:
             return httpx2.Response(200, json={"models": models})
         body = json.loads(request.content)
         if request.url.path == "/api/embed":
+            self.embedded.extend(body["input"])
             return httpx2.Response(200, json={"embeddings": [embed(t) for t in body["input"]]})
         self.prompts.extend(m["content"] for m in body["messages"])
         text = json.dumps(self.answer) if not isinstance(self.answer, str) else self.answer
@@ -252,18 +254,25 @@ def test_a_deleted_document_disappears_from_search(live_docs: LiveReal, tokens: 
     assert travel not in {r["document_id"] for r in search(live_docs, token, "hotel limit")}
 
 
-def test_restricted_documents_are_cited_without_text(
+def test_restricted_documents_are_never_indexed_or_shown_to_a_model(
     live_docs: LiveReal, tokens: Tokens, ollama: FakeOllama
 ) -> None:
+    """Remediation S5: L3+ text is never shown to a model, the local embedding model included
+    (THREAT_MODEL.md). Before, an L3 document was embedded and then cited without text."""
     token = tokens.password("pel-test-runner", "analyst-a")
-    secret = index(live_docs, token, TRAVEL, label="L3")
-    results = search(live_docs, token, "hotel limit per night")
-    hit = next(r for r in results if r["document_id"] == secret)
-    assert (hit["label"], hit["excerpt"]) == ("L3", None)
+    artifact = live_docs.call(token, "store_artifact", {
+        "media_type": "text/plain", "label": "L3",
+        "content_base64": base64.b64encode(TRAVEL.encode()).decode(),
+    })["structuredContent"]["artifact_id"]  # fmt: skip
+    body = finish(live_docs, token, live_docs.call(
+        token, "index_document", {"artifact_id": artifact})["structuredContent"])  # fmt: skip
+    assert body["state"] == "failed", body
+    assert not any("180 euros" in text for text in ollama.embedded)  # never embedded
+    listed = live_docs.call(token, "list_documents", {})["structuredContent"]["documents"]
+    assert all(d.get("artifact_id") != artifact for d in listed)
     ollama.answer = {"answer": "The hotel limit is 180 euros [1].", "citations": [1]}
-    result = answer(live_docs, token, "What is the hotel limit?")
-    assert secret not in {c["document_id"] for c in result["citations"]}
-    assert "180 euros" not in "\n".join(ollama.prompts)  # L3 text never reached the model
+    answer(live_docs, token, "What is the hotel limit?")
+    assert "180 euros" not in "\n".join(ollama.prompts)  # nor the answer model
 
 
 def test_a_cited_answer_is_released_only_when_it_traces_to_its_citations(

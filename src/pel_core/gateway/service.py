@@ -173,6 +173,7 @@ class GatewayService:
             for name in ("store_artifact", "list_artifacts", "delete_artifact"):
                 self._handlers[name] = _job_handler(getattr(artifact_tools, name))
         if job_tools is not None:
+            job_tools.bind_permits(self.permits)  # stored results are re-authorized (S1)
             for name in (
                 "submit_mock_task",
                 "generate_text",
@@ -212,6 +213,20 @@ class GatewayService:
                 definition.side_effect is SideEffectClass.NONE
                 or self._policy.authorize_effect(ctx, definition.name).allowed
             )
+        )
+
+    def permits(self, ctx: TrustedContext, name: str) -> bool | None:
+        """Whether ``ctx`` may use the tool ``name`` now, by the same checks as a call (None when
+        it is not a gateway tool). Used to re-authorize a stored result before it is released
+        and a workflow's notification at the moment it is sent."""
+        definition = self._registry.get(name)
+        if definition is None:
+            return None
+        if not self._policy.allow_execution(ctx, definition.name).allowed:
+            return False
+        return (
+            definition.side_effect is SideEffectClass.NONE
+            or self._policy.authorize_effect(ctx, definition.name).allowed
         )
 
     # --- calls -------------------------------------------------------------

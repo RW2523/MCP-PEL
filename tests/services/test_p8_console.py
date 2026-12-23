@@ -454,3 +454,37 @@ def test_people_with_data_roles_cannot_see_or_revoke_the_registry(
     analyst = Browser(server, identities, "analyst-a")
     assert analyst.http.get("/api/v1/registry").status_code == 403
     assert analyst.post("/api/v1/grants/any/revoke", {}).status_code == 403
+
+
+def test_the_console_role_cannot_undo_a_revocation(
+    real_settings: Settings, migrator: Engine
+) -> None:
+    """Remediation S4: the console may set ``revoked_at`` but never clear or move it; reinstating
+    is the owner's (``pel_migrator``, through ``pelctl``), so the console cannot re-issue."""
+    from tests.services.conftest import new_grant
+
+    grant = new_grant(migrator, "user-analyst-b")
+    engine = make_engine(real_settings, "console", pool_size=1)
+    try:
+        with engine.begin() as db:  # revoking is still the console's to do
+            db.execute(text("UPDATE pel.grants SET revoked_at = now() WHERE id = :g"), {"g": grant})
+        for statement in (
+            "UPDATE pel.grants SET revoked_at = NULL WHERE id = :g",
+            "UPDATE pel.grants SET revoked_at = now() + interval '1 year' WHERE id = :g",
+        ):
+            with pytest.raises(Exception, match="revocation is final"), engine.begin() as db:
+                db.execute(text(statement), {"g": grant})
+        with migrator.begin() as db:  # a revoked device, as the console would leave it
+            db.execute(text("UPDATE pel.clients SET revoked_at = now() "
+                            "WHERE client_id = 'pel-unenrolled'"))  # fmt: skip
+        with pytest.raises(Exception, match="revocation is final"), engine.begin() as db:
+            db.execute(text("UPDATE pel.clients SET revoked_at = NULL "
+                            "WHERE client_id = 'pel-unenrolled'"))  # fmt: skip
+    finally:
+        engine.dispose()
+        with migrator.begin() as db:  # the owner's role may reinstate
+            db.execute(text("UPDATE pel.clients SET revoked_at = NULL "
+                            "WHERE client_id = 'pel-unenrolled'"))  # fmt: skip
+    with migrator.connect() as db:
+        assert db.execute(text("SELECT revoked_at FROM pel.grants WHERE id = :g"),
+                          {"g": grant}).scalar_one() is not None  # fmt: skip

@@ -302,6 +302,12 @@ def test_a_notify_step_sends_only_public_text_and_only_when_gated() -> None:
     built._notify = notify
     gated = NodeSpec(id="notify", capability="send_agent_notification",
                      arguments={"text": "x"}, requires_approval=True)  # fmt: skip
+    with pytest.raises(HandlerFailed, match="workflow_step_denied"):  # no policy: never sent
+        built._notify_node(ctx(), gated, {"text": "Headlines"}, ["L0"])
+    built._permits = lambda who, name: False  # policy says no, even with the approval
+    with pytest.raises(HandlerFailed, match="workflow_step_denied"):
+        built._notify_node(ctx(), gated, {"text": "Headlines"}, ["L0"])
+    built._permits = lambda who, name: name == "send_agent_notification"
     assert built._notify_node(ctx(), gated, {"text": "Headlines"}, ["L0"])["result"]["sent"]
     with pytest.raises(HandlerFailed, match="notification_not_releasable"):
         built._notify_node(ctx(), gated, {"text": "salaries"}, ["L0", "L2"])

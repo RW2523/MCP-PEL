@@ -78,6 +78,16 @@ ORCHESTRATOR_VIEWS = ("status", "nodes", "workers", "containers", "workloads", "
 """A measured snapshot is reused this long (E1.2), so open pages do not re-measure."""
 
 
+_MACHINE_INCIDENTS = text(
+    "SELECT kind, count(*) AS n FROM pel.security_incidents "
+    "WHERE at > now() - interval '24 hours' GROUP BY 1"
+)
+_TENANT_INCIDENTS = text(
+    "SELECT kind, count(*) AS n FROM pel.security_incidents "
+    "WHERE at > now() - interval '24 hours' AND (tenant_id = :t OR tenant_id IS NULL) GROUP BY 1"
+)
+
+
 class Decision(Contract):
     decision: Literal["approved", "denied"]
 
@@ -413,13 +423,14 @@ class Console:
         return int(reserved), [{"app_id": r.app_id, "state": r.state, "failures": r.failures}
                                for r in apps]  # fmt: skip
 
-    def _incident_counts(self) -> dict[str, int]:
-        """Severe violations of the last 24 hours by kind (codes only)."""
+    def _incident_counts(self, tenant: str | None) -> dict[str, int]:
+        """Severe violations of the last 24 hours by kind (codes only). With a tenant: that
+        tenant's and the machine's own (no tenant), as the console shows them (remediation S3);
+        without one (``/metrics``): counts for the whole machine, which name no tenant."""
+        query = _MACHINE_INCIDENTS if tenant is None else _TENANT_INCIDENTS
         try:
             with self.engine.connect() as db:
-                rows = db.execute(text(
-                    "SELECT kind, count(*) AS n FROM pel.security_incidents "
-                    "WHERE at > now() - interval '24 hours' GROUP BY 1")).all()  # fmt: skip
+                rows = db.execute(query, {"t": tenant}).all()
         except SQLAlchemyError:
             return {"unreadable": 1}  # cannot tell: say so loudly rather than report none
         return {r.kind: int(r.n) for r in rows}
@@ -435,8 +446,9 @@ class Console:
         with self.engine.connect() as db:
             rows = db.execute(text(
                 "SELECT id, at, kind, capability, job_id, tenant_id, reason, quarantined "
-                "FROM pel.security_incidents ORDER BY at DESC LIMIT 100"
-            )).mappings().all()  # fmt: skip
+                "FROM pel.security_incidents WHERE tenant_id = :t OR tenant_id IS NULL "
+                "ORDER BY at DESC LIMIT 100"
+            ), {"t": ctx.tenant_id}).mappings().all()  # fmt: skip
         return _json({"incidents": [{**dict(r), "at": r["at"].isoformat()} for r in rows]})
 
     def system(self, request: Request, ctx: TrustedContext) -> Response:
@@ -447,7 +459,7 @@ class Console:
     def alerts_view(self, request: Request, ctx: TrustedContext) -> Response:
         reserved, apps = self._mcp_pel_state()
         found = evaluate(self._measured(), reserved_mib=reserved, apps=apps,
-                         incidents=self._incident_counts())  # fmt: skip
+                         incidents=self._incident_counts(ctx.tenant_id))  # fmt: skip
         return _json(
             {"alerts": alert_dicts(found), "rules_checked_at": self._measured()["measured_at"]}
         )
@@ -519,7 +531,7 @@ class Console:
         return prometheus_text(
             snapshot, reserved, apps,
             evaluate(snapshot, reserved_mib=reserved, apps=apps,
-                     incidents=self._incident_counts()),
+                     incidents=self._incident_counts(None)),
         ) + operational_text(rows, free, floor)  # fmt: skip
 
     # --- orchestration (E6, ADR-0028): actions 81-83, 85, 86, 89, 90; read only ----------------

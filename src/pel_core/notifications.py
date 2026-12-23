@@ -145,7 +145,9 @@ class SendNotification:
         notifier: TelegramNotifier,
         record: Callable[[TrustedContext, str, str], None],
         owner: str,
+        permits: Callable[[TrustedContext, str], bool | None],
     ) -> None:
+        self._permits = permits
         self._owner = owner
         self._owners = owners
         self._approvals = approvals
@@ -163,6 +165,9 @@ class SendNotification:
             client_id=job.client_id, grant_id=job.grant_id, job_id=job.id, until=job.deadline,
         )  # fmt: skip
         if ctx is None or ctx.user_id != self._owner or ctx.agent_id is not None:
+            raise HandlerFailed("not_authorized")
+        if self._permits(ctx, SEND_NOTIFICATION) is not True:  # policy at the moment of sending
+            self._record(ctx, SEND_NOTIFICATION, "denied")
             raise HandlerFailed("not_authorized")
         digest = text_digest(text, ctx)
         if not (

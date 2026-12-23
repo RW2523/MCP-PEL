@@ -52,6 +52,9 @@ JOB_POLICY_NAMES = {
 }
 """Which public capability's policy governs each internal job capability (for grants)."""
 Payload = dict[str, JsonValue]
+Permits = Callable[[TrustedContext, str], "bool | None"]
+"""True when the caller may use the tool now, False when not, None when the name is not a gateway
+tool at all (a workflow transform, an agent's workspace tool)."""
 _SAFE_CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 
 _UNFINISHED_RESULT = {
@@ -171,6 +174,22 @@ def _public_change(change: dict[str, Any]) -> dict[str, JsonValue]:
         diff = change.get("diff")
         shown["diff"] = None if diff is None else str(diff)[:16000]
     return shown
+
+
+def _carried(job: Job) -> set[str]:
+    """Every tool whose output a stored result carries: an ask's steps and step results, a
+    workflow's nodes and an agent's tool calls that succeeded."""
+    names: set[str] = set()
+    result = job.result or {}
+    for key, field in (("steps", "capability"), ("steps", "tool"), ("lineage", "capability"),
+                       ("results", "capability")):  # fmt: skip
+        entries = result.get(key)
+        for entry in entries if isinstance(entries, list) else []:
+            if not isinstance(entry, dict) or not isinstance(entry.get(field), str):
+                continue
+            if entry.get("outcome", "succeeded") == "succeeded":
+                names.add(entry[field])
+    return names
 
 
 def _public_result(job: Job) -> Payload:
@@ -397,6 +416,26 @@ class JobTools:
         self._sleep = sleep
         self._monotonic = monotonic
         self._poll = poll_seconds
+        self._permits: Permits | None = None
+
+    def bind_permits(self, permits: Permits) -> None:
+        """Set by GatewayService, which owns the policy: until then no stored result is
+        released (remediation S1)."""
+        self._permits = permits
+
+    def _still_permitted(self, ctx: TrustedContext, job: Job) -> bool:
+        """A stored result is released again only under the grant it was produced under, while
+        that grant is live, and while the caller is still permitted the job's own tool and every
+        tool whose output the result carries (invariant 2: revocation and expiry apply to
+        releases, not only to running work)."""
+        permits = self._permits
+        if permits is None:
+            return False
+        if job.grant_id is not None and ctx.grant_id != job.grant_id:
+            return False  # revoked, expired or replaced: the identity carries the live one only
+        if permits(ctx, JOB_POLICY_NAMES.get(job.capability, job.capability)) is not True:
+            return False
+        return all(permits(ctx, name) is not False for name in _carried(job))
 
     def generate_text(self, ctx: TrustedContext, arguments: Any) -> Payload:
         """Queue a generation job, then wait briefly for it. The model is fixed server-side."""
@@ -543,6 +582,8 @@ class JobTools:
             raise _not_yours()
         if job.purged_at is not None:
             raise PelError(ErrorCode.RESULT_EXPIRED, ReasonCode.RESULT_UNAVAILABLE)
+        if not self._still_permitted(ctx, job):
+            raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.GRANT_NO_LONGER_VALID)
         if job.state is not JobState.SUCCEEDED or job.result is None:
             raise PelError(
                 _UNFINISHED_RESULT.get(job.state, ErrorCode.INTERNAL_ERROR),

@@ -128,8 +128,11 @@ class WorkflowEngine:
         approvals: ApprovalStore | None = None,
         feasible: Callable[[str], bool] | None = None,
         notify: Callable[[TrustedContext, str], int] | None = None,
+        permits: Callable[[TrustedContext, str], bool | None] | None = None,
     ) -> None:
         self._approvals = approvals
+        self._permits = permits
+        """Cedar, by the gateway's own checks: a notify step is authorized when it sends (S2)."""
         self._feasible = feasible
         self._notify = notify
         """E5b (ADR-0027): sends text to the owner's own chat; only for gated nodes, L0/L1 only."""
@@ -293,6 +296,11 @@ class WorkflowEngine:
         label = max(labels, key=LABEL_ORDER.index, default="L0")
         if not node.requires_approval or self._notify is None:
             raise HandlerFailed("notification_unavailable")
+        # An approval is not authority: the person must still be permitted to send, by the same
+        # policy checks as a direct send_agent_notification call (remediation S2).
+        if self._permits is None or self._permits(ctx, NOTIFY) is not True:
+            self._service.record_step(ctx, NOTIFY, "denied", ErrorCode.POLICY_DENIED)
+            raise HandlerFailed("workflow_step_denied")
         if LABEL_ORDER.index(label) > LABEL_ORDER.index("L1"):
             self._service.record_step(ctx, NOTIFY, "denied", ErrorCode.RELEASE_DENIED)
             raise HandlerFailed("notification_not_releasable")

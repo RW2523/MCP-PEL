@@ -366,7 +366,7 @@ class RealGateway:
             handlers[SEND_NOTIFICATION] = SendNotification(
                 self.owners, ApprovalStore(self.app_engine, self.clock), self.notifier,
                 lambda ctx, capability, outcome: self.service.record_step(ctx, capability, outcome),
-                self.notify_owner,
+                self.notify_owner, self.service.permits,
             )  # fmt: skip
         if self.lifecycle is None:
             return handlers
@@ -413,6 +413,7 @@ class RealGateway:
                 approvals=ApprovalStore(self.app_engine, self.clock),
                 feasible=self.forecast.feasible_now if self.forecast is not None else None,
                 notify=self._notify if self.notifier is not None else None,
+                permits=self.service.permits,
             )
         coding = None
         if self.repositories and self.artifacts is not None:

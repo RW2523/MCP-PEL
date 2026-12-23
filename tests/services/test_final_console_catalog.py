@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 from starlette.testclient import TestClient
 
 from pel_core.clock import utc_now
@@ -70,3 +70,26 @@ def test_an_incident_is_a_critical_alert_listed_with_codes_only(
     assert all(a["severity"] == "critical" for a in critical)
     metrics = TestClient(server.app, base_url="http://127.0.0.1:8766").get("/metrics").text
     assert 'pel_security_incidents_last_day{kind="confinement_failed"}' in metrics
+
+
+def test_an_operator_sees_only_their_own_tenants_incidents(
+    server: ConsoleServer, identities: dict[str, Any], app_engine: Engine, migrator: Engine
+) -> None:
+    """Remediation S3: like every other console view, the incident list and the alert built from
+    it are scoped to the operator's tenant (ADR-0018); incidents with no tenant (the machine's
+    own) are shown to every operator."""
+    record = Incidents(app_engine, utc_now).record
+    own = record("confinement_failed", "step_not_confined", tenant_id="tenant-synth-a")
+    other = record("egress_refused", "unknown_destination", tenant_id="tenant-synth-b")
+    machine = record("confinement_failed", "step_not_confined")
+    operator = Browser(server, identities, "operator-a")
+    listed = {i["id"]: i for i in operator.http.get("/api/v1/incidents").json()["incidents"]}
+    assert own in listed
+    assert machine in listed
+    assert other not in listed
+    assert {i["tenant_id"] for i in listed.values()} <= {"tenant-synth-a", None}
+    with migrator.begin() as db:  # only the other tenant's incident left in the last day
+        db.execute(text("UPDATE pel.security_incidents SET at = at - interval '2 days' "
+                        "WHERE tenant_id IS DISTINCT FROM 'tenant-synth-b'"))  # fmt: skip
+    alerts = operator.http.get("/api/v1/alerts").json()["alerts"]
+    assert not [a for a in alerts if a["rule"] == "security_incident"]

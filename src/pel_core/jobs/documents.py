@@ -3,7 +3,8 @@
 Embeddings (``nomic-embed-text``) and answers (Qwen4) come from MCP-PEL's own Ollama through a
 lifecycle lease and the job's grant. Access comes from the PostgreSQL registry only: the vector
 store is filtered by it and every hit is re-checked against it. Text of documents labelled above
-L2 is never excerpted and never shown to the model. Instructions inside documents are data: the
+L2 is never indexed, so no model
+(the embedding model included) ever sees it. Instructions inside documents are data: the
 search returns them as excerpts and the answer step cannot run anything.
 """
 
@@ -197,6 +198,10 @@ class IndexDocument(_Base):
         record = self._artifacts.describe(ctx, artifact_id)
         if record is None or record.media_type != "text/plain":
             raise HandlerFailed("artifact_not_found")
+        if record.label not in EXCERPT_LABELS:
+            # L3+ text is never shown to a model, the embedding model included (THREAT_MODEL.md;
+            # remediation S5): such documents stay in the store and the managed viewer only.
+            raise HandlerFailed("label_not_indexable")
         data = self._artifacts.read(ctx, artifact_id)
         if data is None:
             raise HandlerFailed("artifact_not_found")
