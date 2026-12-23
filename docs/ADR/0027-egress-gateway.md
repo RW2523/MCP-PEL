@@ -1,8 +1,8 @@
 # ADR-0027: The egress gateway and external-effect workflows (E5b)
 
 Status: Accepted (2026-12-22). Built and verified. The news feeds were verified over the real
-internet on the Spark; Telegram and the calendar wait on the owner's bot token, chat and ICS link
-(see Owner steps). Egress is off unless `PEL_ENABLE_EGRESS` is set.
+internet on the Spark; Telegram was verified with a real message to the owner's chat
+(2026-12-22); the calendar waits on the owner's ICS link (see Owner steps). Egress is off unless `PEL_ENABLE_EGRESS` is set.
 
 ## Context
 
