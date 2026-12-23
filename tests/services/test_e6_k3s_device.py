@@ -220,3 +220,82 @@ def test_route_localnet_stays_off_for_the_machine() -> None:
     assert Path("/proc/sys/net/ipv4/conf/all/route_localnet").read_text().strip() == "0"
     config = yaml.safe_load((REPO / "deploy" / "k3s" / "config.yaml").read_text())
     assert "iptables-localhost-nodeports=false" in config["kube-proxy-arg"]
+
+
+def test_the_console_views_read_the_real_cluster() -> None:
+    """Actions 81, 82, 85, 86, 89 against the live K3s, through the console's read-only identity,
+    while MCP-PEL's Ollama runs as a Deployment (final stabilization)."""
+    from datetime import UTC, datetime
+
+    from pel_core.db.engine import make_engine
+    from pel_core.orchestration.view import OrchestratorView
+
+    settings = Settings.from_operator_file()
+    adapter = OllamaAdapter(profile=REPO / "deploy" / "k3s" / "apps" / "ollama.sh")
+    engine = make_engine(settings, "console", pool_size=1)
+    adapter.start()
+    try:
+        view = OrchestratorView("k3s", engine, lambda: datetime.now(UTC), Kubectl(OBSERVER),
+                                lambda: {})  # fmt: skip
+        status = view.status()
+        assert status["k3s"]["available"] is True
+        assert status["k3s"]["ready"] is True
+        assert status["k3s"]["version"] == "v1.36.8+k3s1"
+        node = view.nodes()["nodes"][0]
+        assert node["ready"] is True
+        assert node["allocatable"]["nvidia.com/gpu"] == "4"
+        pods = [p for p in view.containers()["k3s"] if p["app"] == "ollama"]
+        assert len(pods) == 1
+        assert pods[0]["phase"] == "Running"
+        detail = view.container(pods[0]["name"])
+        assert detail is not None
+        assert detail["host_ports"] == ["127.0.0.1:11435"]
+        assert detail["runtime_class"] == "nvidia"
+        assert "OLLAMA" not in json.dumps(detail)  # no environment shown
+        ollama = next(w for w in view.workloads()["workloads"] if w["app_id"] == "ollama")
+        assert ollama["runs_in"] == "k3s"
+        assert ollama["deployment"] == {"replicas": 1, "ready": 1}
+    finally:
+        adapter.stop()
+        engine.dispose()
+
+
+@pytest.mark.parametrize("app", ["vllm-qwen4", "comfyui"])
+def test_vllm_and_comfyui_run_as_deployments_behind_their_adapters(app: str) -> None:
+    from pel_core.adapters.comfyui import ComfyUIAdapter
+    from pel_core.adapters.vllm import PROFILE as VLLM_DOCKER_PROFILE
+    from pel_core.adapters.vllm import VllmAdapter
+
+    profile = app_profile(app, "k3s")
+    adapter: Any = (
+        VllmAdapter(profile=profile, reviewed_profile=VLLM_DOCKER_PROFILE)
+        if app == "vllm-qwen4" else ComfyUIAdapter(profile=profile)
+    )  # fmt: skip
+    assert adapter.check_compatibility().compatible
+    adapter.stop()
+    started = time.monotonic()
+    adapter.start()
+    try:
+        assert adapter.health().healthy, adapter.health()
+        print(f"\n{app} (k3s) ready in {time.monotonic() - started:.1f} s")
+        pods = json.loads(kubectl(OBSERVER, "get", "pods", "-l", f"org.mcp-pel/app={app}",
+                                  "-o", "json"))["items"]  # fmt: skip
+        assert len(pods) == 1
+        assert pods[0]["spec"]["runtimeClassName"] == "nvidia"
+    finally:
+        adapter.stop()
+    assert not adapter.health().healthy
+
+
+def test_k3s_ports_refuse_a_connection_from_another_interface() -> None:
+    """From a Docker container (it arrives on a bridge, not on loopback), K3s's API, kubelet and
+    supervisor ports are dropped by the host guard, and so is a loopback address."""
+    script = ("for t in 172.17.0.1/6443 172.17.0.1/10250 172.17.0.1/6444 10.0.0.40/6443 "
+              "10.0.0.40/10250; do timeout 3 bash -c \"exec 3<>/dev/tcp/${t%/*}/${t#*/}\" "
+              "2>/dev/null && echo \"OPEN $t\" || echo \"blocked $t\"; done")  # fmt: skip
+    argv = ["/usr/bin/docker", "run", "--rm", "--network", "bridge", "--entrypoint", "/bin/bash",
+            PROBE_IMAGE, "-c", script]  # fmt: skip
+    ran = subprocess.run(argv, capture_output=True, text=True, timeout=120, check=True)  # noqa: S603 - fixed argv
+    lines = ran.stdout.split()
+    assert "OPEN" not in lines, ran.stdout
+    assert lines.count("blocked") == 5

@@ -129,6 +129,7 @@ __all__ = [
     "check_interpretation",
     "drop_denied_retries",
     "interpretation_request",
+    "planner_view",
     "planning_request",
     "proposal_schema",
     "propose",

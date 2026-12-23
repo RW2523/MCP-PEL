@@ -97,16 +97,6 @@ class VllmAdapter:
             return cls(**(settings | overrides))
         raise ValueError(f"no reviewed vLLM profile for {app}")
 
-    def _body_for(self, request: StructuredRequest) -> dict[str, Any]:
-        """Thinking per task (final stabilization): the Qwen chat template's switch, on only when
-        the request asks for it. Other extra settings pass through unchanged."""
-        body = dict(self._extra_body)
-        kwargs = dict(body.get("chat_template_kwargs") or {})
-        if "enable_thinking" in kwargs or request.thinking:
-            kwargs["enable_thinking"] = request.thinking
-            body["chat_template_kwargs"] = kwargs
-        return body
-
     def _get(self, path: str) -> httpx2.Response:
         with httpx2.Client(transport=self._transport, timeout=5.0, follow_redirects=False) as http:
             return http.get(self._base + path)
@@ -183,7 +173,7 @@ class VllmAdapter:
         backend = OpenAICompatibleBackend(
             base_url=f"{self._base}/v1",
             served_model=self._served,
-            extra_body=self._body_for(request),
+            extra_body=self._extra_body,
             transport=self._transport,
         )
         try:

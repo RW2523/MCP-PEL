@@ -168,6 +168,27 @@ See `docs/COMPATIBILITY.md` for what has and has not been run against a real MCP
 | 7 Runtime (second read) | `test_sandbox.py::test_without_a_scope_the_process_cap_still_holds`, `test_stabilization_jobs.py::test_a_repeat_with_the_same_key_is_never_refused_at_the_limit`, `test_adapter_lifecycle.py::test_a_failed_application_found_incompatible_keeps_answering_cleanly`, `test_stabilization_documents.py`, `test_stabilization_comfyui.py` | Process caps without scopes, idempotent repeats, lifecycle edge, no orphan documents, typed ComfyUI failures |
 | 1 Identity | `test_stabilization_writes.py::test_the_owner_issues_a_grant_with_pelctl`, `test_p8_console.py` (revocation) | Grants issued only by `pelctl`, revoked from the console or `pelctl`, effective at the next call |
 
+## Added in final stabilization (2026-12-22)
+
+| Case | Tests | Tier |
+|---|---|---|
+| Each model, document and image step is confined: one model port only, no other TCP, no UDP, UNIX or raw sockets, no secrets read, no writes outside its work directory, no programs | `unit/test_isolated_steps.py::test_a_step_reaches_its_model_port_and_nothing_else` (real Landlock and seccomp on this machine) | O (aarch64) |
+| A step runs nothing without a valid signed grant for a capability allowed on that application; refusals keep their codes; late or cancelled steps are killed | `unit/test_isolated_steps.py` | O (aarch64) |
+| A long job's steps get the latest re-authorized grant; when authorization ends no fresh grant appears | `services/test_final_steps.py` | S |
+| The kernel enforces step budgets: memory cap, CPU quota, many at once, nothing left | `spark/test_final_budgets_device.py` | D |
+| Disk admission: a nearly full data disk refuses new jobs and artifacts; unreadable counts as full | `unit/test_final_security.py::test_a_nearly_full_disk_refuses_new_work_and_an_unreadable_one_counts_as_full` | O |
+| ADMIN and unlisted external effects refused whatever the policy says; annotations change no decision; the test job tool is off in production | `unit/test_final_security.py` | O |
+| Tool hints are true for every tool: read-only, destructive (deletes, cancels, stops), open-world (only the three egress tools; workflows and schedules when they can reach one) | `unit/test_stabilization_annotations.py` (32 tools) | O |
+| No tool's input schema takes an identity, role or tenant at any depth; every object closed | `unit/test_final_isolation.py` (sweep of every registrable capability) | O |
+| Isolation across people, tenants and agents for code changes, schedules, live vision, the viewer, approvals, console revocation, presentations and egress | `services/test_final_isolation.py` (13 tests) | S |
+| The planner's new steps: own intent only, own closed schema, no caller-only fields; job steps under a child grant | `unit/test_final_planner.py`, `unit/test_planner_and_bench.py` | O |
+| Orchestrated mode lockdown (installer re-run applies the route_localnet fix), console against the live cluster, vLLM and ComfyUI as Deployments, K3s ports from another interface | `services/test_e6_k3s_device.py` (`make k3s-verify`) | D |
+| Monitoring: one scrape target, dashboards query only exported metrics and no person, hardened profile with no egress, scrape listener serves `/metrics` only | `unit/test_monitoring.py`; device run in ADR-0030 | O, D |
+| Severe violations: recorded with codes only, the job quarantined (no result, its files withheld from their owner), a critical console alert; ordinary refusals stay ordinary | `unit/test_final_incidents.py`, `services/test_final_incidents.py`, `services/test_final_console_catalog.py` | O, S |
+| Defence in depth: with the gateway's grant check bypassed, the confined step still refuses a foreign, expired or wrong-capability grant, as an incident | `unit/test_isolated_steps.py::test_the_confined_step_still_checks_the_grant_itself` | O (aarch64) |
+| Every real adapter meets the shared contract (typed refusals when stopped, without a grant, for unknown operations) | `contract/test_adapter_contract_real.py` | O |
+| Console catalog and Security tab: operators only; no secret setting; incidents carry no content | `services/test_final_console_catalog.py`, browser `roles.spec.ts` | S, B |
+
 ## Open (partly covered), most important first
 
 1. **Several people under one policy unit (R36, fixed):** the yes/no cap now counts across the

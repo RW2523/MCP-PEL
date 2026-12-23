@@ -35,3 +35,5 @@ the implementer.
 | [0026](0026-resource-aware-planning.md) | Resource-aware planning | Accepted (E7) |
 | [0027](0027-egress-gateway.md) | Egress gateway and external-effect workflows | Accepted (E5b) |
 | [0028](0028-orchestrated-mode.md) | Orchestrated mode on a locked-down K3s | Accepted (E6) |
+| [0029](0029-confined-steps-and-budgets.md) | Confined adapter steps and workload budgets | Accepted (final stabilization) |
+| [0030](0030-monitoring.md) | Prometheus and Grafana monitoring | Accepted (final stabilization) |

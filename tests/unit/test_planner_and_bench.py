@@ -42,8 +42,14 @@ GOOD_STEP: dict[str, Any] = {
 }
 
 
-def check(content: Any, visible: set[str] = ALL) -> Any:
-    return validate_proposal(content, visible=visible, input_models=INPUT_MODELS)
+def check(content: Any, visible: set[str] | None = None) -> Any:
+    from pel_core.bench.runner import PLANNED_TOOLS
+    from pel_core.planner import planner_view
+
+    schemas = {t.name: planner_view(t).input_schema for t in PLANNED_TOOLS}
+    seen = (ALL | set(schemas)) if visible is None else visible
+    return validate_proposal(content, visible=seen, input_models=INPUT_MODELS,
+                             input_schemas=schemas)  # fmt: skip
 
 
 # --- validator ------------------------------------------------------------------

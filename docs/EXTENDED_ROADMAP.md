@@ -4,8 +4,10 @@ The owner's extended requirements are saved unchanged in
 [EXTENDED_REQUIREMENTS.md](EXTENDED_REQUIREMENTS.md). This document evaluates them against what
 is built, removes overlaps, and orders them into phases E1–E7 with acceptance criteria.
 
-**Nothing here is implemented, and nothing starts until the gate below is passed.** Every item is
-**proposed**.
+**Status (2026-12-22):** the gate below was passed on 2026-12-21 (`v0.1.0`), and E1–E7 have since
+been built phase by phase. Each phase section below gives its own status and evidence; the final
+state is in `docs/EXTENDED_ACCEPTANCE_REPORT.md` and `docs/REQUIREMENTS_TRACEABILITY.md`. (This
+document was written before any of it was built; the analysis below is kept as written.)
 
 ## 0. Gate before any extended work
 

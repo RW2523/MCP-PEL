@@ -89,6 +89,7 @@ spec:
               memory: 4Gi
               nvidia.com/gpu: 1
             limits:
+              cpu: "12"
               memory: 100Gi
               nvidia.com/gpu: 1
           securityContext:

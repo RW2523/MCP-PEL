@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
+from pel_core.incidents import Incidents, SecurityIncident
 from pel_core.jobs.grants import GrantIssuer, GrantVerifier, SignedGrant
 from pel_core.jobs.states import JobState
 from pel_core.jobs.store import Job, PostgresJobStore, StaleLease
@@ -127,6 +128,8 @@ class Worker:
     """Claim only this pool's jobs, under the pool's running cap (E2, ADR-0021)."""
     can_claim: Callable[[], bool] | None = None
     """Asked before each claim; False while the pool's memory floor is not met (E2)."""
+    incidents: Incidents | None = None
+    """Severe violations (final stabilization): recorded, and the job is quarantined."""
 
     def run_once(self) -> Job | None:
         if self.can_claim is not None and not self.can_claim():
@@ -248,6 +251,12 @@ class Worker:
                 outcome, payload, error = JobState.CANCELED, None, "canceled"
             else:
                 outcome, payload, error = JobState.FAILED, None, failure.code
+        except SecurityIncident as incident:
+            # Severe: fail closed, record it with codes only, quarantine the job and its files.
+            outcome, payload, error = JobState.FAILED, None, "quarantined"
+            if self.incidents is not None:
+                self.incidents.record(incident.kind, incident.reason, capability=job.capability,
+                                      job_id=job.id, tenant_id=job.tenant_id)  # fmt: skip
         except Canceled:
             # Only a requested cancellation ends as canceled; a handler that stops on its own
             # has failed.

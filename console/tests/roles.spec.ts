@@ -218,6 +218,26 @@ test("an operator sees orchestration and asks for a worker drain", async ({ page
   expect(refused.status()).toBe(403);
 });
 
+test("an operator reads the catalog and the security list; an analyst sees neither", async ({ page }) => {
+  const f = fixture();
+  await signIn(page, f.console, "operator-a");
+  await page.getByRole("button", { name: "Catalog" }).click();
+  await expect(page.getByRole("heading", { name: /^Tools \(\d+\)$/ })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "compute_privately", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "run_workflow (open world)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sandboxes" })).toBeVisible();
+  await expect(page.getByText("Agent computation: openshell")).toBeVisible();
+  await page.getByRole("button", { name: "Security" }).click();
+  await expect(page.getByText(/A severe violation fails closed/)).toBeVisible();
+  const analyst = await page.request.get(`${f.console}/api/v1/catalog`);
+  expect(analyst.status()).toBe(200); // still the operator's session
+  await page.context().clearCookies();
+  await signIn(page, f.console, "analyst-a");
+  await expect(page.getByRole("button", { name: "Catalog" })).toHaveCount(0);
+  expect((await page.request.get(`${f.console}/api/v1/catalog`)).status()).toBe(403);
+  expect((await page.request.get(`${f.console}/api/v1/incidents`)).status()).toBe(403);
+});
+
 test("a person feeds their camera to a live session and sees observations", async ({ page }) => {
   const f = fixture();
   failOnDialog(page);

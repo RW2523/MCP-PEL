@@ -79,6 +79,7 @@ from pel_core.identity.jwks import IssuerKeys
 from pel_core.identity.registry import RegistryIdentityResolver
 from pel_core.identity.tokens import GATEWAY_SCOPE, JwtVerifier
 from pel_core.identity.transport import RegistryTokenVerifier
+from pel_core.incidents import SEVERE_EGRESS, Incidents
 from pel_core.jobs import GrantIssuer, GrantVerifier, PostgresJobStore, Worker, mock_long_task
 from pel_core.jobs.ask import ASK, FALLBACK_APP, PLANNER_APP, Ask
 from pel_core.jobs.documents import (
@@ -165,7 +166,7 @@ from pel_core.viewer.server import build_viewer, tailnet_origin
 from pel_core.vision.live import VISION_SESSION, LiveFrames, VisionSession
 from pel_core.web.failclosed import FailClosed
 from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates
-from pel_core.workflows.engine import NOTIFY, RUN_WORKFLOW, WorkflowEngine
+from pel_core.workflows.engine import RUN_WORKFLOW, WorkflowEngine
 from pel_core.workflows.steps import StepRunner
 
 LOOPBACK_HOST = "127.0.0.1"
@@ -340,6 +341,8 @@ class RealGateway:
     worker_count: int = 2
     """Generic workers, used only when the job store has no pool file (tests, dev mode)."""
     _control: list[WorkerControl] = field(default_factory=list)
+    incidents: Incidents | None = None
+    """Severe violations: recorded, alerted in the console, the job quarantined."""
     grant_key: list[Ed25519PublicKey] = field(default_factory=list)
     """Shared with the confined adapter steps: the public key of this gateway's grants."""
     _worker_stop: threading.Event = field(default_factory=threading.Event)
@@ -478,6 +481,7 @@ class RealGateway:
                 granted_handlers=handlers,
                 pool=pool,
                 can_claim=memory_floor_met if min_free_mib else None,
+                incidents=self.incidents,
             )
 
         # Each worker has a short, stable name the operator steers it by (E6): <pool>-<n>.
@@ -611,33 +615,9 @@ class RealGateway:
         self.query_engine.dispose()
 
 
-def _mark_open_world(
-    capabilities: tuple[CapabilityDefinition, ...], templates: Mapping[str, WorkflowTemplate]
-) -> tuple[CapabilityDefinition, ...]:
-    """``run_workflow`` and ``schedule_task`` reach beyond the Spark when something they can start
-    does: a template step that uses an egress tool or notifies the owner, or a schedulable tool
-    that does. The hint follows the loaded templates and tools; it never grants anything."""
-    reaching = {c.name for c in capabilities if c.open_world}
-    workflow = any(
-        node.capability in reaching or node.capability == NOTIFY
-        for template in templates.values() for node in template.nodes
-    )  # fmt: skip
-    if workflow:
-        reaching.add("run_workflow")
-    marked = []
-    for c in capabilities:
-        schedules_reach = c.name == "schedule_task" and bool(reaching.intersection(SCHEDULABLE))
-        if (c.name == "run_workflow" and workflow) or schedules_reach:
-            c = c.model_copy(update={"open_world": True})
-        marked.append(c)
-    return tuple(marked)
+from pel_core.catalog import FORECAST_TOOLS as FORECAST_TOOLS  # noqa: E402 - shared list
+from pel_core.catalog import mark_open_world as _mark_open_world  # noqa: E402
 
-
-FORECAST_TOOLS = frozenset({
-    "submit_mock_task", "generate_text", "ask", "analyze_image", "generate_image",
-    "index_document", "search_documents", "answer_from_documents", "run_workflow", "run_agent",
-    "start_vision_session",
-})  # fmt: skip
 """Job tools ``estimate_job_resources`` may be asked about (E7)."""
 
 
@@ -737,6 +717,20 @@ def build_real_gateway(
         query_engine.dispose()
         raise StartupError(f"invalid worker pool file: {error}") from None
     disk = DiskGuard(settings.artifact_dir.parent, settings.min_free_disk_mib)
+    incidents = Incidents(app_engine, clock)
+
+    def egress_record(
+        destination: str,
+        outcome: str,
+        status: int | None,
+        sent: int,
+        received: int,
+        seconds: float,
+    ) -> None:
+        _egress_record(destination, outcome, status, sent, received, seconds)
+        if outcome in SEVERE_EGRESS:  # SSRF-shaped: an administrator alert (no job to quarantine)
+            incidents.record("egress_refused", outcome)
+
     job_store = PostgresJobStore(
         app_engine,
         clock,
@@ -881,9 +875,9 @@ def build_real_gateway(
         if owner.calendar is not None:
             destinations["calendar"] = owner.calendar
         egress = (
-            EgressClient(destinations, record=_egress_record)
+            EgressClient(destinations, record=egress_record)
             if egress_network is None
-            else EgressClient(destinations, record=_egress_record, resolver=egress_network[0],
+            else EgressClient(destinations, record=egress_record, resolver=egress_network[0],
                               fetch=egress_network[1])  # tests: a stand-in internet
         )  # fmt: skip
         feeds = {d.id: d.description for d in destinations.values() if d.kind == "feed"}
@@ -1001,6 +995,7 @@ def build_real_gateway(
         schedule_tools = ScheduleTools(ScheduleStore(app_engine, clock), engine, schedulable)
     capabilities = _mark_open_world(capabilities, templates)
     service = GatewayService(
+        incidents=incidents,
         registry=CapabilityRegistry(capabilities),
         policy=engine,
         store=PostgresFinanceStore(query_engine),
@@ -1051,6 +1046,7 @@ def build_real_gateway(
     app.router.routes.extend(health_routes(app_engine, keys))
     return RealGateway(
         grant_key=grant_key,
+        incidents=incidents,
         app=app,
         service=service,
         app_engine=app_engine,

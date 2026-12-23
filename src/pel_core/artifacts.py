@@ -210,6 +210,7 @@ class ArtifactStore:
             artifacts.c.user_id == owner.user_id,
             artifacts.c.agent_id.is_not_distinct_from(owner.agent_id),
             artifacts.c.deleted_at.is_(None),
+            artifacts.c.quarantined_at.is_(None),  # a quarantined job's files are withheld
             artifacts.c.expires_at > self._clock(),
         )
         with self._engine.connect() as db:
@@ -236,6 +237,7 @@ class ArtifactStore:
                 artifacts.c.user_id == owner.user_id,
                 artifacts.c.agent_id.is_not_distinct_from(owner.agent_id),
                 artifacts.c.deleted_at.is_(None),
+                artifacts.c.quarantined_at.is_(None),
                 artifacts.c.expires_at > self._clock(),
             )
             .order_by(artifacts.c.created_at.desc())

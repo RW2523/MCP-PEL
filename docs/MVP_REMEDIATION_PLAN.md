@@ -107,22 +107,28 @@ Owner's list first (R01-R10), then the other findings.
 | R30 | Mac host over Tailscale HTTPS | **Done 2026-12-21**: Claude Code on the owner's Mac, all checks passed (acceptance report section 11) |
 | R31 | Device enrollment, grant and revocation management in the console | **Revocation done**: registry view and revoke grant or device (migration 0013 grants only `revoked_at`); service and browser tests. **Grant issuance and enrolment: owner decision** on who may issue grants (a data-owner act), until then `pelctl` and scripts |
 | R32 | `/healthz` and `/readyz` | **Done**: minimal, unauthenticated, loopback only (`test_stabilization_writes.py::test_health_and_readiness_answer_with_one_word`) |
-| R33 | Alert an administrator on severe violations | **Partly done**: the console overview shows 24-hour releases and refusals by reason (`test_p8_console.py`); no push alert |
+| R33 | Alert an administrator on severe violations | **Done** (final stabilization): `pel_core.incidents` records severe violations with codes only, quarantines the job (no result, files withheld), raises a critical console alert and lists them in the Security tab (`test_final_incidents.py`, both tiers). No push to a phone: the console is loopback-only |
 | R34 | Local users on the Spark can call loopback model apps directly | **Documented assumption** (LIMITATIONS, THREAT_MODEL): run on a Spark whose local accounts are trusted. Only vLLM supports an API key, so a partial key was not added |
-| R35 | Console screens for applications, benchmarks and settings, and a workflow explorer | Read-only views built if time allows; otherwise recorded as missing |
+| R35 | Console screens for applications, benchmarks and settings, and a workflow explorer | **Done, read-only**: the Catalog tab (tools, data labels, workflows, agents, sandbox limits, settings, PEL-Bench) and the Security tab; `test_final_console_catalog.py`, browser test |
 | R41 | Dependency and container image scans | **Done**: OSV (dependencies, clean) and Trivy (images, findings in R58) |
 | R42 | Independent security review | Outside reviewer |
 | R43 | Baselines B4, B5 | Strict-local forbids external models; owner decision |
 
 ## D. Validation still to run
 
-- R40: every MCP tool checked for schemas, annotations, authorization, ownership, limits,
-  invalid input, cancellation, recovery, disclosure and audit, with a device run.
-- R44: application lifecycle drills for each app (cold start, concurrency, exhaustion, failure,
-  unexpected stop, idle, restart recovery, orphan cleanup, reservation renewal).
-- R45: planner validation and an extended PEL-Bench (documents, images, workflows, injection).
-- R46: benchmarks listed in the stabilization request, measured on this Spark.
-- R50: release documents, then `MVP_ACCEPTANCE_REPORT.md`.
+These items were first numbered R40, R44, R45, R46 and R50, numbers also used by section B for
+other items. They are renumbered V1–V5 (final stabilization, 2026-12-22); section B keeps R40–R50.
+Their outcome is in `docs/EXTENDED_ACCEPTANCE_REPORT.md`.
+
+- V1 (was R40 here): every MCP tool checked for schemas, annotations, authorization, ownership,
+  limits, invalid input, cancellation, recovery, disclosure and audit, with a device run.
+- V2 (was R44 here): application lifecycle drills for each app (cold start, concurrency,
+  exhaustion, failure, unexpected stop, idle, restart recovery, orphan cleanup, reservation
+  renewal).
+- V3 (was R45 here): planner validation and an extended PEL-Bench (documents, images, workflows,
+  injection).
+- V4 (was R46 here): benchmarks listed in the stabilization request, measured on this Spark.
+- V5 (was R50 here): release documents, then `MVP_ACCEPTANCE_REPORT.md`.
 
 ## Deferred: extended product requirements
 

@@ -48,6 +48,7 @@ case "${1:-}" in
       --security-opt no-new-privileges:true \
       --pids-limit 512 \
       --memory 80g \
+      --cpus 8 \
       -v "$MODELS:/models:ro" \
       -e OLLAMA_MODELS=/models \
       -e OLLAMA_HOST=0.0.0.0:11434 \

@@ -21,5 +21,6 @@ goals; meeting them is evidence, not proof, and does not replace an independent 
 
 ## Release demonstration
 
-`docs/DEMO_2026-12-21.md` is the recorded run of the blueprint's steps 1-5. A program played the
-MCP host; a real Mac host is not yet part of it (A12, P2.8).
+`docs/DEMO_2026-12-21.md` is the recorded run of the blueprint's steps 1-5, with a program as the
+MCP host. The real Mac host test (A12, Claude Code over Tailscale HTTPS, P2.8) passed on
+2026-12-21: `docs/MVP_ACCEPTANCE_REPORT.md` section 11.

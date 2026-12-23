@@ -242,3 +242,30 @@ def test_a_busy_primary_defers_instead_of_falling_back() -> None:
     backend = LeasedBackend(apps, "vllm-qwen4", GRANT, lambda: False, "job", fallback="vllm-qwen36")  # type: ignore[arg-type]
     with pytest.raises(Deferred):
         backend._lease()
+
+
+def test_the_thinking_switch_follows_each_request_on_the_wire() -> None:
+    import json as _json
+
+    import httpx2
+
+    from pel_core.inference import ChatMessage, StructuredRequest
+    from pel_core.inference.openai_compat import OpenAICompatibleBackend
+
+    seen: list[Any] = []
+
+    def reply(request: httpx2.Request) -> httpx2.Response:
+        seen.append(_json.loads(request.content)["chat_template_kwargs"])
+        message = {"content": _json.dumps({"intent": "out_of_scope", "steps": []})}
+        return httpx2.Response(200, json={"choices": [{"message": message}], "usage": {}})
+
+    backend = OpenAICompatibleBackend(
+        base_url="http://127.0.0.1:8000/v1", served_model="m",
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+        transport=httpx2.MockTransport(reply),
+    )  # fmt: skip
+    for thinking in (False, True):
+        backend.generate_structured(StructuredRequest(
+            messages=(ChatMessage(role="user", content="x"),), output_schema={"type": "object"},
+            schema_name="plan_proposal", thinking=thinking))  # fmt: skip
+    assert seen == [{"enable_thinking": False}, {"enable_thinking": True}]

@@ -21,6 +21,7 @@ from starlette.applications import Starlette
 
 from pel_core.audit.postgres import PostgresAuditLog
 from pel_core.budgets import DiskGuard
+from pel_core.catalog import catalog
 from pel_core.clock import Clock, utc_now
 from pel_core.console.app import SESSION_COOKIE, STATE_COOKIE, Console
 from pel_core.db.engine import make_engine
@@ -113,6 +114,7 @@ def build_console(
         clock=clock,
         static_dir=static_dir,
         probe=SystemProbe(folders=mcp_pel_folders(settings)),
+        catalog=lambda: catalog(settings),
     )
     kube = None
     if settings.orchestrator == "k3s":

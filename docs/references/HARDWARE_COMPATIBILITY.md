@@ -51,3 +51,6 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | NVIDIA k8s-device-plugin v0.20.2 (with Container Toolkit 1.19.1, runtime class `nvidia`) | GPU in K3s pods | GB10 advertised as 4 time-sliced `nvidia.com/gpu` shares; `nvidia-smi -L` in a pod sees the GB10 | **verified 2026-12-22** |
 | k8s-device-plugin before v0.17.4 | — | exits on GB10: NVML reports no dedicated GPU memory (gpu-operator#1794) | **unsupported** |
 | NVIDIA DRA driver (k8s-dra-driver-gpu) | — | kubelet plugin fails on GB10 (`GetMemoryInfo` not supported, dra-driver-nvidia-gpu#1073) | **unsupported** (not used) |
+| Prometheus v3.13.7 (official ARM64 image, pinned) | monitoring (ADR-0030) | on the no-egress network, loopback 9090; scrapes the console's `/metrics` | **verified 2026-12-22** |
+| Grafana 13.3.4 (official ARM64 image, pinned) | monitoring dashboards | on the no-egress network, loopback 3000; outbound features off; `database: ok` | **verified 2026-12-22** |
+| Confined adapter steps (Landlock ABI 7 net rules, seccomp, systemd user scopes: cpu, memory, pids delegated; no io controller) | model, document and image steps (ADR-0029) | one model port only; memory cap, CPU quota and process cap enforced | **verified 2026-12-22** |

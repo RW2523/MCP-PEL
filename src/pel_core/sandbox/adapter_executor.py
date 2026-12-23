@@ -113,6 +113,29 @@ def _probe() -> dict[str, Any]:
 _PROBE_APP: list[str] = []
 
 
+def _load(spec: str) -> dict[str, Any]:
+    """Test-only (``--probe --probe-load``): use memory or CPU inside the step's caps, so a device
+    test can show the kernel enforcing them (memory: the step is killed or refused; CPU: CPU time
+    stays within the cgroup quota)."""
+    import resource
+    import time
+
+    kind, _, amount = spec.partition(":")
+    if kind == "memory":
+        block = bytearray(int(amount) * 2**20)
+        for offset in range(0, len(block), 4096):
+            block[offset] = 1  # touch every page, so it is really resident
+        return {"allocated_mib": len(block) // 2**20}
+    if kind == "cpu":
+        started = time.monotonic()
+        while time.monotonic() - started < float(amount):
+            pass
+        usage = resource.getrusage(resource.RUSAGE_SELF)
+        return {"wall_seconds": round(time.monotonic() - started, 3),
+                "cpu_seconds": round(usage.ru_utime + usage.ru_stime, 3)}  # fmt: skip
+    return {"error": "unknown load"}
+
+
 def _emit(document: dict[str, Any]) -> int:
     sys.stdout.write(json.dumps(document))
     sys.stdout.flush()
@@ -128,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-tasks", type=int, default=None)
     parser.add_argument("--probe", action="store_true")
     parser.add_argument("--probe-home", default="/nonexistent")
+    parser.add_argument("--probe-load", default=None,
+                        help="test-only: memory:<MiB> or cpu:<seconds>")  # fmt: skip
     args = parser.parse_args(argv)
     _PROBE_APP[:] = [args.app, args.probe_home]
 
@@ -156,6 +181,8 @@ def main(argv: list[str] | None = None) -> int:
     except (ConfinementError, OSError, ValueError):
         return _emit({"ok": False, "error": "confinement_failed"})
 
+    if args.probe and args.probe_load:
+        return _emit({"ok": True, "result": _load(str(args.probe_load))})
     if args.probe:
         return _emit({"ok": True, "result": _probe()})
 

@@ -469,3 +469,16 @@ def test_an_owner_only_k3s_credential_is_required_before_anything_is_opened(
     with pytest.raises(StartupError, match="K3s is not running"):
         build_real_gateway(settings)
     assert opened == []  # refused before any database connection
+
+
+def test_every_model_server_has_hard_memory_and_cpu_caps_in_both_modes() -> None:
+    for profile in ("ollama.sh", "qwen4-35b-a3b-fp8.sh", "qwen36-35b-a3b-fp8.sh", "comfyui.sh"):
+        text = (REPO / "deploy" / "model-profiles" / profile).read_text()
+        assert re.search(r"--memory \d+g", text), profile
+        assert re.search(r"--cpus \d+", text), profile
+        assert "--pids-limit" in text, profile
+    for app in ("ollama", "vllm-qwen4", "comfyui"):
+        deployment = yaml.safe_load((K3S_DIR / "apps" / f"{app}.yaml").read_text()
+                                    .replace("@UID@", "1000").replace("@GID@", "1000"))  # fmt: skip
+        limits = deployment["spec"]["template"]["spec"]["containers"][0]["resources"]["limits"]
+        assert {"cpu", "memory", "nvidia.com/gpu"} <= set(limits), app

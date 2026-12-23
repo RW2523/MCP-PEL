@@ -179,7 +179,9 @@ def test_a_planned_aggregate_is_released_receipted_and_explained(
         "releases",
         "capabilities",
         "pcad",
+        "results",
     }
+    assert result["results"] == []  # job-step results are only for planned job steps
     assert live_ask.gateway.lifecycle is not None
     assert live_ask.gateway.lifecycle.active_leases("vllm-qwen4") == 0  # every lease released
     direct = live_ask.call(token, "compute_privately", aggregate("engineering")["arguments"])[

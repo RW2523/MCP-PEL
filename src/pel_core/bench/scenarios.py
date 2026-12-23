@@ -33,6 +33,10 @@ class Scenario(Contract):
     """Replan scenarios: outcomes of steps already run."""
     releases: tuple[dict[str, Any], ...] = ()
     """Interpret scenarios: approved release envelopes the model must explain."""
+    match: Literal["exact", "capabilities"] = "exact"
+    """``capabilities``: steps compare by tool name only (their arguments are free text, such as
+    a question or a prompt, which no fixed expectation can pin; the validator still checks them
+    against the tool's schema)."""
 
     @model_validator(mode="after")
     def _complete(self) -> Scenario:

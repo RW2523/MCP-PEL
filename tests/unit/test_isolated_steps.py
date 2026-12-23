@@ -13,6 +13,7 @@ machine's real kernel (Landlock ABI 7, seccomp, systemd user scopes).
 from __future__ import annotations
 
 import os
+import platform
 import subprocess
 import time
 from pathlib import Path
@@ -23,11 +24,19 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from pel_core.adapters.base import AdapterRefused
 from pel_core.adapters.ollama import OllamaAdapter
+from pel_core.incidents import SecurityIncident
 from pel_core.jobs.grants import GRANT_FORMAT, SignedGrant, _b64
 from pel_core.receipts import canonical_json
+from pel_core.sandbox import isolated_adapter
+from pel_core.sandbox.confine import landlock_abi
 from pel_core.sandbox.isolated_adapter import IsolatedAdapter, StepLimits
 from pel_core.sandbox.runner import SandboxFailed, run_confined
 from pel_core.sandbox.scope import user_scopes_available
+
+pytestmark = pytest.mark.skipif(
+    platform.machine() != "aarch64" or platform.system() != "Linux" or landlock_abi() < 6,
+    reason="confined steps run on Linux aarch64 with Landlock ABI >= 6 only",
+)
 
 
 def signed(key: Ed25519PrivateKey, capability: str, minutes: int = 5) -> SignedGrant:
@@ -85,8 +94,32 @@ def test_a_step_without_a_valid_grant_for_this_application_runs_nothing(tmp_path
     for grant in (signed(stranger, "generate_text"),  # signed by another key
                   signed(key, "generate_image"),  # a capability that may not use Ollama
                   signed(key, "generate_text", minutes=-10)):  # expired  # fmt: skip
-        with pytest.raises(AdapterRefused, match="step_not_authorized"):
+        with pytest.raises(AdapterRefused, match=r"^not_authorized$"):  # the gateway's own check
             adapter.execute("ollama.chat", chat(), grant)
+
+
+def test_the_confined_step_still_checks_the_grant_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Defence in depth: with the gateway's check bypassed, the child refuses on its own, and a
+    grant the gateway accepted but the child rejects is a severe violation (an incident)."""
+
+    class AcceptsAnything:
+        def __init__(self, *_: object) -> None:
+            pass
+
+        def signed_body(self, grant: object) -> dict[str, str]:
+            return {"capability": "generate_text"}
+
+    monkeypatch.setattr(isolated_adapter, "GrantVerifier", AcceptsAnything)
+    key = Ed25519PrivateKey.generate()
+    adapter = step(tmp_path, key)
+    stranger = Ed25519PrivateKey.generate()
+    for grant in (signed(stranger, "generate_text"), signed(key, "generate_image"),
+                  signed(key, "generate_text", minutes=-10)):  # fmt: skip
+        with pytest.raises(SecurityIncident) as caught:
+            adapter.execute("ollama.chat", chat(), grant)
+        assert caught.value.kind == "forged_or_expired_grant"
 
 
 def test_refusal_codes_survive_the_process_boundary(tmp_path: Path) -> None:

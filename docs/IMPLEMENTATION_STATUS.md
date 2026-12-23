@@ -12,8 +12,8 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | Phase | State |
 |---|---|
 | P0 Foundation | done |
-| P1 Synthetic vertical slice | done except A12 (manual Mac test, not run) |
-| P2 Identity, policy, ledger, receipts | **done** except P2.8 (waits on the owner's two Tailscale steps) |
+| P1 Synthetic vertical slice | **done**; A12 (Mac test with Claude Code over Tailscale HTTPS) passed 2026-12-21 |
+| P2 Identity, policy, ledger, receipts | **done**, P2.8 included (Tailscale HTTPS switched on 2026-12-21) |
 | P3 Registry, lifecycle, jobs, artifacts | **done** (P3.1–P3.7); exit gate met on mock and local services, see `docs/STATUS.md` |
 | P4 Real inference adapters | **done** (P4.1–P4.5 device-verified: Ollama, `generate_text`, saved state and retention, hardened vLLM planner with eviction, planner connected to execution via `ask`). TensorRT-LLM deferred (blueprint: later) |
 | P5 Media, vision and private knowledge | **done** (P5.1–P5.4; exit gate met on this Spark) |
@@ -33,7 +33,7 @@ Keycloak) · **device-verified** (tested on this Spark's GPU or real application
 | P2.5 Disclosure ledger, atomic reserve | done, service-tested (race, differencing, revocation) |
 | P2.6 Receipts and audit chain | done, service-tested |
 | P2.7 Real-mode gateway | done, service-tested in-process and as a process |
-| P2.8 TLS and tailnet bind | owner chose Tailscale HTTPS; code, scripts and tests done on loopback; **waiting** on two owner steps (enable HTTPS certificates; set Tailscale operator) |
+| P2.8 TLS and tailnet bind | **done**: Tailscale HTTPS on `spark-3300.taildeea10.ts.net` (owner steps done 2026-12-21); the Mac test used it |
 
 ## Planning model
 
@@ -89,7 +89,7 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 | Slice | State |
 |---|---|
 | P6.1 Workflow templates, DAG validator, engine with per-node authorization and child grants, final denials, bounded fallbacks, parallel branches within reservations, label and lineage propagation (ADR-0015) | **done, device-verified** (G06 with the real Qwen4) |
-| P6.2 Scheduler: admission limits per person (8) and tenant (32) under a lock, repeats never refused, fair claiming (fewest recent starts first), two workers, per-job systemd scope with process and memory caps (audit D3), overload queued not overcommitted (G07) | **done** (real PostgreSQL; scopes verified on this Spark) |
+| P6.2 Scheduler: admission limits per person (8) and tenant (32) under a lock, repeats never refused, fair claiming (fewest recent starts first), two workers, per-job systemd scope with process and memory caps (audit D3; at first only for the test job, since ADR-0029 for every model, document and image step), overload queued not overcommitted (G07) | **done** (real PostgreSQL; scopes verified on this Spark) |
 | P6.3 `compare_privately` (one bit, per-cohort cap against bisection), PCAD ranking with a policy dry run, fixed predicate answers in `ask`, approvals bound to the plan digest with operator-only decisions (ADR-0016) | **done** (real PostgreSQL and ledger) |
 | P6.4 Baselines B1–B3 and B6 with two ablations, 30 repeats, 95% intervals, canary and exposure counts, refusals reported (G10) | **done** (measured on this Spark) |
 
@@ -137,10 +137,8 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 
 ## Next unfinished task
 
-Waiting on the owner:
-1. the two Tailscale steps (P2.8), then the Mac test (A12) with a real MCP host;
-2. a choice of dependency vulnerability scan (it needs a download or an outside query);
-3. an independent security review before any sensitive use.
+(History, 2026-12-21: the Tailscale steps, the Mac test and the dependency scan below were done
+the same day; see the later sections.)
 
 Stabilization (2026-12-21) is done as far as it can go without the owner: see
 `docs/MVP_ACCEPTANCE_REPORT.md`. The owner decided the yes/no cap (per tenant, R36, done), grant

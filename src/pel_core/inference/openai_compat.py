@@ -44,9 +44,20 @@ class OpenAICompatibleBackend:
     def model_id(self) -> str:
         return self._served_model
 
+    def _extra_for(self, request: StructuredRequest) -> dict[str, Any]:
+        """Thinking per task (final stabilization): the chat template's ``enable_thinking``
+        follows the request whenever the server takes that switch (it is in the configured
+        extra body) or the request asks for thinking."""
+        body = dict(self._extra_body)
+        kwargs = dict(body.get("chat_template_kwargs") or {})
+        if "enable_thinking" in kwargs or request.thinking:
+            kwargs["enable_thinking"] = request.thinking
+            body["chat_template_kwargs"] = kwargs
+        return body
+
     def generate_structured(self, request: StructuredRequest) -> StructuredResult:
         body: dict[str, Any] = {
-            **self._extra_body,
+            **self._extra_for(request),
             "model": self._served_model,
             "messages": [m.model_dump() for m in request.messages],
             "max_tokens": request.max_output_tokens,

@@ -7,8 +7,8 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 
 ## Not yet done
 
-- **No real MCP host has been tested.** Only the official SDK client and raw HTTP. The manual
-  Mac test (A12) and the Tailscale HTTPS switch-on (P2.8) wait on the owner.
+- ~~**No real MCP host has been tested.**~~ Done: Tailscale HTTPS (P2.8) is on, and the Mac test
+  (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11).
 - **No independent security review.** The blueprint requires one before any sensitive use.
 - **Synthetic data only.** Nothing has been run on real private data, by design.
 - **Not built:** training and quantization (skipped by the owner), the knowledge graph (txt2kg,

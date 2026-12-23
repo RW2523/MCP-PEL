@@ -5,6 +5,7 @@ slots; notifications only through the gateway to the owner's chat."""
 from __future__ import annotations
 
 import json
+import platform
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -26,6 +27,7 @@ from pel_core.meetings import ICS_PARSER, MAX_BUSY, ProposeRequest, _busy, free_
 from pel_core.news import PARSER
 from pel_core.notifications import NotifyError, TelegramNotifier
 from pel_core.sandbox.compute import ConfinedSandbox
+from pel_core.sandbox.confine import landlock_abi
 
 REPO = Path(__file__).resolve().parents[2]
 RSS = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>T</title>
@@ -176,6 +178,8 @@ def test_the_owner_file_binds_chat_and_calendar_to_one_person(tmp_path: Path) ->
 
 @pytest.fixture
 def sandbox(tmp_path: Path) -> ConfinedSandbox:
+    if platform.machine() != "aarch64" or platform.system() != "Linux" or landlock_abi() < 6:
+        pytest.skip("the confined sandbox runs on Linux aarch64 with Landlock ABI >= 6 only")
     return ConfinedSandbox(tmp_path / "work")
 
 

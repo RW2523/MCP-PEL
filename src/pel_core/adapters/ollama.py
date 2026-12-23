@@ -183,6 +183,10 @@ class OllamaAdapter:
                 return self._embed(EmbedParameters.model_validate(dict(parameters), strict=False))
         except ValidationError:
             raise AdapterRefused("invalid_parameters") from None
+        except (httpx2.HTTPError, ValueError):
+            # Not running, gone mid-call or answering nonsense: a typed refusal, never a raw
+            # transport error (the shared contract, blueprint G02; found when it first ran here).
+            raise AdapterRefused("backend_unhealthy") from None
         raise AdapterRefused("unknown_operation")
 
     def _check_model(self, model: str) -> None:

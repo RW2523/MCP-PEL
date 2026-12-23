@@ -33,7 +33,9 @@ from pel_core.adapters.contracts import (
     HealthStatus,
     RunResult,
 )
-from pel_core.jobs.grants import SignedGrant
+from pel_core.clock import utc_now
+from pel_core.incidents import SecurityIncident
+from pel_core.jobs.grants import GrantVerifier, SignedGrant
 from pel_core.jobs.worker import current_grant
 from pel_core.sandbox.adapter_executor import APPS
 from pel_core.sandbox.runner import (
@@ -137,6 +139,12 @@ class IsolatedAdapter:
         key = self._public_key()
         if key is None:
             raise AdapterRefused("no_grant")
+        # The gateway checks first. A grant it already sees as expired or not for this
+        # application (a revoked job winding down) is an ordinary refusal; only a grant the
+        # gateway accepts and the confined step rejects is a sign of tampering (an incident).
+        body = GrantVerifier({grant.key_id: key}, utc_now).signed_body(grant)
+        if body is None or body.get("capability") not in APPS[self._app][1]:
+            raise AdapterRefused("not_authorized")
         message = {
             "operation": operation,
             "parameters": dict(parameters),
@@ -155,6 +163,10 @@ class IsolatedAdapter:
         except SandboxFailed as failed:
             if failed.code == "canceled":
                 raise AdapterCanceled from None
+            if failed.code == "not_authorized":
+                raise SecurityIncident("forged_or_expired_grant", "step_rejected_grant") from None
+            if failed.code == "confinement_failed":
+                raise SecurityIncident("confinement_failed", "step_not_confined") from None
             if failed.code.startswith("refused:"):
                 raise AdapterRefused(failed.code.removeprefix("refused:")) from None
             raise AdapterRefused(f"step_{failed.code}"[:64]) from None

@@ -50,8 +50,10 @@ def evaluate(
     *,
     reserved_mib: int | None = None,
     apps: Iterable[Mapping[str, Any]] = (),
+    incidents: Mapping[str, int] | None = None,
 ) -> list[Alert]:
-    """Alerts for this snapshot, MCP-PEL's current reservations and its app states."""
+    """Alerts for this snapshot, MCP-PEL's current reservations, its app states and the security
+    incidents of the last 24 hours (each kind is a critical alert: a severe violation)."""
     alerts: list[Alert] = []
     memory = snapshot.get("memory", {})
     total, available = _value(memory.get("total")), _value(memory.get("available"))
@@ -110,6 +112,11 @@ def evaluate(
             alerts.append(Alert("app_unavailable", "warning",
                                 f"{app.get('app_id')} is {app.get('state')}.",
                                 str(app.get("state"))))  # fmt: skip
+    for kind, count in sorted((incidents or {}).items()):
+        if count > 0:
+            alerts.append(Alert("security_incident", "critical",
+                                f"severe violation in the last 24 hours: {kind} (job quarantined "
+                                "where there was one)", value=count, threshold=0))  # fmt: skip
     return alerts
 
 

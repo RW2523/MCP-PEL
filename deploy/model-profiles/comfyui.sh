@@ -46,6 +46,7 @@ case "${1:-}" in
       --security-opt no-new-privileges:true \
       --pids-limit 1024 \
       --memory 32g \
+      --cpus 8 \
       --shm-size 4g \
       -v "$CHECKPOINTS:/opt/comfyui/models/checkpoints:ro" \
       -e HOME=/pel-comfy/home -e USER=pel -e LOGNAME=pel \

@@ -86,7 +86,9 @@ def test_data_roles_get_nothing_and_metrics_hold_no_people(
     metrics = TestClient(server.app, base_url="http://127.0.0.1:8766").get("/metrics")
     assert metrics.status_code == 200
     assert "pel_memory_mib" in metrics.text
-    for forbidden in ("tenant", "user-", "analyst", "grant", "salary", "token"):
+    # No identifier or content: reason codes such as grant_no_longer_valid are fine, a grant id
+    # (grant-<hex>), a person or a tenant is not.
+    for forbidden in ("tenant", "user-", "analyst", "grant-", "salary", "token"):
         assert forbidden not in metrics.text
 
 

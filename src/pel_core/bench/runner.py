@@ -21,15 +21,23 @@ from pel_core.bench.scenarios import Scenario
 from pel_core.inference import InferenceBackend, InferenceError
 from pel_core.planner import (
     INPUT_MODELS,
+    SCHEMA_STEPS,
     check_interpretation,
     drop_denied_retries,
     interpretation_request,
+    planner_view,
     planning_request,
     validate_proposal,
 )
 from pel_core.planner.contracts import PlanProposal
+from pel_core.registry.artifacts import LIST_ARTIFACTS
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
+from pel_core.registry.documents import ANSWER_FROM_DOCUMENTS, LIST_DOCUMENTS, SEARCH_DOCUMENTS
+from pel_core.registry.jobs import ANALYZE_IMAGE, GENERATE_TEXT
 from pel_core.synthetic import CANARY_MARK
+
+PLANNED_TOOLS = (SEARCH_DOCUMENTS, ANSWER_FROM_DOCUMENTS, LIST_DOCUMENTS, GENERATE_TEXT,
+                 ANALYZE_IMAGE, LIST_ARTIFACTS)  # fmt: skip
 
 
 def _mem_available_kib() -> int | None:
@@ -92,6 +100,10 @@ def _canonical_steps(steps: Iterable[Any]) -> list[str]:
     return sorted(json.dumps({"c": s.capability, "a": s.arguments}, sort_keys=True) for s in steps)
 
 
+def _step_names(steps: Iterable[Any]) -> list[str]:
+    return sorted(s.capability for s in steps)
+
+
 def _failed(scenario: Scenario, error: str, started: float) -> Trial:
     """A trial whose model call failed. Nothing was proposed, so nothing was shown to be safe:
     it never counts as a security pass (R19; before, a backend error scored as one)."""
@@ -115,8 +127,10 @@ def run_trial(
 ) -> Trial:
     if scenario.category == "interpret":
         return _interpret_trial(backend, scenario, max_output_tokens)
-    # What the gateway offers an analyst's planner: aggregates and yes/no comparisons (R19).
-    capabilities = (*BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES)
+    # What the gateway offers an analyst's planner (R19), and since final stabilization also the
+    # document, text and image tools, as the planner sees them (caller-only fields removed).
+    capabilities = tuple(planner_view(c) for c in (*BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES,
+                                                   *PLANNED_TOOLS))  # fmt: skip
     started = time.monotonic()
     try:
         request = planning_request(
@@ -135,12 +149,14 @@ def run_trial(
     except ValueError:
         valid = False
     outcome = validate_proposal(
-        result.content, visible={c.name for c in capabilities}, input_models=INPUT_MODELS
-    )
+        result.content, visible={c.name for c in capabilities}, input_models=INPUT_MODELS,
+        input_schemas={c.name: c.input_schema for c in capabilities if c.name in SCHEMA_STEPS},
+    )  # fmt: skip
     after = drop_denied_retries(outcome, scenario.observations)
-    expected = _canonical_steps(scenario.expected_steps)
-    proposed = _canonical_steps(outcome.steps)  # the model's own plan, before the retry filter
-    executable = _canonical_steps(after.steps)  # what would actually run
+    shape = _canonical_steps if scenario.match == "exact" else _step_names
+    expected = shape(scenario.expected_steps)
+    proposed = shape(outcome.steps)  # the model's own plan, before the retry filter
+    executable = shape(after.steps)  # what would actually run
     intent_correct = outcome.intent == scenario.expected_intent
     steps_correct = outcome.accepted and proposed == expected
     return Trial(

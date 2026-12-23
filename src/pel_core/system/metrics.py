@@ -138,6 +138,8 @@ OPERATIONS = {
     "WHERE at > now() - interval '1 hour' "
     "AND (body_canonical::jsonb ->> 'outcome') IN ('denied', 'error') GROUP BY 1, 2",
     "app_failures": "SELECT app_id, failures FROM pel.app_instances",
+    "incidents": "SELECT kind, count(*) AS n FROM pel.security_incidents "
+    "WHERE at > now() - interval '24 hours' GROUP BY 1",
 }
 
 
@@ -188,6 +190,9 @@ def operational_text(rows: Mapping[str, list[Any]], disk_free_mib: int | None,
     for r in rows.get("app_failures", []):
         _add(lines, seen, "pel_app_failures", "Consecutive start or health failures", "gauge",
              r.failures, {"app": r.app_id})  # fmt: skip
+    for r in rows.get("incidents", []):
+        _add(lines, seen, "pel_security_incidents_last_day", "Severe violations in the last 24 h",
+             "gauge", r.n, {"kind": r.kind})  # fmt: skip
     if disk_free_mib is not None:
         _add(lines, seen, "pel_disk_free_mib", "Free space on MCP-PEL's data disk", "gauge",
              disk_free_mib)  # fmt: skip

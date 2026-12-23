@@ -35,6 +35,7 @@ from pel_core.gateway.schedule_tools import ScheduleTools
 from pel_core.gateway.vision_tools import VisionTools
 from pel_core.gateway.workflow_tools import WorkflowTools
 from pel_core.guard import ReleaseGuard, parse_arguments
+from pel_core.incidents import Incidents
 from pel_core.ledger import Disclosure, ReleaseCommitter
 from pel_core.policy import PolicyEngine
 from pel_core.presentations import PresentationTools
@@ -115,7 +116,9 @@ class GatewayService:
         presentation_tools: PresentationTools | None = None,
         forecast_tools: ForecastTools | None = None,
         extra_tools: Mapping[str, Callable[[TrustedContext, Any], Payload]] | None = None,
+        incidents: Incidents | None = None,
     ) -> None:
+        self._incidents = incidents
         self._registry = registry
         self._output_checks: dict[str, Draft202012Validator] = {}
         self._policy = policy
@@ -269,7 +272,7 @@ class GatewayService:
         if handler is None:
             raise PelError(ErrorCode.NOT_INSTALLED, ReasonCode.UNREGISTERED_CAPABILITY)
         payload = handler(ctx, arguments, trace)
-        self._check_output(definition, payload)
+        self._check_output(definition, payload, ctx)
         return payload
 
     def _precheck_release(self, capability: str, envelope: Any) -> None:
@@ -282,7 +285,9 @@ class GatewayService:
         provisional["release"]["receipt_id"] = "rcpt-" + "0" * 32
         self._check_output(definition, provisional)
 
-    def _check_output(self, definition: CapabilityDefinition, payload: Payload) -> None:
+    def _check_output(
+        self, definition: CapabilityDefinition, payload: Payload, ctx: TrustedContext | None = None
+    ) -> None:
         """Egress gate: nothing leaves unless it matches the capability's declared output schema
         (closed objects, enums, string lengths, list sizes). A mismatch is a defect on our side,
         so the result is withheld and the call fails closed (stabilization R06)."""
@@ -292,6 +297,13 @@ class GatewayService:
             self._output_checks[definition.name] = checker
         if not checker.is_valid(payload):
             _logger.error("output schema violation: %s", definition.name)
+            if self._incidents is not None:  # severe: alert, and quarantine the job it came from
+                job_id = payload.get("job_id")
+                self._incidents.record(
+                    "output_schema_violation", "schema_mismatch", capability=definition.name,
+                    job_id=job_id if isinstance(job_id, str) else None,
+                    tenant_id=ctx.tenant_id if ctx is not None else None,
+                )  # fmt: skip
             raise PelError(ErrorCode.INTERNAL_ERROR, ReasonCode.INTERNAL_FAILURE)
 
     # --- capability handlers -----------------------------------------------

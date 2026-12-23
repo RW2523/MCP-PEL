@@ -145,6 +145,8 @@ class EgressClient:
     ) -> EgressResponse:
         destination = self._destinations.get(destination_id)
         if destination is None:
+            # Audited (and an incident upstream) under a fixed name: never the requested string.
+            self._record("unknown", "unknown_destination", None, 0, 0, 0.0)
             raise EgressRefused("unknown_destination")
         if method not in ("GET", "POST") or not _SUFFIX.match(suffix) or ".." in suffix:
             raise EgressRefused("bad_request")

@@ -138,6 +138,8 @@ class Console:
     probe: SystemProbe = field(default_factory=SystemProbe)
     orchestration: OrchestratorView | None = None
     disk: DiskGuard | None = None
+    catalog: Callable[[], dict[str, Any]] | None = None
+    """Definitions, limits and benchmark summaries (``pel_core.catalog``): no data (R35)."""
     """The data disk's free space against the admission floor, for monitoring."""
     """Orchestration views (E6, ADR-0028): Docker and, in orchestrated mode, K3s, read only."""
     """Measured system state (E1, ADR-0020): read-only."""
@@ -411,6 +413,32 @@ class Console:
         return int(reserved), [{"app_id": r.app_id, "state": r.state, "failures": r.failures}
                                for r in apps]  # fmt: skip
 
+    def _incident_counts(self) -> dict[str, int]:
+        """Severe violations of the last 24 hours by kind (codes only)."""
+        try:
+            with self.engine.connect() as db:
+                rows = db.execute(text(
+                    "SELECT kind, count(*) AS n FROM pel.security_incidents "
+                    "WHERE at > now() - interval '24 hours' GROUP BY 1")).all()  # fmt: skip
+        except SQLAlchemyError:
+            return {"unreadable": 1}  # cannot tell: say so loudly rather than report none
+        return {r.kind: int(r.n) for r in rows}
+
+    def catalog_view(self, request: Request, ctx: TrustedContext) -> Response:
+        """Tools, workflows, agents, data labels, sandbox limits, settings, benchmarks."""
+        if self.catalog is None:
+            return _json({"error": "unavailable"}, 503)
+        return _json(self.catalog())
+
+    def incidents_view(self, request: Request, ctx: TrustedContext) -> Response:
+        """The latest severe violations: codes, job and time only, never content."""
+        with self.engine.connect() as db:
+            rows = db.execute(text(
+                "SELECT id, at, kind, capability, job_id, tenant_id, reason, quarantined "
+                "FROM pel.security_incidents ORDER BY at DESC LIMIT 100"
+            )).mappings().all()  # fmt: skip
+        return _json({"incidents": [{**dict(r), "at": r["at"].isoformat()} for r in rows]})
+
     def system(self, request: Request, ctx: TrustedContext) -> Response:
         snapshot = self._measured()
         reserved, apps = self._mcp_pel_state()
@@ -418,7 +446,8 @@ class Console:
 
     def alerts_view(self, request: Request, ctx: TrustedContext) -> Response:
         reserved, apps = self._mcp_pel_state()
-        found = evaluate(self._measured(), reserved_mib=reserved, apps=apps)
+        found = evaluate(self._measured(), reserved_mib=reserved, apps=apps,
+                         incidents=self._incident_counts())  # fmt: skip
         return _json(
             {"alerts": alert_dicts(found), "rules_checked_at": self._measured()["measured_at"]}
         )
@@ -488,8 +517,10 @@ class Console:
         free = self.disk.free_mib() if self.disk is not None else None
         floor = self.disk.min_free_mib if self.disk is not None else 0
         return prometheus_text(
-            snapshot, reserved, apps, evaluate(snapshot, reserved_mib=reserved, apps=apps)
-        ) + operational_text(rows, free, floor)
+            snapshot, reserved, apps,
+            evaluate(snapshot, reserved_mib=reserved, apps=apps,
+                     incidents=self._incident_counts()),
+        ) + operational_text(rows, free, floor)  # fmt: skip
 
     # --- orchestration (E6, ADR-0028): actions 81-83, 85, 86, 89, 90; read only ----------------
 
@@ -607,6 +638,8 @@ class Console:
             Route("/api/v1/registry", g("console_registry")(self.registry)),
             Route("/api/v1/system", g("console_system")(self.system)),
             Route("/api/v1/alerts", g("console_alerts")(self.alerts_view)),
+            Route("/api/v1/incidents", g("console_alerts")(self.incidents_view)),
+            Route("/api/v1/catalog", g("console_status")(self.catalog_view)),
             Route("/metrics", self.metrics),
             Route("/api/v1/commands", g("console_system")(self.commands)),
             Route("/api/v1/commands/{action:str}",

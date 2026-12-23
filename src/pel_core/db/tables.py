@@ -81,6 +81,7 @@ artifacts = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("expires_at", DateTime(timezone=True), nullable=False),
     Column("deleted_at", DateTime(timezone=True)),
+    Column("quarantined_at", DateTime(timezone=True)),
 )
 
 reservations = Table(

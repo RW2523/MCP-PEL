@@ -208,3 +208,37 @@ def test_meeting_proposals_stay_private_and_only_a_fixed_note_is_sent(
     (note,) = internet.sent
     assert note["text"] == "MCP-PEL: your meeting proposals are ready. Ask MCP-PEL for them."
     assert "Alice" not in json.dumps(internet.sent)
+
+
+def test_revoking_the_grant_stops_a_notification_still_waiting_to_be_sent(
+    live: LiveReal, tokens: Tokens, internet: Internet, migrator: Engine, app_engine: Engine
+) -> None:
+    """Final stabilization: an approved message whose job has not run yet is never sent once the
+    grant it was asked under ends (revocation applies to pending outbound effects too)."""
+    from pel_core.cli import revoke_grant
+    from tests.services.conftest import new_grant
+
+    grant = new_grant(migrator, "user-analyst-a")
+    token = tokens.password("pel-test-runner", "analyst-a")
+    message = f"Pending message {time.monotonic_ns()}"
+    first = live.call(token, "send_agent_notification", {"text": message})["structuredContent"]
+    assert decide_approval(migrator, first["review_id"], "approved", "owner.test")
+    control = live.gateway.worker_control
+    assert control is not None
+    assert control.scale("cpu", 0) == "scaled"  # hold the job in the queue
+    try:
+        queued = live.call(token, "send_agent_notification", {"text": message})["structuredContent"]
+        assert queued["state"] == "queued", queued
+        assert revoke_grant(migrator, grant)
+    finally:
+        assert control.scale("cpu", 2) == "scaled"
+    deadline = time.monotonic() + 30
+    state = queued["state"]
+    while state not in {"succeeded", "failed", "canceled"} and time.monotonic() < deadline:
+        time.sleep(0.2)
+        with app_engine.connect() as db:
+            row = db.execute(text("SELECT state, error_code FROM pel.jobs WHERE id = :j"),
+                             {"j": queued["job_id"]}).one()  # fmt: skip
+        state = row.state
+    assert (state, row.error_code) == ("failed", "not_authorized")
+    assert internet.sent == []

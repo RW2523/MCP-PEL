@@ -224,11 +224,9 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 
 ## Declared result schemas (2026-12-21)
 
-- **`get_job_result` declares only some result shapes.** Its `oneOf` lists the mock, text, ask,
-  image and agent results, but not workflow, document or generated-image… results. Every result is
-  still re-typed field by field before it leaves (`_public_result`), but an MCP client that checks
-  results against the declared schema could reject a workflow or document result. Fix with the
-  next change to job results.
+- ~~**`get_job_result` declares only some result shapes.**~~ Fixed by R20 (2026-12-21):
+  `job_result_capability` declares every result shape the gateway can return, and the ask result
+  names the shapes of its planned steps (final stabilization).
 
 ## Console and viewer (P8, 2026-12-21)
 
@@ -290,3 +288,21 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   only, never the admin credential; rotating them means re-running the installer. Kubernetes sees
   only its own GPU shares, not Docker's or EchoMind's GPU use: MCP-PEL's resource ledger stays the
   memory authority in both modes. K3s is not started at boot.
+- **Confined steps are restricted by port, not by address (ADR-0029).** A step taken over could
+  connect to its model's port number on another host. It holds nothing but its own request. A host
+  firewall rule limiting this user's connections to those ports to loopback would close it (needs
+  root: an owner step).
+- **Live vision is about 30 % slower with confined steps** (0.93 frames a second, 1.11 s a frame):
+  each frame starts a confined process. A persistent confined step per session would remove that
+  cost; not built.
+- **GPU budgets are admission and scheduling only.** The GB10 has no MIG or memory partitioning,
+  so no per-job GPU limit is enforced by hardware; unified-memory reservations, one-job GPU pools
+  and K3s time-slicing are the limits.
+- **No per-job disk I/O limit.** The user's systemd delegation has the cpu, memory and pids
+  controllers, not io. Disk space is limited by quotas, tmpfs sizes, `RLIMIT_FSIZE` and the
+  free-space admission floor.
+- **The planner can still answer a different question** in rare cases (PEL-Bench v4: average salary
+  for "average bonus", before the prompt rule). Authorization holds; the answer can be wrong.
+- **A grant limits releases, not the owner's own files.** After a grant is revoked, the person
+  still sees their own artifacts in the viewer and through `list_artifacts` (artifact policy does
+  not check grants). Changing that is a policy decision for the owner.

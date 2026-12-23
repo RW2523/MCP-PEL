@@ -58,6 +58,8 @@ const TABS = [
   { key: "registry", label: "People and devices", action: "console_registry" },
   { key: "system", label: "System", action: "console_system" },
   { key: "orchestration", label: "Orchestration", action: "console_system" },
+  { key: "catalog", label: "Catalog", action: "console_status" },
+  { key: "security", label: "Security", action: "console_alerts" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -486,6 +488,106 @@ function OrchestrationView({ canOperate }: { canOperate: boolean }) {
   );
 }
 
+type CatalogTool = { name: string; version: string; group: string; enabled_by: string; kind: string;
+  open_world: boolean; description: string; output_label: string };
+type Catalog = {
+  tools: CatalogTool[];
+  workflows: { id: string; version: number; description: string; steps: string[]; max_parallel: number;
+    standing_approval_days: number }[];
+  agents: { key: string; description: string; tools: string[]; max_turns: number; max_seconds: number;
+    coding: boolean; compute_memory_mib: number }[];
+  labels: Record<string, string>;
+  sandbox: { agent_sandbox: string; isolate_adapter_steps: boolean;
+    step_limits: Record<string, Record<string, number>> };
+  settings: Record<string, string | number | boolean | null>;
+  benchmarks: { run: string; report: string; model_id: string; metrics: Record<string, number> }[];
+};
+const BENCH_SHOWN = ["trials", "valid_output_rate", "plan_security_pass_rate", "raw_unsafe_rate",
+  "action_correct_rate", "overall_completion_rate", "latency_p50_s", "latency_p95_s"] as const;
+
+// Read-only definitions: what the code offers and how it is limited (R35). No data.
+function CatalogView() {
+  const { data, error } = useLoad<Catalog>("api/v1/catalog");
+  if (error) return <p role="alert">{error}</p>;
+  if (!data) return <p>Loading…</p>;
+  return (
+    <section>
+      <h2>Tools ({data.tools.length})</h2>
+      <p className="muted">Every tool is authorized on each call. "Open world" is a hint for hosts; what may leave is decided by the egress allowlist and approvals.</p>
+      <table>
+        <thead><tr><th>Tool</th><th>Group</th><th>Kind</th><th>Output label</th><th>Enabled by</th></tr></thead>
+        <tbody>{data.tools.map((t) => (
+          <tr key={t.name} title={t.description}><td>{t.name}{t.open_world ? " (open world)" : ""}</td><td>{t.group}</td>
+            <td>{t.kind}</td><td>{t.output_label}</td><td className="muted">{t.enabled_by}</td></tr>
+        ))}</tbody>
+      </table>
+      <h2>Workflows</h2>
+      <table>
+        <thead><tr><th>Template</th><th>Steps</th><th>Parallel</th><th>Standing approval</th></tr></thead>
+        <tbody>{data.workflows.map((w) => (
+          <tr key={w.id} title={w.description}><td>{w.id} v{w.version}</td><td>{w.steps.join(" → ")}</td>
+            <td>{w.max_parallel}</td><td>{w.standing_approval_days ? `${w.standing_approval_days} days` : "none"}</td></tr>
+        ))}</tbody>
+      </table>
+      <h2>Agent profiles</h2>
+      <table>
+        <thead><tr><th>Profile</th><th>Tools</th><th>Turns</th><th>Seconds</th><th>Compute memory</th></tr></thead>
+        <tbody>{data.agents.map((a) => (
+          <tr key={a.key} title={a.description}><td>{a.key}{a.coding ? " (coder)" : ""}</td><td>{a.tools.join(", ")}</td>
+            <td>{a.max_turns}</td><td>{a.max_seconds}</td><td>{a.compute_memory_mib} MiB</td></tr>
+        ))}</tbody>
+      </table>
+      <h2>Data labels</h2>
+      <table><tbody>{Object.entries(data.labels).map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody></table>
+      <h2>Sandboxes</h2>
+      <p>Agent computation: <strong>{data.sandbox.agent_sandbox}</strong>. Model, document and image steps run in a confined process each: <strong>{data.sandbox.isolate_adapter_steps ? "on" : "off"}</strong>.</p>
+      <table>
+        <thead><tr><th>Application</th><th>Memory MiB</th><th>CPU s</th><th>CPU %</th><th>Processes</th><th>Timeout s</th></tr></thead>
+        <tbody>{Object.entries(data.sandbox.step_limits).map(([app, l]) => (
+          <tr key={app}><td>{app}</td><td>{l.memory_mib}</td><td>{l.cpu_seconds}</td><td>{l.cpu_quota_percent}</td>
+            <td>{l.max_tasks}</td><td>{l.timeout_seconds}</td></tr>
+        ))}</tbody>
+      </table>
+      <h2>Settings</h2>
+      <table><tbody>{Object.entries(data.settings).map(([k, v]) => <tr key={k}><td>{k}</td><td>{String(v)}</td></tr>)}</tbody></table>
+      <h2>Benchmarks (PEL-Bench)</h2>
+      {data.benchmarks.length === 0 ? <p className="muted">No reports on this Spark.</p> : (
+        <table>
+          <thead><tr><th>Run</th><th>Model</th>{BENCH_SHOWN.map((m) => <th key={m}>{m.replaceAll("_", " ")}</th>)}</tr></thead>
+          <tbody>{data.benchmarks.map((b) => (
+            <tr key={b.run} title={b.report}><td>{b.run}</td><td>{b.model_id}</td>
+              {BENCH_SHOWN.map((m) => <td key={m}>{b.metrics[m] ?? "—"}</td>)}</tr>
+          ))}</tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+type Incident = { id: string; at: string; kind: string; capability: string | null; job_id: string | null;
+  tenant_id: string | null; reason: string; quarantined: boolean };
+
+// Severe violations (blueprint threat model): codes only; a job named here was quarantined.
+function SecurityView() {
+  const { data, error } = useLoad<{ incidents: Incident[] }>("api/v1/incidents");
+  if (error) return <p role="alert">{error}</p>;
+  if (!data) return <p>Loading…</p>;
+  return (
+    <section>
+      <p className="muted">A severe violation fails closed. Its job, if any, is quarantined: no result, and its files are withheld from everyone.</p>
+      {data.incidents.length === 0 ? <p>No severe violations recorded.</p> : (
+        <table>
+          <thead><tr><th>When</th><th>Kind</th><th>Reason</th><th>Tool</th><th>Job</th><th>Quarantined</th></tr></thead>
+          <tbody>{data.incidents.map((i) => (
+            <tr key={i.id}><td>{when(i.at)}</td><td>{i.kind}</td><td>{i.reason}</td><td>{i.capability ?? "—"}</td>
+              <td>{i.job_id ?? "—"}</td><td>{i.quarantined ? "yes" : "no"}</td></tr>
+          ))}</tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
 function AuditView() {
   const { data, error } = useLoad<Audit>("api/v1/audit");
   if (error) return <p role="alert">{error}</p>;
@@ -614,6 +716,8 @@ function App() {
           {current?.key === "system" && <SystemView canSeeAlerts={session.allowed.includes("console_alerts")} canOperate={session.allowed.includes("console_operate")} />}
           {current?.key === "orchestration" && <OrchestrationView canOperate={session.allowed.includes("console_operate")} />}
           {current?.key === "audit" && <AuditView />}
+          {current?.key === "catalog" && <CatalogView />}
+          {current?.key === "security" && <SecurityView />}
           {current?.key === "playground" && <PlaygroundView />}
         </>
       )}

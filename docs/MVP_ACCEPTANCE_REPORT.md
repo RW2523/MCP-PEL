@@ -21,7 +21,7 @@ fixed) and grant issuance (`pelctl` only, R47). Encryption at rest (R37) is an o
 | Level | Verdict | Why |
 |---|---|---|
 | Working local MVP (on the Spark, synthetic data) | **Accepted, with the limits in section 6** | All tests pass; every tool works on the GB10; controls verified |
-| Open-source preview release | **Published by the owner** (github.com/RW2523/MCP-PEL, public, 2026-12-21) | Still to do: the real MCP host test (blocked on Tailscale) and the image pin refreshes (R58) |
+| Open-source preview release | **Published by the owner** (github.com/RW2523/MCP-PEL, public, 2026-12-21) | Still to do: the image pin refreshes (R58); the real MCP host test passed on 2026-12-21 |
 | Production use with sensitive data | **No** | No independent security review; no encryption at rest on this Spark (R37); statistical disclosure limits (section 6) |
 
 ## 2. Requirements traceability
@@ -47,7 +47,7 @@ history are in [MVP_REMEDIATION_PLAN.md](MVP_REMEDIATION_PLAN.md) section A.
 | S11 | Management APIs | **Partial** | `/healthz`, `/readyz` (R32); console APIs for status, jobs, approvals, audit, playground, registry and revocation; no REST job API (MCP covers it) and no admin application start/stop (R35) |
 | S16 | Threat-model controls | **Verified, with documented limits** | `THREAT_MODEL.md`; R33 counts instead of push alerts; R34 local accounts trusted |
 | S22 | Console screens | **Partial** | Status (with 24 h releases and refusals), jobs, approvals, audit, playground, people and devices; no applications, benchmarks or settings screens, no workflow explorer (R35) |
-| S24 | Release gates | **Partial** | Section 9; dependency scan clean (OSV); container images not scanned; encryption at rest not met (R37) |
+| S24 | Release gates | **Partial** | Section 9; dependency scan clean (OSV); container images scanned with Trivy (R41, `docs/IMAGE_SCAN.md`); encryption at rest not met (R37) |
 | S27 | Open-source deliverables | **Verified** (documents) | README, install, architecture, configuration, client guide, tool reference, troubleshooting, backup, contributing, changelog, SBOM, licences |
 | S30 | Final acceptance: a Mac host reaches authorized local compute | **Verified** (2026-12-21) | Section 11 |
 
@@ -212,8 +212,9 @@ known-vulnerable control returning 18. `pelctl verify-audit`: 24,388 records int
 Container images: scanned with Trivy 0.77.0 (owner-approved). Findings and assessment are in
 `docs/IMAGE_SCAN.md` (R58).
 
-Not run: a real MCP host (R30), and extended load and soak tests beyond the throughput and
-concurrency tests above.
+A real MCP host (R30): run, passed on 2026-12-21 (section 11). Not run here: extended load and
+soak tests beyond the throughput and concurrency tests above (see the extended acceptance
+report).
 
 ## 10. Performance
 
@@ -289,12 +290,13 @@ to that review, not a substitute for it.
 
 ## 15. Release-readiness verdict
 
-See the table in section 1: a working local MVP is **accepted** with the listed limits. An
-open-source preview needs the Mac test, the scans and the owner's decision to publish.
-Production use with sensitive data is **not ready**.
+See the table in section 1: a working local MVP is **accepted** with the listed limits. The Mac
+test passed and the scans ran (2026-12-21); the owner published the preview. Production use with
+sensitive data is **not ready**.
 
 Extended product requirements are saved in [EXTENDED_REQUIREMENTS.md](EXTENDED_REQUIREMENTS.md)
 and phased E1–E7 in [EXTENDED_ROADMAP.md](EXTENDED_ROADMAP.md). They cover real-time vision,
 agent workflows, sandbox backends, orchestration, worker pools, the resource manager,
-resource-aware planning and observability. None was built. None starts before the Mac test
-passes and the owner approves the stable MVP baseline.
+resource-aware planning and observability. When this report was written none was built; the
+owner approved the baseline (`v0.1.0`, 2026-12-21) and E1–E7 followed. Their final state is in
+[EXTENDED_ACCEPTANCE_REPORT.md](EXTENDED_ACCEPTANCE_REPORT.md).

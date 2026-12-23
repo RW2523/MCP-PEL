@@ -266,3 +266,17 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   every creator. Test it with Jobs that each break one rule and read the FailedCreate events.
 - `k3s kubectl` as a non-root user warns about the root-only `/etc/rancher/k3s/config.yaml`; point
   `K3S_CONFIG_FILE` at an empty file to silence it.
+- An execution grant lives only as long as the job's lease (seconds). Code that checks a grant's
+  time window later (a confined step) needs the worker's latest re-authorized grant
+  (`pel_core.jobs.worker.current_grant`), or everything after the first lease is refused.
+- Landlock (ABI 4 and later) can restrict TCP connect and bind by port but not by address; seccomp
+  can restrict `socket()` by family and type. Together: "TCP to this port only, no UDP or UNIX
+  sockets". Landlock cannot block connecting to a pathname UNIX socket (the Docker socket), so
+  `AF_UNIX` must be refused by seccomp.
+- GitHub CI runs on x86 and ARM64: tests that need aarch64-only confinement must skip off
+  aarch64, or the x86 job fails (it did from E5a to final stabilization).
+- `docker save` of a digest-only image on the overlay2 store keeps the config digest (image id)
+  but not the registry manifest digest: tag it under a local name (`mcp-pel.local/...`) and pin
+  that name and the image id instead.
+- A text search used to splice code can match inside a longer name (`ASK = ` inside
+  `SUBMIT_MOCK_TASK = `): anchor on line starts.

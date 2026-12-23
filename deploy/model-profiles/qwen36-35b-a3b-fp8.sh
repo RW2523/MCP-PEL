@@ -62,6 +62,7 @@ case "${1:-}" in
       --security-opt no-new-privileges:true \
       --pids-limit 4096 \
       --memory 100g \
+      --cpus 12 \
       --shm-size 16g \
       -v "$WEIGHTS:/models/$SERVED:ro" \
       -v "$CACHE:/pel-cache:rw" \

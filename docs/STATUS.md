@@ -93,7 +93,7 @@ PEL-Bench on the real planner 96 trials, plan security 1.000; `make release-chec
 |---|---|---|
 | P0 | Repository, decisions, schemas, fixtures, CI | **Complete** on the DGX Spark; see verification below |
 | P1 | Mac MCP client → Spark gateway → synthetic aggregate, allow and deny | **Complete**: A1–A11 on the Spark; A12 passed on 2026-12-21 with Claude Code on the owner's Mac over Tailscale HTTPS |
-| P2 | Real identity, policy, release contracts, ledger, receipts | **P2.1–P2.7 complete**, tested against the real local PostgreSQL and Keycloak on this Spark. P2.8 (Tailscale HTTPS, chosen by the owner) is prepared and tested on loopback; it waits on the owner's two Tailscale steps |
+| P2 | Real identity, policy, release contracts, ledger, receipts | **Complete** (P2.1–P2.8), tested against the real local PostgreSQL and Keycloak on this Spark; P2.8 Tailscale HTTPS switched on 2026-12-21 and used by the Mac test |
 | P3 | Registry, mock lifecycle, durable jobs, artifacts, cancellation | **Complete** (P3.1–P3.7). Exit gate G03 (on mock), G08, adapter half of G09: met, see below |
 | P4 | Ollama and vLLM adapters, hardware smoke tests | **Done**: P4.1–P4.5 device-verified (Ollama, `generate_text`, saved state and retention, hardened vLLM planner with eviction, `ask` connects the planner to execution) |
 | P5 | ComfyUI template, local VLM, RAG | **Done**: P5.1–P5.4 device-verified (managed artifacts, `analyze_image`, document search with citations, `generate_image`). Video deferred (D7) |
@@ -122,7 +122,7 @@ person or touches real data.
 | Gateway control loop (`pel_core.gateway.service`), order fixed by ADR-0009 | Implemented | `tests/unit/test_gateway_service.py` |
 | MCP server over Streamable HTTP on `127.0.0.1` (`pel_core.gateway`) | Implemented; tested through the SDK client on protocol `2026-07-28` and `2025-11-25`, and as a separate process | `tests/integration/` |
 | Repository hygiene, secret scan, test-only code-path checks | Implemented, tested | `tests/security/` |
-| Connection from a Mac | **Not run** (still open: waits on Tailscale, R30) | `docs/P1_MAC_TEST.md`, `docs/MAC_CONNECT_TAILSCALE.md` |
+| Connection from a Mac | **Passed 2026-12-21** (Claude Code over Tailscale HTTPS, R30) | `docs/MVP_ACCEPTANCE_REPORT.md` section 11, `docs/MAC_CONNECT_TAILSCALE.md` |
 | Real identity, real policy engine, TLS, durable storage, receipts, disclosure ledger | Not in P1; **added in P2** (next section). TLS is the Tailscale HTTPS of P2.8 | P2 |
 
 ## What P2 added (real mode; synthetic data)
@@ -139,7 +139,7 @@ person or touches real data.
 | Hash-chained, append-only audit log | Implemented | unit and services tests, `pelctl verify-audit` |
 | Real-mode gateway (`PEL_MODE=real`), protected-resource metadata | Implemented; refuses to start if any dependency is missing | `tests/services`, `tests/integration/test_gateway_process.py` |
 | `pelctl` operator CLI | Implemented | used for setup on this Spark |
-| TLS and tailnet bind (P2.8) | Prepared: configurable public addresses (loopback or https `*.ts.net`), host allowlist, Keycloak hostname, path-limited `tailscale serve` script; **not switched on** (owner steps pending) | ADR-0003, `docs/MAC_CONNECT_TAILSCALE.md` |
+| TLS and tailnet bind (P2.8) | **On** since 2026-12-21: https `*.ts.net`, host allowlist, Keycloak hostname, path-limited `tailscale serve` | ADR-0003, `docs/MAC_CONNECT_TAILSCALE.md` |
 
 ## P2 verification
 
@@ -247,7 +247,7 @@ ignoring the grant, grant swapped for a newer one), all caught.
 
 | Component | State | Evidence |
 |---|---|---|
-| Separate executor process per job attempt (empty environment, new session, owner-only work directory removed afterwards) | Implemented; the real-mode gateway always uses it | `tests/unit/test_sandbox.py` |
+| Separate executor process per job attempt (empty environment, new session, owner-only work directory removed afterwards) | Implemented. **Correction (2026-12-22):** until final stabilization only the test job ran in it; model, document and image jobs ran in the gateway. Since ADR-0029 every adapter step runs in its own confined process (`pel_core.sandbox.adapter_executor`); orchestration stays in the gateway (ADR-0029 lists what and why) | `tests/unit/test_sandbox.py`, `tests/unit/test_isolated_steps.py` |
 | Confinement before any input is read: Landlock (read-only runtime, read-write work directory, no execute right, all TCP denied, abstract sockets and signals scoped), seccomp (`socket()` and dangerous syscalls fail), rlimits | Implemented; **tested on this Spark** (Landlock ABI 7) | same: TCP, the Docker socket, reading a file outside, writing outside, starting a program and over-allocating all blocked; writing the work directory allowed |
 | The executor verifies the grant itself; the test-only probe capability exists only with `--probe`, never set by the gateway | Implemented | same |
 | Timeout and cancellation kill the process group | Implemented | same (no executor left running) |
@@ -498,14 +498,14 @@ Labels: `proposed` · `mock-tested` · `service-tested` · `device-verified` · 
 | Private aggregate and predicate (PostgreSQL functions, synthetic data) | `compute_privately`, `compare_privately` | P2, P6.3 | **service-tested** (no GPU involved) |
 | Mock application (`adapters/manifests/mock-app.toml`) | lifecycle contract | P3 | **mock-tested** |
 | Ollama 0.40.25 (own container) with `qwen4:35b-a3b` and `nomic-embed-text` | `generate_text`, `analyze_image`, embeddings | P4.1, P4.2, P5.2 | **device-verified** |
-| vLLM 0.36.0rc1, Qwen4-35B-A3B-FP8, hardened profile (planner) | `ask`, workflows, `run_agent` | P4.4, P4.5, P7 | **device-verified** |
-| vLLM 0.19.2rc1, Qwen3.6-35B-A3B-FP8 (fallback planner) | fallback planner, PEL-Bench baseline | P4 (early), R03 | **device-verified (hardened profile)**, 2026-12-21: `tests/spark/test_qwen36_device.py` 3/3 (container locked down as Docker reports it, reviewed model served, structured planning call, no DNS and no route out). Not wired into the gateway as a planner: it is the fallback, swapped in by changing the planner profile |
+| vLLM 0.36.0rc1, Qwen4-35B-A3B-FP8, hardened profile (planner) | `ask`, `run_agent` (workflow steps use Ollama) | P4.4, P4.5, P7 | **device-verified** |
+| vLLM 0.19.2rc1, Qwen3.6-35B-A3B-FP8 (fallback planner) | fallback planner, PEL-Bench baseline | P4 (early), R03 | **device-verified (hardened profile)**, 2026-12-21: `tests/spark/test_qwen36_device.py` 3/3 (container locked down as Docker reports it, reviewed model served, structured planning call, no DNS and no route out). Wired in as the gateway's fallback planner since final stabilization (`vllm-qwen36`, registered where its weights are present; used only when Qwen4 cannot run here): `tests/unit/test_final_planner.py`; the end-to-end fallback run is in the extended acceptance report |
 | vLLM, Qwen4-35B-A3B NVFP4 | planner | P4 | proposed (step C not approved) |
 | Qdrant 1.20.4 + Ollama embeddings | `index_document`, `search_documents`, `answer_from_documents` | P5.3 | **device-verified** |
 | ComfyUI 0.28.2, DreamShaper 8, one reviewed template | `generate_image` | P5.4 | **device-verified** |
 | NVIDIA OpenShell 0.1.12 (agent sandbox) | `run_agent` → `compute` | P7 | **device-verified** (ADR-0017) |
 | NVIDIA OpenShell 0.1.13 | — | P7 | **unsupported** (no Docker driver published) |
-| System telemetry (read-only) | `get_system_status` | P4 | proposed |
+| System telemetry (read-only) | console System and Orchestration views, `/metrics`, Prometheus and Grafana (operator only, never an MCP tool) | E1, final stabilization | **device-verified** (E1 telemetry device test; ADR-0030 run) |
 | TensorRT-LLM | `generate_text` | after P4 | deferred |
 | ComfyUI video | `generate_video` | P5 or later | deferred (decision D7) |
 | Unsloth | `submit_training_job` | P7 | **deferred** (owner skipped training) |
@@ -576,17 +576,18 @@ Allowed and denied demonstration for this phase:
 ## Not verified
 
 - **A12 and a real MCP host: done** (2026-12-21, Claude Code on the owner's Mac; acceptance report section 11).
-- **TLS and the tailnet bind (P2.8).** Everything is HTTP on loopback.
-- **Keycloak reached from another machine.** Its issuer is `http://127.0.0.1:18080/...`; a remote
-  host needs the same issuer URL, which needs the P2.8 hostname decision.
-- **CI has never run** (no remote).
+- ~~TLS and the tailnet bind (P2.8)~~: on since 2026-12-21; the Mac reached the gateway and
+  Keycloak over Tailscale HTTPS.
+- **CI on GitHub** (x86 and ARM64 runners) runs on every push. The x86 job failed from E5a on
+  (2026-12-22): eight tests ran the aarch64-only confined sandbox without skipping; fixed on the
+  `final-stabilization` branch (not yet pushed). The ARM64 job passed throughout.
 - **Timing side channels** were not measured.
 - **Load.** The largest concurrency test is 12 parallel releases and 12 parallel HTTP clients.
 
 ## Known limits (by design, fixed in the phase named)
 
 - Test mode still uses the test identity stand-in; real mode uses Keycloak.
-- HTTP without TLS, on loopback only (P2.8).
+- Loopback services are plain HTTP; everything reached from the tailnet is HTTPS (P2.8).
 - Access tokens stay valid at Keycloak for up to 5 minutes after logout. Revoking a grant, client
   or user in the registry takes effect on the next request and blocks in-flight releases.
 - Tokens are bound to a client, not to a device key (no DPoP or mTLS yet).

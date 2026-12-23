@@ -5,6 +5,7 @@ boundary suite does in the regular tier on this machine)."""
 from __future__ import annotations
 
 import io
+import platform
 import zipfile
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from tests.pptxtools import deck
 from pel_core.media import MediaRefused, check_pptx
 from pel_core.presentations import EXTRACTOR, MAX_SLIDES, _clean_slides
 from pel_core.sandbox.compute import ConfinedSandbox
+from pel_core.sandbox.confine import landlock_abi
 
 SLIDES = [
     ("Q3 results", "Revenue grew 12 percent", "Mention the new region."),
@@ -24,6 +26,8 @@ SLIDES = [
 
 @pytest.fixture
 def sandbox(tmp_path: Path) -> ConfinedSandbox:
+    if platform.machine() != "aarch64" or platform.system() != "Linux" or landlock_abi() < 6:
+        pytest.skip("the confined sandbox runs on Linux aarch64 with Landlock ABI >= 6 only")
     return ConfinedSandbox(tmp_path / "work")
 
 
