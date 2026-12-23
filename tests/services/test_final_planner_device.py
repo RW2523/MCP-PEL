@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import subprocess
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -34,16 +35,19 @@ def running(name: str) -> bool:
     return name in subprocess.run(argv, capture_output=True, text=True, check=True).stdout.split()  # noqa: S603
 
 
-def ask(live: LiveReal, token: str, request: str, timeout: float = 900) -> dict[str, Any]:
-    body = live.call(token, "ask", {"request": request, "wait_seconds": 20})["structuredContent"]
+def ask(live: LiveReal, token: Callable[[], str], request: str,
+        timeout: float = 900) -> dict[str, Any]:  # fmt: skip
+    """``token`` gives a fresh token per call: a cold start of two models outlasts the 5-minute
+    token lifetime (the gateway rightly refuses an expired one)."""
+    body = live.call(token(), "ask", {"request": request, "wait_seconds": 20})["structuredContent"]
     deadline = time.monotonic() + timeout
     while body["state"] != "succeeded":
         assert body["state"] in {"queued", "running", "retry_wait"}, body
         assert time.monotonic() < deadline, body
         time.sleep(2)
-        body = live.call(token, "get_job_status", {"job_id": body["job_id"]})["structuredContent"]
+        body = live.call(token(), "get_job_status", {"job_id": body["job_id"]})["structuredContent"]
         if body["state"] == "succeeded":
-            body = live.call(token, "get_job_result", {"job_id": body["job_id"]})[
+            body = live.call(token(), "get_job_result", {"job_id": body["job_id"]})[
                 "structuredContent"
             ]
     return dict(body["result"])
@@ -62,7 +66,10 @@ def test_ask_falls_back_to_qwen36_when_qwen4_cannot_run_here(
     server = serve(gateway, real_settings)
     live = next(server)
     try:
-        token = tokens.password("pel-test-runner", "analyst-a")
+
+        def token() -> str:
+            return tokens.password("pel-test-runner", "analyst-a")
+
         started = time.monotonic()
         result = ask(live, token, "What is the average salary in engineering?")
         print(f"\nfallback planner answered in {time.monotonic() - started:.0f} s: {result}")
@@ -88,7 +95,10 @@ def test_a_planned_text_task_runs_as_a_confined_ollama_step(
     server = serve(gateway, real_settings)
     live = next(server)
     try:
-        token = tokens.password("pel-test-runner", "analyst-a")
+
+        def token() -> str:
+            return tokens.password("pel-test-runner", "analyst-a")
+
         started = time.monotonic()
         result = ask(live, token, "Rewrite this to sound formal: 'gotta ship it friday'.")
         print(f"\ntext task in {time.monotonic() - started:.0f} s: {result}")
