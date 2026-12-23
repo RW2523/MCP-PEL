@@ -171,7 +171,7 @@ def run(base_url: str, model: str = TEXT_MODEL, repeats: int = 3,
     report = VisionReport(
         model_id=model, started_at=datetime.now(UTC).isoformat(timespec="seconds")
     )
-    with MemorySampler() as memory, httpx2.Client(timeout=600) as http:
+    with MemorySampler() as memory, httpx2.Client(timeout=600, follow_redirects=False) as http:
         for _ in range(repeats):
             for task in tasks:
                 report.trials.append(run_task(http, base, task, model))

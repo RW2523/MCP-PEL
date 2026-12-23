@@ -89,7 +89,7 @@ def planning_request(
     messages = [ChatMessage(role="system", content=SYSTEM + catalog)]
     names = sorted(set(unavailable))
     if names:  # E7: sent only under resource pressure, so the usual prompt is unchanged
-        note = UNAVAILABLE_NOTE.format(names=", ".join(names))
+        note = UNAVAILABLE_NOTE.replace("{names}", ", ".join(names))
         messages.append(ChatMessage(role="system", content=note))
     messages.append(ChatMessage(role="user", content=user_request[:8000]))
     if observations:

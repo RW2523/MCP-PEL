@@ -7,6 +7,7 @@ refactor might, and confirm every mock component still refuses to load.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -92,6 +93,12 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
             probe = source[source.index("def _probe(") : source.index("\ndef _job(")]
             source = source.replace(probe, "")
             assert "--probe" in source
+        if name == "sandbox/adapter_executor.py":
+            # ADR-0029: the confined adapter step's own test-only probe (``--probe``) imports socket
+            # and subprocess to prove every other way out fails inside the step. Only there.
+            probe = source[source.index("def _probe(") : source.index("\ndef _load(")]
+            source = source.replace(probe, "")
+            assert "--probe" in source
         if name == "egress/client.py":
             # E5b (ADR-0027): the one module that connects beyond loopback. It may import socket
             # only to resolve and to connect to the address it checked; asserted below.
@@ -107,6 +114,7 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         "adapters/comfyui.py",
         "adapters/ollama.py",
         "adapters/vllm.py",
+        "bench/vision.py",
         "identity/jwks.py",
         "inference/openai_compat.py",
         "vector/qdrant.py",
@@ -127,6 +135,10 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     ollama = (SRC / "adapters" / "ollama.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{4,5})$" in ollama
     assert "follow_redirects=False" in ollama
+    # bench/vision: an operator CLI that talks only to MCP-PEL's Ollama on 127.0.0.1.
+    vision = (SRC / "bench" / "vision.py").read_text()
+    assert 'parts.hostname != "127.0.0.1"' in vision
+    assert "follow_redirects=False" in vision
     model_client = (SRC / "inference" / "openai_compat.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{2,5})/v1$" in model_client
     assert "follow_redirects=False" in model_client
@@ -203,7 +215,12 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     for adapter in ("comfyui.py", "ollama.py", "vllm.py"):
         assert "shell=True" not in (SRC / "adapters" / adapter).read_text()
     runner = (SRC / "sandbox" / "runner.py").read_text()
-    assert '"-m", "pel_core.sandbox.executor"' in runner
+    # sandbox/runner starts only MCP-PEL's own confined modules (an allowlist it checks), with
+    # ``python -I -m`` (final stabilization: the executor and the confined adapter step).
+    assert ('CONFINED_MODULES = ("pel_core.sandbox.executor", '
+            '"pel_core.sandbox.adapter_executor")') in runner  # fmt: skip
+    assert "module[0] not in CONFINED_MODULES" in runner
+    assert 'sys.executable, "-I", "-m", module[0]' in runner
     assert "shell=True" not in runner
     jwks = (SRC / "identity" / "jwks.py").read_text()
     assert "follow_redirects=False" in jwks
@@ -211,7 +228,8 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
 
 
 def test_protected_data_is_read_only_by_the_registered_aggregate() -> None:
-    """Only the two finance stores and the migration that defines the function touch the data."""
+    """Only the two finance stores and the migrations that define the functions touch the data:
+    the aggregate (0001) and the HR managed view's two functions (0022, ADR-0031)."""
     readers = sorted(
         path.relative_to(SRC).as_posix()
         for path in SRC.rglob("*.py")
@@ -223,9 +241,18 @@ def test_protected_data_is_read_only_by_the_registered_aggregate() -> None:
     assert readers == [
         "cli.py",  # operator command that loads the synthetic dataset, as pel_migrator only
         "db/migrations/versions/0001_initial.py",
+        "db/migrations/versions/0022_hr_records.py",
         "runtime/aggregate.py",
         "runtime/postgres_finance.py",
     ]
+    # The HR view reads only through its two functions, on its own role, from the viewer.
+    hr = (SRC / "hr.py").read_text()
+    assert set(re.findall(r"FROM (finance\.\w+)", hr)) == {"finance.hr_records",
+                                                         "finance.hr_departments"}  # fmt: skip
+    markers = ("finance.hr_records", "HrRecords(")
+    users = sorted(p.relative_to(SRC).as_posix() for p in SRC.rglob("*.py")
+                   if any(m in p.read_text() for m in markers))  # fmt: skip
+    assert users == ["db/migrations/versions/0022_hr_records.py", "gateway/app.py", "hr.py"]
 
 
 def test_the_gateway_never_imports_the_operator_cli() -> None:

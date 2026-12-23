@@ -154,3 +154,11 @@ def test_only_real_adapters_are_wrapped(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="no confined step"):
         IsolatedAdapter(OllamaAdapter(profile=Path("/bin/true")), "mock-app", lambda: None,
                         tmp_path)  # fmt: skip
+
+
+def test_only_mcp_pels_own_confined_modules_can_be_started(tmp_path: Path) -> None:
+    for module in (["os"], ["pel_core.gateway"], []):
+        with pytest.raises(ValueError, match="confined modules"):
+            run_confined(module, {}, work_root=tmp_path, memory_mib=64, cpu_seconds=1,
+                         max_tasks=8, cgroup=False, timeout_seconds=1,
+                         should_cancel=lambda: False)  # fmt: skip

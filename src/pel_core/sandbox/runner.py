@@ -99,6 +99,10 @@ def public_key_pem(key: Ed25519PublicKey) -> str:
     ).decode("ascii")
 
 
+CONFINED_MODULES = ("pel_core.sandbox.executor", "pel_core.sandbox.adapter_executor")
+"""The only modules ``run_confined`` starts: each confines itself before reading its input."""
+
+
 def run_confined(
     module: list[str],
     message: dict[str, Any],
@@ -118,6 +122,8 @@ def run_confined(
     it, a systemd user scope with memory, process and CPU caps for the whole process tree. The
     module confines itself before it reads ``message`` from stdin. Timeout and cancellation kill
     the process group; only one bounded JSON object of the expected shape is accepted back."""
+    if not module or module[0] not in CONFINED_MODULES:
+        raise ValueError("not one of MCP-PEL's confined modules")
     workdir = Path(tempfile.mkdtemp(prefix="job-", dir=work_root))
     command = [
         sys.executable, "-I", "-m", module[0], *module[1:],
