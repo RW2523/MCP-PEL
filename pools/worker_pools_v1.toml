@@ -39,19 +39,24 @@ max_running = 2
 max_queued = 256
 
 [capabilities]
-ask = { pool = "llm", priority = 7 }
-generate_text = { pool = "llm", priority = 6 }
-answer_from_documents = { pool = "llm", priority = 6 }
-search_documents = { pool = "embeddings", priority = 6 }
-index_document = { pool = "embeddings", priority = 3 }
-analyze_image = { pool = "vision", priority = 5 }
-generate_image = { pool = "vision", priority = 4 }
-# E4 live vision (ADR-0024): a session holds the vision pool's one slot while it runs.
-vision_session = { pool = "vision", priority = 6 }
-run_agent = { pool = "agent", priority = 4 }
+# deadline_seconds: from submission to the end of the job, longer than the application's own
+# step timeout plus a cold start (remediation R2). replay_after_worker_loss: re-run after a lost
+# worker only when no earlier attempt can have released, stored or sent anything (R3).
+ask = { pool = "llm", priority = 7, deadline_seconds = 1200 }
+generate_text = { pool = "llm", priority = 6, deadline_seconds = 1200, replay_after_worker_loss = true }
+answer_from_documents = { pool = "llm", priority = 6, deadline_seconds = 1200, replay_after_worker_loss = true }
+search_documents = { pool = "embeddings", priority = 6, deadline_seconds = 1200, replay_after_worker_loss = true }
+index_document = { pool = "embeddings", priority = 3, deadline_seconds = 1200 }
+analyze_image = { pool = "vision", priority = 5, deadline_seconds = 1200, replay_after_worker_loss = true }
+generate_image = { pool = "vision", priority = 4, deadline_seconds = 900 }
+# E4 live vision (ADR-0024): a session holds the vision pool's one slot while it runs (at most
+# 10 minutes, after a cold start).
+vision_session = { pool = "vision", priority = 6, deadline_seconds = 1200 }
+# Agents: the coder profile may run 15 minutes (ADR-0023), after a cold start.
+run_agent = { pool = "agent", priority = 4, deadline_seconds = 2400 }
 # E3 coder (ADR-0023): an approved change becomes a local branch; Git plumbing only, CPU.
-apply_code_change = { pool = "cpu", priority = 6 }
+apply_code_change = { pool = "cpu", priority = 6, deadline_seconds = 300 }
 # E5b (ADR-0027): one approved message to the owner's own chat, through the egress gateway.
-send_agent_notification = { pool = "cpu", priority = 6 }
-run_workflow = { pool = "analytics", priority = 5 }
-mock_long_task = { pool = "cpu", priority = 5 }
+send_agent_notification = { pool = "cpu", priority = 6, deadline_seconds = 300 }
+run_workflow = { pool = "analytics", priority = 5, deadline_seconds = 1800 }
+mock_long_task = { pool = "cpu", priority = 5, deadline_seconds = 600, replay_after_worker_loss = true }

@@ -161,3 +161,12 @@ def test_operator_file_must_be_owner_only_and_known_keys_only(
     path.write_text("PEL_NOT_A_SETTING=1\n")
     with pytest.raises(ValidationError):
         Settings.from_operator_file(path)
+
+
+def test_real_mode_refuses_to_run_model_steps_unconfined(clean_env: pytest.MonkeyPatch) -> None:
+    """Remediation R4: switching per-step isolation off is a diagnosis shortcut, never a real
+    setting (it would run model, document and image steps with no kernel caps)."""
+    clean_env.setenv("PEL_MODE", "real")
+    clean_env.setenv("PEL_ISOLATE_ADAPTER_STEPS", "false")
+    with pytest.raises(ValidationError, match="PEL_ISOLATE_ADAPTER_STEPS"):
+        Settings()

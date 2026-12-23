@@ -6,7 +6,9 @@ priorities are server configuration: no caller can choose them.
 
 Loading refuses anything ambiguous: an unknown pool, a capability mapped to an undefined pool, a
 job capability left unmapped, a mapped capability that is not a job, a pool with capabilities but
-no workers (its jobs would queue for ever), or a running cap below the worker count.
+no workers (its jobs would queue for ever), or a running cap below the worker count. Each
+capability also states its own deadline and whether it may be re-run after a lost worker
+(remediation R2, R3).
 """
 
 from __future__ import annotations
@@ -31,6 +33,8 @@ JOB_CAPABILITIES: frozenset[str] = frozenset({
 """Every capability that runs as a durable job. A test pins it to the handlers' constants."""
 DEFAULT_POOL = "cpu"
 DEFAULT_PRIORITY = 5
+DEFAULT_DEADLINE_SECONDS = 600
+"""Only for a store built without a pool file (tests); the gateway always has one."""
 MAX_PRIORITY = 9
 
 
@@ -53,6 +57,13 @@ class PoolSpec(_Strict):
 class CapabilitySpec(_Strict):
     pool: PoolName
     priority: Annotated[int, Field(ge=0, le=MAX_PRIORITY)] = DEFAULT_PRIORITY
+    deadline_seconds: Annotated[int, Field(ge=60, le=7_200)]
+    """From submission to the end of the job (remediation R2): each capability states its own;
+    no caller can change it."""
+    replay_after_worker_loss: bool = False
+    """Whether a job whose worker was lost may run again (R3). Only for work with no durable
+    effect: an earlier attempt of anything else may already have released values, stored files
+    or sent a message, so its outcome is uncertain and it fails as ``worker_lost`` instead."""
 
 
 class PoolConfig(_Strict):
@@ -71,6 +82,14 @@ class PoolConfig(_Strict):
     def priority_for(self, capability: str) -> int:
         spec = self.capabilities.get(capability)
         return spec.priority if spec is not None else DEFAULT_PRIORITY
+
+    def deadline_for(self, capability: str) -> int:
+        spec = self.capabilities.get(capability)
+        return spec.deadline_seconds if spec is not None else DEFAULT_DEADLINE_SECONDS
+
+    def replayable(self, capability: str) -> bool:
+        spec = self.capabilities.get(capability)
+        return spec.replay_after_worker_loss if spec is not None else False
 
     def capabilities_in(self, pool: str) -> list[str]:
         return sorted(c for c, spec in self.capabilities.items() if spec.pool == pool)

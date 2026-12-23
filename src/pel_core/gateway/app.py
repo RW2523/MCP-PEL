@@ -153,6 +153,7 @@ from pel_core.sandbox.adapter_executor import APPS as STEP_APPS
 from pel_core.sandbox.compute import ConfinedSandbox
 from pel_core.sandbox.isolated_adapter import IsolatedAdapter
 from pel_core.sandbox.runner import SandboxRunner
+from pel_core.sandbox.scope import user_scopes_available
 from pel_core.schedules import SCHEDULABLE, Scheduler, ScheduleStore
 from pel_core.schemas import CapabilityDefinition, TrustedContext
 from pel_core.schemas._base import stable_json
@@ -164,6 +165,7 @@ from pel_core.system.commands import CommandRunner
 from pel_core.vector import QdrantStore
 from pel_core.viewer.app import Viewer
 from pel_core.viewer.server import build_viewer, tailnet_origin
+from pel_core.vision.live import MAX_MINUTES as VISION_MAX_MINUTES
 from pel_core.vision.live import VISION_SESSION, LiveFrames, VisionSession
 from pel_core.web.failclosed import FailClosed
 from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates
@@ -180,6 +182,8 @@ arguments much lower (2 KiB by default)."""
 
 _logger = logging.getLogger("pel.gateway")
 POOL_POLL_SECONDS = 0.5
+COLD_START_SECONDS = 300
+"""Margin a job deadline keeps above its own work limit for a model's cold start (R2)."""
 """Idle poll interval of pool workers (E2): more workers, so each polls less often."""
 WORKER_PUBLISH_SECONDS = 5.0
 """How often worker states reach pel.worker_status for the console (E6)."""
@@ -735,6 +739,10 @@ def build_real_gateway(
         app_engine.dispose()
         query_engine.dispose()
         raise StartupError(f"invalid worker pool file: {error}") from None
+    if pools.deadline_for("vision_session") < VISION_MAX_MINUTES * 60 + COLD_START_SECONDS:
+        app_engine.dispose()
+        query_engine.dispose()
+        raise StartupError("invalid worker pool file: vision_session deadline is too short")
     disk = DiskGuard(settings.artifact_dir.parent, settings.min_free_disk_mib)
     incidents = Incidents(app_engine, clock)
 
@@ -829,6 +837,13 @@ def build_real_gateway(
             # control plane (start, stop, health) stays here. Stand-ins with a test transport
             # cannot cross a process and stay in-process (service tests only).
             apps = {app_id: isolate(app_id, adapter) for app_id, adapter in apps.items()}
+            confined = any(isinstance(a, IsolatedAdapter) for a in apps.values())
+            if confined and not user_scopes_available():
+                # The steps' memory, CPU and process caps need systemd user scopes: refuse to
+                # start rather than run model steps uncapped (remediation R4).
+                app_engine.dispose()
+                query_engine.dispose()
+                raise StartupError("per-step memory and CPU caps cannot be enforced here")
         lifecycle = LifecycleManager(
             apps,
             clock,
@@ -940,6 +955,11 @@ def build_real_gateway(
             profiles = load_profiles(
                 settings.agent_dir, frozenset(c.name for c in capabilities), skip_unavailable=True
             )
+            longest = max((p.max_seconds for p in profiles.values()), default=0)
+            if job_store.pools is not None and (
+                job_store.pools.deadline_for("run_agent") < longest + COLD_START_SECONDS
+            ):  # a profile's own limit must fit inside its job's deadline (R2)
+                raise StartupError("invalid worker pool file: run_agent deadline is too short")
             if any(p.coding for p in profiles.values()):
                 repositories = load_repositories(settings.code_repositories)
                 if not repositories:

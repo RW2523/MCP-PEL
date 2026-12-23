@@ -180,8 +180,8 @@ class Settings(BaseSettings):
 
     isolate_adapter_steps: bool = True
     """Run every model, document and image step in its own confined process (ADR-0029): cgroup
-    caps, Landlock files and one model port, seccomp. Off only for diagnosis; the release gate
-    requires it on."""
+    caps, Landlock files and one model port, seccomp. Off only for diagnosis in test mode: real
+    mode refuses to start with it off (remediation R4)."""
 
     min_free_disk_mib: Annotated[int, Field(ge=0, le=1_048_576)] = 20_480
     """Admission (final stabilization): below this much free space on the data disk, new jobs and
@@ -281,6 +281,8 @@ class Settings(BaseSettings):
                 for name, value in (
                     ("PEL_ENABLE_TEST_IDENTITY", self.enable_test_identity),
                     ("PEL_ENABLE_MOCK_ADAPTERS", self.enable_mock_adapters),
+                    # Steps without their kernel caps: diagnosis only (remediation R4).
+                    ("PEL_ISOLATE_ADAPTER_STEPS=false", not self.isolate_adapter_steps),
                 )
                 if value
             ]

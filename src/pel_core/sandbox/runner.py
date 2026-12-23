@@ -9,6 +9,7 @@ authority: it is data the worker records.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -116,12 +117,16 @@ def run_confined(
     should_cancel: Callable[[], bool],
     max_output: int = MAX_OUTPUT_BYTES,
     cpu_quota_percent: int | None = None,
+    cancel_grace_seconds: float = 0.0,
 ) -> dict[str, Any]:
     """Run one of MCP-PEL's confined modules (``python -I -m <module> ...``) with an empty
     environment, a new session, a fresh owner-only work directory and, where this machine allows
     it, a systemd user scope with memory, process and CPU caps for the whole process tree. The
     module confines itself before it reads ``message`` from stdin. Timeout and cancellation kill
-    the process group; only one bounded JSON object of the expected shape is accepted back."""
+    the process group; only one bounded JSON object of the expected shape is accepted back. With
+    ``cancel_grace_seconds``, a cancel first asks the module to stop (SIGTERM) so it can undo its
+    own work elsewhere (an adapter step removes its prompt from the model server), and kills the
+    group only if it has not exited by then (remediation R1)."""
     if not module or module[0] not in CONFINED_MODULES:
         raise ValueError("not one of MCP-PEL's confined modules")
     workdir = Path(tempfile.mkdtemp(prefix="job-", dir=work_root))
@@ -160,7 +165,8 @@ def run_confined(
             close_fds=True,
         )
         try:
-            return _collect(process, payload, should_cancel, timeout_seconds, max_output)
+            return _collect(process, payload, should_cancel, timeout_seconds, max_output,
+                            cancel_grace_seconds)  # fmt: skip
         finally:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGKILL)
@@ -172,12 +178,24 @@ def run_confined(
         shutil.rmtree(workdir, ignore_errors=True)
 
 
+def _stop(process: subprocess.Popen[bytes], grace_seconds: float) -> None:
+    """Ask the group to stop, give it ``grace_seconds`` to clean up, then kill what is left."""
+    if grace_seconds > 0:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGTERM)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout=grace_seconds)
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGKILL)
+
+
 def _collect(
     process: subprocess.Popen[bytes],
     message: bytes,
     should_cancel: Callable[[], bool],
     timeout_seconds: float,
     max_output: int,
+    cancel_grace_seconds: float = 0.0,
 ) -> dict[str, Any]:
     if process.stdin is None or process.stdout is None:
         raise SandboxFailed("no_pipes")
@@ -212,7 +230,7 @@ def _collect(
     deadline = time.monotonic() + timeout_seconds
     while process.poll() is None:
         if should_cancel():
-            os.killpg(process.pid, signal.SIGKILL)
+            _stop(process, cancel_grace_seconds)
             raise SandboxFailed("canceled")
         if time.monotonic() > deadline:
             os.killpg(process.pid, signal.SIGKILL)

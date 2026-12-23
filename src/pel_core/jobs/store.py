@@ -25,7 +25,13 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from pel_core.budgets import DiskGuard
 from pel_core.clock import Clock
 from pel_core.db.tables import job_events, jobs
-from pel_core.jobs.pools import DEFAULT_POOL, DEFAULT_PRIORITY, MAX_PRIORITY, PoolConfig
+from pel_core.jobs.pools import (
+    DEFAULT_DEADLINE_SECONDS,
+    DEFAULT_POOL,
+    DEFAULT_PRIORITY,
+    MAX_PRIORITY,
+    PoolConfig,
+)
 from pel_core.jobs.states import TERMINAL, JobState, check_transition
 from pel_core.receipts.canonical import canonical_json
 from pel_core.schemas import TrustedContext
@@ -138,6 +144,13 @@ class PostgresJobStore:
         self.disk = disk
         """Admission on free disk space (final stabilization): below the floor, no new job."""
 
+    def _replayable(self, capability: str) -> bool:
+        """May a job whose worker was lost run again? From the pool file (R3); without one
+        (tests), only the mock capability, which touches nothing."""
+        if self.pools is None:
+            return capability == "mock_long_task"
+        return self.pools.replayable(capability)
+
     # --- writes inside one transaction -------------------------------------
 
     def _event(
@@ -195,7 +208,7 @@ class PostgresJobStore:
         *,
         side_effect: str,
         idempotency_key: str | None = None,
-        timeout: timedelta = timedelta(minutes=10),
+        timeout: timedelta | None = None,
         max_attempts: int = 3,
     ) -> Job:
         """Create a queued job, or return an existing one.
@@ -206,6 +219,8 @@ class PostgresJobStore:
         legitimate repeat tomorrow into yesterday's result.
 
         Jobs with side effects get exactly one attempt: they are never retried automatically.
+        The deadline is the capability's own, from the pool file (R2); ``timeout`` overrides it
+        only for tests and the mock capability.
         """
         digest = request_digest(capability, arguments)
         now = self._clock()
@@ -213,6 +228,10 @@ class PostgresJobStore:
         pool = self.pools.pool_for(capability) if self.pools else DEFAULT_POOL
         priority = self.pools.priority_for(capability) if self.pools else DEFAULT_PRIORITY
         key = idempotency_key or f"auto-{digest[:32]}-{job_id[4:20]}"
+        if timeout is None:
+            seconds = (self.pools.deadline_for(capability) if self.pools
+                       else DEFAULT_DEADLINE_SECONDS)  # fmt: skip
+            timeout = timedelta(seconds=seconds)
         statement = (
             pg_insert(jobs)
             .values(
@@ -631,7 +650,11 @@ class PostgresJobStore:
                     )  # fmt: skip
                 elif job.state is JobState.CANCEL_REQUESTED:
                     self._move(db, job, JobState.CANCELED, "canceled_worker_lost", **released)
-                elif job.side_effect == "none" and job.real_attempts < job.max_attempts:
+                elif (
+                    job.side_effect == "none"
+                    and job.real_attempts < job.max_attempts
+                    and self._replayable(job.capability)
+                ):
                     self._move(
                         db, job, JobState.RETRY_WAIT, "lease_expired_retry",
                         not_before=now + backoff(job.real_attempts), **released,

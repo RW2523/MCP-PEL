@@ -60,6 +60,9 @@ class StepLimits:
     max_output_bytes: int = 32 * 1024 * 1024
 
 
+CANCEL_GRACE_SECONDS = 10.0
+"""How long a cancelled step may take to undo its own work (its prompt) before it is killed."""
+
 STEP_LIMITS: dict[str, StepLimits] = {
     "ollama": StepLimits(),
     "vllm-qwen4": StepLimits(timeout_seconds=600.0),
@@ -77,6 +80,7 @@ class IsolatedAdapter:
         work_root: Path,
         limits: StepLimits | None = None,
         cgroup: bool | None = None,
+        require_limits: bool = True,
     ) -> None:
         if app not in APPS:
             raise ValueError(f"no confined step is reviewed for {app}")
@@ -86,6 +90,10 @@ class IsolatedAdapter:
         self._work_root = work_root
         self._limits = limits or STEP_LIMITS.get(app, StepLimits())
         self._cgroup = user_scopes_available() if cgroup is None else cgroup
+        self._require_limits = require_limits
+        """The step's memory, CPU and process caps for its whole tree need a systemd user scope;
+        without one the step refuses to run rather than run uncapped (remediation R4). Only tests
+        on a machine without user scopes (a CI runner) set this to False."""
         work_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         work_root.chmod(0o700)
 
@@ -133,6 +141,8 @@ class IsolatedAdapter:
     ) -> RunResult:
         if grant is None:
             raise AdapterRefused("no_grant")
+        if self._require_limits and not self._cgroup:
+            raise AdapterRefused("isolation_unavailable")  # never run without its caps (R4)
         # The step checks the grant's time window itself, so it gets the job's latest
         # re-authorized grant, not the first one (which lives only as long as the job's lease).
         grant = current_grant(grant)
@@ -159,6 +169,7 @@ class IsolatedAdapter:
                 cpu_seconds=limits.cpu_seconds, max_tasks=limits.max_tasks, cgroup=self._cgroup,
                 timeout_seconds=limits.timeout_seconds, should_cancel=should_cancel,
                 max_output=limits.max_output_bytes, cpu_quota_percent=limits.cpu_quota_percent,
+                cancel_grace_seconds=CANCEL_GRACE_SECONDS,
             )  # fmt: skip
         except SandboxFailed as failed:
             if failed.code == "canceled":

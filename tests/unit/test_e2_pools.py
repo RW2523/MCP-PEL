@@ -45,7 +45,8 @@ def base() -> dict[str, Any]:
     return {
         "id": "worker_pools_v1", "version": 1,
         "pools": {"cpu": {"workers": 1, "max_running": 1}, "llm": {"workers": 1, "max_running": 1}},
-        "capabilities": {c: {"pool": "cpu"} for c in JOB_CAPABILITIES} | {"ask": {"pool": "llm"}},
+        "capabilities": {c: {"pool": "cpu", "deadline_seconds": 600} for c in JOB_CAPABILITIES}
+                        | {"ask": {"pool": "llm", "deadline_seconds": 600}},
     }  # fmt: skip
 
 
@@ -53,8 +54,18 @@ def base() -> dict[str, Any]:
     ("change", "message"),
     [
         (lambda d: d["capabilities"].pop("ask"), "without a pool"),
-        (lambda d: d["capabilities"].__setitem__("drop_tables", {"pool": "cpu"}), "not jobs"),
-        (lambda d: d["capabilities"].__setitem__("ask", {"pool": "vision"}), "undefined pool"),
+        (
+            lambda d: d["capabilities"].__setitem__(
+                "drop_tables", {"pool": "cpu", "deadline_seconds": 600}
+            ),
+            "not jobs",
+        ),
+        (
+            lambda d: d["capabilities"].__setitem__(
+                "ask", {"pool": "vision", "deadline_seconds": 600}
+            ),
+            "undefined pool",
+        ),
         (lambda d: d["pools"]["llm"].__setitem__("workers", 0), "no workers"),
         (lambda d: d["pools"].__setitem__("audio", {"workers": 1, "max_running": 1}), "no capab"),
         (lambda d: d["pools"]["cpu"].update(workers=2, max_running=1), "below its worker count"),
@@ -71,7 +82,11 @@ def test_ambiguous_files_are_refused(change: Any, message: str) -> None:
     "change",
     [
         lambda d: d["pools"].__setitem__("gpu_turbo", {"workers": 1, "max_running": 1}),
-        lambda d: d["capabilities"].__setitem__("ask", {"pool": "llm", "priority": 10}),
+        lambda d: d["capabilities"].__setitem__(
+            "ask", {"pool": "llm", "priority": 10, "deadline_seconds": 600}
+        ),
+        lambda d: d["capabilities"].__setitem__("ask", {"pool": "llm"}),  # no deadline (R2)
+        lambda d: d["capabilities"].__setitem__("ask", {"pool": "llm", "deadline_seconds": 5}),
         lambda d: d["pools"]["cpu"].__setitem__("shell", "/bin/sh"),
     ],
 )

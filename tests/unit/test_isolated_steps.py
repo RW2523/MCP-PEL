@@ -12,7 +12,6 @@ machine's real kernel (Landlock ABI 7, seccomp, systemd user scopes).
 
 from __future__ import annotations
 
-import os
 import platform
 import subprocess
 import time
@@ -93,10 +92,16 @@ def test_a_step_cannot_read_the_real_operator_folder(tmp_path: Path) -> None:
     assert not (Path.home() / "pel-step-probe").exists()
 
 
+SCOPES = user_scopes_available()
+"""The Spark has systemd user scopes; a CI runner may not, and then steps run without their
+tree-wide caps only because these tests say so (``require_limits``)."""
+
+
 def step(tmp_path: Path, key: Ed25519PrivateKey | None, **limits: Any) -> IsolatedAdapter:
     return IsolatedAdapter(
         OllamaAdapter(profile=Path("/bin/true")), "ollama",
         lambda: key.public_key() if key else None, tmp_path, StepLimits(**limits),
+        require_limits=SCOPES,
     )  # fmt: skip
 
 
@@ -162,7 +167,7 @@ def test_a_cancelled_or_late_step_is_killed(tmp_path: Path) -> None:
     assert time.monotonic() - started < 10
     argv = ["/usr/bin/pgrep", "-f", "pel_core.sandbox.adapter_executor"]
     leftovers = subprocess.run(argv, capture_output=True, text=True, check=False).stdout.split()  # noqa: S603 - fixed argv
-    assert str(os.getpid()) not in leftovers
+    assert leftovers == []  # no step process survives (before, the check proved nothing)
 
 
 def test_only_real_adapters_are_wrapped(tmp_path: Path) -> None:
@@ -182,3 +187,86 @@ def test_only_mcp_pels_own_confined_modules_can_be_started(tmp_path: Path) -> No
             run_confined(module, {}, work_root=tmp_path, memory_mib=64, cpu_seconds=1,
                          max_tasks=8, cgroup=False, timeout_seconds=1,
                          should_cancel=lambda: False)  # fmt: skip
+
+
+class _FakeComfyUI:
+    """ComfyUI on its real loopback port: accepts one prompt, never finishes it, and records the
+    interrupt and queue deletions it is sent (remediation R1)."""
+
+    def __init__(self) -> None:
+        import json
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        self.received: list[tuple[str, dict[str, Any]]] = []
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_: object) -> None:
+                pass
+
+            def _reply(self, body: object) -> None:
+                data = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self) -> None:
+                if self.path == "/queue":
+                    self._reply({"queue_running": [[0, "prompt-1"]], "queue_pending": []})
+                else:
+                    self._reply({})  # /history/prompt-1: not finished yet
+
+            def do_POST(self) -> None:
+                length = int(self.headers.get("content-length", "0"))
+                body = json.loads(self.rfile.read(length) or b"{}")
+                fake.received.append((self.path, body))
+                self._reply({"prompt_id": "prompt-1"} if self.path == "/prompt" else {})
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 8188), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def test_cancelling_an_image_step_stops_its_own_comfyui_prompt(tmp_path: Path) -> None:
+    """Remediation R1: cancel used to kill the confined step at once, so ComfyUI kept rendering
+    on the GPU. The step is now asked to stop first: it removes its own prompt, then exits."""
+    from pel_core.adapters.base import AdapterCanceled
+    from pel_core.adapters.comfyui import ComfyUIAdapter
+
+    fake = _FakeComfyUI()
+    try:
+        key = Ed25519PrivateKey.generate()
+        adapter = IsolatedAdapter(
+            ComfyUIAdapter(profile=Path("/bin/true")), "comfyui",
+            lambda: key.public_key(), tmp_path, StepLimits(timeout_seconds=60.0),
+            require_limits=SCOPES,
+        )  # fmt: skip
+        started = time.monotonic()
+        with pytest.raises(AdapterCanceled):
+            adapter.execute("comfyui.txt2img", {"prompt": "a lighthouse"},
+                            signed(key, "generate_image"),
+                            should_cancel=lambda: time.monotonic() - started > 3)  # fmt: skip
+        paths = [path for path, _ in fake.received]
+        assert paths[0] == "/prompt"
+        assert ("/interrupt", {"prompt_id": "prompt-1"}) in fake.received
+    finally:
+        fake.close()
+
+
+def test_a_step_without_its_kernel_caps_does_not_run(tmp_path: Path) -> None:
+    """Remediation R4: without a systemd user scope a step used to run with no memory or CPU
+    cap for its process tree, silently. Now it refuses unless told the caps are not required
+    (tests only)."""
+    key = Ed25519PrivateKey.generate()
+    adapter = IsolatedAdapter(
+        OllamaAdapter(profile=Path("/bin/true")), "ollama", lambda: key.public_key(), tmp_path,
+        cgroup=False,
+    )  # fmt: skip
+    with pytest.raises(AdapterRefused, match=r"^isolation_unavailable$"):
+        adapter.execute("ollama.chat", chat(), signed(key, "generate_text"))

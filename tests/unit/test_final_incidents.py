@@ -44,7 +44,7 @@ def _wrapped(monkeypatch: pytest.MonkeyPatch, code: str, tmp_path: Path) -> Any:
     key = Ed25519PrivateKey.generate().public_key()
     adapter = isolated_adapter.IsolatedAdapter(
         Inner(),  # type: ignore[arg-type]
-        "ollama", lambda: key, tmp_path / "work", cgroup=False,
+        "ollama", lambda: key, tmp_path / "work", cgroup=False, require_limits=False,
     )  # fmt: skip
 
     def fail(*_: Any, **__: Any) -> Any:

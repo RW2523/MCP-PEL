@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
 from pathlib import Path
 from typing import Any
@@ -142,7 +143,18 @@ def _emit(document: dict[str, Any]) -> int:
     return 0
 
 
+_STOP: list[bool] = [False]
+"""Set by SIGTERM: the gateway asks the step to stop (cancel or revocation, remediation R1)."""
+
+
+def _asked_to_stop(*_: object) -> None:
+    _STOP[0] = True
+
+
 def main(argv: list[str] | None = None) -> int:
+    # Before anything else: a cancel arriving while the step starts is still seen, and the
+    # adapter's own cancel (ComfyUI removes its prompt, Ollama closes its stream) runs.
+    signal.signal(signal.SIGTERM, _asked_to_stop)
     parser = argparse.ArgumentParser(prog="pel-adapter-step")
     parser.add_argument("--app", choices=sorted(APPS), required=True)
     parser.add_argument("--workdir", type=Path, required=True)
@@ -204,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     if body is None or body.get("capability") not in APPS[args.app][1]:
         return _emit({"ok": False, "error": "not_authorized"})
     try:
-        result = adapter.execute(operation, parameters, grant)
+        result = adapter.execute(operation, parameters, grant, should_cancel=lambda: _STOP[0])
     except AdapterRefused as refused:
         code = str(refused) if str(refused).replace("_", "").isalnum() else "refused"
         return _emit({"ok": False, "error": f"refused:{code[:48]}"})

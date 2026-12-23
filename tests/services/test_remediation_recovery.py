@@ -1,0 +1,86 @@
+"""Remediation R2 and R3 against PostgreSQL: deadlines and replay come from the reviewed pool
+file, per job capability.
+
+R2: every job had a fixed 10-minute deadline from submission, so a coder run allowed 15 minutes,
+    or a 10-minute vision session after a cold start, was timed out and its result thrown away.
+R3: after a lost worker, every job without a declared side effect was re-run, including ``ask``,
+    workflows, agents, document indexing and image generation, whose earlier attempt may already
+    have released values, stored files or sent a message. Those now fail as ``worker_lost``; only
+    capabilities the pool file marks replayable are retried.
+"""
+
+from __future__ import annotations
+
+import secrets
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+from sqlalchemy import Engine
+
+from pel_core.jobs import JobState, PostgresJobStore
+from pel_core.jobs.pools import JOB_CAPABILITIES, load_pools
+from pel_core.settings import Settings
+from tests.services.test_p3_jobs import ShiftClock, _quiet_queue, clock, ctx
+from tests.services.test_p3_jobs import _grants as _grants
+
+pytestmark = pytest.mark.services
+__all__ = ["_quiet_queue", "clock"]
+POOLS = load_pools(Path("pools/worker_pools_v1.toml"), JOB_CAPABILITIES)
+
+
+@pytest.fixture
+def pooled(app_engine: Engine, clock: ShiftClock) -> PostgresJobStore:
+    return PostgresJobStore(app_engine, clock, pools=POOLS)
+
+
+def lose_worker(store: PostgresJobStore, clock: ShiftClock, capability: str) -> JobState:
+    job = store.submit(ctx(), capability, {"n": secrets.token_hex(4)}, side_effect="none",
+                       idempotency_key=f"k-{secrets.token_hex(8)}", max_attempts=2)  # fmt: skip
+    assert store.claim("worker-lost", [capability], timedelta(seconds=5)) is not None
+    clock.advance(seconds=6)
+    store.reconcile()
+    lost = store.get_for_owner(ctx(), job.id)
+    assert lost is not None
+    return lost.state
+
+
+@pytest.mark.parametrize(
+    "capability", ["ask", "run_workflow", "run_agent", "index_document", "generate_image"]
+)
+def test_work_whose_outcome_is_uncertain_is_not_rerun(
+    pooled: PostgresJobStore, clock: ShiftClock, capability: str
+) -> None:
+    assert lose_worker(pooled, clock, capability) is JobState.FAILED
+
+
+@pytest.mark.parametrize("capability", ["generate_text", "search_documents", "analyze_image"])
+def test_work_that_is_safe_to_repeat_is_retried(
+    pooled: PostgresJobStore, clock: ShiftClock, capability: str
+) -> None:
+    assert lose_worker(pooled, clock, capability) is JobState.RETRY_WAIT
+
+
+def test_deadlines_come_from_the_pool_file(pooled: PostgresJobStore, clock: ShiftClock) -> None:
+    for capability in ("run_agent", "vision_session", "ask", "send_agent_notification"):
+        job = pooled.submit(ctx(), capability, {"n": secrets.token_hex(4)}, side_effect="none",
+                            idempotency_key=f"k-{secrets.token_hex(8)}")  # fmt: skip
+        expected = timedelta(seconds=POOLS.deadline_for(capability))
+        assert abs(job.deadline - clock() - expected) < timedelta(seconds=5), capability
+    coder = timedelta(seconds=POOLS.deadline_for("run_agent"))
+    assert coder > timedelta(minutes=15)  # the coder profile may run 15 minutes
+
+
+def test_a_pool_file_whose_deadlines_cannot_hold_the_work_is_refused(
+    real_settings: Settings, tmp_path: Path
+) -> None:
+    """R2: a vision session lasts up to 10 minutes after a cold start; the gateway refuses a
+    pool file that would cut it off, rather than time out every long session."""
+    from pel_core.gateway.app import StartupError, build_real_gateway
+
+    short = tmp_path / "worker_pools_v1.toml"
+    short.write_text(Path("pools/worker_pools_v1.toml").read_text().replace(
+        'vision_session = { pool = "vision", priority = 6, deadline_seconds = 1200 }',
+        'vision_session = { pool = "vision", priority = 6, deadline_seconds = 600 }'))  # fmt: skip
+    with pytest.raises(StartupError, match="vision_session deadline is too short"):
+        build_real_gateway(real_settings.model_copy(update={"pool_file": short}))

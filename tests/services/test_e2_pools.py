@@ -40,7 +40,10 @@ def config(**pools: dict[str, int]) -> PoolConfig:
 
 
 def with_caps(pools: PoolConfig, mapping: dict[str, tuple[str, int]]) -> PoolConfig:
-    caps = {name: {"pool": pool, "priority": prio} for name, (pool, prio) in mapping.items()}
+    # Synthetic capabilities that touch nothing, so they may be re-run after a lost worker (R3).
+    caps = {name: {"pool": pool, "priority": prio, "deadline_seconds": 600,
+                   "replay_after_worker_loss": True}
+            for name, (pool, prio) in mapping.items()}  # fmt: skip
     return PoolConfig.model_validate(pools.model_dump() | {"capabilities": caps})
 
 
@@ -326,6 +329,6 @@ def test_the_real_gateway_stamps_pools_and_refuses_a_bad_pool_file(
         gateway.close()
     bad = tmp_path / "worker_pools_v1.toml"
     bad.write_text(Path("pools/worker_pools_v1.toml").read_text().replace(
-        'ask = { pool = "llm", priority = 7 }\n', ""))  # fmt: skip
+        'ask = { pool = "llm", priority = 7, deadline_seconds = 1200 }\n', ""))  # fmt: skip
     with pytest.raises(StartupError, match="worker pool file"):
         build_real_gateway(real_settings.model_copy(update={"pool_file": bad}))

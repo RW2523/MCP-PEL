@@ -10,7 +10,6 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable
-from datetime import timedelta
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, JsonValue
@@ -491,7 +490,6 @@ class JobTools:
                 arguments,
                 side_effect=side_effect,
                 idempotency_key=idempotency_key,
-                timeout=timedelta(minutes=10),
                 max_attempts=2,
             )
         except JobConflict:
