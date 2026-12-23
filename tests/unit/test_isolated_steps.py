@@ -54,13 +54,23 @@ def signed(key: Ed25519PrivateKey, capability: str, minutes: int = 5) -> SignedG
     return SignedGrant("grant-test-1", "key-test", canonical, _b64(key.sign(canonical.encode())))
 
 
-def test_a_step_reaches_its_model_port_and_nothing_else(tmp_path: Path) -> None:
-    result = run_confined(
+def _probe(work_root: Path, home: Path) -> dict[str, object]:
+    return run_confined(
         ["pel_core.sandbox.adapter_executor", "--app", "ollama", "--probe",
-         "--probe-home", str(Path.home())], {},
-        work_root=tmp_path, memory_mib=1024, cpu_seconds=30, max_tasks=32,
+         "--probe-home", str(home)], {},
+        work_root=work_root, memory_mib=1024, cpu_seconds=30, max_tasks=32,
         cgroup=user_scopes_available(), timeout_seconds=60, should_cancel=lambda: False,
     )  # fmt: skip
+
+
+def test_a_step_reaches_its_model_port_and_nothing_else(tmp_path: Path) -> None:
+    # A home of its own with an operator folder in it, so the refusal is Landlock's and not a
+    # missing folder (a clean CI runner has no ~/.config/mcp-pel).
+    home = tmp_path / "home"
+    (home / ".config" / "mcp-pel").mkdir(parents=True)
+    (home / ".config" / "mcp-pel" / "pel.env").write_text("PEL_TAILNET_NAME=example\n")
+    (tmp_path / "work").mkdir()
+    result = _probe(tmp_path / "work", home)
     for name in ("tcp_postgres", "tcp_keycloak", "tcp_qdrant", "tcp_lan_ssh", "tcp_internet"):
         assert result[name] == "EACCES", (name, result)  # Landlock: not this port
     for name in ("udp_socket", "unix_socket", "raw_socket"):
@@ -70,6 +80,16 @@ def test_a_step_reaches_its_model_port_and_nothing_else(tmp_path: Path) -> None:
     assert result["exec_shell"] in ("EACCES", "PermissionError")
     assert result["model_port"] == 11435
     assert result["tcp_model_port"] in ("allowed", "ECONNREFUSED")  # the kernel lets it connect
+    assert not (home / "pel-step-probe").exists()
+
+
+def test_a_step_cannot_read_the_real_operator_folder(tmp_path: Path) -> None:
+    secrets = Path.home() / ".config" / "mcp-pel"
+    if not secrets.is_dir():
+        pytest.skip("no operator folder on this machine (a clean CI runner)")
+    result = _probe(tmp_path, Path.home())
+    assert result["read_secrets"] == "EACCES"  # pragma: allowlist secret (a probe name)
+    assert result["write_home"] == "EACCES"
     assert not (Path.home() / "pel-step-probe").exists()
 
 
