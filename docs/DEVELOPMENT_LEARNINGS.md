@@ -280,3 +280,15 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   that name and the image id instead.
 - A text search used to splice code can match inside a longer name (`ASK = ` inside
   `SUBMIT_MOCK_TASK = `): anchor on line starts.
+- Run the shared adapter contract on every real adapter class, not only the mock: it found Ollama
+  raising a raw transport error when its server was down (2026-12-23).
+- Never keep two copies of an enum (the ask result's intents): derive one from the other, or a
+  new value makes every result invalid. The output check and incident system caught this one.
+- Keep each database role to one purpose: granting a second function to the aggregate role would
+  have ended "a bug on the aggregate path cannot read a record". Add a role instead.
+- A scanner finding nothing is not a clean result: report "not analysed" when it recognises no
+  packages.
+- Generated reports overwrite hand-written judgement: keep an `## Assessment` section when
+  regenerating, or it is lost.
+- An engine created at startup must be disposed on close and on a failed probe, or leaked
+  connections surface as a warning in whichever test runs next.

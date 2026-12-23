@@ -9,8 +9,8 @@ locked-down container. Everything listens on 127.0.0.1 of the DGX Spark. The spe
 
 | Process | Port | Authority | Database role |
 |---|---|---|---|
-| Gateway (`python -m pel_core.gateway`) | 8765 | Data authority: MCP tools, jobs, releases, the managed viewer at `/viewer` | `pel_app` (control plane), `pel_query` (aggregate function only) |
-| Operator console (`python -m pel_core.console`) | 8766 | Admin authority only: status, job metadata, approvals, audit, policy playground | `pel_console` (no data, no payloads) |
+| Gateway (`python -m pel_core.gateway`) | 8765 | Data authority: MCP tools, jobs, releases, the managed viewer at `/viewer`, the egress gateway (off by default) | `pel_app` (control plane), `pel_query` (aggregate function only), `pel_hr` (the two HR record functions, viewer only; ADR-0031) |
+| Operator console (`python -m pel_core.console`) | 8766 | Admin authority only: status, job metadata, approvals, audit, policy playground, system, orchestration, catalog, severe-violation alerts; `/metrics` on loopback | `pel_console` (no data, no payloads) |
 | `pelctl` (run by a person) | — | Operator commands: keys, registry seeding, revocation, approvals | `pel_migrator` |
 
 The two authorities never share a process, a database role or a Keycloak client, and the policy
@@ -27,6 +27,8 @@ loader refuses any policy that mixes them (ADR-0018).
 | vLLM (Qwen4-35B-A3B-FP8) | 8000 | container, on demand | the planner; text only |
 | ComfyUI 0.28.2 | 8188 | container, on demand | one reviewed image template |
 | OpenShell 0.1.12 gateway | 17670 (mTLS) | user service | one sandbox per agent computation, no network |
+| Prometheus 3.13.7, Grafana 13.3.4 | 9090, 3000 | containers, on request | scrape only the console's `/metrics`; no egress (ADR-0030) |
+| K3s 1.36.8 (optional) | 6443 (loopback) | owner-installed system service, not at boot | `PEL_ORCHESTRATOR=k3s`: the same apps as locked-down Deployments (ADR-0028) |
 
 Every MCP-PEL container: pinned image, no outbound route (`mcp-pel-noegress`), dead DNS resolver,
 non-root, read-only root filesystem, all capabilities dropped, process and memory caps.
@@ -48,6 +50,17 @@ non-root, read-only root filesystem, all capabilities dropped, process and memor
 9. **Output check**: the payload must match the tool's declared schema, or it is withheld.
 10. **Audit**: metadata only, hash-chained; if it cannot be written, nothing is released.
 
+## Confinement and severe violations (ADR-0029, final stabilization)
+
+- Every model, document and image step runs in its own short-lived process: Landlock (read-only
+  runtime, one work directory, TCP connect to its one model port), seccomp (TCP sockets only),
+  a per-step cgroup (memory, CPU quota, processes) and rlimits. The step checks its own signed
+  grant; the gateway keeps sign-in, policy, scheduling, model start and stop, and release.
+- A severe violation (a grant the gateway accepted but the step rejected, a step that cannot
+  confine itself, a result off its declared schema, an SSRF-shaped egress request) fails closed,
+  is recorded with codes only, quarantines its job (no result, files withheld from everyone) and
+  raises a critical console alert.
+
 ## Jobs and applications
 
 - **Durable jobs** in PostgreSQL with leases, fencing, retries, cancellation, deadlines, fair
@@ -67,7 +80,10 @@ non-root, read-only root filesystem, all capabilities dropped, process and memor
 
 Raw records, prompts, embeddings, intermediate values, model artifacts and file contents stay on
 the Spark. MCP hosts get released aggregates, yes/no answers, cited excerpts of documents the
-person may read, and handles. File contents reach only their owner, in the managed viewer.
+person may read, and handles. File contents reach only their owner, in the managed viewer, and
+individual HR records only an HR administrator under an HR case grant, there too. With egress
+switched on, only L0/L1 text leaves, to five approved feeds' hosts (reads), the owner's own
+Telegram chat and a read-only calendar link, through one allowlisted, audited gateway (ADR-0027).
 
 ## Package layout
 
@@ -75,4 +91,6 @@ person may read, and handles. File contents reach only their owner, in the manag
 `audit`, `jobs`, `adapters` (lifecycle and application adapters), `sandbox`, `inference`,
 `planner`, `workflows`, `agents`, `registry` (capability definitions), `schemas`, `db`
 (migrations), `console`, `viewer`, `web` (sign-in, sessions, fail-closed wrapper), `media`,
-`vector`, `bench` (PEL-Bench and baselines), `runtime` (the aggregate), `synthetic`.
+`vector`, `bench` (PEL-Bench, baselines, the vision set), `runtime` (the aggregate), `synthetic`,
+`egress`, `orchestration` (Docker or K3s), `system` (telemetry, alerts, metrics), `forecast`,
+`incidents`, `catalog`, `hr`, `budgets`.

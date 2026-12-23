@@ -27,7 +27,7 @@ are in `docs/EXTENDED_ACCEPTANCE_REPORT.md`.
 | Locked-down K3s v1.36.8 install, node Ready, 4 time-sliced GPU shares | owner ran `sudo deploy/k3s/install.sh`; `make k3s-verify` | device-verified |
 | RBAC (two narrow identities), 15 admission refusals, pod escape probe | `tests/services/test_e6_k3s_device.py` | device-verified |
 | Ollama as a Deployment on 127.0.0.1; P4 and E7 GPU suites in both modes (3/3 each) | `docs/BENCHMARKS.md` | device-verified |
-| `route_localnet` fix, console on the live cluster, vLLM and ComfyUI Deployments, K3s ports from another interface | in the repository; needs the owner's installer re-run | **not verified** |
+| `route_localnet` fix, console on the live cluster, vLLM and ComfyUI Deployments, K3s ports from another interface | owner re-ran the installer (2026-12-23); `make k3s-verify`: 11/11 passed (ready: Ollama 5.7 s, vLLM 120.6 s, ComfyUI 10.5 s); `route_localnet` 0 for the machine | device-verified |
 | Network rules after a reboot | waits for the owner's reboot | **not verified** |
 
 ## E5b egress and external effects (2026-12-22, ADR-0027)

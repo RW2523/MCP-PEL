@@ -51,8 +51,9 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   Spark whose local accounts you trust (R34).
 - **A failed application is retried once every 10 minutes**, and an incompatible one rechecked
   once a minute (R17); between retries it answers "failed" or "incompatible".
-- **Severe violations are audited, not alerted.** There is no push alert to an administrator yet;
-  refusals and failures are in the audit log and the console's audit view (R33).
+- **Severe violations alert in the console, not on a phone.** They are recorded, quarantine their
+  job and raise a critical alert in the operator console's System and Security views (R33, final
+  stabilization); the console is loopback-only, so nobody is paged.
 
 ## Measured limits on this Spark
 

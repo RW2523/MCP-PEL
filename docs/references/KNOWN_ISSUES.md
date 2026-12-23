@@ -306,3 +306,15 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **A grant limits releases, not the owner's own files.** After a grant is revoked, the person
   still sees their own artifacts in the viewer and through `list_artifacts` (artifact policy does
   not check grants). Changing that is a policy decision for the owner.
+- **Trivy cannot analyse the K3s binary.** It is a self-extracting bundle; Trivy finds no
+  packages in it, so `docs/IMAGE_SCAN.md` reports it as not analysed (never as clean). Track K3s
+  security releases instead; the binary's pinned SHA-256 is checked at install (2026-12-23).
+- **Image findings need pin refreshes** (R58, scan of 2026-12-23): Qwen3.6 vLLM (80 fixable
+  criticals), Grafana (93 fixable high), the OpenShell Python image (38 fixable high), the NVIDIA
+  device plugin (40 fixable high). Each refresh is an image download and waits for the owner.
+- **Backup drill warnings in this development database** are test residue: rows whose files were
+  in `tmp_path` stores, and diffs `test_e3_coder.py` alters on purpose to prove a tampered change
+  is refused. A production database has neither.
+- **Under resource pressure Qwen4 may substitute a listing** ("describe my picture" answered by
+  listing the person's files) despite the server note. Harmless (their own file list) and
+  measured in PEL-Bench v5; the answer can be unhelpful, never unauthorized.

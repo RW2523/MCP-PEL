@@ -21,24 +21,35 @@ reviewed and must not be used with real private data yet. See
 | `run_workflow` | Reviewed multi-step workflows; every step authorized; approvals bound to the exact plan |
 | `run_agent` | A bounded agent whose every tool call is authorized for you, with its calculations in an NVIDIA OpenShell sandbox with no network |
 | `store_artifact`, `list_artifacts`, `delete_artifact` | Private files; hosts get handles and metadata only, and you see the content in the managed viewer |
+| `start_vision_session`, `update_vision_session`, `get_vision_observations`, `stop_vision_session` | Live vision: your camera, from your own signed-in viewer, to the local VLM; frames are never stored |
+| `schedule_task`, `extract_presentation`, `apply_code_change` | Schedules that run ordinary jobs under the grant they were made with; presentation review; a locked-down coder agent whose change applies only as a local branch after an approval of its exact diff |
+| `read_news_feeds`, `send_agent_notification`, `propose_meeting_times` | Off by default. The only outbound traffic: five approved news feeds, Telegram to the owner's own chat (public or fixed text only), and a read-only calendar link, all through one allowlisted, audited egress gateway |
+| `estimate_job_resources` | A measured, rounded forecast of whether a job can run now; it never admits anything |
+
+36 tools in all ([tool reference](docs/TOOL_REFERENCE.md)); one of them is a test tool that is
+off in production.
 
 Around them:
 - an operator console (status, jobs, approvals, audit, policy playground, people and devices with
-  revocation) in a separate process
-  with admin authority only;
-- a managed viewer where you, and only you, see your files;
+  revocation, system and orchestration views, a read-only catalog, and severe-violation alerts) in
+  a separate process with admin authority only, plus Prometheus and Grafana on loopback;
+- a managed viewer where you, and only you, see your files, and where an HR administrator with an
+  HR case grant sees HR records (never over MCP);
+- every model, document and image step in its own confined process with hard limits;
+- an optional K3s mode, locked down, beside the default Docker mode;
 - encrypted backups with a restore drill;
 - an SBOM and a licence report.
 
 ## Status
 
-Phases P0 to P9 are built and tested on the reference Spark, and a stabilization pass has fixed
-the findings of a full code audit. It is a working **local MVP over synthetic data**, not yet an
-open-source release and not ready for sensitive data: a real Mac host has not been tested, an
-independent security review has not been done, and the open items are listed in the acceptance
-report. Every component is labelled by what was actually verified on this Spark:
+Phases P0 to P9 and the extended phases E1 to E7 are built and tested on the reference Spark,
+with a final stabilization pass. The MVP was tagged `v0.1.0` after a real Mac host (Claude Code
+over Tailscale) passed. It is **not ready for sensitive data**: disk encryption and an independent
+security review are still required, and the data so far is synthetic. Every component is labelled
+by what was actually verified on this Spark:
 
-- [docs/MVP_ACCEPTANCE_REPORT.md](docs/MVP_ACCEPTANCE_REPORT.md): what is done, verified, open;
+- [docs/EXTENDED_ACCEPTANCE_REPORT.md](docs/EXTENDED_ACCEPTANCE_REPORT.md): the final state;
+- [docs/MVP_ACCEPTANCE_REPORT.md](docs/MVP_ACCEPTANCE_REPORT.md): the MVP baseline;
 - [docs/STATUS.md](docs/STATUS.md): evidence and adapter labels;
 - [docs/SECURITY_TESTS.md](docs/SECURITY_TESTS.md): the security tests against the blueprint's
   ten families;
@@ -74,7 +85,10 @@ src/pel_core/
   workflows/   templates, the engine, shared step authorization
   agents/      reviewed profiles, the agent loop, the OpenShell sandbox
   console/ viewer/ web/   operator console, managed viewer, sign-in and sessions
-  sandbox/     the confined executor for in-process jobs
+  sandbox/     confined executors: one per model, document or image step, and agent compute
+  egress/ orchestration/ system/ incidents.py catalog.py hr.py
+               egress gateway, Docker or K3s placement, telemetry, severe violations, catalog,
+               the HR managed view
 console/       React and TypeScript pages and browser tests
 deploy/        compose stack, hardened model profiles, OpenShell config, locks
 tools/         setup, backup and drill, SBOM, harnesses
@@ -86,7 +100,8 @@ docs/          blueprint, plan, ADRs, status, security tests, guides
 
 - Default deny. Identity and permissions come from the server, never from the request or a model.
 - Only typed, registered capabilities. No shell, Docker socket, free SQL or file paths.
-- No external model fallback while strict-local mode is on.
+- No external model fallback while strict-local mode is on; nothing leaves except through the
+  egress gateway, which is off by default.
 - Nothing is called supported until it has passed on real hardware.
 
 The full set is in [CLAUDE.md](CLAUDE.md), the [blueprint](docs/IMPLEMENTATION_BLUEPRINT.md) and
