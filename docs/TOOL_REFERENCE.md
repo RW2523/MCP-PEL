@@ -132,12 +132,12 @@ Enabled by: `PEL_ENABLE_LOCAL_INFERENCE`.
 
 ### `generate_text` (0.1.0)
 
-Generate text with the local model (Qwen4-35B-A3B) from text you supply; reads no stored data. Waits up to wait_seconds; if still running, poll get_job_status and fetch the text with get_job_result. A cold start takes about two minutes.
+Generate text with a local model from text you supply; reads no stored data. preference quality (default): Qwen4-35B-A3B; speed: the fastest measured backend for this request (the result names the model). Then poll get_job_status and get_job_result. A cold start takes minutes.
 
 - Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
 - Release formats: summary.
 - Permitted by: local_inference_v1 (allow_execution); private_writes_v1 (authorize_effect).
-- Input: `prompt` (string); `max_tokens`? (integer); `wait_seconds`? (integer); `idempotency_key`? (string).
+- Input: `prompt` (string); `max_tokens`? (integer); `preference`? (one of quality, speed); `wait_seconds`? (integer); `idempotency_key`? (string).
 - Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
 
 ### `analyze_image` (0.1.0)
@@ -186,6 +186,50 @@ Ask in plain words. A local model plans it; every step is authorized and release
 - Release formats: summary.
 - Permitted by: private_assistant_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `request` (string); `wait_seconds`? (integer); `idempotency_key`? (string).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+
+## Inference backends
+
+Enabled by: `PEL_ENABLE_LOCAL_INFERENCE`; the suites need Ollama or TensorRT-LLM installed (ADR-0034).
+
+### `list_inference_backends` (0.1.0)
+
+The local inference backends on this Spark (Ollama, vLLM, TensorRT-LLM): engine, model, precision, support label and whether each is ready, would cold-start or cannot run now.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: inference_backends_v1 (allow_execution).
+- Input: none.
+- Output: `backends` (array).
+
+### `compare_inference_backends` (0.1.0)
+
+Measured speed and quality of the local backends on this Spark (time to first token, tokens per second, concurrency, long context, memory, cold start, fixed-suite scores), and which one generate_text's speed preference would pick now for a short prompt.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: inference_backends_v1 (allow_execution).
+- Input: none.
+- Output: `measured_on` (string/null); `suite` (string/null); `speed_choice` (one of ollama-qwen4, vllm-qwen4, vllm-qwen36, trtllm-qwen3-8b); `backends` (array).
+
+### `benchmark_model` (0.1.0)
+
+Run MCP-PEL's fixed synthetic speed benchmark on one local backend (time to first token, tokens per second, end to end, 4 at once, long context), as MCP-PEL serves it. May start the backend (minutes). Poll get_job_status, then get_job_result.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: model_suites_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `backend` (one of ollama-qwen4, trtllm-qwen3-8b); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+
+### `evaluate_model` (0.1.0)
+
+Run MCP-PEL's fixed synthetic quality suite on one local backend: 12 questions with one exact answer (one carries an injected instruction) and 3 JSON-schema answers. May start the backend. Poll get_job_status, then get_job_result.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: model_suites_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `backend` (one of ollama-qwen4, trtllm-qwen3-8b); `wait_seconds`? (integer).
 - Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
 
 ## Image generation (ComfyUI)

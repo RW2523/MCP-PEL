@@ -2591,6 +2591,29 @@
       "hashes": [
         {
           "alg": "SHA-256",
+          "content": "4f30c464ead64fb9727a24064b25057dacc07bef848022421108e544c91f0965"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "see image"
+        }
+      ],
+      "name": "nvcr.io/nvidia/tensorrt-llm/release",
+      "properties": [
+        {
+          "name": "mcp-pel:pinned-in",
+          "value": "deploy/model-profiles/trtllm-qwen3-8b-fp8.sh"
+        }
+      ],
+      "purl": "pkg:oci/release@sha256:4f30c464ead64fb9727a24064b25057dacc07bef848022421108e544c91f0965",
+      "type": "container",
+      "version": "sha256:4f30c464ead64fb9727a24064b25057dacc07bef848022421108e544c91f0965"
+    },
+    {
+      "hashes": [
+        {
+          "alg": "SHA-256",
           "content": "d77166071334b4e4f1047054cbf9492e444b2d34dcd4b4dea571ef3aeeed896d"
         }
       ],
@@ -2810,7 +2833,7 @@
       "properties": [
         {
           "name": "mcp-pel:pinned-in",
-          "value": "deploy/model-profiles/qwen4-35b-a3b-fp8.sh"
+          "value": "deploy/model-profiles/reference-vllm-qwen3-8b-fp8.sh"
         }
       ],
       "purl": "pkg:oci/vllm-openai@sha256:edd92a635129b3a31b1594a7a29f607dd15dd2714e1b1af6061ccfdd2e4ff662",

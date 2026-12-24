@@ -99,7 +99,7 @@ def test_structured_generation_uses_the_served_model_with_thinking_off() -> None
     ("operation", "parameters", "grant", "reason"),
     [
         ("llm.structured", REQUEST, None, "no_grant"),
-        ("llm.chat", REQUEST, GRANT, "unknown_operation"),
+        ("llm.complete", REQUEST, GRANT, "unknown_operation"),  # llm.chat is real since F2
         ("llm.structured", {**REQUEST, "max_output_tokens": 100_000}, GRANT, "invalid_parameters"),
         (
             "llm.structured",

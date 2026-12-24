@@ -1,0 +1,17 @@
+# trtllm-serve options for MCP-PEL's TensorRT-LLM profile (F2, ADR-0034). Mounted read-only.
+# From NVIDIA's nvidia/trt-llm Spark playbook (dgx-spark-playbooks @ c2de3cef), adapted:
+# - the KV cache is capped at 65536 tokens (72 KiB each, 4.5 GiB). On GB10 the page cache counts
+#   as used GPU memory, so a free-memory fraction alone gave 0.87 GiB on 2026-12-24 (measured);
+#   the playbook's answer, `sudo drop_caches`, is not used. The smaller of the two limits wins.
+# - guided decoding (xgrammar) for JSON-schema output; no reasoning parser in the serve command,
+#   because with one TensorRT-LLM makes the model think before every constrained answer.
+kv_cache_config:
+  dtype: auto
+  free_gpu_memory_fraction: 0.5
+  max_tokens: 65536
+cuda_graph_config:
+  enable_padding: true
+disable_overlap_scheduler: true
+# Prompts longer than max_num_tokens (8192) are refused without it (measured 2026-12-24).
+enable_chunked_prefill: true
+guided_decoding_backend: xgrammar

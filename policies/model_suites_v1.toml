@@ -1,0 +1,10 @@
+id = "model_suites_v1"
+version = 1
+effect = "permit"
+description = """Developers may run MCP-PEL's fixed synthetic benchmark and quality suites on a \
+local text backend. The prompts and scoring are fixed by the server; the result is numbers only. \
+A run may start the backend (F2, ADR-0034)."""
+checks = ["allow_execution"]
+roles = ["developer"]
+capabilities = ["benchmark_model", "evaluate_model"]
+recipient_profiles = ["external_safe"]

@@ -89,7 +89,8 @@ def run(lifecycle: StubLifecycle) -> Mapping[str, Any]:
 def test_fixed_model_grant_passed_and_lease_released() -> None:
     adapter = StubAdapter({"text": "hi", "completion_tokens": 2, "model": "ignored"})
     lifecycle = StubLifecycle(adapter)
-    assert run(lifecycle) == {"text": "hi", "model": "qwen4-35b-a3b", "completion_tokens": 2}
+    assert run(lifecycle) == {"text": "hi", "model": "qwen4-35b-a3b", "completion_tokens": 2,
+                              "backend": "ollama-qwen4"}  # fmt: skip
     call = adapter.calls[0]
     assert (call["operation"], call["model"], call["think"], call["grant"]) == (
         "ollama.chat",

@@ -1,0 +1,45 @@
+{
+  "backends": {
+    "ollama-qwen4": {
+      "cold_start_seconds": 86.5,
+      "concurrent_tokens_per_second": 50.5,
+      "end_to_end_seconds": 2.245,
+      "first_token_seconds": 0.082,
+      "long_context_first_token_seconds": 4.985,
+      "memory_gib": 53.5,
+      "quality_score": 0.917,
+      "structured_valid_rate": 1.0,
+      "tokens_per_second": 66.6
+    },
+    "trtllm-qwen3-8b": {
+      "cold_start_seconds": 76.9,
+      "concurrent_tokens_per_second": 100.2,
+      "end_to_end_seconds": 5.675,
+      "first_token_seconds": 0.051,
+      "long_context_first_token_seconds": 1.442,
+      "memory_gib": 19.1,
+      "quality_score": 0.583,
+      "structured_valid_rate": 1.0,
+      "tokens_per_second": 22.0
+    }
+  },
+  "hardware": "DGX Spark GB10, 121 GiB unified memory, driver 580.159.03, CUDA 13.0",
+  "measured_on": "2026-12-24",
+  "references": {
+    "vllm-qwen3-8b": {
+      "cold_start_seconds": 83.3,
+      "concurrent_tokens_per_second": 106.8,
+      "end_to_end_seconds": 5.055,
+      "engine": "vllm",
+      "first_token_seconds": 0.076,
+      "long_context_first_token_seconds": 1.519,
+      "memory_gib": 32.9,
+      "model": "Qwen3-8B-FP8",
+      "precision": "FP8",
+      "quality_score": 0.583,
+      "structured_valid_rate": 1.0,
+      "tokens_per_second": 25.9
+    }
+  },
+  "suite": "pel-inference-suite-v1"
+}

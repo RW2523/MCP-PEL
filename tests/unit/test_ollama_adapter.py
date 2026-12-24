@@ -103,7 +103,11 @@ def test_chat_sends_only_bounded_fields_and_returns_typed_output() -> None:
         "prompt_tokens": 10,
         "completion_tokens": 3,
         "total_seconds": 0.005,
+        # F2 (ADR-0034): timed like the other engines, in this process.
+        "latency_seconds": out["latency_seconds"],
+        "first_token_seconds": out["first_token_seconds"],
     }
+    assert 0 <= out["first_token_seconds"] <= out["latency_seconds"]
     assert seen[0]["stream"] is True
     assert set(seen[0]) == {"path", "model", "messages", "stream", "think", "options"}
 

@@ -219,6 +219,8 @@ class OllamaAdapter:
         parts: list[str] = []
         size = 0
         final: dict[str, Any] = {}
+        started = time.monotonic()
+        first: float | None = None  # F2: timed like the other engines (time to first content)
         with (
             self._client(600) as http,
             http.stream("POST", self._base + "/api/chat", json=body) as response,
@@ -237,6 +239,8 @@ class OllamaAdapter:
                 size += len(piece.encode())
                 if size > MAX_RESPONSE_BYTES:
                     raise AdapterRefused("output_too_large")
+                if piece and first is None:
+                    first = time.monotonic() - started
                 parts.append(piece)
                 if chunk.get("done"):
                     final = chunk
@@ -250,6 +254,8 @@ class OllamaAdapter:
                 "prompt_tokens": int(final.get("prompt_eval_count") or 0),
                 "completion_tokens": int(final.get("eval_count") or 0),
                 "total_seconds": round(float(final.get("total_duration") or 0) / 1e9, 3),
+                "latency_seconds": round(time.monotonic() - started, 3),
+                "first_token_seconds": None if first is None else round(first, 3),
             }
         )
 

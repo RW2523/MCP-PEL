@@ -1,0 +1,55 @@
+# TensorRT-LLM serving nvidia/Qwen3-8B-FP8 (F2, ADR-0034; owner approved the image and model
+# downloads 2026-12-24). Hardened profile deploy/model-profiles/trtllm-qwen3-8b-fp8.sh.
+id = "trtllm-qwen3-8b"
+display_name = "TensorRT-LLM serving Qwen3-8B-FP8"
+category = "inference"
+version = "1.3.0"  # release candidate 1.3.0rc13 (the Spark playbook's tag); the digest pins the build
+source = "https://github.com/NVIDIA/TensorRT-LLM"
+license = "Apache-2.0"
+support = "device-verified"  # tests/services/test_f2_backends_device.py passed on this Spark, 2026-12-24
+
+[platform]
+architecture = "aarch64"
+accelerator = "nvidia_gb10"
+
+[runtime]
+type = "container"
+profile = "model-profiles.trtllm-qwen3-8b-fp8"
+image_digest = "sha256:4f30c464ead64fb9727a24064b25057dacc07bef848022421108e544c91f0965"
+
+[lifecycle]
+startup_mode = "on_demand"
+startup_timeout_seconds = 900
+idle_timeout_seconds = 900
+max_restarts = 2
+
+[health]
+method = "GET"
+path = "/health"
+
+# The MCP tools this application serves (R16: registered tool names; a test keeps them so).
+[[capabilities]]
+name = "generate_text"
+operation = "llm.chat"
+
+[[capabilities]]
+name = "benchmark_model"
+operation = "llm.chat"
+
+[[capabilities]]
+name = "evaluate_model"
+operation = "llm.structured"
+
+[security]
+network_mode = "restricted"
+allow_user_supplied_commands = false
+allow_custom_nodes = false
+approved_workflows_only = true
+
+[resources]
+# Measured on this Spark 2026-12-24 (tools/measure_backends.py): MemAvailable fell by 19.1 GiB
+# while serving (8.9 GiB weights, 4.1 GiB KV cache for 59,200 tokens, CUDA graphs). Peak keeps
+# headroom for start-up.
+memory_gib = 20.0
+peak_memory_gib = 24.0
+measured = true

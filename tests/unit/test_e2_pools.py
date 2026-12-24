@@ -12,6 +12,7 @@ from pel_core.coding.apply import APPLY_CODE_CHANGE
 from pel_core.gateway.job_tools import MOCK_CAPABILITY
 from pel_core.jobs.analysis import ANALYZE_DOCUMENT, GENERATE_EMBEDDINGS
 from pel_core.jobs.ask import ASK
+from pel_core.jobs.backends import BENCHMARK_MODEL, EVALUATE_MODEL
 from pel_core.jobs.documents import ANSWER_FROM_DOCUMENTS, INDEX_DOCUMENT, SEARCH_DOCUMENTS
 from pel_core.jobs.images import GENERATE_IMAGE
 from pel_core.jobs.inference import GENERATE_TEXT
@@ -30,6 +31,7 @@ def test_the_job_list_is_every_handler_capability() -> None:
         MOCK_CAPABILITY, GENERATE_TEXT, ASK, ANALYZE_IMAGE, GENERATE_IMAGE, INDEX_DOCUMENT,
         SEARCH_DOCUMENTS, ANSWER_FROM_DOCUMENTS, RUN_WORKFLOW, RUN_AGENT, APPLY_CODE_CHANGE,
         VISION_SESSION, SEND_NOTIFICATION, ANALYZE_DOCUMENT, GENERATE_EMBEDDINGS,
+        BENCHMARK_MODEL, EVALUATE_MODEL,
     } == JOB_CAPABILITIES  # fmt: skip
 
 

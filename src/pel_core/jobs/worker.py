@@ -33,6 +33,7 @@ JOB_MEMORY_MIB = {
     "vision_session": 128, "send_agent_notification": 32,
     "analyze_document": 1024,  # F1: the confined reader's own memory cap (EXTRACT_MEMORY_MIB)
     "generate_embeddings": 64,
+    "benchmark_model": 128, "evaluate_model": 128,  # F2: four confined steps at once at most
 }  # fmt: skip
 """Memory each job reserves for itself (estimates until measured on this Spark). An
 application's own memory is reserved by the lifecycle manager when it starts."""

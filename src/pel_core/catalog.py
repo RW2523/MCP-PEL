@@ -22,6 +22,7 @@ from pel_core.registry.access import access_capabilities
 from pel_core.registry.agents import agent_capabilities, apply_code_change_capability
 from pel_core.registry.analysis import ANALYSIS_CAPABILITIES, EMBEDDING_CAPABILITIES
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
+from pel_core.registry.backends import BACKEND_CAPABILITIES, SUITE_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
 from pel_core.registry.egress_tools import (
@@ -90,6 +91,8 @@ def base_groups(root: Path = REPO) -> list[Group]:
         ("Document analysis", ALWAYS + ", in confined steps; a scan also needs local inference "
          "(ADR-0033)", ANALYSIS_CAPABILITIES),
         ("Planner (Qwen4 on vLLM)", "`PEL_ENABLE_LOCAL_INFERENCE`", PLANNER_CAPABILITIES),
+        ("Inference backends", "`PEL_ENABLE_LOCAL_INFERENCE`; the suites need Ollama or "
+         "TensorRT-LLM installed (ADR-0034)", (*BACKEND_CAPABILITIES, *SUITE_CAPABILITIES)),
         ("Image generation (ComfyUI)",
          "`PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_IMAGE_GENERATION`",
          IMAGE_GENERATION_CAPABILITIES),

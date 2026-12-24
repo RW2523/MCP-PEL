@@ -44,6 +44,30 @@ class StructuredResult(Contract):
     completion_tokens: int | None = None
 
 
+class TextRequest(Contract):
+    """Ask for plain text (F2, ADR-0034): the common text operation every backend serves."""
+
+    messages: Annotated[tuple[ChatMessage, ...], Field(min_length=1, max_length=8)]
+    max_output_tokens: Annotated[int, Field(ge=1, le=8192)] = 512
+    temperature: Annotated[float, Field(ge=0.0, le=1.0)] = 0.0
+    timeout_seconds: Annotated[float, Field(gt=0, le=600)] = 120.0
+    thinking: bool = False
+
+
+class TextResult(Contract):
+    """Generated text and how long it took. ``text`` is untrusted model output."""
+
+    model_config = Contract.model_config | {"strict": False}
+
+    text: str
+    model_id: str
+    latency_seconds: Annotated[float, Field(ge=0)]
+    first_token_seconds: Annotated[float, Field(ge=0)] | None = None
+    """Time to the first streamed content; None when nothing was streamed."""
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+
 class InferenceError(Exception):
     """The backend could not produce a result. Carries a safe code only."""
 

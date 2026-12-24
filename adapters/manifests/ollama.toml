@@ -58,6 +58,15 @@ operation = "ollama.chat"
 name = "generate_embeddings"
 operation = "ollama.embed"
 
+# F2 (ADR-0034): the fixed synthetic suites.
+[[capabilities]]
+name = "benchmark_model"
+operation = "ollama.chat"
+
+[[capabilities]]
+name = "evaluate_model"
+operation = "ollama.chat"
+
 [security]
 network_mode = "restricted"
 allow_user_supplied_commands = false

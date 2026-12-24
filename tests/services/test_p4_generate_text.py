@@ -103,6 +103,7 @@ def test_generates_with_the_fixed_model_and_returns_only_declared_fields(
         "text": "12 x 17 = 204",
         "model": "qwen4-35b-a3b",
         "completion_tokens": 9,
+        "backend": "ollama-qwen4",  # F2 (ADR-0034): the default, quality
     }
     assert set(body) == {"job_id", "state", "attempts", "result"}
     sent = fake.chats[-1]

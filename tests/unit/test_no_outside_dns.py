@@ -13,7 +13,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PROFILES = ("ollama.sh", "comfyui.sh", "qwen4-35b-a3b-fp8.sh", "qwen36-35b-a3b-fp8.sh")
+PROFILES = tuple(sorted(p.name for p in (ROOT / "deploy/model-profiles").glob("*.sh")))
+"""Every reviewed profile, so a new one is checked without being listed (F2 added two)."""
 
 
 def _docker_runs(script: str) -> list[str]:
@@ -31,7 +32,10 @@ def test_every_networked_container_start_has_a_dead_resolver() -> None:
             assert '--network "$NETWORK"' in run, (name, run)
             assert "--dns 127.0.0.1" in run, (name, run)
             checked += 1
-    assert checked == 5  # ollama start and migrate, comfyui, vllm-qwen4, vllm-qwen36 (R03)
+    # ollama start and migrate, comfyui, vllm-qwen4, vllm-qwen36 (R03); TensorRT-LLM and the
+    # vLLM measurement reference (F2, ADR-0034).
+    assert checked == 7
+    assert len(PROFILES) == 6
 
 
 def _compose_services(text: str) -> dict[str, list[str]]:

@@ -20,6 +20,7 @@ REAL = {
     "ollama": ("ollama.sh", "ollama.py"),
     "vllm-qwen4": ("qwen4-35b-a3b-fp8.sh", "vllm.py"),
     "comfyui": ("comfyui.sh", "comfyui.py"),
+    "trtllm-qwen3-8b": ("trtllm-qwen3-8b-fp8.sh", "trtllm.py"),  # F2 (ADR-0034)
 }
 TOOLS = {
     "list_capabilities", "compute_privately", "compare_privately", "submit_mock_task",
@@ -28,6 +29,7 @@ TOOLS = {
     "search_documents", "answer_from_documents", "list_documents", "delete_document",
     "generate_image", "run_workflow", "list_workflows", "run_agent", "list_agents",
     "analyze_document", "generate_embeddings",  # F1 (ADR-0033)
+    "benchmark_model", "evaluate_model",  # F2 (ADR-0034)
 }  # fmt: skip
 LABELS = {"proposed", "mock-tested", "device-verified", "unsupported", "deferred"}
 

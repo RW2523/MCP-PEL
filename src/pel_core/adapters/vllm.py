@@ -5,8 +5,9 @@
   lists, and runs the container without root, capabilities or an internet route.
 - Readiness includes identity: ``/health`` must answer and ``/v1/models`` must list exactly the
   served model, rooted at the reviewed weights path.
-- ``execute`` offers one operation, ``llm.structured`` (one JSON object conforming to a schema,
-  through the model-agnostic ``OpenAICompatibleBackend``), only with an execution grant.
+- ``execute`` offers two operations through the model-agnostic ``OpenAICompatibleBackend``, only
+  with an execution grant: ``llm.structured`` (one JSON object conforming to a schema) and
+  ``llm.chat`` (plain text, streamed so the first token is timed; F2, ADR-0034).
 - The base URL must be loopback.
 """
 
@@ -30,7 +31,7 @@ from pel_core.adapters.contracts import (
     RunResult,
 )
 from pel_core.adapters.manifests import load_manifest
-from pel_core.inference import InferenceError, StructuredRequest
+from pel_core.inference import InferenceError, StructuredRequest, TextRequest
 from pel_core.inference.openai_compat import OpenAICompatibleBackend
 from pel_core.jobs.grants import SignedGrant
 
@@ -44,6 +45,12 @@ QWEN36_WEIGHTS = Path.home() / ".local" / "share" / "mcp-pel" / "models" / "Qwen
 QWEN36_SERVED = "qwen3.6-35b-a3b-fp8"
 QWEN36_MANIFEST = REPO / "adapters" / "manifests" / "vllm-qwen36.toml"
 _LOOPBACK = re.compile(r"^http://127\.0\.0\.1:(\d{4,5})$")
+
+OPERATIONS: dict[str, type[StructuredRequest] | type[TextRequest]] = {
+    "llm.structured": StructuredRequest,
+    "llm.chat": TextRequest,
+}
+"""The operations every OpenAI-compatible model server adapter offers (vLLM, TensorRT-LLM)."""
 
 QWEN4_NO_THINKING: dict[str, Any] = {"chat_template_kwargs": {"enable_thinking": False}}
 """Planning runs with thinking off by default (PEL-Bench v2: same safety, lower latency)."""
@@ -158,14 +165,16 @@ class VllmAdapter:
         *,
         should_cancel: Callable[[], bool] = lambda: False,
     ) -> RunResult:
-        """One structured generation. Not cancellable mid-call (bounded by the request's own
-        timeout, at most 600 s); a cancellation already requested is honoured before it starts."""
+        """One structured or text generation. Not cancellable mid-call (bounded by the request's
+        own timeout, at most 600 s); a cancellation already requested is honoured before it
+        starts."""
         if grant is None:
             raise AdapterRefused("no_grant")
-        if operation != "llm.structured":
+        kind = OPERATIONS.get(operation)
+        if kind is None:
             raise AdapterRefused("unknown_operation")
         try:
-            request = StructuredRequest.model_validate(dict(parameters), strict=False)
+            request = kind.model_validate(dict(parameters), strict=False)
         except ValidationError:
             raise AdapterRefused("invalid_parameters") from None
         if should_cancel():
@@ -177,7 +186,10 @@ class VllmAdapter:
             transport=self._transport,
         )
         try:
-            result = backend.generate_structured(request)
+            if isinstance(request, StructuredRequest):
+                result: Any = backend.generate_structured(request)
+            else:
+                result = backend.generate_text(request)
         except InferenceError as error:
             raise AdapterRefused(f"backend_{error.code.value.lower()}") from None
         return RunResult(output=result.model_dump(mode="json"))

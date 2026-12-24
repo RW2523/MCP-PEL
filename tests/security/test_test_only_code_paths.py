@@ -119,6 +119,7 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     assert http_users == [
         "adapters/comfyui.py",
         "adapters/ollama.py",
+        "adapters/trtllm.py",
         "adapters/vllm.py",
         "bench/vision.py",
         "identity/jwks.py",
@@ -129,6 +130,11 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     # web/session: the OIDC token endpoint of MCP-PEL's own Keycloak (code exchange, refresh).
     web = (SRC / "web" / "session.py").read_text()
     assert "follow_redirects=False" in web
+    # adapters/trtllm (F2): only the vLLM adapter's loopback client, for health; no client of
+    # its own, so it reaches nothing the vLLM adapter cannot.
+    trtllm = (SRC / "adapters" / "trtllm.py").read_text()
+    assert "httpx2.Client" not in trtllm
+    assert "self._get(" in trtllm
     comfy = (SRC / "adapters" / "comfyui.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{4,5})$" in comfy
     assert "follow_redirects=False" in comfy

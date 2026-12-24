@@ -30,6 +30,7 @@ from pel_core.registry.access import access_capabilities
 from pel_core.registry.agents import apply_code_change_capability
 from pel_core.registry.analysis import ANALYSIS_CAPABILITIES, EMBEDDING_CAPABILITIES
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
+from pel_core.registry.backends import BACKEND_CAPABILITIES, SUITE_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
 from pel_core.registry.egress_tools import SEND_AGENT_NOTIFICATION
@@ -156,6 +157,9 @@ def test_every_write_capability_is_covered_by_the_write_permit() -> None:
         *ANALYSIS_CAPABILITIES,
         *EMBEDDING_CAPABILITIES,
         *access_capabilities(["financial_reporting", "hr_case"]),
+        # F2 (ADR-0034): the backend tools (two read-only, two suite jobs)
+        *BACKEND_CAPABILITIES,
+        *SUITE_CAPABILITIES,
     )
     writes = {d.name for d in definitions if d.side_effect is not SideEffectClass.NONE}
     writes |= {"run_workflow", "run_agent"}  # built from templates and profiles at start-up

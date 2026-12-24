@@ -6,6 +6,8 @@ from pel_core.inference.contracts import (
     InferenceError,
     StructuredRequest,
     StructuredResult,
+    TextRequest,
+    TextResult,
 )
 
 __all__ = [
@@ -14,4 +16,6 @@ __all__ = [
     "InferenceError",
     "StructuredRequest",
     "StructuredResult",
+    "TextRequest",
+    "TextResult",
 ]

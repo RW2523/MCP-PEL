@@ -20,6 +20,7 @@ EVERY_TOOL = {
     "get_my_permissions", "get_disclosure_status", "verify_receipt", "list_models",
     "get_model_status", "get_system_status", "preview_execution", "validate_workflow",
     "request_access", "get_access_status", "analyze_document", "generate_embeddings",
+    "list_inference_backends", "compare_inference_backends", "benchmark_model", "evaluate_model",
 }  # fmt: skip
 
 

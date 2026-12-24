@@ -29,6 +29,7 @@ from pel_core.registry.access import access_capabilities
 from pel_core.registry.agents import agent_capabilities, apply_code_change_capability
 from pel_core.registry.analysis import ANALYSIS_CAPABILITIES, EMBEDDING_CAPABILITIES
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
+from pel_core.registry.backends import BACKEND_CAPABILITIES, SUITE_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
 from pel_core.registry.egress_tools import (
@@ -91,6 +92,7 @@ def _base_definitions() -> tuple[CapabilityDefinition, ...]:
         SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES, *SELF_SERVICE_CAPABILITIES,
         PREVIEW_EXECUTION, *access_capabilities(["financial_reporting", "hr_case"]),
         *ANALYSIS_CAPABILITIES, *EMBEDDING_CAPABILITIES,
+        *BACKEND_CAPABILITIES, *SUITE_CAPABILITIES,  # F2 (ADR-0034)
     )  # fmt: skip
 
 

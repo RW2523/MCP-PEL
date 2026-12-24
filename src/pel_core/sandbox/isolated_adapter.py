@@ -67,6 +67,7 @@ STEP_LIMITS: dict[str, StepLimits] = {
     "ollama": StepLimits(),
     "vllm-qwen4": StepLimits(timeout_seconds=600.0),
     "vllm-qwen36": StepLimits(timeout_seconds=600.0),
+    "trtllm-qwen3-8b": StepLimits(timeout_seconds=600.0),
     "comfyui": StepLimits(timeout_seconds=420.0),
 }
 

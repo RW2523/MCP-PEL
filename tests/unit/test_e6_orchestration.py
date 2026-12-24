@@ -283,6 +283,7 @@ def test_k3s_views_say_unavailable_instead_of_guessing() -> None:
         "vllm-qwen4": "k3s",
         "comfyui": "k3s",
         "vllm-qwen36": "docker",
+        "trtllm-qwen3-8b": "docker",  # F2: Docker in both modes (ADR-0034)
     }
     assert v.nodes()["available"] is False
     assert v.containers()["k3s"]["available"] is False

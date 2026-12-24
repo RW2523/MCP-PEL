@@ -40,6 +40,8 @@ CAPABILITY_APPS: dict[str, str | None] = {
     "run_workflow": None, "mock_long_task": None, "apply_code_change": None,
     "generate_embeddings": TEXT_APP,
     "analyze_document": None,  # a confined reader; only a PNG scan needs the vision model
+    # F2 (ADR-0034): the backend is the caller's argument; the outlook shows the default one.
+    "benchmark_model": TEXT_APP, "evaluate_model": TEXT_APP,
 }  # fmt: skip
 """Which application a job of each kind needs (None: no model application)."""
 TOOL_JOBS = {"submit_mock_task": "mock_long_task", "start_vision_session": "vision_session"}

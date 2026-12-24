@@ -26,8 +26,9 @@ _MOCK_RESULT = _closed({"value": {"type": "integer"}}, ["value"])
 TEXT_RESULT = _closed(
     {
         "text": {"type": "string", "maxLength": 32000},
-        "model": {"type": "string", "enum": ["qwen4-35b-a3b"]},
+        "model": {"type": "string", "enum": ["qwen4-35b-a3b", "qwen3-8b-fp8"]},
         "completion_tokens": {"type": "integer", "minimum": 0},
+        "backend": {"type": "string", "enum": ["ollama-qwen4", "trtllm-qwen3-8b"]},
     },
     ["text", "model", "completion_tokens"],
 )
@@ -82,14 +83,16 @@ GENERATE_TEXT = CapabilityDefinition(
     name="generate_text",
     version="0.1.0",
     description=(
-        "Generate text with the local model (Qwen4-35B-A3B) from text you supply; reads no "
-        "stored data. Waits up to wait_seconds; if still running, poll get_job_status and "
-        "fetch the text with get_job_result. A cold start takes about two minutes."
+        "Generate text with a local model from text you supply; reads no stored data. "
+        "preference quality (default): Qwen4-35B-A3B; speed: the fastest measured backend for "
+        "this request (the result names the model). Then poll get_job_status and "
+        "get_job_result. A cold start takes minutes."
     ),
     input_schema=_closed(
         {
             "prompt": {"type": "string", "minLength": 1, "maxLength": 16000},
             "max_tokens": {"type": "integer", "minimum": 1, "maximum": 2048},
+            "preference": {"type": "string", "enum": ["quality", "speed"]},
             "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 20},
             "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$"},
         },

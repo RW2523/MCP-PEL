@@ -41,6 +41,8 @@ from pel_core.adapters import ApplicationAdapter, LifecycleManager
 from pel_core.adapters.comfyui import ComfyUIAdapter
 from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.adapters.state_store import PostgresAppStateStore
+from pel_core.adapters.trtllm import APP as TRTLLM_APP
+from pel_core.adapters.trtllm import TrtllmAdapter
 from pel_core.adapters.vllm import VllmAdapter
 from pel_core.agents.openshell import OpenShellConfig, OpenShellSandbox
 from pel_core.agents.profiles import (
@@ -70,6 +72,7 @@ from pel_core.forecast import Forecast
 from pel_core.gateway.access_tools import AccessTools
 from pel_core.gateway.agent_tools import AgentTools, CodeAccess
 from pel_core.gateway.artifact_tools import ArtifactTools
+from pel_core.gateway.backend_tools import BackendTools
 from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.forecast_tools import ForecastTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
@@ -88,11 +91,16 @@ from pel_core.identity.registry import RegistryIdentityResolver
 from pel_core.identity.tokens import GATEWAY_SCOPE, JwtVerifier
 from pel_core.identity.transport import RegistryTokenVerifier
 from pel_core.incidents import SEVERE_EGRESS, Incidents
+from pel_core.inference.backends import BACKENDS as INFERENCE_BACKENDS
+from pel_core.inference.backends import TEXT_BACKENDS
 from pel_core.jobs import GrantIssuer, GrantVerifier, PostgresJobStore, Worker, mock_long_task
 from pel_core.jobs.analysis import ANALYZE_DOCUMENT as ANALYZE_DOCUMENT_JOB
 from pel_core.jobs.analysis import GENERATE_EMBEDDINGS as GENERATE_EMBEDDINGS_JOB
 from pel_core.jobs.analysis import AnalyzeDocument, GenerateEmbeddings
 from pel_core.jobs.ask import ASK, FALLBACK_APP, PLANNER_APP, Ask
+from pel_core.jobs.backends import BENCHMARK_MODEL as BENCHMARK_JOB
+from pel_core.jobs.backends import EVALUATE_MODEL as EVALUATE_JOB
+from pel_core.jobs.backends import SuiteJob
 from pel_core.jobs.documents import (
     ANSWER_FROM_DOCUMENTS,
     INDEX_DOCUMENT,
@@ -134,6 +142,15 @@ from pel_core.registry.analysis import (
     GENERATE_EMBEDDINGS,
 )
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES, LIST_ARTIFACTS
+from pel_core.registry.backends import (
+    BACKEND_CAPABILITIES,
+    BENCHMARK_MODEL,
+    COMPARE_INFERENCE_BACKENDS,
+    EVALUATE_MODEL,
+    LIST_INFERENCE_BACKENDS,
+    SUITE_CAPABILITIES,
+    SUITE_RESULT,
+)
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import (
     ANSWER_RESULT,
@@ -202,6 +219,8 @@ MAX_REQUEST_BODY_BYTES = 6 * 1024 * 1024
 arguments much lower (2 KiB by default)."""
 
 _logger = logging.getLogger("pel.gateway")
+SUITE_APPS = frozenset(b.application for b in INFERENCE_BACKENDS if b.id in TEXT_BACKENDS)
+"""The applications the fixed suites may run on (F2, ADR-0034)."""
 POOL_POLL_SECONDS = 0.5
 COLD_START_SECONDS = 300
 """Margin a job deadline keeps above its own work limit for a model's cold start (R2)."""
@@ -408,6 +427,9 @@ class RealGateway:
             )
         if self.lifecycle is None:
             return handlers
+        if any(self.lifecycle.has(app) for app in SUITE_APPS):  # F2 (ADR-0034)
+            handlers[BENCHMARK_JOB] = SuiteJob(self.lifecycle, "benchmark")
+            handlers[EVALUATE_JOB] = SuiteJob(self.lifecycle, "evaluate")
         if self.lifecycle.has(TEXT_APP):
             handlers[GENERATE_TEXT] = GenerateText(self.lifecycle)
             if self.frames is not None:
@@ -858,6 +880,12 @@ def build_real_gateway(
                     .compatible
                     else {}
                 ),
+                # F2 (ADR-0034): TensorRT-LLM, only where its weights and reviewed hashes are.
+                **(
+                    {TRTLLM_APP: trtllm}
+                    if (trtllm := TrtllmAdapter()).check_compatibility().compatible
+                    else {}
+                ),
                 **(
                     {
                         IMAGE_APP: ComfyUIAdapter(
@@ -943,6 +971,16 @@ def build_real_gateway(
     capabilities = (*capabilities, *ANALYSIS_CAPABILITIES)  # confined readers (F1, ADR-0033)
     # E5b (ADR-0027): the egress gateway, off unless switched on.
     extra_tools: dict[str, Any] = {}
+    backend_tools: BackendTools | None = None
+    if lifecycle is not None:  # F2 (ADR-0034): the local inference backends and their suites
+        backend_tools = BackendTools(lifecycle, job_tools)
+        capabilities = (*capabilities, *BACKEND_CAPABILITIES)
+        extra_tools[LIST_INFERENCE_BACKENDS.name] = backend_tools.list_inference_backends
+        extra_tools[COMPARE_INFERENCE_BACKENDS.name] = backend_tools.compare_inference_backends
+        if any(lifecycle.has(b) for b in SUITE_APPS):
+            capabilities = (*capabilities, *SUITE_CAPABILITIES)
+            extra_tools[BENCHMARK_MODEL.name] = backend_tools.benchmark_model
+            extra_tools[EVALUATE_MODEL.name] = backend_tools.evaluate_model
     notifier: TelegramNotifier | None = None
     notify_owner: str | None = None
     if settings.enable_egress:
@@ -1050,6 +1088,8 @@ def build_real_gateway(
             agent_tools = AgentTools(job_tools, profiles, code)
     # get_job_result declares every result shape enabled here (R20).
     extra_results: list[dict[str, Any]] = [ANALYSIS_RESULT]
+    if any(c.name == BENCHMARK_MODEL.name for c in capabilities):
+        extra_results.append(SUITE_RESULT)
     if any(c.name == GENERATE_EMBEDDINGS.name for c in capabilities):
         extra_results.append(EMBEDDINGS_RESULT)
     if documents is not None:
@@ -1127,6 +1167,8 @@ def build_real_gateway(
             else None
         ),
     )
+    if backend_tools is not None:  # each caller sees the backends behind their own tools (F2)
+        backend_tools.bind(service.permits)
     auth = AuthSettings(
         issuer_url=AnyHttpUrl(issuer),
         resource_server_url=AnyHttpUrl(settings.resource_url),

@@ -51,6 +51,8 @@ JOB_POLICY_NAMES = {
     ASK_CAPABILITY: "ask",
     "analyze_document": "analyze_document",  # F1 (ADR-0033)
     "generate_embeddings": "generate_embeddings",
+    "benchmark_model": "benchmark_model",  # F2 (ADR-0034)
+    "evaluate_model": "evaluate_model",
 }
 """Which public capability's policy governs each internal job capability (for grants)."""
 READABLE = frozenset({*DOCUMENT_FORMATS, "image/png"})
@@ -85,6 +87,7 @@ GENERATE_TEXT_ARGUMENT_BYTES = 100_000
 class GenerateTextRequest(Contract):
     prompt: Annotated[str, Field(min_length=1, max_length=16_000)]
     max_tokens: Annotated[int, Field(ge=1, le=2048)] = 512
+    preference: Literal["quality", "speed"] = "quality"
     wait_seconds: Annotated[int, Field(ge=0, le=20)] = 15
     idempotency_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")] | None = None
 
@@ -219,11 +222,23 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
     """One capability's result in its declared public shape (also used for an ask's planned
     steps, final stabilization)."""
     if capability == TEXT_CAPABILITY:
-        return {
+        generated: Payload = {
             "text": str(result["text"]),
             "model": str(result["model"]),
             "completion_tokens": int(result["completion_tokens"]),
         }
+        if result.get("backend"):  # F2: absent from results stored before it
+            generated["backend"] = str(result["backend"])
+        return generated
+    if capability in ("benchmark_model", "evaluate_model"):  # F2: numbers only
+        return {
+            "backend": str(result["backend"]),
+            "engine": str(result["engine"]),
+            "model": str(result["model"]),
+            "suite": str(result["suite"])[:64],
+            "metrics": {str(k): float(v) for k, v in result["metrics"].items()
+                        if isinstance(v, int | float) and not isinstance(v, bool)},
+        }  # fmt: skip
     if capability == ASK_CAPABILITY:
         return _public_ask(result)
     if capability == "run_workflow":
@@ -477,14 +492,18 @@ class JobTools:
         return all(permits(ctx, name) is not False for name in _carried(job))
 
     def generate_text(self, ctx: TrustedContext, arguments: Any) -> Payload:
-        """Queue a generation job, then wait briefly for it. The model is fixed server-side."""
+        """Queue a generation job, then wait briefly for it. The backend is chosen server-side
+        (F2): the caller may only prefer speed over the default model."""
         request = parse_arguments(
             GenerateTextRequest, arguments, max_bytes=GENERATE_TEXT_ARGUMENT_BYTES
         )
+        job_request: dict[str, Any] = {"prompt": request.prompt, "max_tokens": request.max_tokens}
+        if request.preference == "speed":  # absent means quality, as for every earlier job
+            job_request["preference"] = "speed"
         return self._submit_and_wait(
             ctx,
             TEXT_CAPABILITY,
-            {"prompt": request.prompt, "max_tokens": request.max_tokens},
+            job_request,
             request.idempotency_key,
             request.wait_seconds,
         )

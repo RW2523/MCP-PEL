@@ -187,7 +187,9 @@ def test_operators_see_and_steer_orchestration_and_data_roles_cannot(
     assert operator.http.get("/api/v1/orchestrator/containers/echomind-x").status_code == 404
     assert operator.http.get("/api/v1/orchestrator/secrets").status_code == 404
     workloads = operator.http.get("/api/v1/orchestrator/workloads").json()["workloads"]
-    assert {w["app_id"] for w in workloads} == {"ollama", "vllm-qwen4", "comfyui", "vllm-qwen36"}
+    assert {w["app_id"] for w in workloads} == {
+        "ollama", "vllm-qwen4", "comfyui", "vllm-qwen36", "trtllm-qwen3-8b",  # F2 (ADR-0034)
+    }  # fmt: skip
 
     assert operator.post("/api/v1/commands/scale_workers/cpu/1", {}).status_code == 202
     assert operator.post("/api/v1/commands/drain_worker/cpu-2", {}).status_code == 202

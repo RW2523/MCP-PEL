@@ -15,5 +15,6 @@ capabilities = [
   "start_vision_session", "update_vision_session", "stop_vision_session",
   "schedule_task", "cancel_schedule", "extract_presentation", "send_agent_notification",
   "request_access", "analyze_document", "generate_embeddings",
+  "benchmark_model", "evaluate_model",
 ]
 recipient_profiles = ["external_safe"]

@@ -64,3 +64,6 @@ mock_long_task = { pool = "cpu", priority = 5, deadline_seconds = 600, replay_af
 # embedding the caller's own text. Both only read, so a lost worker's run may be repeated.
 analyze_document = { pool = "cpu", priority = 5, deadline_seconds = 900, replay_after_worker_loss = true }
 generate_embeddings = { pool = "embeddings", priority = 6, deadline_seconds = 900, replay_after_worker_loss = true }
+# F2 (ADR-0034): the fixed synthetic suites; bulk work behind people's questions; no effects.
+benchmark_model = { pool = "llm", priority = 2, deadline_seconds = 1800, replay_after_worker_loss = true }
+evaluate_model = { pool = "llm", priority = 2, deadline_seconds = 1800, replay_after_worker_loss = true }

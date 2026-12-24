@@ -36,6 +36,11 @@ PROFILES: dict[str, dict[str, Path]] = {
         "k3s": REPO / "deploy" / "k3s" / "apps" / "comfyui.sh",
     },
     "vllm-qwen36": {"standalone": REPO / "deploy" / "model-profiles" / "qwen36-35b-a3b-fp8.sh"},
+    # F2 (ADR-0034): Docker in both modes. A K3s profile would need the owner to import the
+    # 35.6 GB image into K3s; evaluated, not adopted.
+    "trtllm-qwen3-8b": {
+        "standalone": REPO / "deploy" / "model-profiles" / "trtllm-qwen3-8b-fp8.sh"
+    },
 }
 """Reviewed profiles per application and mode. Adding a K3s profile is a reviewed change: its
 manifest must pass the admission policy ``mcp-pel-pods``, and its image must be imported by the
