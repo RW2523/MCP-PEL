@@ -48,6 +48,7 @@ from pel_core.agents.openshell import (
     checked_files,
 )
 from pel_core.sandbox.confine import ConfinementError, confine
+from pel_core.sandbox.parent import die_with_parent
 from pel_core.sandbox.scope import ENV, SYSTEMD_RUN, session_environment, user_scopes_available
 
 PREFIX = "compute-"
@@ -127,6 +128,7 @@ class ConfinedSandbox:
                 sys.executable, "-I", "-m", "pel_core.sandbox.compute",
                 "--workdir", str(workdir), "--memory-mib", str(memory),
                 "--cpu-seconds", str(self.cpu_seconds),
+                "--parent-pid", str(os.getpid()),  # dies with the gateway (R5)
             ]  # fmt: skip
             environment = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"}
             if self.cgroup:
@@ -223,11 +225,14 @@ def _emit(document: dict[str, Any], status: int = 0) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pel_core.sandbox.compute")
+    parser.add_argument("--parent-pid", type=int, default=None)
     parser.add_argument("--workdir", type=Path, required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
     parser.add_argument("--cpu-seconds", type=int, required=True)
     parser.add_argument("--max-tasks", type=int)
     args = parser.parse_args(argv)
+    if not die_with_parent(args.parent_pid):  # the gateway is gone: nothing to do (R5)
+        return 4
     workdir = args.workdir.resolve()
     runtime = [Path(sys.base_prefix), Path(sys.prefix), Path("/usr"), Path("/lib"),
                Path("/etc/ld.so.cache"), Path("/dev/urandom")]  # fmt: skip

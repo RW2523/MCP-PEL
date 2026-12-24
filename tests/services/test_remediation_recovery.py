@@ -84,3 +84,42 @@ def test_a_pool_file_whose_deadlines_cannot_hold_the_work_is_refused(
         'vision_session = { pool = "vision", priority = 6, deadline_seconds = 600 }'))  # fmt: skip
     with pytest.raises(StartupError, match="vision_session deadline is too short"):
         build_real_gateway(real_settings.model_copy(update={"pool_file": short}))
+
+
+def test_a_gateway_taking_control_releases_what_a_crashed_one_held(
+    real_settings: Settings, migrator: Engine, app_engine: Engine, tmp_path: Path
+) -> None:
+    """R5: memory reserved by a job of a gateway that crashed stayed reserved until it expired,
+    and its scratch folders stayed for ever. A gateway that takes control releases and removes
+    them before its own workers start."""
+    import httpx2
+    from sqlalchemy import text
+
+    from pel_core.adapters.manifests import load_manifest
+    from pel_core.adapters.ollama import MANIFEST, OllamaAdapter
+    from pel_core.gateway.app import build_real_gateway
+    from tests.services.test_p5_documents import FakeOllama
+    from tests.services.test_p5_vision import LOCK
+
+    held = f"rsv-{secrets.token_hex(16)}"
+    with migrator.begin() as db:
+        db.execute(text(
+            "INSERT INTO pel.reservations (id, holder_kind, holder_id, memory_mib, created_at, "
+            "expires_at) VALUES (:id, 'job', :job, 512, now(), now() + interval '1 hour')"),
+            {"id": held, "job": f"job-{secrets.token_hex(16)}"})  # fmt: skip
+    leftover = Path.home() / ".local/share/mcp-pel/work/steps" / f"job-{secrets.token_hex(4)}"
+    leftover.mkdir(parents=True)
+    manifest = load_manifest(MANIFEST)
+    small = manifest.resources.model_copy(update={"memory_gib": 1.0, "peak_memory_gib": 1.0})
+    adapter = OllamaAdapter(lock=LOCK, transport=httpx2.MockTransport(FakeOllama()),
+                            profile=Path("/bin/true"),
+                            manifest=manifest.model_copy(update={"resources": small}))  # fmt: skip
+    gateway = build_real_gateway(real_settings, adapters={"ollama": adapter})
+    try:
+        with app_engine.connect() as db:
+            reason = db.execute(text("SELECT released_reason FROM pel.reservations WHERE id = :i"),
+                                {"i": held}).scalar_one()  # fmt: skip
+        assert reason == "released_after_restart"
+        assert not leftover.exists()
+    finally:
+        gateway.close()

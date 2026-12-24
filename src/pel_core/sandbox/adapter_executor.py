@@ -35,6 +35,7 @@ import pel_core
 from pel_core.clock import utc_now
 from pel_core.jobs.grants import GrantVerifier, SignedGrant
 from pel_core.sandbox.confine import ConfinementError, confine
+from pel_core.sandbox.parent import die_with_parent
 
 MAX_INPUT_BYTES = 48 * 1024 * 1024
 """Large enough for an image to analyse (stored PNGs are capped well below this)."""
@@ -156,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     # adapter's own cancel (ComfyUI removes its prompt, Ollama closes its stream) runs.
     signal.signal(signal.SIGTERM, _asked_to_stop)
     parser = argparse.ArgumentParser(prog="pel-adapter-step")
+    parser.add_argument("--parent-pid", type=int, default=None)
     parser.add_argument("--app", choices=sorted(APPS), required=True)
     parser.add_argument("--workdir", type=Path, required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
@@ -166,6 +168,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--probe-load", default=None,
                         help="test-only: memory:<MiB> or cpu:<seconds>")  # fmt: skip
     args = parser.parse_args(argv)
+    if not die_with_parent(args.parent_pid):  # the gateway is gone: nothing to do (R5)
+        return _emit({"ok": False, "error": "parent_gone"})
     _PROBE_APP[:] = [args.app, args.probe_home]
 
     # Everything the step will need is imported before confinement (imports read files).

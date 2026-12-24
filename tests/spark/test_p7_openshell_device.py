@@ -157,6 +157,26 @@ def test_the_time_limit_holds(sandbox: OpenShellSandbox) -> None:
     assert result.seconds < 30
 
 
+def test_a_cancel_stops_a_running_computation(sandbox: OpenShellSandbox) -> None:
+    """Remediation R6, on the real OpenShell: a cancel mid-run ends the computation within
+    seconds (it used to wait for the compute timeout) and leaves no sandbox behind."""
+    import time
+
+    from pel_core.agents.openshell import SandboxCanceled
+
+    started: list[float] = []
+
+    def cancel() -> bool:  # true a few seconds after the computation starts
+        started.append(time.monotonic())
+        return started[-1] - started[0] > 20
+
+    with pytest.raises(SandboxCanceled):
+        sandbox.run("import time\ntime.sleep(240)\nresult = 1", {}, timeout_seconds=200,
+                    should_cancel=cancel)  # fmt: skip
+    assert started[-1] - started[0] < 60  # not the 200 s compute timeout
+    assert sandbox.reap() == 0
+
+
 def test_nothing_is_left_behind(sandbox: OpenShellSandbox) -> None:
     run(sandbox, "result = 1")
     assert sandbox.reap() == 0

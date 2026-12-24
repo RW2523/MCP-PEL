@@ -128,6 +128,10 @@ def workspace_archive(files: Mapping[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
+CANCEL_POLL_SECONDS = 0.2
+"""How often a running computation checks for a cancel."""
+
+
 class SandboxError(Exception):
     """The sandbox could not run the computation (not a result of the code)."""
 
@@ -186,9 +190,13 @@ class OpenShellSandbox:
         self,
         config: OpenShellConfig,
         runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+        starter: Callable[..., subprocess.Popen[str]] = subprocess.Popen,
     ) -> None:
         self._config = config
         self._run = runner
+        self._start = starter
+        """Starts ``sandbox exec`` as a process the run watches, so a cancel stops it at once
+        (remediation R6) instead of after the compute timeout."""
 
     # --- the CLI ---------------------------------------------------------------------------
 
@@ -216,6 +224,34 @@ class OpenShellSandbox:
             raise SandboxError("cli_timeout") from None
         except OSError:
             raise SandboxError("cli_missing") from None
+
+    def _cli_watched(
+        self, *args: str, timeout: float, should_cancel: Callable[[], bool]
+    ) -> subprocess.CompletedProcess[str]:
+        """``_cli`` for a long call: checks ``should_cancel`` while it runs and kills the client
+        on a cancel or timeout; deleting the sandbox (``run``'s ``finally``) ends the work."""
+        try:
+            process = self._start(
+                [str(self._config.binary), *args], env=self._env(), stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )  # fmt: skip
+        except OSError:
+            raise SandboxError("cli_missing") from None
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                out, err = process.communicate(timeout=CANCEL_POLL_SECONDS)
+            except subprocess.TimeoutExpired:
+                pass
+            else:
+                return subprocess.CompletedProcess(process.args, process.returncode, out, err)
+            if should_cancel() or time.monotonic() > deadline:
+                canceled = should_cancel()
+                process.kill()
+                process.communicate()
+                if canceled:
+                    raise SandboxCanceled
+                raise SandboxError("cli_timeout")
 
     def healthy(self) -> bool:
         """The gateway answers with MCP-PEL's certificate and runs the pinned version."""
@@ -303,10 +339,10 @@ class OpenShellSandbox:
             if should_cancel():
                 raise SandboxCanceled
             try:
-                ran = self._cli(
+                ran = self._cli_watched(
                     "sandbox", "exec", "--name", name, "--no-tty",
                     "--timeout", str(timeout_seconds), "--", "python3", "-I", "/sandbox/in/main.py",
-                    timeout=timeout_seconds + 15,
+                    timeout=timeout_seconds + 15, should_cancel=should_cancel,
                 )  # fmt: skip
             except SandboxError as error:
                 if error.reason == "cli_timeout":

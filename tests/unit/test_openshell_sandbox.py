@@ -56,12 +56,35 @@ class FakeCli:
         return subprocess.CompletedProcess(argv, 0, "", "")
 
 
-def sandbox(cli: FakeCli, policy: Path = POLICY) -> OpenShellSandbox:
+class FinishedProcess:
+    """``sandbox exec`` as a started process that has already finished with the fake's answer."""
+
+    def __init__(self, cli: FakeCli, argv: list[str], **kwargs: Any) -> None:
+        self.args, self.killed = argv, False
+        try:
+            self.done: subprocess.CompletedProcess[str] | None = cli(argv, **kwargs)
+        except subprocess.TimeoutExpired:  # a client that never answers
+            self.done = None
+        self.returncode = self.done.returncode if self.done else -9
+
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+        if self.done is None:
+            if self.killed:
+                return "", ""
+            raise subprocess.TimeoutExpired(self.args, timeout or 0)
+        return self.done.stdout, self.done.stderr
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+def sandbox(cli: FakeCli, policy: Path = POLICY, starter: Any = None) -> OpenShellSandbox:
     config = OpenShellConfig(
         binary=Path("/opt/openshell"), cli_config_home=Path("/cfg"), policy=policy,
         policy_sha256=policy_digest(POLICY),
     )  # fmt: skip
-    return OpenShellSandbox(config, runner=cli)
+    started: Any = starter or (lambda argv, **kw: FinishedProcess(cli, argv, **kw))
+    return OpenShellSandbox(config, runner=cli, starter=started)
 
 
 def test_code_and_inputs_travel_as_files_never_on_a_command_line() -> None:
@@ -90,7 +113,11 @@ def test_code_and_inputs_travel_as_files_never_on_a_command_line() -> None:
 
 
 @pytest.mark.parametrize("fail", ["create", "exec_timeout"])
-def test_the_sandbox_is_always_deleted(fail: str) -> None:
+def test_the_sandbox_is_always_deleted(fail: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    import time
+
+    ticks = iter(range(0, 10_000, 50))  # each reading of the clock is 50 s later
+    monkeypatch.setattr(time, "monotonic", lambda: float(next(ticks)))
     cli = FakeCli(fail=fail)
     box = sandbox(cli)
     if fail == "create":
@@ -158,3 +185,33 @@ def test_reap_deletes_only_mcp_pel_sandboxes() -> None:
     assert sandbox(cli).reap() == 1
     deletes = [a for a in cli.calls if a[1:3] == ["sandbox", "delete"]]
     assert deletes == [["/opt/openshell", "sandbox", "delete", "pel-agent-0011aabb"]]
+
+
+def test_a_running_computation_stops_when_cancelled() -> None:
+    """Remediation R6: ``sandbox exec`` blocked until the compute timeout, so a cancel waited up
+    to minutes. Now the client is stopped at once and the sandbox is deleted."""
+    import sys
+    import time
+
+    cli = FakeCli()
+    running: list[subprocess.Popen[str]] = []
+
+    def long_exec(argv: list[str], **kwargs: Any) -> subprocess.Popen[str]:
+        cli.calls.append(argv)
+        process = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )  # fmt: skip
+        running.append(process)
+        return process
+
+    started = time.monotonic()
+    with pytest.raises(SandboxCanceled):
+        sandbox(cli, starter=long_exec).run(
+            "result = 1", {}, timeout_seconds=300,
+            should_cancel=lambda: time.monotonic() - started > 1,
+        )  # fmt: skip
+    assert time.monotonic() - started < 10  # not the 300 s compute timeout
+    assert running[0].poll() is not None  # the client was stopped
+    verbs = [c[1:3] for c in cli.calls]
+    assert verbs[-1] == ["sandbox", "delete"]  # and the sandbox (the computation) removed

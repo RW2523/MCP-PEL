@@ -150,6 +150,7 @@ from pel_core.resources import DEFAULT_HEADROOM_MIB, ResourceLedger, meminfo_mib
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
 from pel_core.sandbox.adapter_executor import APPS as STEP_APPS
+from pel_core.sandbox.cleanup import after_crash
 from pel_core.sandbox.compute import ConfinedSandbox
 from pel_core.sandbox.isolated_adapter import IsolatedAdapter
 from pel_core.sandbox.runner import SandboxRunner
@@ -865,6 +866,16 @@ def build_real_gateway(
             raise StartupError(f"cannot recover applications: {type(error).__name__}") from None
         if recovered:
             _logger.warning("stopped applications left running: %s", ", ".join(recovered))
+        # Under control, no step of this gateway runs yet: whatever is left belonged to one that
+        # crashed (remediation R5).
+        work = Path.home() / ".local/share/mcp-pel/work"
+        roots = [work, work / "steps", work / "compute", work / "extract"]
+        cleaned = after_crash(app_engine, clock, roots)
+        if cleaned.anything:
+            _logger.warning(
+                "cleaned up after a crash: %d step processes, %d folders, %d reservations",
+                cleaned.processes, cleaned.folders, cleaned.reservations,
+            )  # fmt: skip
         if TEXT_APP in apps:
             capabilities = (*capabilities, *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES)
             if settings.enable_live_vision and settings.enable_viewer:

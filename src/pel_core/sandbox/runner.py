@@ -135,6 +135,7 @@ def run_confined(
         "--workdir", str(workdir),
         "--memory-mib", str(memory_mib),
         "--cpu-seconds", str(cpu_seconds),
+        "--parent-pid", str(os.getpid()),  # the step dies with the gateway (R5)
     ]  # fmt: skip
     if not cgroup:
         command += ["--max-tasks", str(max_tasks)]  # no TasksMax without a scope (R52)

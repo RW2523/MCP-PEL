@@ -26,6 +26,7 @@ from pel_core.jobs.states import JobState
 from pel_core.jobs.store import Job
 from pel_core.jobs.worker import Canceled, mock_long_task
 from pel_core.sandbox.confine import ConfinementError, confine
+from pel_core.sandbox.parent import die_with_parent
 
 MAX_INPUT_BYTES = 1024 * 1024
 HANDLERS = {"mock_long_task": mock_long_task}
@@ -112,12 +113,15 @@ def _emit(document: dict[str, Any]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pel-executor")
+    parser.add_argument("--parent-pid", type=int, default=None)
     parser.add_argument("--workdir", type=Path, required=True)
     parser.add_argument("--memory-mib", type=int, required=True)
     parser.add_argument("--cpu-seconds", type=int, required=True)
     parser.add_argument("--probe", action="store_true")
     parser.add_argument("--max-tasks", type=int, default=None)
     args = parser.parse_args(argv)
+    if not die_with_parent(args.parent_pid):  # the gateway is gone: nothing to do (R5)
+        return 4
     handlers: dict[str, Any] = dict(HANDLERS)
     if args.probe:
         handlers["sandbox_probe"] = _probe
