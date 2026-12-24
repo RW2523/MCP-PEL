@@ -5,6 +5,7 @@ expiry apply to stored results, not only to running jobs (invariant 2)."""
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -16,6 +17,13 @@ from tests.services.test_p45_ask import FakePlanner, aggregate, live_ask, planne
 
 pytestmark = pytest.mark.services
 __all__ = ["live_ask", "planner"]  # fixtures used here
+
+
+@pytest.fixture(autouse=True)
+def _live_grant_afterwards(migrator: Engine) -> Iterator[None]:
+    """These tests revoke or expire the analyst's grant; later modules expect a live one."""
+    yield
+    new_grant(migrator, "user-analyst-a")
 
 
 def finished(live: LiveReal, token: str, request: str) -> str:

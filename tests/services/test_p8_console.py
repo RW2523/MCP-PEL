@@ -488,3 +488,4 @@ def test_the_console_role_cannot_undo_a_revocation(
     with migrator.connect() as db:
         assert db.execute(text("SELECT revoked_at FROM pel.grants WHERE id = :g"),
                           {"g": grant}).scalar_one() is not None  # fmt: skip
+    new_grant(migrator, "user-analyst-b")  # leave analyst B a live grant, as other tests expect
