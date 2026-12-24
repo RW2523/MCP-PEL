@@ -13,6 +13,7 @@ not exist.
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -33,6 +34,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from pel_core import lineage
 from pel_core.budgets import DiskGuard
 from pel_core.clock import Clock
 from pel_core.db.tables import job_events, jobs
@@ -59,6 +61,8 @@ _FIELDS = (
     "result", "error_code", "purged_at", "pool", "priority", "checkpoint",
 )  # fmt: skip
 _SELECTED = tuple(jobs.c[name] for name in _FIELDS)
+
+_logger = logging.getLogger("pel.jobs")
 
 
 class JobConflict(ValueError):
@@ -536,7 +540,7 @@ class PostgresJobStore:
                 or current.attempts != job.attempts
             ):
                 raise StaleLease(job.id)
-            return self._move(
+            finished = self._move(
                 db,
                 current,
                 outcome,
@@ -547,6 +551,20 @@ class PostgresJobStore:
                 result=dict(result) if result is not None else None,
                 error_code=error_code,
             )
+            if outcome is JobState.SUCCEEDED:
+                self._record_lineage(db, current, result)
+            return finished
+
+    def _record_lineage(self, db: Connection, job: Job, result: Mapping[str, Any] | None) -> None:
+        """F1 (ADR-0033): the handles the job read and made, with the success itself. A failure
+        here is logged and never undoes the result (a savepoint keeps the two apart)."""
+        try:
+            with db.begin_nested():
+                lineage.record(db, at=self._clock(), tenant_id=job.tenant_id, job_id=job.id,
+                               capability=job.capability, request=job.request,
+                               result=dict(result or {}))  # fmt: skip
+        except Exception as error:
+            _logger.warning("lineage not recorded for a job: %s", type(error).__name__)
 
     def defer(self, job: Job, worker_id: str, delay: timedelta, reason: str) -> Job:
         """Give a claimed job back (for example, no memory available) without spending an

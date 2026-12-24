@@ -73,6 +73,7 @@ ACTIONS = ("console_status", "console_jobs", "console_audit", "console_approvals
 SNAPSHOT_SECONDS = 15.0
 APP_ID = re.compile(r"[a-z][a-z0-9-]{0,63}")
 TARGETED_COMMANDS = ("unload_app", "drain_worker", "restart_worker")
+LINEAGE_NODE = re.compile(r"^(art|doc|rcpt|job)-[0-9a-f]{32}$")
 MAX_WORKERS = 64
 ORCHESTRATOR_VIEWS = ("status", "nodes", "workers", "containers", "workloads", "metrics")
 """A measured snapshot is reused this long (E1.2), so open pages do not re-measure."""
@@ -280,6 +281,28 @@ class Console:
              "state": r.state, "attempts": r.attempts,
              "error_code": r.error_code, "created_at": _iso(r.created_at),
              "updated_at": _iso(r.updated_at)} for r in rows
+        ]})  # fmt: skip
+
+    def lineage(self, request: Request, ctx: TrustedContext) -> Response:
+        """F1 (ADR-0033): what an artifact, document, receipt or job came from and led to, one
+        job away in each direction, in the operator's tenant. Ids, kinds and labels only."""
+        node = request.path_params["node_id"]
+        if not LINEAGE_NODE.fullmatch(node):
+            return _error("invalid_request", 400)
+        with self.engine.connect() as db:
+            jobs = [node] if node.startswith("job-") else list(db.execute(text(
+                "SELECT DISTINCT job_id FROM pel.lineage_edges WHERE node_id = :n "
+                "AND tenant_id = :t LIMIT 50"
+            ), {"n": node, "t": ctx.tenant_id}).scalars())  # fmt: skip
+            rows = db.execute(text(
+                "SELECT job_id, capability, direction, node_kind, node_id, label, at "
+                "FROM pel.lineage_edges WHERE tenant_id = :t AND job_id = ANY(:jobs) "
+                "ORDER BY at, id LIMIT 500"
+            ), {"t": ctx.tenant_id, "jobs": jobs}).all()  # fmt: skip
+        return _json({"node": node, "edges": [
+            {"job_id": r.job_id, "capability": r.capability, "direction": r.direction,
+             "kind": r.node_kind, "id": r.node_id, "label": r.label, "at": _iso(r.at)}
+            for r in rows
         ]})  # fmt: skip
 
     def approvals(self, request: Request, ctx: TrustedContext) -> Response:
@@ -661,6 +684,7 @@ class Console:
             Route("/api/v1/session", self.session),
             Route("/api/v1/status", g("console_status")(self.status)),
             Route("/api/v1/jobs", g("console_jobs")(self.jobs)),
+            Route("/api/v1/lineage/{node_id:str}", g("console_jobs")(self.lineage)),
             Route("/api/v1/approvals", g("console_approvals")(self.approvals)),
             Route("/api/v1/approvals/{approval_id:str}/decision",
                   g("console_decide", writes=True)(self.decide), methods=["POST"]),

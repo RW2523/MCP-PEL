@@ -31,6 +31,7 @@ from tests.services.test_p5_documents import (  # noqa: F401 (fixtures)
     vectors,
 )
 from tests.services.test_p5_vision import LOCK as VISION_LOCK
+from tests.services.test_p8_console import server  # noqa: F401 (fixture)
 
 pytestmark = pytest.mark.services
 
@@ -181,3 +182,27 @@ def test_a_pdf_can_be_indexed_and_searched(live_docs: LiveReal, tokens: Tokens) 
     indexed = finish(live_docs, token, body["structuredContent"])
     assert indexed["state"] == "succeeded", indexed
     assert indexed["result"]["chunks"] >= 1
+
+
+def test_indexing_records_lineage_and_the_console_shows_it(
+    live_docs: LiveReal,  # noqa: F811
+    tokens: Tokens,
+    server: Any,  # noqa: F811
+    identities: dict[str, Any],
+) -> None:
+    from tests.services.test_p8_console import Browser
+
+    token = tokens.password("pel-test-runner", "analyst-a")
+    artifact = stored(live_docs, token, PDF, pdf(["Lineage test. The meal limit is 45 euros."]))
+    body = live_docs.call(token, "index_document", {"artifact_id": artifact})
+    indexed = finish(live_docs, token, body["structuredContent"])
+    document = indexed["result"]["document_id"]
+    operator = Browser(server, identities, "operator-a")
+    view = operator.http.get(f"/api/v1/lineage/{artifact}").json()
+    pairs = {(e["direction"], e["kind"], e["id"], e["label"]) for e in view["edges"]}
+    assert ("input", "artifact", artifact, "L2") in pairs
+    assert ("output", "document", document, "L2") in pairs
+    assert {e["capability"] for e in view["edges"]} == {"index_document"}
+    assert operator.http.get("/api/v1/lineage/not-a-handle").status_code == 400
+    analyst = Browser(server, identities, "analyst-a")
+    assert analyst.http.get(f"/api/v1/lineage/{artifact}").status_code == 403
