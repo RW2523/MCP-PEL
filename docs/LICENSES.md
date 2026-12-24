@@ -67,10 +67,19 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | urllib3 | 2.8.1 | MIT |  |
 | uvicorn | 0.58.0 | BSD-3-Clause |  |
 
-## Console packages (console/package-lock.json) (74)
+## Console packages (console/package-lock.json) (106)
 
 | Component | Version | Licence | Flag |
 |---|---|---|---|
+| @emnapi/core | 1.11.3 | MIT |  |
+| @emnapi/runtime | 1.11.3 | MIT |  |
+| @emnapi/wasi-threads | 1.2.3 | MIT |  |
+| @jridgewell/gen-mapping | 0.3.13 | MIT |  |
+| @jridgewell/remapping | 2.3.5 | MIT |  |
+| @jridgewell/resolve-uri | 3.1.3 | MIT |  |
+| @jridgewell/sourcemap-codec | 1.6.0 | MIT |  |
+| @jridgewell/trace-mapping | 0.3.31 | MIT |  |
+| @napi-rs/wasm-runtime | 1.2.2 | MIT |  |
 | @oxc-project/types | 0.163.0 | MIT |  |
 | @playwright/test | 1.66.1 | Apache-2.0 |  |
 | @rolldown/binding-android-arm-eabi | 1.5.1 | MIT |  |
@@ -90,6 +99,22 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | @rolldown/binding-win32-arm64-msvc | 1.5.1 | MIT |  |
 | @rolldown/binding-win32-x64-msvc | 1.5.1 | MIT |  |
 | @rolldown/pluginutils | 1.1.2 | MIT |  |
+| @tailwindcss/node | 4.3.5 | MIT |  |
+| @tailwindcss/oxide | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-android-arm64 | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-darwin-arm64 | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-darwin-x64 | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-freebsd-x64 | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-linux-arm-gnueabihf | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-linux-arm64-gnu | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-linux-arm64-musl | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-linux-x64-gnu | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-linux-x64-musl | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-wasm32-wasi | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-win32-arm64-msvc | 4.3.5 | MIT |  |
+| @tailwindcss/oxide-win32-x64-msvc | 4.3.5 | MIT |  |
+| @tailwindcss/vite | 4.3.5 | MIT |  |
+| @tybys/wasm-util | 0.10.3 | MIT |  |
 | @types/react | 19.3.4 | MIT |  |
 | @types/react-dom | 19.3.0 | MIT |  |
 | @typescript/typescript-aix-ppc64 | 7.1.2 | Apache-2.0 |  |
@@ -116,8 +141,11 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | @vitejs/plugin-react | 6.3.1 | MIT |  |
 | csstype | 3.2.4 | MIT |  |
 | detect-libc | 2.1.2 | Apache-2.0 |  |
+| enhanced-resolve | 5.27.3 | MIT |  |
 | fdir | 6.5.0 | MIT |  |
 | fsevents | 2.3.3 | MIT |  |
+| graceful-fs | 4.2.12 | BlueOak-1.0.0 |  |
+| jiti | 2.7.0 | MIT |  |
 | lightningcss | 1.33.0 | MPL-2.0 | copyleft: review use |
 | lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | copyleft: review use |
 | lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | copyleft: review use |
@@ -130,6 +158,7 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 | copyleft: review use |
 | lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | copyleft: review use |
 | lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | copyleft: review use |
+| magic-string | 1.5.3 | MIT |  |
 | nanoid | 3.3.20 | MIT |  |
 | napi-windows-process-start-time | 0.1.0 | MIT |  |
 | picocolors | 1.1.1 | ISC |  |
@@ -142,7 +171,10 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | rolldown | 1.5.1 | MIT |  |
 | scheduler | 0.28.0 | MIT |  |
 | source-map-js | 1.3.0 | BSD-3-Clause |  |
+| tailwindcss | 4.3.5 | MIT |  |
+| tapable | 2.3.6 | MIT |  |
 | tinyglobby | 0.2.17 | MIT |  |
+| tslib | 2.8.1 | 0BSD |  |
 | typescript | 7.1.2 | Apache-2.0 |  |
 | vite | 8.4.4 | MIT |  |
 

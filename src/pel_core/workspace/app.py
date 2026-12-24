@@ -1,0 +1,329 @@
+"""The private AI workspace (W1, ADR-0035): a browser app for people, on the gateway.
+
+Mounted at ``/workspace`` in the gateway process, like the managed viewer, with its own Keycloak
+client, cookies and server-side sessions (``HostSignIn``). It is not a second platform: every tool
+answer it shows comes from ``GatewayService`` (``visible_capabilities`` and ``call``), decided by
+Cedar under the workspace client's ``external_safe`` profile, exactly as for an MCP host. Its own
+state is a person's preferences and their own sessions. Every API answer is ``no-store``, writes
+need the session's CSRF token and an allowed Origin, and each session has a request budget.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import threading
+import time
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal, Protocol
+
+import anyio
+from pydantic import ValidationError
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import Request
+from starlette.responses import FileResponse, Response
+from starlette.routing import BaseRoute, Mount, Route
+from starlette.staticfiles import StaticFiles
+
+from pel_core.audit.log import AuditEvent, AuditSink, new_event_id
+from pel_core.clock import Clock, utc_now
+from pel_core.errors import PelError
+from pel_core.policy import CedarPolicyEngine
+from pel_core.schemas import (
+    CapabilityDefinition,
+    ErrorCode,
+    ReasonCode,
+    SideEffectClass,
+    TrustedContext,
+)
+from pel_core.web.session import SessionStore
+from pel_core.web.signin import SECURITY_HEADERS, HostSignIn, SignIn, error, json_response
+from pel_core.workspace.preferences import Preferences, PreferenceStore
+
+SESSION_COOKIE = "pel_workspace_session"
+STATE_COOKIE = "pel_workspace_state"
+USE_ACTION = "use_workspace"
+PREFERENCES_ACTION = "workspace_preferences"
+SESSIONS_ACTION = "workspace_sessions"
+PAGE_HEADERS = {
+    **SECURITY_HEADERS,
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+        "connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'self'"
+    ),
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), display-capture=()",
+}
+"""The page: scripts, styles, its manifest and its service worker from itself only; no camera,
+microphone or location in W1."""
+WORKER_HEADERS = {
+    **SECURITY_HEADERS,
+    "Content-Type": "text/javascript; charset=utf-8",
+    "Service-Worker-Allowed": "/workspace/",
+    "Cache-Control": "no-cache",
+}
+STATIC_FILES = {
+    "sw.js": ("workspace-sw.js", WORKER_HEADERS),
+    "manifest.webmanifest": (
+        "workspace.webmanifest",
+        {**SECURITY_HEADERS, "Content-Type": "application/manifest+json",
+         "Cache-Control": "no-cache"},
+    ),
+    "icon-192.png": ("workspace-icon-192.png", {**SECURITY_HEADERS, "Content-Type": "image/png",
+                                                "Cache-Control": "max-age=86400"}),
+    "icon-512.png": ("workspace-icon-512.png", {**SECURITY_HEADERS, "Content-Type": "image/png",
+                                                "Cache-Control": "max-age=86400"}),
+}  # fmt: skip
+RATE_PER_SECOND = 10.0
+RATE_BURST = 40.0
+"""Each browser session's request budget: a burst of 40, then 10 a second (429 beyond)."""
+DISCOVERY_TOOLS = ("list_models", "list_inference_backends")
+
+
+class Service(Protocol):
+    """What the workspace uses of ``GatewayService``: the one authorization path."""
+
+    def visible_capabilities(
+        self, ctx: TrustedContext | None
+    ) -> tuple[CapabilityDefinition, ...]: ...
+
+    def permits(self, ctx: TrustedContext, name: str) -> bool | None: ...
+
+    def call(self, ctx: TrustedContext | None, name: object, arguments: Any) -> dict[str, Any]: ...
+
+
+@dataclass
+class _Budget:
+    tokens: float
+    at: float
+
+
+@dataclass
+class RateLimit:
+    per_second: float = RATE_PER_SECOND
+    burst: float = RATE_BURST
+    monotonic: Callable[[], float] = time.monotonic
+    _budgets: dict[str, _Budget] = field(default_factory=dict)
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def allow(self, key: str) -> bool:
+        now = self.monotonic()
+        with self._lock:
+            if len(self._budgets) > 4096:  # forget idle budgets; at most one per session
+                self._budgets = {k: b for k, b in self._budgets.items() if now - b.at < 60}
+            budget = self._budgets.setdefault(key, _Budget(self.burst, now))
+            budget.tokens = min(self.burst, budget.tokens + (now - budget.at) * self.per_second)
+            budget.at = now
+            if budget.tokens < 1:
+                return False
+            budget.tokens -= 1
+            return True
+
+
+@dataclass
+class Workspace:
+    signin: SignIn
+    service: Service
+    policy: CedarPolicyEngine
+    preferences: PreferenceStore
+    audit: AuditSink
+    groups: Mapping[str, str] = field(default_factory=dict)
+    """Tool name → the catalog group it belongs to (``pel_core.catalog``)."""
+    clock: Clock = utc_now
+    static_dir: Path | None = None
+    rate: RateLimit = field(default_factory=RateLimit)
+
+    @property
+    def sessions(self) -> SessionStore:
+        """The loopback sign-in's sessions (tests open one from password-grant tokens)."""
+        return self.signin.sessions
+
+    def _stores(self) -> list[tuple[str, SessionStore]]:
+        stores = [("loopback", self.signin.sessions)]
+        if isinstance(self.signin, HostSignIn) and self.signin.public is not None:
+            stores.append(("tailnet", self.signin.public.sessions))
+        return stores
+
+    def _record(self, ctx: TrustedContext, action: str, outcome: Literal["allowed", "denied"],
+                reason: ReasonCode | None = None) -> None:  # fmt: skip
+        self.audit.record(
+            AuditEvent(
+                event_id=new_event_id(), at=self.clock(), action="call", outcome=outcome,
+                user_id=ctx.user_id, tenant_id=ctx.tenant_id, client_id=ctx.client_id,
+                session_id=ctx.session_id, capability=action,
+                error_code=None if outcome == "allowed" else ErrorCode.POLICY_DENIED,
+                reason=reason,
+            )
+        )  # fmt: skip
+
+    def _allowed(self, ctx: TrustedContext) -> bool:
+        return self.policy.allow_execution(ctx, USE_ACTION).allowed
+
+    def _refused(self, ctx: TrustedContext, why: str) -> None:
+        reason = ReasonCode.INVALID_INPUT if why == "csrf" else ReasonCode.NO_MATCHING_POLICY
+        self._record(ctx, USE_ACTION, "denied", reason)
+
+    def _tool(self, ctx: TrustedContext, name: str) -> dict[str, Any] | None:
+        """A tool's released answer through the gateway, or None (not permitted or refused)."""
+        if self.service.permits(ctx, name) is not True:
+            return None
+        try:
+            return self.service.call(ctx, name, {})
+        except PelError:
+            return None
+
+    # --- the API ---------------------------------------------------------------------------
+
+    def session(self, request: Request, ctx: TrustedContext) -> Response:
+        found = self.signin.identify(request)
+        if found is None:
+            return error("sign_in_required", 401)
+        session, _ = found
+        visible = {c.name for c in self.service.visible_capabilities(ctx)}
+        sections = ["home", "tools", "settings", "sessions"]
+        if visible & set(DISCOVERY_TOOLS):
+            sections.insert(2, "models")
+        return json_response({
+            "user_id": ctx.user_id, "roles": sorted(ctx.roles), "device_id": ctx.device_id,
+            "device_enrolled": ctx.device_enrolled, "purpose": ctx.purpose,
+            "csrf": session.csrf, "sections": sections, "api_version": "v1",
+        })  # fmt: skip
+
+    def status(self, request: Request, ctx: TrustedContext) -> Response:
+        system = self._tool(ctx, "get_system_status")
+        return json_response({
+            "gateway": "reachable",
+            "state": system["state"] if system else "unknown",
+            "emergency_stop": bool(system and system.get("emergency_stop")),
+            "tools": system["tools"] if system else [],
+        })  # fmt: skip
+
+    def capabilities(self, request: Request, ctx: TrustedContext) -> Response:
+        tools = [
+            {
+                "name": c.name,
+                "description": c.description,
+                "group": self.groups.get(c.name, "Other"),
+                "kind": "read" if c.side_effect is SideEffectClass.NONE else "write",
+                "destructive": c.destructive,
+            }
+            for c in sorted(self.service.visible_capabilities(ctx), key=lambda c: c.name)
+        ]
+        order = list(dict.fromkeys(self.groups.values()))
+        groups = sorted({t["group"] for t in tools}, key=lambda g: (
+            order.index(g) if g in order else len(order), g))  # fmt: skip
+        return json_response({"tools": tools, "groups": groups})
+
+    def models(self, request: Request, ctx: TrustedContext) -> Response:
+        listed = self._tool(ctx, "list_models")
+        backends = self._tool(ctx, "list_inference_backends")
+        return json_response({
+            "models": listed["models"] if listed else [],
+            "backends": backends["backends"] if backends else [],
+        })  # fmt: skip
+
+    def get_preferences(self, request: Request, ctx: TrustedContext) -> Response:
+        return json_response(self.preferences.get(ctx.tenant_id, ctx.user_id).model_dump())
+
+    async def put_preferences(self, request: Request, ctx: TrustedContext) -> Response:
+        body = await request.body()
+        if len(body) > 1024:
+            return error("too_large", 413)
+        try:
+            chosen = Preferences.model_validate_json(body)
+        except ValidationError:
+            return error("invalid", 422)
+        await anyio.to_thread.run_sync(self.preferences.put, ctx.tenant_id, ctx.user_id, chosen)
+        await anyio.to_thread.run_sync(self._record, ctx, PREFERENCES_ACTION, "allowed")
+        return json_response(chosen.model_dump())
+
+    def list_sessions(self, request: Request, ctx: TrustedContext) -> Response:
+        current = request.cookies.get(SESSION_COOKIE)
+        now = time.monotonic()
+        listed = []
+        for address, store in self._stores():
+            for s in store.of_user(ctx.user_id):
+                listed.append({
+                    "handle": s.handle, "label": s.label, "address": address,
+                    "current": s.id == current,
+                    "started_seconds_ago": max(0, int(now - s.created)),
+                    "seen_seconds_ago": max(0, int(now - s.last_seen)),
+                })  # fmt: skip
+        return json_response({"sessions": listed, "device_id": ctx.device_id})
+
+    def end_session(self, request: Request, ctx: TrustedContext) -> Response:
+        handle = request.path_params["handle"]
+        ended = any(store.end_handle(ctx.user_id, handle) for _, store in self._stores())
+        self._record(ctx, SESSIONS_ACTION, "allowed" if ended else "denied",
+                     None if ended else ReasonCode.INVALID_INPUT)  # fmt: skip
+        return json_response({"ended": True}) if ended else error("not_found", 404)
+
+    def end_others(self, request: Request, ctx: TrustedContext) -> Response:
+        current = request.cookies.get(SESSION_COOKIE) or ""
+        ended = sum(store.end_others(ctx.user_id, current) for _, store in self._stores())
+        self._record(ctx, SESSIONS_ACTION, "allowed")
+        return json_response({"ended": ended})
+
+    # --- the page and its files -------------------------------------------------------------
+
+    async def index(self, request: Request) -> Response:
+        page = self.static_dir / "workspace.html" if self.static_dir else None
+        if page is None or not page.is_file():
+            return Response("workspace UI not built: run make console-build\n",
+                            media_type="text/plain", headers=SECURITY_HEADERS)  # fmt: skip
+        return FileResponse(page, headers=PAGE_HEADERS)
+
+    def _file(self, served: str) -> Callable[[Request], Awaitable[Response]]:
+        name, headers = STATIC_FILES[served]
+
+        async def send(request: Request) -> Response:
+            path = self.static_dir / name if self.static_dir else None
+            if path is None or not path.is_file():
+                return error("not_found", 404)
+            return FileResponse(path, headers=headers)
+
+        return send
+
+    def _limited(
+        self, endpoint: Callable[[Request], Awaitable[Response]]
+    ) -> Callable[[Request], Awaitable[Response]]:
+        async def limited(request: Request) -> Response:
+            cookie = request.cookies.get(SESSION_COOKIE)
+            source = cookie or (request.client.host if request.client else "anonymous")
+            key = hashlib.sha256(source.encode()).hexdigest()  # budget per session, never logged
+            if not self.rate.allow(key):
+                return error("rate_limited", 429)
+            return await endpoint(request)
+
+        return limited
+
+    def app(self, allowed_hosts: list[str]) -> Starlette:
+        read = self.signin.guarded(self._allowed, self._refused)
+        write = self.signin.guarded(self._allowed, self._refused, writes=True)
+        api = "/api/v1"
+        routes: list[BaseRoute] = [
+            Route("/", self.index),
+            Route("/auth/login", self.signin.login),
+            Route("/auth/callback", self.signin.callback),
+            Route("/auth/logout", self.signin.logout, methods=["POST"]),
+            Route(f"{api}/session", self._limited(read(self.session))),
+            Route(f"{api}/status", self._limited(read(self.status))),
+            Route(f"{api}/capabilities", self._limited(read(self.capabilities))),
+            Route(f"{api}/models", self._limited(read(self.models))),
+            Route(f"{api}/preferences", self._limited(read(self.get_preferences))),
+            Route(f"{api}/preferences", self._limited(write(self.put_preferences)),
+                  methods=["PUT"]),
+            Route(f"{api}/sessions", self._limited(read(self.list_sessions))),
+            Route(f"{api}/sessions/end-others", self._limited(write(self.end_others)),
+                  methods=["POST"]),
+            Route(f"{api}/sessions/{{handle:str}}", self._limited(write(self.end_session)),
+                  methods=["DELETE"]),
+        ]  # fmt: skip
+        routes += [Route(f"/{served}", self._file(served)) for served in STATIC_FILES]
+        if self.static_dir is not None and (self.static_dir / "assets").is_dir():
+            routes.append(Mount("/assets", StaticFiles(directory=self.static_dir / "assets")))
+        hosts = Middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+        return Starlette(routes=routes, middleware=[hosts])

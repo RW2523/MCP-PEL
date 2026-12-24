@@ -12,7 +12,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from pel_core.schemas import TrustedContext
-from pel_core.web.session import CSRF_HEADER, Session, SessionStore, csrf_ok
+from pel_core.web.session import CSRF_HEADER, Session, SessionStore, csrf_ok, device_label
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -74,6 +74,7 @@ class SignIn:
         session = self.sessions.complete(state, request.cookies.get(self.state_cookie), code)
         if session is None:
             return error("sign_in_failed", 400)
+        session.label = device_label(request.headers.get("user-agent"))
         response = RedirectResponse(f"{self.prefix}/", status_code=302, headers=SECURITY_HEADERS)
         response.delete_cookie(self.state_cookie, path=f"{self.prefix}/auth")
         self._cookie(response, self.session_cookie, session.id, max_age=8 * 3600,

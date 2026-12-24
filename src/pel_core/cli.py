@@ -105,6 +105,9 @@ def seed_registry(engine: Engine, identities: dict[str, Any], *, grant_minutes: 
         ("pel-console-test", TENANT_A, "device", "device-spark-console-test", True, safe),
         ("pel-viewer", TENANT_A, "device", "device-spark-viewer", True, viewer),
         ("pel-viewer-test", TENANT_A, "device", "device-spark-viewer-test", True, viewer),
+        # W1 (ADR-0035): the workspace answers to a person under the same policies as an MCP host.
+        ("pel-workspace", TENANT_A, "device", "device-spark-workspace", True, safe),
+        ("pel-workspace-test", TENANT_A, "device", "device-spark-workspace-test", True, safe),
     ]
     now = utc_now()
     with engine.begin() as db:
@@ -180,7 +183,7 @@ def cmd_seed_dev_registry(settings: Settings, args: argparse.Namespace) -> int:
     engine = _migrator(settings)
     seed_registry(engine, identities, grant_minutes=args.grant_minutes)
     engine.dispose()
-    print("synthetic registry seeded (2 tenants, 6 users, 9 clients, 1 agent, analyst grants)")
+    print("synthetic registry seeded (2 tenants, 6 users, 11 clients, 1 agent, analyst grants)")
     return 0
 
 

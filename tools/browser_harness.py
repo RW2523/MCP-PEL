@@ -1,4 +1,5 @@
-"""Serve the gateway (with the managed viewer) and the operator console for the browser tests.
+"""Serve the gateway (with the managed viewer and the workspace) and the operator console for the
+browser tests.
 
     uv run python tools/browser_harness.py <fixture.json>
 
@@ -98,7 +99,12 @@ def main() -> int:
     fixture_path = Path(sys.argv[1])
     fixture_path.parent.mkdir(parents=True, exist_ok=True)
     settings = Settings.from_operator_file().model_copy(
-        update={"enable_viewer": True, "enable_live_vision": True, "policy_dir": ROOT / "policies"}
+        update={
+            "enable_viewer": True,
+            "enable_live_vision": True,
+            "enable_workspace": True,
+            "policy_dir": ROOT / "policies",
+        }
     )
     identities = json.loads((settings.secrets_dir / "dev-identities.json").read_text())
     gateway = build_real_gateway(settings, adapters={"ollama": _vision_adapter()})
@@ -154,6 +160,7 @@ def main() -> int:
     fixture_path.write_text(json.dumps({
         "console": f"http://127.0.0.1:{settings.console_port}",
         "viewer": f"http://127.0.0.1:{settings.port}/viewer",
+        "workspace": f"http://127.0.0.1:{settings.port}/workspace",
         "image": image["artifact_id"], "hostile_text": hostile["artifact_id"],
         "approval": approvals["plain"], "hostile_approval": approvals["hostile"],
         "hostile": HOSTILE, "vision_session": vision["session_id"],

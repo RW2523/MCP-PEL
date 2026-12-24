@@ -1,0 +1,129 @@
+// The workspace's client for its own API (W1, ADR-0035). Same rules as the console and viewer:
+// the session is an HttpOnly cookie this code cannot read; the CSRF token lives in memory only;
+// nothing is written to localStorage, sessionStorage or IndexedDB; no token reaches this code.
+// Paths are relative to /workspace/.
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(`${status} ${code}`);
+  }
+}
+
+let csrf: string | null = null;
+
+export function setCsrf(token: string | null): void {
+  csrf = token;
+}
+
+type Method = "GET" | "PUT" | "POST" | "DELETE";
+
+async function call<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (method !== "GET") {
+    headers["Content-Type"] = "application/json";
+    if (csrf !== null) headers["X-PEL-CSRF"] = csrf;
+  }
+  const init: RequestInit = { method, headers, credentials: "same-origin", cache: "no-store" };
+  if (body !== undefined) init.body = JSON.stringify(body);
+  let response: Response;
+  try {
+    response = await fetch(path, init);
+  } catch {
+    throw new ApiError(0, "unreachable");
+  }
+  const data: unknown = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const code =
+      typeof data === "object" && data !== null && "error" in data
+        ? String((data as { error: unknown }).error)
+        : "error";
+    throw new ApiError(response.status, code);
+  }
+  return data as T;
+}
+
+export const api = {
+  get: <T>(path: string) => call<T>("GET", `api/v1/${path}`),
+  put: <T>(path: string, body: unknown) => call<T>("PUT", `api/v1/${path}`, body),
+  post: <T>(path: string, body: unknown) => call<T>("POST", `api/v1/${path}`, body),
+  remove: <T>(path: string) => call<T>("DELETE", `api/v1/${path}`),
+  signOut: () => call<{ signed_out: boolean }>("POST", "auth/logout", {}),
+};
+
+export function describe(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 0) return "The Spark cannot be reached. Check your connection.";
+    if (error.status === 401) return "Your session has ended. Sign in again.";
+    if (error.status === 403) return "You are not allowed to do that.";
+    if (error.status === 404) return "Not found.";
+    if (error.status === 429) return "Too many requests. Wait a moment and try again.";
+    return `The server refused the request (${error.code}).`;
+  }
+  return "Something went wrong.";
+}
+
+export type Session = {
+  user_id: string;
+  roles: string[];
+  device_id: string;
+  device_enrolled: boolean;
+  purpose: string | null;
+  csrf: string;
+  sections: string[];
+  api_version: string;
+};
+
+export type Status = {
+  gateway: string;
+  state: string;
+  emergency_stop: boolean;
+  tools: { tool: string; application: string; pool_load: string | null }[];
+};
+
+export type Tool = {
+  name: string;
+  description: string;
+  group: string;
+  kind: "read" | "write";
+  destructive: boolean;
+};
+
+export type Model = {
+  id: string;
+  application: string;
+  kind: string;
+  licence: string;
+  support: string;
+  tools: string[];
+};
+
+export type Backend = {
+  id: string;
+  engine: string;
+  model: string;
+  precision: string;
+  role: string;
+  support: string;
+  state: "ready" | "cold" | "unavailable";
+  reason: string;
+  structured_output: boolean;
+  used_by: string[];
+};
+
+export type Preferences = {
+  theme: "system" | "light" | "dark";
+  text_preference: "quality" | "speed";
+  reduce_motion: boolean;
+};
+
+export type BrowserSession = {
+  handle: string;
+  label: string;
+  address: "loopback" | "tailnet";
+  current: boolean;
+  started_seconds_ago: number;
+  seen_seconds_ago: number;
+};

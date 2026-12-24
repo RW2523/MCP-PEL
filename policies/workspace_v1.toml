@@ -1,0 +1,10 @@
+id = "workspace_v1"
+version = 1
+effect = "permit"
+description = """People with a data role may open the private workspace in a browser: their own \
+session, preferences and the tools they may already use over MCP (W1, ADR-0035). Agents use MCP; \
+the operator role has the console only."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin", "developer"]
+capabilities = ["use_workspace"]
+recipient_profiles = ["external_safe"]

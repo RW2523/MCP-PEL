@@ -78,6 +78,11 @@ class Settings(BaseSettings):
     """Real mode: the managed viewer under /viewer (P8), where a person sees the raw content of
     their own artifacts in a browser. Needs the pel-viewer client secret from the Keycloak setup."""
 
+    enable_workspace: bool = False
+    """Real mode: the private AI workspace under /workspace (W1, ADR-0035), a browser app for
+    people on the gateway's one authorization path. Needs the pel-workspace client secret from
+    the Keycloak setup."""
+
     enable_live_vision: bool = False
     """Real mode, with local inference and the viewer: live vision sessions (E4, ADR-0024). The
     person's browser posts camera frames to the managed viewer; frames stay in memory only."""

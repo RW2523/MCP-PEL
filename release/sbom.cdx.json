@@ -993,6 +993,195 @@
           "expression": "MIT"
         }
       ],
+      "name": "@emnapi/core",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@emnapi/core@1.11.3",
+      "type": "library",
+      "version": "1.11.3"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@emnapi/runtime",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@emnapi/runtime@1.11.3",
+      "type": "library",
+      "version": "1.11.3"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@emnapi/wasi-threads",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@emnapi/wasi-threads@1.2.3",
+      "type": "library",
+      "version": "1.2.3"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@jridgewell/gen-mapping",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@jridgewell/gen-mapping@0.3.13",
+      "type": "library",
+      "version": "0.3.13"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@jridgewell/remapping",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@jridgewell/remapping@2.3.5",
+      "type": "library",
+      "version": "2.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@jridgewell/resolve-uri",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@jridgewell/resolve-uri@3.1.3",
+      "type": "library",
+      "version": "3.1.3"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@jridgewell/sourcemap-codec",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@jridgewell/sourcemap-codec@1.6.0",
+      "type": "library",
+      "version": "1.6.0"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@jridgewell/trace-mapping",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@jridgewell/trace-mapping@0.3.31",
+      "type": "library",
+      "version": "0.3.31"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@napi-rs/wasm-runtime",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@napi-rs/wasm-runtime@1.2.2",
+      "type": "library",
+      "version": "1.2.2"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
       "name": "@oxc-project/types",
       "properties": [
         {
@@ -1385,6 +1574,342 @@
       "purl": "pkg:npm/@rolldown/pluginutils@1.1.2",
       "type": "library",
       "version": "1.1.2"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/node",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/node@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-android-arm64",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-android-arm64@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-darwin-arm64",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-darwin-arm64@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-darwin-x64",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-darwin-x64@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-freebsd-x64",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-freebsd-x64@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-linux-arm-gnueabihf",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-linux-arm-gnueabihf@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-linux-arm64-gnu",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-linux-arm64-gnu@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-linux-arm64-musl",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-linux-arm64-musl@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-linux-x64-gnu",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-linux-x64-gnu@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-linux-x64-musl",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-linux-x64-musl@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-wasm32-wasi",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-wasm32-wasi@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-win32-arm64-msvc",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-win32-arm64-msvc@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/oxide-win32-x64-msvc",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/oxide-win32-x64-msvc@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tailwindcss/vite",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tailwindcss/vite@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "@tybys/wasm-util",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/@tybys/wasm-util@0.10.3",
+      "type": "library",
+      "version": "0.10.3"
     },
     {
       "licenses": [
@@ -1938,6 +2463,27 @@
           "expression": "MIT"
         }
       ],
+      "name": "enhanced-resolve",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/enhanced-resolve@5.27.3",
+      "type": "library",
+      "version": "5.27.3"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
       "name": "fdir",
       "properties": [
         {
@@ -1973,6 +2519,48 @@
       "purl": "pkg:npm/fsevents@2.3.3",
       "type": "library",
       "version": "2.3.3"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "BlueOak-1.0.0"
+        }
+      ],
+      "name": "graceful-fs",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/graceful-fs@4.2.12",
+      "type": "library",
+      "version": "4.2.12"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "jiti",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/jiti@2.7.0",
+      "type": "library",
+      "version": "2.7.0"
     },
     {
       "licenses": [
@@ -2232,6 +2820,27 @@
           "expression": "MIT"
         }
       ],
+      "name": "magic-string",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/magic-string@1.5.3",
+      "type": "library",
+      "version": "1.5.3"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
       "name": "nanoid",
       "properties": [
         {
@@ -2484,6 +3093,48 @@
           "expression": "MIT"
         }
       ],
+      "name": "tailwindcss",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/tailwindcss@4.3.5",
+      "type": "library",
+      "version": "4.3.5"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "tapable",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/tapable@2.3.6",
+      "type": "library",
+      "version": "2.3.6"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
       "name": "tinyglobby",
       "properties": [
         {
@@ -2498,6 +3149,27 @@
       "purl": "pkg:npm/tinyglobby@0.2.17",
       "type": "library",
       "version": "0.2.17"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "0BSD"
+        }
+      ],
+      "name": "tslib",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "npm"
+        },
+        {
+          "name": "mcp-pel:dev",
+          "value": "True"
+        }
+      ],
+      "purl": "pkg:npm/tslib@2.8.1",
+      "type": "library",
+      "version": "2.8.1"
     },
     {
       "licenses": [

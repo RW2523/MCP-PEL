@@ -19,7 +19,9 @@ Realm ``mcp-pel``:
     the operator console and the managed viewer in a browser. Their own client scopes add their
     own audience (``pel-console``, ``pel-viewer``), never the gateway's;
   - ``pel-console-test`` and ``pel-viewer-test``: the same scopes, password grant, for automated
-    tests of those APIs without a browser.
+    tests of those APIs without a browser;
+  - ``pel-workspace`` and ``pel-workspace-test`` (W1, ADR-0035): the same for the workspace, with
+    its own audience and scope ``pel-workspace``.
 Realm ``mcp-pel-other``: an unrelated issuer, for wrong-issuer tests.
 """
 
@@ -31,6 +33,7 @@ import secrets
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx2
 
@@ -51,14 +54,17 @@ OUTPUT = SECRETS_DIR / "dev-identities.json"
 USERS = ("analyst-a", "analyst-b", "employee-a", "hr-admin-a", "analyst-a-unenrolled", "operator-a")
 CONSOLE_URL = f"http://127.0.0.1:{_SETTINGS.console_port}"
 VIEWER_URL = f"http://127.0.0.1:{_SETTINGS.port}/viewer"
+WORKSPACE_URL = f"http://127.0.0.1:{_SETTINGS.port}/workspace"
 _PUBLIC = str(_SETTINGS.effective_public_url).rstrip("/")
+_TAILNET = _SETTINGS.effective_public_url.scheme == "https"
 WEB_APPS: dict[str, list[str]] = {
     "pel-console": [CONSOLE_URL],  # loopback only (ADR-0018)
-    "pel-viewer": [VIEWER_URL]
-    + ([f"{_PUBLIC}/viewer"] if _SETTINGS.effective_public_url.scheme == "https" else []),
+    "pel-viewer": [VIEWER_URL] + ([f"{_PUBLIC}/viewer"] if _TAILNET else []),
+    "pel-workspace": [WORKSPACE_URL] + ([f"{_PUBLIC}/workspace"] if _TAILNET else []),
 }
-"""Browser clients and their base URLs. The viewer is also on the tailnet name when the gateway
-has an https public URL (owner decision 2026-12-22, ADR-0024); the console never is."""
+"""Browser clients and their base URLs. The viewer (owner decision 2026-12-22, ADR-0024) and the
+workspace (W1, ADR-0035) are also on the tailnet name when the gateway has an https public URL;
+the console never is."""
 CONFIDENTIAL_CLIENTS = {
     "pel-test-runner": {"direct": True, "audience": True, "service_account": False},
     "pel-test-runner-b": {"direct": True, "audience": True, "service_account": False},
@@ -222,6 +228,12 @@ def _user(admin: Admin, realm: str, username: str, password: str) -> str:
     return user_id
 
 
+def _origin(base: str) -> str:
+    """scheme://host[:port] of a web app's base URL (its path dropped)."""
+    parts = urlsplit(base)
+    return f"{parts.scheme}://{parts.netloc}"
+
+
 def main() -> int:
     previous: dict[str, Any] = json.loads(OUTPUT.read_text()) if OUTPUT.exists() else {}
     passwords: dict[str, str] = previous.get("passwords", {})
@@ -277,7 +289,7 @@ def main() -> int:
                 "directAccessGrantsEnabled": False,
                 "serviceAccountsEnabled": False,
                 "redirectUris": [f"{base}/auth/callback" for base in bases],
-                "webOrigins": [base.rsplit("/viewer", 1)[0] for base in bases],
+                "webOrigins": [_origin(base) for base in bases],
                 "attributes": {
                     "pkce.code.challenge.method": "S256",
                     "post.logout.redirect.uris": "##".join(f"{base}/" for base in bases),

@@ -116,6 +116,12 @@ class Session:
     access_expires: float
     created: float
     last_seen: float
+    user_id: str = ""
+    """Whose session it is (W1: a person lists and ends their own sessions)."""
+    handle: str = field(default_factory=lambda: secrets.token_urlsafe(12))
+    """A separate public name for the session, never the cookie value (W1, ADR-0035)."""
+    label: str = "Browser"
+    """A coarse, fixed description of the browser (``device_label``), shown to its owner."""
     refreshing: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
     """One refresh at a time per session: Keycloak rotates refresh tokens, so two concurrent
     refreshes with the same token would sign the person out (R44)."""
@@ -197,7 +203,8 @@ class SessionStore:
         the registry knows (this app's audience and scope). Not reachable over HTTP except
         through ``complete``."""
         access = tokens.get("access_token")
-        if not isinstance(access, str) or self._identity(access) is None:
+        ctx = self._identity(access) if isinstance(access, str) else None
+        if not isinstance(access, str) or ctx is None:
             return None
         now = self.monotonic()
         session = Session(
@@ -208,6 +215,7 @@ class SessionStore:
             access_expires=now + float(tokens.get("expires_in", 60)) - 5,
             created=now,
             last_seen=now,
+            user_id=ctx.user_id,
         )
         with self._lock:
             self._expire(now)
@@ -221,6 +229,31 @@ class SessionStore:
         if session_id:
             with self._lock:
                 self._sessions.pop(session_id, None)
+
+    def of_user(self, user_id: str) -> list[Session]:
+        """A person's live sessions in this app (W1), newest first."""
+        with self._lock:
+            self._expire(self.monotonic())
+            mine = [s for s in self._sessions.values() if user_id and s.user_id == user_id]
+        return sorted(mine, key=lambda s: s.created, reverse=True)
+
+    def end_handle(self, user_id: str, handle: str) -> bool:
+        """End one of the person's own sessions by its public handle; someone else's handle
+        ends nothing and reads like an unknown one."""
+        with self._lock:
+            for key, session in list(self._sessions.items()):
+                if session.user_id == user_id and hmac.compare_digest(session.handle, handle):
+                    del self._sessions[key]
+                    return True
+        return False
+
+    def end_others(self, user_id: str, keep: str) -> int:
+        """End every session of the person except the one with id ``keep``."""
+        with self._lock:
+            doomed = [k for k, s in self._sessions.items() if s.user_id == user_id and k != keep]
+            for key in doomed:
+                del self._sessions[key]
+        return len(doomed)
 
     # --- each request ------------------------------------------------------------------------
 
@@ -266,6 +299,21 @@ class SessionStore:
             if now - s.last_seen > IDLE_SECONDS or now - s.created > ABSOLUTE_SECONDS
         ]:
             del self._sessions[key]
+
+
+_BROWSERS = (("Edg/", "Edge"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"),
+             ("Safari/", "Safari"))  # fmt: skip
+_SYSTEMS = (("iPhone", "iOS"), ("iPad", "iPadOS"), ("Android", "Android"),
+            ("Mac OS X", "macOS"), ("Windows", "Windows"), ("Linux", "Linux"))  # fmt: skip
+
+
+def device_label(user_agent: str | None) -> str:
+    """A fixed, coarse name for a browser from its User-Agent ("Chrome on macOS"): one of a few
+    known words each, never the header itself (it is caller-controlled)."""
+    agent = (user_agent or "")[:512]
+    browser = next((name for mark, name in _BROWSERS if mark in agent), "Browser")
+    system = next((name for mark, name in _SYSTEMS if mark in agent), None)
+    return f"{browser} on {system}" if system else browser
 
 
 def csrf_ok(session: Session, header: str | None, origin: str | None, allowed: set[str]) -> bool:

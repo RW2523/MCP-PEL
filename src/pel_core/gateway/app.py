@@ -209,6 +209,9 @@ from pel_core.web.failclosed import FailClosed
 from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates
 from pel_core.workflows.engine import RUN_WORKFLOW, WorkflowEngine
 from pel_core.workflows.steps import StepRunner
+from pel_core.workspace.app import Workspace
+from pel_core.workspace.preferences import PostgresPreferences
+from pel_core.workspace.server import build_workspace
 
 LOOPBACK_HOST = "127.0.0.1"
 """The gateway binds to loopback only until the tailnet bind is approved (ADR-0003)."""
@@ -388,6 +391,8 @@ class RealGateway:
     notify_owner: str | None = None
     viewer: Viewer | None = None
     """The managed viewer (P8), mounted at /viewer when ``PEL_ENABLE_VIEWER`` is on."""
+    workspace: Workspace | None = None
+    """The private workspace (W1, ADR-0035), at /workspace when ``PEL_ENABLE_WORKSPACE`` is on."""
     emergency: EmergencyState | None = None
     """The owner's emergency stop (F1, ADR-0033); the command runner sets it."""
     housekeeping_seconds: float = 30.0
@@ -1195,6 +1200,24 @@ def build_real_gateway(
         if tailnet_origin(settings):  # the tailnet name, through tailscale serve (ADR-0024)
             hosts.append(settings.public_host)
         app.router.routes.append(Mount("/viewer", app=viewer.app(hosts)))
+    workspace = None
+    if settings.enable_workspace:  # W1 (ADR-0035): on the same authorization path as MCP
+        try:
+            workspace = build_workspace(
+                settings, clock, keys=keys, resolver=resolver, service=service, policy=engine,
+                preferences=PostgresPreferences(app_engine, clock),
+                audit=PostgresAuditLog(app_engine),
+            )  # fmt: skip
+        except Exception as error:
+            if app_state is not None:
+                app_state.release_control()
+            app_engine.dispose()
+            query_engine.dispose()
+            raise StartupError(f"cannot enable the workspace: {type(error).__name__}") from None
+        hosts = [f"127.0.0.1:{settings.port}", "127.0.0.1", "localhost"]
+        if tailnet_origin(settings):  # the tailnet name, through tailscale serve
+            hosts.append(settings.public_host)
+        app.router.routes.append(Mount("/workspace", app=workspace.app(hosts)))
     app.router.routes.extend(health_routes(app_engine, keys))
     return RealGateway(
         grant_key=grant_key,
@@ -1222,6 +1245,7 @@ def build_real_gateway(
         notifier=notifier,
         notify_owner=notify_owner,
         viewer=viewer,
+        workspace=workspace,
         emergency=emergency,
         documents=documents,
         vectors=vectors if documents is not None else None,
