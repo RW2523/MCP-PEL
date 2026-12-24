@@ -337,3 +337,20 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - The CSP allows no inline styles: no `style={...}` in the workspace (a unit test checks).
 - Session listings use a separate random handle; never show or accept the cookie value.
 - Starlette routes with the same path and different methods work (partial match falls through).
+
+## W2 (2026-12-24)
+
+- A browser feature that runs or shows a result calls `GatewayService.call` with the person's
+  context; never read job rows or results directly. Store only a job reference, never content,
+  so ADR-0032's live-grant check applies every time it is shown.
+- Chromium in this Spark's Playwright build returns a Promise from `scrollIntoView` (and other
+  scroll methods): a React effect written `() => el.scrollIntoView()` returns it and React fails
+  at unmount ("destroy_ is not a function"). Give every effect a block body.
+- To debug a workspace page by hand: start `tools/browser_harness.py`, map the tailnet name with
+  `tools/host_rules.py` (`--host-resolver-rules`), and build with `vite build --minify false` for
+  readable stacks. Use `console/node_modules/.bin/*` only; `npx` may download.
+- The harness's stand-in Ollama answers a chat with images as live vision, any other chat with a
+  fixed Markdown text (with markup and a link the page must show as text).
+- SQL with optional parts: write one fixed statement with `CAST(:x AS type) IS NULL OR ...`, not
+  fragments joined at run time (ruff S608, and easier review).
+

@@ -1,7 +1,23 @@
 # Status
 
-Last updated 2026-12-23 (final stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-24 (Stage 2 W2). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## W2 conversations (2026-12-24, ADR-0036)
+
+Built on branch `stage2-f1` after W1. Migration 0029 applied, rolled back and re-applied. No new
+package, image or model.
+
+| What | Evidence | Label |
+|---|---|---|
+| Conversations, projects, notes: the person's own rows (migration 0029); search, rename, delete, retention | `tests/unit/test_w2_conversations.py` 17, `tests/services/test_w2_conversations.py` 8 | tested off-device (services) |
+| A message is one gateway call: auto → `ask`, text → `generate_text` with bounded context; a refusal is the gateway's | the same (scripted planner and Ollama) | tested off-device (services) |
+| No answer content stored; answers fetched again; a revoked grant withdraws them | the same | tested off-device (services) |
+| Cancel, retry, preview, receipt check, idempotent send | the same | tested off-device (services) |
+| Chat page: Markdown, tables, code; markup and links shown as text; nothing loaded from elsewhere; cross-device; another person gets 404 | `console/tests/workspace.spec.ts` (2 new; harness model answers with hostile Markdown) | tested off-device (browser) |
+| With the real planner and text model on this Spark | `uv run pytest -m spark tests/services/test_w2_conversations_device.py` 2 passed (266 s): auto with Qwen4-35B-A3B-FP8 on vLLM planned `compute_privately`, released 128,907 with a receipt the workspace verified, grounded answer, 146 s including cold start; a small group was refused (`RELEASE_DENIED`, nothing released, 6 s); text on Qwen4 (Ollama) answered a follow-up from the conversation's context ("Bluefin"), 102 s cold, 2 s warm; both models stopped afterwards | **device-verified** (GB10) |
+
+Whole suites after W2: `make check` 1587 passed; `make test-services` 427 passed (426 in the full run, plus the W1 preferences test updated for `memory_enabled` and re-run); `make test-browser` 26 passed; `make docs` current.
 
 ## W1 workspace foundation (2026-12-24, ADR-0035)
 

@@ -11,7 +11,7 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11).
 - **No independent security review.** The blueprint requires one before any sensitive use.
 - **Synthetic data only.** Nothing has been run on real private data, by design.
-- **Not built yet:** the workspace beyond W1 (W2-W6: conversations, knowledge, agents, mobile), the knowledge graph and GraphRAG
+- **Not built yet:** the workspace beyond W2 (W3-W6: knowledge, agents, mobile), the knowledge graph and GraphRAG
   (W3), NOCA (W4), speech and video (A1), the adapter SDK, OpenAPI importer and MCP bridge (D1).
   Training, quantization pipelines, Isaac Sim and multi-Spark stay deferred by the owner. NVFP4
   model variants were not approved (step C).

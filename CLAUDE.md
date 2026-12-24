@@ -263,3 +263,9 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - W1 decision (owner, 2026-12-24): the workspace uses `tailwindcss` and `@tailwindcss/vite`
   4.3.5 (MIT, pinned in `console/package-lock.json`, installed with `--ignore-scripts`); its PWA
   is MCP-PEL's own manifest and service worker, no PWA plugin (no Workbox).
+- W2 as built (2026-12-24, ADR-0036): a workspace message is one `GatewayService.call` under the
+  person's context (auto → `ask`, text → `generate_text` with bounded context); the workspace
+  stores the person's own words and a job reference, never answer content, and fetches each
+  answer again through `get_job_result` (so revocation withdraws it); notes are the person's
+  own, opt-in, Cedar `workspace_memory`, never for the planner; answers render without HTML,
+  images or followed links. Every SQL statement there is a fixed literal matching tenant and user.

@@ -216,3 +216,39 @@ Source: `nvidia/trt-llm/README.md` in NVIDIA/dgx-spark-playbooks at `c2de3cef` (
 - **On this Spark already:** `nvcr.io/nvidia/tritonserver:26.06-trtllm-python-py3` (arm64, 24.2 GB)
   and EchoMind's own `echomind-trtllm` images. MCP-PEL does not use or change EchoMind's images.
 
+
+## txt2kg (W3, playbook re-read 2026-12-24 at `c2de3cef`; not adopted as a stack)
+
+Reference for W3's knowledge graph and GraphRAG (owner: mandatory, 2026-12-24). Read:
+`nvidia/txt2kg/README.md`, `assets/README.md`, `assets/start.sh`, `assets/deploy/README.md`,
+`assets/deploy/compose/docker-compose.yml` and `docker-compose.vllm.yml`,
+`assets/deploy/services/ollama/Dockerfile`, `assets/LICENSE`. Not read: `stop.sh`, the app and
+other service Dockerfiles, the frontend source (the extraction prompt, chunk size and query code
+live there).
+
+- **Stack:** a web app (host 3001), `arangodb:latest` (8529, `ARANGO_NO_AUTH=1`) with an init
+  container creating database `txt2kg`, and its own Ollama (`FROM ollama/ollama:0.12.6`, 11434).
+  Optional: Qdrant `qdrant/qdrant:latest` plus a local sentence-transformers service
+  (`all-MiniLM-L6-v2`, 384 dimensions, cosine; collections `entity-embeddings` and
+  `document-embeddings`); with `--vllm`, Neo4j `neo4j:5-community` (`NEO4J_AUTH=neo4j/password123`
+  hard-coded, heap 512 MB–2 GB) and vLLM serving
+  `nvidia/Llama-3_3-Nemotron-Super-49B-v1_5-FP8`. No image is pinned by digest.
+- **Extraction:** default model `llama3.1:8b` on Ollama (pulled by hand:
+  `docker exec ollama-compose ollama pull llama3.1:8b`); documents "automatically chunked"
+  (size not stated); prompts customisable (where is not stated).
+- **Query:** graph traversal in ArangoDB enriches the context, then the model answers. The README
+  calls KNN entity retrieval "planned" while `assets/README.md` lists optional graph RAG and
+  Qdrant vector search: the two disagree.
+- **Network:** `LANGCHAIN_TRACING_V2=true`, `NODE_TLS_REJECT_UNAUTHORIZED=0`, an optional
+  `NVIDIA_API_KEY`; where traces go is not stated. The vLLM path downloads its model at first start.
+- **Licence:** `assets/LICENSE` says MIT, `start.sh` says Apache-2.0 (they disagree); component
+  licences not stated.
+- **Spark notes:** "tested and working on DGX Spark"; moved from Pinecone to Qdrant for ARM64; set
+  up in 2–3 minutes plus the model pull; switching models can exhaust unified memory (the README
+  drops page caches with sudo).
+
+**For MCP-PEL:** reuse the approach (chunk → triples by a local model → graph store → traversal
+plus vector retrieval → grounded answer), not the stack. Unpinned images, no database
+authentication, a second Ollama, a web UI, LangChain tracing and disabled TLS checks each conflict
+with the security invariants. MCP-PEL already has Qwen4 on Ollama (extraction), nomic-embed-text
+and Qdrant (vectors) and PostgreSQL. Which graph store to use is the owner's decision (W3).

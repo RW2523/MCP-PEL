@@ -221,6 +221,19 @@ Each test fails on the code before the fix.
 | Labels and models | an L3 file gives counts only; an L3 scan is never shown to a model; embeddings only of the caller's own text | `tests/services/test_f1_documents.py` |
 | Prompt injection in scans | an instruction in a scanned page is transcribed as text and calls nothing (device) | `tests/services/test_f1_documents_device.py` |
 
+## Added in W2 (2026-12-24, ADR-0036)
+
+| Family | Control | Test |
+|---|---|---|
+| One authorization path | a message is one gateway call under the person's context; a mode exists only where its tool is permitted; a gateway refusal is passed on and no answer is recorded | `tests/unit/test_w2_conversations.py`, `tests/services/test_w2_conversations.py` |
+| Release and revocation | no answer content in the workspace tables; answers fetched again each time; a revoked grant shows them as unavailable, also as context | the same |
+| Tenant and user isolation | another person's conversation, answer, project or note is 404 for read, change, delete, send, cancel and retry; search sees only one's own | the same, `console/tests/workspace.spec.ts` |
+| CSRF and Origin | sends and note writes refused without the token or from another origin; nothing stored | services and browser tests |
+| Output handling | answers render without HTML, images or followed links; no request leaves the Spark's origins | `console/tests/workspace.spec.ts` (hostile Markdown from the harness model) |
+| Memory | notes only where `workspace_memory` permits and the person turned it on; never for the planner | unit, services and browser tests |
+| Audit | conversation and note changes audited by action name, never by title or text | `tests/services/test_w2_conversations.py` |
+| Idempotency | a send repeated with its key makes no second job; retry makes a new job only after the last one finished | unit and services tests |
+
 ## Added in W1 (2026-12-24, ADR-0035)
 
 | Family | Control | Test |

@@ -3,6 +3,18 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: W2 conversations (2026-12-24, ADR-0036)
+
+- Conversations in the workspace: new, history, search, rename, delete, projects, on any of the
+  person's devices. Each message is one gateway call: auto (`ask`, the planner picks the tools) or
+  text (`generate_text` with the conversation as bounded context; quality or speed).
+- Answers are never stored by the workspace: each is the released `get_job_result`, fetched
+  again each time, so a revoked grant withdraws it.
+- Progress, stop, retry, preview (`preview_execution`), receipt check (`verify_receipt`); a
+  Markdown, table and code renderer that never renders HTML, loads images or follows links.
+- Optional saved notes as context for text messages (Cedar `workspace_memory`, off by default).
+- Migration 0029; `PEL_WORKSPACE_RETENTION_DAYS` (default 180).
+
 ## Unreleased, branch `stage2-f1`: W1 workspace foundation (2026-12-24, ADR-0035)
 
 - The private AI workspace at `/workspace` on the gateway (`PEL_ENABLE_WORKSPACE`): React,

@@ -144,7 +144,7 @@ entries; this index supersedes it for names and paths.
 | `trt-llm` | Spark | F2 — TensorRT-LLM (mandatory, Stage 2) | read 2026-12-24 (pinned commit and main identical, "Last Updated 04/28/2026"): image `nvcr.io/nvidia/tensorrt-llm/release:1.3.0rc13`, `trtllm-serve` on port 8355 (OpenAI-compatible), `free_gpu_memory_fraction` 0.8-0.9; facts in `APPLICATION_INTEGRATION_GUIDE.md` (TensorRT-LLM). **Built in F2** (ADR-0034): `adapters/manifests/trtllm-qwen3-8b.toml`, device-verified |
 | `playbook-txt2kg` | playbook- prefix | P7 — `build_knowledge_graph` | not read |
 | `station-txt2kg` | Station | P7 — `build_knowledge_graph` | not read |
-| `txt2kg` | Spark | P7 — `build_knowledge_graph` | **read** (2026-12-21); **deferred**: adds ArangoDB, its own Ollama and a web UI; Qdrant + Ollama already cover document search, lighter and faster |
+| `txt2kg` | Spark | W3 — knowledge graph and GraphRAG (mandatory since 2026-12-24) | **read** (2026-12-21, re-read in more depth 2026-12-24: `APPLICATION_INTEGRATION_GUIDE.md`); the approach is reused, the stack is not (unpinned images, no database auth, its own Ollama and web UI) |
 | `playbook-unsloth` | playbook- prefix | P7 — `submit_training_job` | not read |
 | `unsloth` | Spark | P7 — `submit_training_job` | **read** (2026-12-21); **deferred, owner skipped** training in P7. Needs the NGC PyTorch image (~9.5 GB) and a base model |
 | `playbook-vibe-coding` | playbook- prefix | unmapped | not read |

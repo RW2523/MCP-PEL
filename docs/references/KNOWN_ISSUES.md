@@ -376,6 +376,19 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   caller sees through MCP-PEL. Selection uses `tools/measure_backends.py`'s bare-server numbers.
 - **Docker only.** No K3s profile for TensorRT-LLM (the owner would import a 35.6 GB image).
 
+## W2 (2026-12-24)
+
+- **Auto mode plans one message at a time.** The planner sees the latest message only, so a
+  follow-up such as "and in Sales?" is planned without the earlier turn. Text mode carries the
+  conversation. Multi-turn planning changes the planner's prompt and needs a PEL-Bench run first.
+- **No streaming.** An answer appears when its job finishes and is released; the page shows its
+  state and elapsed time meanwhile.
+- **Search covers titles and the person's own words, not answers** (answers are not stored).
+- **Opening a long conversation re-reads each shown answer through the gateway** (at most the
+  newest 60 messages), and each read is an audited call.
+- **Retention runs when the person lists their conversations**, not on a timer: a person who
+  never comes back keeps their rows until they do (or the owner deletes the user).
+
 ## W1 (2026-12-24)
 
 - **On the tailnet since 2026-12-24 (owner approved).** `deploy/tailnet/serve.sh` forwards
