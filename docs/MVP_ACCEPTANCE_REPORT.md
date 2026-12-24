@@ -164,7 +164,7 @@ Each request item, with its evidence (the ten families are mapped in
 | Logs, errors and metadata reveal nothing | **Verified** | fixed error codes; canary scans of logs; audit holds metadata only; 503 carries no detail |
 | Internal endpoints cannot bypass MCP-PEL from outside | **Verified**; from local accounts **not** | loopback binds, no-egress networks; other local accounts are trusted (R34) |
 | Sandbox and network restrictions | **Verified on the GB10** | executor: Landlock, seccomp, rlimits; OpenShell boundary tests (9); containers: no route, dead DNS, read-only, no capabilities |
-| Encryption in transit | **Prepared, not exercised remotely** | Tailscale (WireGuard) plus Tailscale HTTPS for the Mac; loopback otherwise |
+| Encryption in transit | **Verified** (section 11: the Mac test ran over Tailscale HTTPS) | Tailscale (WireGuard) plus Tailscale HTTPS for the Mac; loopback otherwise |
 | Encryption at rest | **Not on this Spark** | plain ext4; only backups are AES-256-GCM (R37) |
 | No secrets in the repository | **Verified** | secret scan clean; hygiene tests; secrets in owner-only files |
 | Receipts and audit stay verifiable | **Verified** | `pelctl verify-audit`: 21,386 records intact; restore drill verified the chain (22,609 events) and every live-key receipt |

@@ -111,3 +111,28 @@ The console shows this table (`GET /api/v1/orchestrator/metrics` and the Resourc
   only the test job. The P3.7 and P6.2 rows were corrected.
 - **GPU limits stay soft.** No GPU budget is hard; the hardware has no partitioning. Admission and
   scheduling are the limits, and the docs say so.
+
+## As built and verified
+
+On this Spark (GB10, Landlock ABI 7, systemd user scopes), final revision `c999e1f`:
+
+- `make spark-smoke` 71/71 with every model, document and image step confined: Ollama text
+  (cold 96.8 s, warm 1.1 s), vLLM planner, the Qwen3.6 fallback, ComfyUI images (14 s),
+  `analyze_image` (110 s cold), live vision (1.11 s median per frame), documents, agents and the
+  coder (`docs/BENCHMARKS.md`, "Final stabilization").
+- Boundary: a step reaches its one model port and nothing else (PostgreSQL, Keycloak, Qdrant, the
+  LAN and the internet refused by Landlock; UDP, Unix and raw sockets refused by seccomp), cannot
+  read the operator folder or write the home folder, and cannot start a shell
+  (`tests/unit/test_isolated_steps.py`).
+- Budgets: a memory cap stops the step; a 50 % CPU quota gives 1.75 s of CPU in 3 s; 16 steps, 8
+  at a time, stay within their caps and none is left (`tests/spark/test_final_budgets_device.py`).
+
+Changed by the final remediation (2026-12-23, ADR-0032):
+
+- a cancel first asks the step to stop (SIGTERM, 10 s), so the adapter undoes its own work
+  (ComfyUI removes its prompt) before the group is killed;
+- every step dies with the gateway (`PR_SET_PDEATHSIG`) and refuses to start if the gateway is
+  already gone; a gateway taking control ends leftover steps and removes their scratch folders;
+- without systemd user scopes the gateway refuses to start and a step refuses to run
+  (`isolation_unavailable`): the caps are never silently dropped. `PEL_ISOLATE_ADAPTER_STEPS=false`
+  is refused in real mode.

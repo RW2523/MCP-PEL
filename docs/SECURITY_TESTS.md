@@ -190,6 +190,25 @@ See `docs/COMPATIBILITY.md` for what has and has not been run against a real MCP
 | Console catalog and Security tab: operators only; no secret setting; incidents carry no content | `services/test_final_console_catalog.py`, browser `roles.spec.ts` | S, B |
 | HR managed view: only hr_admin, only with an hr_case grant, only in the viewer, own tenant only; revocation at once; every view audited; never over MCP; the loader refuses any other permit; `pel_hr` and `pel_query` each reach only their own functions | `unit/test_hr_records_policy.py`, `services/test_hr_managed_view.py`, browser `roles.spec.ts` | O, S, B |
 
+## Added in the final remediation (2026-12-23, ADR-0032)
+
+Each test fails on the code before the fix.
+
+| Family | Defect | Test |
+|---|---|---|
+| Revocation before result retrieval (S1) | a stored result was released after its grant was revoked, expired or replaced | `tests/services/test_remediation_results.py` (4), `tests/unit/test_remediation_security.py` |
+| Approval is not authority (S2) | a workflow's notification was sent with the permit withdrawn | `tests/services/test_remediation_notify.py`, `tests/unit/test_e5b_egress.py`, `tests/unit/test_remediation_security.py` |
+| Cross-tenant access (S3) | an operator saw another tenant's incidents | `tests/services/test_final_console_catalog.py::test_an_operator_sees_only_their_own_tenants_incidents` |
+| Re-issue through the console (S4) | the console's role could clear `revoked_at` | `tests/services/test_p8_console.py::test_the_console_role_cannot_undo_a_revocation` |
+| Labels and models (S5) | L3 text reached the embedding model | `tests/services/test_p5_documents.py::test_restricted_documents_are_never_indexed_or_shown_to_a_model` |
+| Concurrent cancellation (R1) | a cancelled image step left its ComfyUI prompt rendering | `tests/unit/test_isolated_steps.py::test_cancelling_an_image_step_stops_its_own_comfyui_prompt` |
+| Deadlines (R2) | every job had a fixed 10-minute deadline | `tests/services/test_remediation_recovery.py` (deadlines, refused pool file) |
+| Duplicate effects in crash recovery (R3) | uncertain work was re-run after a lost worker | `tests/services/test_remediation_recovery.py` (5 capabilities refused, 3 replayed) |
+| Missing resource controls (R4) | steps ran without their caps when no user scope existed | `tests/unit/test_isolated_steps.py::test_a_step_without_its_kernel_caps_does_not_run`, `tests/unit/test_settings.py` |
+| Crash recovery (R5) | step processes, folders and reservations outlived a crashed gateway | `tests/unit/test_remediation_cleanup.py` (5), `tests/services/test_remediation_recovery.py::test_a_gateway_taking_control_releases_what_a_crashed_one_held` |
+| Mid-run cancellation (R6) | an OpenShell computation could not be stopped mid-run | `tests/unit/test_openshell_sandbox.py::test_a_running_computation_stops_when_cancelled`, device `tests/spark/test_p7_openshell_device.py::test_a_cancel_stops_a_running_computation` |
+| Audit (HR) | HR record views did not name their department | `tests/services/test_hr_managed_view.py` |
+
 ## Open (partly covered), most important first
 
 1. **Several people under one policy unit (R36, fixed):** the yes/no cap now counts across the

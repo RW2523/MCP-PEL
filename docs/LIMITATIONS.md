@@ -55,6 +55,14 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   job and raise a critical alert in the operator console's System and Security views (R33, final
   stabilization); the console is loopback-only, so nobody is paged.
 
+- **Two prompt-injection paths remain, bounded.** Text from the approved public feeds reaches
+  `generate_text` and the digest goes to the owner's own Telegram chat under a standing approval;
+  the grounding check compares numbers only, so injected wording or links can reach that chat.
+  Excerpts of a document someone else shared with you reach your MCP host's model verbatim (they
+  are L2 or below by rule). Neither can call a tool or widen a permission.
+- **The release window does not re-check roles.** The commit re-checks the grant, user, tenant,
+  client and agent, not a role removed in the up to 30 seconds between decision and commit.
+
 ## Measured limits on this Spark
 
 - **The planner's first answer waits for its cold start.** vLLM needs about 2 to 2.5 minutes
@@ -69,9 +77,9 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 
 - **OpenShell is pinned to 0.1.12**, because 0.1.13 has no Docker driver. Move up once upstream
   publishes it again, after re-running the device tests.
-- **The Qwen3.6 fallback is device-verified with its hardened profile** (2026-12-21) but is not
-  the gateway's planner; using it means switching the planner profile and re-running the device
-  tests.
+- **The Qwen3.6 fallback is device-verified with its hardened profile** (2026-12-21) and is
+  wired in as the planner's reviewed fallback (`FALLBACK_APP`, used only where its weights and
+  hashes are present); Qwen4 stays the planner.
 - **cedarpy's licence is not stated in its metadata.** Verify it upstream before a release.
 - ~~`get_job_result` declares only some result shapes~~: fixed in stabilization (R20); every
   result is now also validated against its declared schema before it leaves (R06).

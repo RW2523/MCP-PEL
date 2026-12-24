@@ -6,9 +6,9 @@ Each entry: what happens, where it was seen, what to do. Newest first within a s
 
 - **`nvidia-smi` reports GPU memory as `N/A`.** DGX Spark has unified memory. Use OS available memory
   and measured peaks for scheduling (seen 2026-12-20).
-- **Tailscale HTTPS certificates are not enabled on this tailnet** (`CertDomains` is empty, checked
-  again 2026-12-20). The owner chose Tailscale HTTPS for P2.8; enabling it is an admin-console step.
-  `tools/tailnet_prepare.py` refuses until it is done.
+- ~~**Tailscale HTTPS certificates are not enabled on this tailnet**~~ (checked 2026-12-20):
+  enabled by the owner on 2026-12-21 for P2.8; the Mac reaches the gateway over Tailscale HTTPS.
+  `tools/tailnet_prepare.py` still refuses on a tailnet without them.
 - **`tailscale serve` needs the Tailscale operator set** for a non-root user
   (`sudo tailscale set --operator=$USER`, owner).
 - **Claude Code's safety check also refuses commands containing `${VAR:-default}`** text (seen in a
@@ -139,8 +139,9 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 
 ## `ask` (P4.5, 2026-12-21)
 
-- **The planner can use only `compute_privately` and `list_capabilities`.** Other capabilities
-  (`generate_text`, future RAG and vision) need input models and intents first (ADR-0012).
+- ~~**The planner can use only `compute_privately` and `list_capabilities`.**~~ Outdated since final
+  stabilization: `ask` plans over every approved tool through eight intents (aggregates, documents,
+  text, images, capability questions, refusals, `unavailable_now`; `ASK_INTENTS`).
 - **A model call is not cancellable mid-request** (vLLM non-streaming structured output); a
   cancellation or revocation takes effect at the next call or step.
 - **Answers are often withheld by design** when the model adds any figure that wasn't released
@@ -259,8 +260,10 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **A live session's first observation waits for the vision model to load** (about 105 s cold on
   the GB10; the session warms it at start). The viewer is on the tailnet since 2026-12-22.
 - **Stopping the gateway through `uv run` with SIGTERM once left MCP-PEL's Ollama running**
-  (2026-12-22). The next gateway start stops applications left running; until the cause is
-  confirmed, stop the gateway with Ctrl-C, or stop Ollama with
+  (2026-12-22). The next gateway start stops applications left running, and since remediation R5 it
+  also ends leftover step processes, removes leftover scratch folders and releases job
+  reservations; confined steps now die with the gateway (`PR_SET_PDEATHSIG`). The cause of the
+  Ollama case is not confirmed: stop the gateway with Ctrl-C, or stop Ollama with
   `deploy/model-profiles/ollama.sh stop`.
 - **Fixed 2026-12-22: test runs leaked Qdrant collections.** 902 per-test collections exhausted
   Qdrant's open files and stopped gateways from starting (`cannot reach the vector store`). Each
@@ -281,9 +284,9 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   the unit resets it to 0 at every start, the guard drops outside packets to 127.0.0.0/8); a
   re-run of `sudo deploy/k3s/install.sh` applies them. The CNI port mapper still sets it on the
   pod bridge `cni0` alone, for the 127.0.0.1 host ports; the guard drops new connections from it.
-- **Orchestrated mode covers Ollama only (E6).** vLLM and ComfyUI keep their Docker profiles in
-  `k3s` mode until each gets a reviewed K3s profile and the owner imports its image (vLLM's is
-  about 20 GB). The views say where each application runs.
+- ~~**Orchestrated mode covers Ollama only (E6).**~~ Outdated: vLLM and ComfyUI have reviewed K3s
+  profiles (`deploy/k3s/apps/`) and ran as Deployments on the GB10 (`make k3s-verify` 11/11 after
+  the owner's installer re-run, 2026-12-23).
 - **K3s identities are long-lived namespace tokens (E6).** Owner-only files, namespace `mcp-pel`
   only, never the admin credential; rotating them means re-running the installer. Kubernetes sees
   only its own GPU shares, not Docker's or EchoMind's GPU use: MCP-PEL's resource ledger stays the
@@ -318,3 +321,20 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **Under resource pressure Qwen4 may substitute a listing** ("describe my picture" answered by
   listing the person's files) despite the server note. Harmless (their own file list) and
   measured in PEL-Bench v5; the answer can be unhelpful, never unauthorized.
+
+## Final remediation (2026-12-23)
+
+- **Documents labelled L3 or above indexed before remediation S5 stay in the search index.** They
+  are still cited by id without text and never shown to a model again; delete them with
+  `delete_document` (their artifacts stay in the private store and the managed viewer). New L3+
+  documents are refused (`label_not_indexable`).
+- **Work whose outcome is uncertain is not retried after a lost worker** (R3): `ask`, workflows,
+  agents, document indexing and image generation fail as `worker_lost`, and the person runs them
+  again. Only work with no durable effect is re-run (`replay_after_worker_loss` in
+  `pools/worker_pools_v1.toml`).
+- **The gateway refuses to start without systemd user scopes** (R4) when model steps are
+  confined: their memory, CPU and process caps need one. A CI runner without user scopes runs the
+  confined-step tests only by saying so (`require_limits=False`).
+- **A cancelled confined step gets 10 seconds to undo its own work** (R1) before it is killed;
+  ComfyUI removes only its own prompt, so an unrelated image job is never interrupted.
+

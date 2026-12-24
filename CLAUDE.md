@@ -209,6 +209,18 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   - `run_confined` starts only `CONFINED_MODULES`; each database role keeps one purpose (add a
     role rather than widen one);
   - `make test` also runs the static checks in `tests/security`: run it, not only the unit folder.
+- Final remediation (owner, 2026-12-23, ADR-0032):
+  - a stored result leaves only under the live grant it was made under and while every tool in it
+    is still permitted (`GatewayService.permits`); notifications ask Cedar when they send;
+  - a revocation is final except for `pel_migrator` (migration 0023 trigger);
+  - each job capability's deadline and whether it may be re-run after a lost worker come from
+    `pools/worker_pools_v1.toml` (`deadline_seconds`, `replay_after_worker_loss`); work that
+    released, stored or sent anything is never re-run;
+  - steps never run without their systemd-scope caps; they die with the gateway, and a gateway
+    taking control cleans up leftovers (`pel_core.sandbox.cleanup`);
+  - the next approved roadmap is `docs/NEXT_ROADMAP.md` (Private AI Workspace and its mandatory
+    integrations): do not start it before the remediation baseline is validated, and ask the owner
+    for the full master prompt first. The calendar stays off until the owner configures it.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry

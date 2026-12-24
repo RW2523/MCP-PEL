@@ -18,7 +18,7 @@ the phase in progress. Nothing here was taken from a vendor page without checkin
 | Containers | Docker 29.2.1, Compose v5.0.2, NVIDIA Container Toolkit 1.19.1, nvidia runtime | `docker version`, `nvidia-ctk --version` |
 | Disk | 3.7 TB, about 1.8 TB free | `df` |
 | Python | 3.13.11 (miniconda), 3.12.3 (system); uv 0.10.12 | |
-| Network | Tailscale 1.104.5 running; no Tailscale HTTPS certificate domains | `tailscale status --json` |
+| Network | Tailscale 1.104.5 running; Tailscale HTTPS certificate domain enabled by the owner on 2026-12-21 (`spark-3300.taildeea10.ts.net`; none on 2026-12-20) | `tailscale status --json` |
 
 Consequence: schedule from operating-system available memory and measured peaks, never from
 `nvidia-smi` memory figures, which are not available here.
@@ -34,7 +34,7 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | Keycloak image | 26.8.3 (digest pinned) | arm64 variant pulled and running here | verified |
 | Ollama (installed) | 0.15.4, service off and disabled; 109 GB of models in `~/.ollama` | untouched | not used |
 | Ollama (MCP-PEL container) | 0.40.25, digest-pinned; `qwen4:35b-a3b` and `nomic-embed-text` | GPU via cuda_v13; text, vision and embeddings work; about 55 GiB held with both loaded | **verified 2026-12-20** |
-| Any GPU workload | — | none run by this project | not tested |
+| Any GPU workload | — | first inspection (2026-12-20) ran none; the rows below record the GPU runs since | see below |
 | vLLM (host, miniconda) | 0.16.0 | present, not this project's | not used |
 | vLLM images | `cu130-nightly` = vLLM 0.19.2rc1 / CUDA 13.0; `latest` = vLLM 0.15.1 / CUDA 12.9; arm64 | versions read inside the images | `cu130-nightly` ran Qwen3.6 on the GB10 (verified 2026-12-20); both too old for Qwen4 |
 | Qwen4-35B-A3B vision encoder | — | recipe: needs driver R595+ (CUDA 13.2) | **unsupported on this driver**; text-only |

@@ -48,7 +48,7 @@ authorization; and it logs every model answer. It is a reference, not a componen
    - **Why not WebRTC:** HTTP posts work through the same TLS path as everything else (WebRTC
      needs direct UDP and its own server).
    - **Each post is checked:**
-     - the viewer session, its registry identity and the policy (`viewer_push_frame`, managed
+     - the viewer session, its registry identity and the policy (`viewer_vision`, managed
        viewer only);
      - the session job belongs to the same person and is running;
      - CSRF and origin;

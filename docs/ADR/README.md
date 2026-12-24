@@ -38,3 +38,4 @@ the implementer.
 | [0029](0029-confined-steps-and-budgets.md) | Confined adapter steps and workload budgets | Accepted (final stabilization) |
 | [0030](0030-monitoring.md) | Prometheus and Grafana monitoring | Accepted (final stabilization) |
 | [0031](0031-hr-managed-view.md) | HR managed record view (viewer only) | Accepted (owner, 2026-12-23) |
+| [0032](0032-final-remediation.md) | Final security and reliability remediation | Accepted (owner, 2026-12-23) |

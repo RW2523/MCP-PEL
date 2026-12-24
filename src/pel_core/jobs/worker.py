@@ -122,8 +122,9 @@ class Worker:
     """While a job runs, its owner and policy are re-checked this often (seconds). Revocation,
     expiry or a policy change stops the job and discards its result."""
     granted_handlers: Mapping[str, GrantedHandler] = field(default_factory=dict)
-    """Adapter-backed handlers. They run in this process (they only call loopback adapters
-    through typed operations) and receive the verified grant."""
+    """Adapter-backed handlers; they receive the verified grant. The handler runs in this process,
+    and each model, document or image step it makes runs in its own confined process
+    (``IsolatedAdapter``, ADR-0029)."""
     pool: str | None = None
     """Claim only this pool's jobs, under the pool's running cap (E2, ADR-0021)."""
     can_claim: Callable[[], bool] | None = None

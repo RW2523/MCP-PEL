@@ -38,10 +38,10 @@ contradictions).
    since `submit_mock_task` is on only with `PEL_ENABLE_MOCK_JOBS`. The "38" given earlier in
    conversation was wrong. `tests/unit/test_stabilization_annotations.py` now checks the hints of
    all 36 (it checked a hand-made list of 32).
-3. **CI.** GitHub Actions `ci.yml`: the arm64 job passes, the x86 `ubuntu-24.04` job fails
-   `make test` on every push since 2026-12-22 16:02 UTC (E5a commit `5b7a146`; `gh run list`).
-   `docs/STATUS.md` ("Not verified") says the cause (aarch64-only sandbox tests not skipped) is
-   fixed on `final-stabilization`; that branch is not pushed, so no green x86 run exists yet.
+3. **CI.** GitHub Actions `ci.yml` (pushes to `main`, pull requests). The x86 job failed from
+   E5a (2026-12-22) until `v0.2.0` reached `main` on 2026-12-23 (x86 green, run 51459138151); that
+   run's arm64 job failed one test that needed the Spark's operator folder, fixed in `bb54dfc`
+   (final remediation, not pushed yet).
 4. The NVIDIA playbook catalog (blueprint sections 19–20) is inventory, not backlog: one summary
    row per category (section 1.16).
 5. Status documents were being edited while this matrix was written; section 10 lists only
@@ -125,7 +125,7 @@ Tiers used in the evidence column: **O** offline (`make check`), **S** services
 | BP-5.13 | UI: React, TypeScript, Vite | implemented, tested off-device | `console/`; `make test-browser` (13/13 after E1) | Tailwind not used |
 | BP-5.14 | Observability: OpenTelemetry, local Prometheus, metadata-only logs | partial | Prometheus and Grafana running on this Spark (ADR-0030 "Verified") | No OpenTelemetry or tracing |
 | BP-5.15 | Deployment: Docker Compose; Kubernetes later | verified on device | `deploy/compose.yaml`; K3s (ADR-0028, `make k3s-verify`) | |
-| BP-5.16 | uv lock, pytest, ruff, mypy; mock CI; real Spark release gate | partial | `.github/workflows/ci.yml`; arm64 job green | x86 job red on `main` since 2026-12-22; fix unpushed (caveat 3) |
+| BP-5.16 | uv lock, pytest, ruff, mypy; mock CI; real Spark release gate | partial | `.github/workflows/ci.yml`; x86 green on `main` at `v0.2.0` | arm64 fix `bb54dfc` not pushed yet (caveat 3) |
 
 ### 1.5 Section 6: identity, pairing, roles, time
 
@@ -400,7 +400,7 @@ Adapter specifics (section 19.2):
 | BP-24.F4 | Adversarial inputs | verified on device | SECURITY_TESTS §4 (image injection on D) | |
 | BP-24.F5 | Repeated requests | verified on device | SECURITY_TESTS §5; baselines on this Spark | |
 | BP-24.F6 | Workflow (replan, cancel, parallel, sub-agents) | implemented, tested off-device | SECURITY_TESTS §6 | |
-| BP-24.F7 | Runtime (concurrency, crash, restart, queue cap, cancel) | verified on device | failure drills `tests/services/test_p9_drills.py` 3/3 (D) | Soak harness `tools/soak.py` (untracked): one 1-minute trial, no model, with 100% `POLICY_DENIED` and `INVALID_SCHEMA` for two operations (`var/soak/`), so no valid soak yet |
+| BP-24.F7 | Runtime (concurrency, crash, restart, queue cap, cancel) | verified on device | failure drills `tests/services/test_p9_drills.py` 3/3 (D); 30-minute soak with the model on the final revision (`tools/soak.py`, `docs/BENCHMARKS.md` "Soak") | |
 | BP-24.F8 | Storage and audit | verified on device | backup drill; receipts tamper tests | |
 | BP-24.F9 | User experience | implemented, tested off-device | SECURITY_TESTS §9; browser | |
 | BP-24.F10 | Compatibility with a standard MCP host | verified on device | A12 (Claude Code 2.1.353) | |
@@ -548,8 +548,8 @@ Adapter specifics (section 19.2):
 | EXT-6.E1 | Evaluate Compose, K3s, Jobs/Deployments, Container Toolkit, GPU Operator or device plugin on the Spark | verified on device | ADR-0028 (device plugin v0.20.2 chosen; Operator not used) | |
 | EXT-6.E2 | DRA driver | upstream-limited | fails on GB10 (dra-driver-nvidia-gpu#1073) | |
 | EXT-6.M1 | Standalone (Docker) mode | verified on device | every P4–E7 device run | |
-| EXT-6.M2 | Orchestrated (Kubernetes) mode | partial | Ollama as a Deployment on K3s (device) | vLLM and ComfyUI K3s profiles exist and are selected in k3s mode (`src/pel_core/gateway/app.py` around line 790) but were never run on the device |
-| EXT-6.M3 | Both modes use the same interfaces, job lifecycle and policies | partial | same adapter and lifecycle (ADR-0028); Ollama suites 3/3 in both modes (`docs/BENCHMARKS.md` "Final stabilization") | vLLM and ComfyUI not run on K3s |
+| EXT-6.M2 | Orchestrated (Kubernetes) mode | verified on device | Ollama, vLLM and ComfyUI as Deployments on K3s (`make k3s-verify` 11/11, 2026-12-23) | |
+| EXT-6.M3 | Both modes use the same interfaces, job lifecycle and policies | verified on device | same adapters and lifecycle (ADR-0028); the device suites in both modes (`docs/BENCHMARKS.md` "Final stabilization") | |
 | EXT-6.81 | `get_orchestrator_status` | implemented, tested off-device | `/api/v1/orchestrator/status`; `tests/services/test_e6_orchestration.py` | |
 | EXT-6.82 | `list_worker_nodes` | implemented, tested off-device | `/api/v1/orchestrator/nodes` | |
 | EXT-6.83 | `get_worker_status` | implemented, tested off-device | `/api/v1/orchestrator/workers/{name}` | |
@@ -640,7 +640,7 @@ Adapter specifics (section 19.2):
 | E3-AC2 | Nothing escapes | verified on device | same; OpenShell 9/9 | |
 | E3-AC3 | Every sandbox audited and reaped | verified on device | boundary cleanup check (D); agent audit (S) | |
 | E3-AC4 | A coding session reaches no network or host files | verified on device | `tests/services/test_e3_coder.py::test_test_code_in_the_workspace_has_no_network_and_no_host_files` (S); OpenShell boundary (D) | |
-| E3-SC | Scope: sandbox status, validation and cleanup shown in the console | mandatory missing | — | No sandbox view in `console/src/` |
+| E3-SC | Scope: sandbox status, validation and cleanup shown in the console | partial | read-only Sandboxes section (status and limits) in `console/src/console.tsx` | No validate or clean-up action in the console (cleanup is the gateway's own, R5) |
 | E4-AC1 | Frames never leave the Spark | verified on device | device test; viewer posts to the Spark only | |
 | E4-AC2 | Nothing stored by default | implemented, tested off-device | canary scan (S) | |
 | E4-AC3 | Revocation ends a live session within seconds | implemented, tested off-device | under 7 s (S) | |
@@ -652,7 +652,7 @@ Adapter specifics (section 19.2):
 | E5a-AC3 | No new engine | implemented, tested off-device | schedules submit ordinary jobs (`::test_a_schedule_runs_ordinary_jobs_until_its_last_run`) | |
 | E5b-AC1 | No request reaches a destination off the allowlist, from every pool and sandbox | implemented, tested off-device | one outbound module (`tests/security/test_test_only_code_paths.py`); `tests/unit/test_e5b_egress.py` | Sandboxes and containers device-verified closed; the allowlist itself mock-tested |
 | E5b-AC2 | Each effect approved for its exact content | implemented, tested off-device | `tests/services/test_e5b_egress.py::test_a_message_needs_approval_of_its_exact_text_and_goes_to_the_owner_only` | |
-| E5b-AC3 | Revocation stops pending effects | partial | notifications are jobs, so the general revocation tests apply | No egress-specific revocation test |
+| E5b-AC3 | Revocation stops pending effects | implemented, tested off-device | `tests/services/test_e5b_egress.py::test_revoking_the_grant_stops_a_notification_still_waiting_to_be_sent`; policy at send time (`tests/services/test_remediation_notify.py`) | |
 | E5b-AC4 | Nothing private reaches a destination without a release decision | implemented, tested off-device | `::test_meeting_proposals_stay_private_and_only_a_fixed_note_is_sent` | |
 | E5b-CAL | Calendar on the real service | awaiting owner approval | ICS link (ADR-0027) | |
 | E6-AC1 | The same test suites pass in both modes | partial | P4 generate-text and E7 forecast device suites 3/3 in each mode with Ollama (`docs/BENCHMARKS.md` "Final stabilization") | vLLM and ComfyUI never run on K3s; ADR-0028 says the results are in STATUS.md, they are in BENCHMARKS.md |
@@ -702,7 +702,7 @@ Section A rows (G01–S30) duplicate the blueprint rows above. Sections B–D:
 | R30 | Mac host over Tailscale HTTPS | verified on device | A12 | |
 | R31 | Console revocation; enrolment and issuance | implemented, tested off-device | console revoke (S, B); `pelctl issue-grant` | Enrolment stays in scripts (owner decision) |
 | R32 | `/healthz`, `/readyz` | implemented, tested off-device | BP-11.1 | |
-| R33 | Alert an administrator on severe violations | partial | 24 h counts in the console; refusals in `/metrics` | No push alert |
+| R33 | Alert an administrator on severe violations | implemented, tested off-device | incidents, quarantine, critical console alert, Security tab, metric (`tests/unit/test_final_incidents.py`, `tests/services/test_final_incidents.py`) | No push alert (console is loopback) |
 | R34 | Local accounts can call loopback model apps | partial | documented assumption (`docs/LIMITATIONS.md`) | Not mitigated |
 | R35 | Console screens: applications, benchmarks, settings, workflow explorer | implemented, tested off-device | Catalog and Security tabs (`/api/v1/catalog`, `/api/v1/incidents`); browser test per role | Read-only by design |
 | R36 | Yes/no cap per tenant | implemented, tested off-device | `test_p63_predicates.py::test_a_new_grant_does_not_reset_the_yes_no_cap` | |
@@ -749,7 +749,7 @@ Section A rows (G01–S30) duplicate the blueprint rows above. Sections B–D:
 | FIN-7 | Test job tool off in production | implemented, tested off-device | `tests/unit/test_final_security.py::test_the_test_job_tool_is_off_unless_switched_on` | |
 | FIN-8 | Admin and unlisted external effects refused regardless of policy | implemented, tested off-device | `::test_admin_and_unlisted_external_effects_are_refused_whatever_the_policy_says` | |
 | FIN-9 | Authorization gap sweep (same-tenant second person, agents, viewer revocation, console cross-tenant) | implemented, tested off-device | `tests/services/test_final_isolation.py` (13) | Found the artifact-read/grant nuance (BP-6.3b) |
-| FIN-10 | K3s profiles for vLLM and ComfyUI | implemented, tested off-device | `deploy/k3s/apps/vllm-qwen4.yaml`, `comfyui.yaml`; static lockdown in `tests/unit/test_e6_orchestration.py` | Never run on the device; docs still say Docker only |
+| FIN-10 | K3s profiles for vLLM and ComfyUI | verified on device | `deploy/k3s/apps/vllm-qwen4.yaml`, `comfyui.yaml`; `tests/services/test_e6_k3s_device.py` (both as Deployments, 2026-12-23) | |
 | FIN-11 | Re-run the K3s installer for the `route_localnet` fix; reboot check | awaiting owner approval | `docs/references/KNOWN_ISSUES.md` (K3s entries); commit `18f7ca6` | Owner chose "I'll reboot when you say" |
 | FIN-12 | K3s started at boot | awaiting owner approval | ADR-0028 "Not enabled at boot" | |
 | FIN-13 | Confined backend as the agent default | awaiting owner approval | `PEL_AGENT_SANDBOX` default `openshell` (ADR-0022) | |
@@ -760,15 +760,15 @@ Section A rows (G01–S30) duplicate the blueprint rows above. Sections B–D:
 
 | Source | Verified on device | Tested off-device | Untested | Partial | Mandatory missing | Deferred by owner | Upstream-limited | Not adopted | Awaiting owner | Rows |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Blueprint | 101 | 79 | 3 | 53 | 3 | 14 | 2 | 17 | 4 | 276 |
+| Blueprint | 101 | 87 | 3 | 48 | 0 | 14 | 2 | 17 | 4 | 276 |
 | CLAUDE.md | 21 | 19 | 3 | 4 | 0 | 1 | 0 | 0 | 1 | 49 |
-| Extended requirements | 38 | 42 | 1 | 17 | 0 | 0 | 1 | 1 | 2 | 102 |
-| Extended roadmap (E0–E7) | 12 | 20 | 1 | 3 | 3 | 0 | 0 | 0 | 1 | 40 |
-| Remediation plan (R, V) | 7 | 40 | 5 | 6 | 1 | 0 | 0 | 1 | 3 | 63 |
-| Final stabilization (FIN) | 2 | 5 | 0 | 2 | 0 | 0 | 0 | 0 | 4 | 13 |
-| **Total** | **181** | **205** | **13** | **85** | **7** | **15** | **3** | **19** | **15** | **543** |
+| Extended requirements | 41 | 42 | 1 | 14 | 0 | 0 | 1 | 1 | 2 | 102 |
+| Extended roadmap (E0–E7) | 13 | 22 | 1 | 3 | 0 | 0 | 0 | 0 | 1 | 40 |
+| Remediation plan (R, V) | 7 | 42 | 5 | 5 | 0 | 0 | 0 | 1 | 3 | 63 |
+| Final stabilization (FIN) | 3 | 4 | 0 | 2 | 0 | 0 | 0 | 0 | 4 | 13 |
+| **Total** | **186** | **216** | **13** | **76** | **0** | **15** | **3** | **19** | **15** | **543** |
 
-Seven rows carry `mandatory missing`. Most of the 85 `partial` rows are partial by design or by
+No row carries `mandatory missing` any more (seven did before the final stabilization). Most of the 76 `partial` rows are partial by design or by
 owner decision. The partial rows whose missing part the approved scope needs are in section 8
 with the seven.
 
@@ -778,19 +778,17 @@ Requirements the approved scope needs that are not built or not proven. Items 1�
 of what is built; items 4 onward are features. Rows with status `mandatory missing` are in items
 8–9; the other items are `partial` rows whose missing part the scope requires.
 
-1. **Device proof of the current tree.** The vLLM planner, ComfyUI and document/embedding steps
-   have not been run confined on the GB10 (FIN-1, BP-24.G7). No full `make spark-smoke` on the
-   current tree is recorded, and ADR-0029 cites a verification section that does not exist.
-2. **E6 orchestrated mode, as built.** The vLLM and ComfyUI K3s profiles are selected in k3s mode
-   (`src/pel_core/gateway/app.py` lines 792 and 806) but have never run on the device (FIN-10,
-   E6-AC1, E6-AC3). Either run them or restrict k3s mode to Ollama. The installer re-run and the
-   reboot check wait on the owner (section 9).
+1. ~~**Device proof of the current tree.**~~ `make spark-smoke` 71/71 on `c999e1f` (2026-12-23),
+   with every model, document and image step confined; ADR-0029 now has its "As built and
+   verified" section. Re-run on the remediation revision (extended report).
+2. ~~**E6 orchestrated mode, as built.**~~ vLLM and ComfyUI ran as Deployments on the GB10 after
+   the owner's installer re-run (FIN-10). The reboot check waits on the owner (section 9).
 3. ~~**Planner extension: plan-security regression.**~~ Fixed and re-measured: PEL-Bench v4 on
    Qwen4 after the two prompt rules: plan security 1.000, action correct 0.952, overall 0.913
    (`var/bench/v4b-qwen4`).
 4. ~~**G02: one contract suite for real adapters.**~~ Done (`test_adapter_contract_real.py`).
-5. **CI green on x86.** `main` has been red since E5a; the fix is on the unpushed branch (BP-5.16,
-   MS-P0).
+5. ~~**CI green on x86.**~~ Green on `main` at `v0.2.0`; the arm64 fix waits for the push
+   (BP-5.16, MS-P0).
 6. ~~**Severe-violation alerting and job quarantine**~~ Done (BP-16.SV, R33): incidents, quarantine,
    a critical console alert, the Security tab and a metric.
 7. ~~**HR managed record view.**~~ Done, viewer only (ADR-0031, owner decision 2026-12-23).
@@ -799,9 +797,9 @@ of what is built; items 4 onward are features. Rows with status `mandatory missi
    `make openshell-verify` and the gateway's own cleanup (no console action).
 9. ~~**PEL-Bench sets named in the roadmap scope**~~ Done: the vision set (`pel_core.bench.vision`)
    and the resource-pressure set (`v5_pressure.toml`), both run on the GB10.
-10. **A valid soak/load run.** The only soak trial lasted 1 minute, used no model, and two of its
-    operations failed 100% because of the harness (BP-24.F7, BP-24.M).
-11. **Egress-specific revocation test** for pending effects (E5b-AC3).
+10. ~~**A valid soak/load run.**~~ Done: 30 minutes with the model on the final revision
+    (`docs/BENCHMARKS.md` "Soak"; extended report section 10).
+11. ~~**Egress-specific revocation test**~~ exists (E5b-AC3).
 
 ## 9. Awaiting owner approval
 
@@ -824,44 +822,9 @@ The final Trivy/OSV re-scan was approved on 2026-12-22, but its result is not re
 
 ## 10. Documentation contradictions noticed
 
-Checked against the files as they stood when this matrix was finished. Several status documents
-were being updated at the same time.
-
-1. `docs/ADR/0029-confined-steps-and-budgets.md:3` points to an "As built and verified"
-   section; the file has none.
-2. `docs/ADR/0028-orchestrated-mode.md:169` says the both-mode results are in
-   `docs/STATUS.md`. STATUS has no K3s entry; the results are in `docs/BENCHMARKS.md`
-   ("Final stabilization").
-3. **Code vs docs on K3s.** `src/pel_core/gateway/app.py:792` and `:806` choose the K3s
-   profiles for the vLLM planner and ComfyUI in k3s mode, and
-   `deploy/k3s/apps/vllm-qwen4.yaml` and `comfyui.yaml` exist. These four places say those
-   applications stay on Docker: `docs/IMPLEMENTATION_STATUS.md:161`,
-   `docs/references/KNOWN_ISSUES.md:284`, `docs/EXTENDED_ROADMAP.md:208` and
-   `docs/ADR/0028-orchestrated-mode.md:190`.
-4. **Code vs docs on Qwen3.6.** `src/pel_core/gateway/app.py:795` wires Qwen3.6 as the reviewed
-   fallback planner. `docs/LIMITATIONS.md:71-72` and `docs/MVP_ACCEPTANCE_REPORT.md:193` say it
-   is not the gateway's planner.
-5. `docs/MVP_ACCEPTANCE_REPORT.md:167` says encryption in transit is "Prepared, not exercised
-   remotely". The same report's §11 records the Mac test over Tailscale HTTPS.
-6. `docs/references/KNOWN_ISSUES.md:9` says Tailscale HTTPS certificates are not enabled, and
-   `docs/references/HARDWARE_COMPATIBILITY.md:21` says there are no certificate domains. P2.8
-   has been on since 2026-12-21.
-7. `docs/references/HARDWARE_COMPATIBILITY.md:37` says "Any GPU workload: none run by this
-   project, not tested". Rows further down list GPU runs.
-8. `docs/EXTENDED_ROADMAP.md:71` says "Today's MCP surface is 23 tools". `docs/TOOL_REFERENCE.md`
-   lists 36, and the coordinator's brief said 38.
-9. `docs/IMPLEMENTATION_STATUS.md:164` says Prometheus and Grafana are not adopted (E1 wording).
-   ADR-0030 adopted them, and `docs/references/HARDWARE_COMPATIBILITY.md:54-55` lists them as
-   verified.
-10. `docs/RELEASE_GATES.md:15` marks "hardware smoke tests for every integration" **met** from
-    the 2026-12-21 run. The step execution path has changed since (ADR-0029).
-11. `docs/STATUS.md:3` says "Last updated 2026-12-22 (E5b egress)" and has no section for E6,
-    ADR-0029 or ADR-0030, although the work and its device evidence exist.
-12. `docs/EXTENDED_ROADMAP.md` marks E3, E4 and E7 "done", but parts of their scope are not built:
-    console sandbox views (line 143), a PEL-Bench vision set (line 167) and resource-pressure
-    scenarios (line 235).
-13. `docs/BENCHMARKS.md:253` says the planner prompt fix is "re-measured below". No re-measurement
-    follows it.
-14. `docs/MVP_REMEDIATION_PLAN.md` section D first reused the IDs R40, R44, R45, R46 and R50 for
-    other items. They are now renumbered V1–V5 in the working tree; older references to "R45
-    planner validation" and the like are ambiguous.
+All thirteen contradictions listed here on 2026-12-23 were corrected in the final remediation
+(ADR-0029's "As built and verified" section added; K3s, Qwen3.6, encryption in transit, Tailscale
+certificates, GPU workloads, tool count, monitoring, release-gate evidence, STATUS sections and
+the E3/E4/E7 scope brought in line with the code and the device runs). The end-to-end read that
+found them, and the later ones it found in other files, is summarised in
+`docs/EXTENDED_ACCEPTANCE_REPORT.md` section 12.

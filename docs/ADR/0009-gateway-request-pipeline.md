@@ -15,7 +15,7 @@ the request with one fixed error code and no detail.
 
 | Step | Check | Failure |
 |---|---|---|
-| 0 | Transport: bearer token verified, Host and Origin allowed, body within 64 KiB | HTTP 401 / 421 / 403 / 413 |
+| 0 | Transport: bearer token verified, Host and Origin allowed, body within 6 MiB (raised from 64 KiB for images and decks; `MAX_REQUEST_BODY_BYTES`) | HTTP 401 / 421 / 403 / 413 |
 | 1 | Identity resolved on the server from the credential, and inside its time window | `UNAUTHORIZED` |
 | 2 | Tool name is a registered capability **and** `allow_execution` permits it | `POLICY_DENIED` |
 | 3 | Arguments are at most 2 KiB and parse into the closed input model | `INVALID_SCHEMA` |

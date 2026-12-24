@@ -68,8 +68,8 @@ These come from the requirements themselves and from the existing architecture.
 | Resource-aware planning | PCAD ranks feasible plans by disclosure, then latency, then cost | **Extend PCAD's ranking inputs**; admission stays deterministic (E7) |
 | Observability | audit chain, fixed-code logs, `/healthz`, `/readyz` | **Add** a metrics endpoint (no payloads) and evaluated exporters (E1) |
 
-Numbers 66–105 are the owner's proposal numbers, not tool counts. Today's MCP surface is 23
-tools. Most proposed items become console admin actions or internal services, not new MCP tools.
+Numbers 66–105 are the owner's proposal numbers, not tool counts. The MCP surface was 23
+tools when this was written; it is 36 after E1–E7 (`docs/TOOL_REFERENCE.md`). Most proposed items become console admin actions or internal services, not new MCP tools.
 
 ## 3. Dependencies
 
@@ -205,8 +205,8 @@ services; the calendar waits on the owner's ICS link.
 ### E6: Orchestrated mode (evaluation first)
 
 **Status: done on the Spark (2026-12-22), ADR-0028.** Owner-installed, locked-down K3s v1.36.8;
-Ollama runs in both modes behind the same adapter; actions 81–90 in the console only. vLLM and
-ComfyUI stay on Docker until their K3s profiles are reviewed.
+Ollama, vLLM and ComfyUI run in both modes behind the same adapters (reviewed K3s profiles, device
+run 2026-12-23); actions 81–90 in the console only.
 
 - **Scope:**
   - evaluate K3s, the NVIDIA Container Toolkit and the GPU Operator or device plugin on DGX OS,

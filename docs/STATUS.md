@@ -15,7 +15,7 @@ are in `docs/EXTENDED_ACCEPTANCE_REPORT.md`.
 | Shared adapter contract on the real adapters (G02) | `tests/contract/test_adapter_contract_real.py` 9 | tested off-device |
 | Planner over all tools; resource pressure (`unavailable_now`); Qwen3.6 fallback | `tests/unit/test_final_planner.py`, `test_final_pressure.py`, `tests/services/test_final_pressure.py`; PEL-Bench v4/v5 on the GB10 (`docs/BENCHMARKS.md`) | device-verified (PEL-Bench) |
 | PEL-Bench vision set | `python -m pel_core.bench.vision`: 27/27 schema-valid and correct, injection resisted | device-verified (Qwen4 only) |
-| Console Catalog and Security tabs | services tests above; browser `roles.spec.ts` 17/17 | tested off-device (browser) |
+| Console Catalog and Security tabs | services tests above; browser `roles.spec.ts` 18/18 | tested off-device (browser) |
 | Monitoring (Prometheus, Grafana on loopback) | `tests/unit/test_monitoring.py`; ADR-0030 run | device-verified |
 | Dependency scan | `tools/vuln_scan.py`: 132 packages, 0 advisories (2026-12-23) | done |
 | Backup and restore drill | `tools/backup.py round-trip`: PASSED, schema 0021, audit chain intact (48,289 events), 2,279 receipts. Warnings are test residue: 36 rows without files from `tmp_path` stores; 15 files changed on purpose by `test_e3_coder.py` (a tampered diff must be refused) | done |
@@ -605,9 +605,11 @@ Allowed and denied demonstration for this phase:
 - **A12 and a real MCP host: done** (2026-12-21, Claude Code on the owner's Mac; acceptance report section 11).
 - ~~TLS and the tailnet bind (P2.8)~~: on since 2026-12-21; the Mac reached the gateway and
   Keycloak over Tailscale HTTPS.
-- **CI on GitHub** (x86 and ARM64 runners) runs on every push. The x86 job failed from E5a on
-  (2026-12-22): eight tests ran the aarch64-only confined sandbox without skipping; fixed on the
-  `final-stabilization` branch (not yet pushed). The ARM64 job passed throughout.
+- **CI on GitHub** (x86 and ARM64 runners) runs on pushes to `main` and on pull requests. The x86
+  job failed from E5a on (2026-12-22): eight tests ran the aarch64-only confined sandbox without
+  skipping; fixed, and green on `main` at `v0.2.0` (2026-12-23). That run turned the ARM64 job red
+  on one test that needed the Spark's operator folder; fixed in `bb54dfc` (final remediation),
+  not pushed yet.
 - **Timing side channels** were not measured.
 - **Load.** The largest concurrency test is 12 parallel releases and 12 parallel HTTP clients.
 

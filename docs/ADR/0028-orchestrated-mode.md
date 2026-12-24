@@ -108,8 +108,9 @@ it; an uninstall script; then the same tests in both modes.
 
 - **`PEL_ORCHESTRATOR=standalone|k3s`** (default standalone). In `k3s` mode, an application with
   a reviewed K3s profile runs as a Deployment; the others keep their Docker profile, and the views
-  say where each one runs. Today: Ollama (`deploy/k3s/apps/ollama.{sh,yaml}`). vLLM and ComfyUI
-  stay on Docker until their profiles are reviewed and their images imported.
+  say where each one runs. Ollama, vLLM (Qwen4) and ComfyUI have reviewed profiles
+  (`deploy/k3s/apps/`, amended 2026-12-23: all three ran as Deployments on the GB10 after the
+  owner's installer re-run).
 - **Same interface.** A K3s profile has the same `start | stop | status` verbs and the same
   127.0.0.1 port as the Docker profile, so the adapter, the lifecycle manager (leases,
   reservations, idle reaping, crash recovery), the durable jobs and the policies are unchanged.
@@ -166,7 +167,8 @@ it; an uninstall script; then the same tests in both modes.
   - Ollama as a Deployment came up in 4.3 s, served exactly the pinned model digests on
     127.0.0.1:11435, and was closed on the LAN address.
 - **Same suites in both modes:** `PEL_ORCHESTRATOR=k3s` runs the P4 generate-text and E7
-  forecast device suites against the K3s Ollama (results in `docs/STATUS.md`).
+  forecast device suites against the K3s Ollama (results in `docs/BENCHMARKS.md`, "Final
+  stabilization").
 - **Tests:**
   - `tests/unit/test_e6_orchestration.py` (17): profiles, worker controls, the fixed-argument
     reader, the views' filtering, the static lockdown of the deploy files;
@@ -187,6 +189,7 @@ it; an uninstall script; then the same tests in both modes.
 - Kubernetes sees only its own GPU shares, not Docker's or EchoMind's GPU use. Admission to the
   GPU stays with MCP-PEL's resource ledger in both modes.
 - Each K3s application profile is a reviewed change that needs its image imported by the owner.
-  vLLM (about 20 GB image) and ComfyUI are the next candidates.
+  vLLM (Qwen4) and ComfyUI followed Ollama (amended 2026-12-23, device run after the installer
+  re-run).
 - Undo: `sudo deploy/k3s/uninstall.sh`. It is K3s's own clean-up, minus the line that would
   reset Tailscale's advertised routes; the staged files stay in place.
