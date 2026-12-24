@@ -32,6 +32,7 @@ from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.forecast_tools import ForecastTools
 from pel_core.gateway.job_tools import JobTools
 from pel_core.gateway.schedule_tools import ScheduleTools
+from pel_core.gateway.self_service_tools import SelfServiceTools
 from pel_core.gateway.vision_tools import VisionTools
 from pel_core.gateway.workflow_tools import WorkflowTools
 from pel_core.guard import ReleaseGuard, parse_arguments
@@ -115,6 +116,7 @@ class GatewayService:
         schedule_tools: ScheduleTools | None = None,
         presentation_tools: PresentationTools | None = None,
         forecast_tools: ForecastTools | None = None,
+        self_service: SelfServiceTools | None = None,
         extra_tools: Mapping[str, Callable[[TrustedContext, Any], Payload]] | None = None,
         incidents: Incidents | None = None,
     ) -> None:
@@ -145,6 +147,17 @@ class GatewayService:
             self._handlers["estimate_job_resources"] = _job_handler(
                 forecast_tools.estimate_job_resources
             )
+        if self_service is not None:  # F1 (ADR-0033): answers about the caller only
+            self_service.bind(self._permitted)
+            for name in (
+                "get_my_permissions",
+                "get_disclosure_status",
+                "verify_receipt",
+                "list_models",
+                "get_model_status",
+                "get_system_status",
+            ):
+                self._handlers[name] = _job_handler(getattr(self_service, name))
         if presentation_tools is not None:
             self._handlers["extract_presentation"] = _job_handler(
                 presentation_tools.extract_presentation

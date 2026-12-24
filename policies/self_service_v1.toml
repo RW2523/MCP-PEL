@@ -1,0 +1,13 @@
+id = "self_service_v1"
+version = 1
+effect = "permit"
+description = """Anyone enrolled may ask about themselves: their resolved identity and tools, the \
+disclosure limits that apply to them, their own receipts, the local models behind their tools and \
+the state of those tools. Each answer covers only the caller (ADR-0033)."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin", "developer", "external_agent"]
+capabilities = [
+    "get_my_permissions", "get_disclosure_status", "verify_receipt", "list_models",
+    "get_model_status", "get_system_status",
+]
+recipient_profiles = ["external_safe"]

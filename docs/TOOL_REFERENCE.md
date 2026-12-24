@@ -304,6 +304,70 @@ Read one of your stored .pptx presentations (labels L2 and below): each slide's 
 - Input: `artifact_id` (string).
 - Output: `result` (object).
 
+## Self-service
+
+Enabled by: always (real mode); each answers about the caller only (ADR-0033).
+
+### `get_my_permissions` (0.1.0)
+
+Who the server resolved you to (roles, tenant, device, purpose, grant expiry, agent delegation) and the tools you may use now. Your own permissions only.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: self_service_v1 (allow_execution).
+- Input: none.
+- Output: `user_id` (string); `tenant_id` (string); `roles` (array); `device_enrolled` (boolean); `recipient_profile` (one of external_safe, managed_viewer); `purpose` (string/null); `grant_id` (string/null); `grant_expires_at` (string/null); `session_expires_at` (string); `agent_id` (string/null); `acting_for` (string/null); `tools` (array).
+
+### `get_disclosure_status` (0.1.0)
+
+The disclosure limits that apply to you: for each private release you may receive, the smallest group, how many releases your grant allows and has used, and the yes/no limit.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: self_service_v1 (allow_execution).
+- Input: none.
+- Output: `grant_id` (string/null); `releases` (array).
+
+### `verify_receipt` (0.1.0)
+
+Check a signed receipt issued to you: its form, signing key and signature, and, if you pass the response you received, that the response is the one it signed.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: self_service_v1 (allow_execution).
+- Input: `receipt_id` (string); `response_json`? (string).
+- Output: `receipt_id` (string); `valid` (boolean); `problem` (one of not_found, not_canonical, unknown_format, mismatched_ids, unknown_signing_key, bad_signature, …); `issued_at` (string/null); `capability` (string/null); `policy_id` (string/null); `release_format` (string/null); `response_checked` (boolean).
+
+### `list_models` (0.1.0)
+
+The local models behind the tools you may use: model, application, kind, licence and support label. Everything runs on this Spark; nothing is sent to a cloud model.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: self_service_v1 (allow_execution).
+- Input: none.
+- Output: `models` (array).
+
+### `get_model_status` (0.1.0)
+
+Whether one local model you may use is ready, would need a cold start, or cannot run now, with a reason code. A forecast only: starting a job still decides.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: self_service_v1 (allow_execution).
+- Input: `model` (one of qwen4:35b-a3b, nomic-embed-text:latest, Qwen4-35B-A3B-FP8, Qwen3.6-35B-A3B-FP8, DreamShaper_8_pruned).
+- Output: `model` (one of qwen4:35b-a3b, nomic-embed-text:latest, Qwen4-35B-A3B-FP8, Qwen3.6-35B-A3B-FP8, DreamShaper_8_pruned); `application` (string/null); `state` (one of ready, cold, unavailable); `reason` (string).
+
+### `get_system_status` (0.1.0)
+
+The state of this server as far as your tools go: overall state, whether an emergency stop is in force, each of your tools' model readiness and pool load, and GPU heat.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: self_service_v1 (allow_execution).
+- Input: none.
+- Output: `state` (one of ok, degraded, stopped); `emergency_stop` (boolean); `gpu_hot` (boolean/null); `tools` (array).
+
 ## Egress: news, notifications, calendar
 
 Enabled by: `PEL_ENABLE_EGRESS`; the chat and calendar from the owner egress file (ADR-0027).

@@ -72,6 +72,7 @@ from pel_core.gateway.forecast_tools import ForecastTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
 from pel_core.gateway.schedule_tools import ScheduleTools
+from pel_core.gateway.self_service_tools import PostgresSources, SelfServiceTools
 from pel_core.gateway.service import GatewayService
 from pel_core.gateway.vision_tools import VisionTools
 from pel_core.gateway.workflow_tools import WorkflowTools
@@ -147,6 +148,7 @@ from pel_core.registry.jobs import (
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES, VISION_SESSION_RESULT
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.schedules import schedule_capabilities
+from pel_core.registry.self_service import SELF_SERVICE_CAPABILITIES
 from pel_core.registry.workflows import workflow_capabilities, workflow_result_schema
 from pel_core.resources import DEFAULT_HEADROOM_MIB, ResourceLedger, meminfo_mib
 from pel_core.runtime.aggregate import SyntheticFinanceStore
@@ -1043,6 +1045,12 @@ def build_real_gateway(
     if job_tools_offered:
         capabilities = (*capabilities, estimate_capability(job_tools_offered))
         forecast_tools = ForecastTools(forecast, engine, job_tools_offered)
+    # F1 (ADR-0033): what the caller may do, receive and use; answers about the caller only.
+    capabilities = (*capabilities, *SELF_SERVICE_CAPABILITIES)
+    self_service = SelfServiceTools(
+        engine, PostgresSources(app_engine), {signer.key_id: signer.public_key},
+        lifecycle=lifecycle, forecast=forecast,
+    )  # fmt: skip
     if notifier is not None:  # get_job_result declares the notification job's result too
         capabilities = tuple(
             job_result_capability(*extra_results, NOTIFY_RESULT, ask=full_ask)
@@ -1073,6 +1081,7 @@ def build_real_gateway(
         schedule_tools=schedule_tools,
         presentation_tools=presentation_tools,
         forecast_tools=forecast_tools,
+        self_service=self_service,
         extra_tools=extra_tools,
         document_tools=(
             DocumentTools(job_tools, documents, vectors)

@@ -36,6 +36,7 @@ from pel_core.registry.jobs import (
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.schedules import schedule_capabilities
+from pel_core.registry.self_service import SELF_SERVICE_CAPABILITIES
 from pel_core.registry.workflows import workflow_capabilities
 from pel_core.schemas import CapabilityDefinition, SideEffectClass
 from pel_core.workflows import WorkflowTemplate, load_templates
@@ -94,6 +95,8 @@ def base_groups(root: Path = REPO) -> list[Group]:
          (apply_code_change_capability(),)),
         ("Presentations", "always (real mode), with the confined sandbox (ADR-0025)",
          (EXTRACT_PRESENTATION,)),
+        ("Self-service", ALWAYS + "; each answers about the caller only (ADR-0033)",
+         SELF_SERVICE_CAPABILITIES),
         ("Egress: news, notifications, calendar",
          "`PEL_ENABLE_EGRESS`; the chat and calendar from the owner egress file (ADR-0027)",
          (news_capability(feeds), SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES)),

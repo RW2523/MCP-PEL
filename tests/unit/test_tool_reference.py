@@ -16,6 +16,9 @@ EVERY_TOOL = {
     "update_vision_session", "stop_vision_session", "schedule_task", "list_schedules",
     "cancel_schedule", "extract_presentation", "estimate_job_resources", "read_news_feeds",
     "send_agent_notification", "propose_meeting_times",
+    # F1 (ADR-0033)
+    "get_my_permissions", "get_disclosure_status", "verify_receipt", "list_models",
+    "get_model_status", "get_system_status",
 }  # fmt: skip
 
 
