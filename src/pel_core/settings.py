@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     people on the gateway's one authorization path. Needs the pel-workspace client secret from
     the Keycloak setup."""
 
+    workspace_retention_days: int = Field(default=180, ge=1, le=3650)
+    """Workspace conversations untouched for this many days are deleted (W2, ADR-0036)."""
+
     enable_live_vision: bool = False
     """Real mode, with local inference and the viewer: live vision sessions (E4, ADR-0024). The
     person's browser posts camera frames to the managed viewer; frames stay in memory only."""

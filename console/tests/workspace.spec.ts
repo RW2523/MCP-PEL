@@ -125,3 +125,72 @@ test("on a phone-sized screen the navigation sits at the bottom", async ({ brows
   await expect(page.getByText("this browser")).toBeVisible();
   await context.close();
 });
+
+// --- W2 conversations (ADR-0036) ------------------------------------------------------------
+
+test("a person chats with the local model and the answer renders as text, never as markup", async ({ page, browser }) => {
+  const outside: string[] = [];
+  page.on("request", (r) => {
+    if (!r.url().startsWith(base().replace(/\/workspace$/, "")) && !r.url().includes(":8443/") && !r.url().includes(":18080/")) outside.push(r.url());
+  });
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Chat" }).click();
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByLabel("Message").fill("Synthetic: summarise my fruit");
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Nothing has run" })).toBeVisible();
+  await page.getByRole("button", { name: "Send" }).click();
+  const answer = page.getByRole("article", { name: "Answer" }).last();
+  await expect(answer.getByRole("heading", { name: "Synthetic summary" })).toBeVisible({ timeout: 30_000 });
+  await expect(answer.getByRole("cell", { name: "apples" })).toBeVisible();
+  await expect(answer.locator("pre code")).toHaveText("print(42)");
+  await expect(answer.getByText("(https://example.invalid/x)")).toBeVisible();
+  await expect(answer.getByText("<img src=x", { exact: false })).toBeVisible(); // shown as text
+  expect(await answer.locator("img, a[href*='example.invalid'], script").count()).toBe(0);
+  expect(await page.title()).not.toBe("pwned");
+  expect(outside).toEqual([]);
+
+  // rename, then find it from another browser of the same person (cross-device)
+  await page.getByRole("button", { name: "Rename" }).click();
+  await page.getByLabel("Conversation title").fill("Synthetic fruit talk");
+  await page.getByRole("button", { name: "Save title" }).click();
+  await expect(page.getByRole("heading", { name: "Synthetic fruit talk" })).toBeVisible();
+  const other = await newPerson(browser, "employee-a");
+  await other.getByRole("link", { name: "Chat" }).click();
+  await other.getByPlaceholder("Search conversations").fill("summarise my fruit");
+  await other.getByRole("link", { name: "Synthetic fruit talk" }).click();
+  await expect(other.getByRole("heading", { name: "Synthetic summary" })).toBeVisible();
+  const conversation = /#\/chat\/([0-9a-f-]{36})$/.exec(other.url())?.[1] ?? "";
+  await other.context().close();
+
+  // someone else gets nothing, even by asking the API directly
+  const stranger = await newPerson(browser, "analyst-a");
+  const seen = await stranger.evaluate(async (id) => (await fetch(`api/v1/conversations/${id}`)).status, conversation);
+  expect(seen).toBe(404);
+  await stranger.context().close();
+
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("Choose a conversation or start a new one.")).toBeVisible();
+  const gone = await page.evaluate(async (id) => (await fetch(`api/v1/conversations/${id}`)).status, conversation);
+  expect(gone).toBe(404);
+});
+
+test("saved notes are the person's own and memory is off until they turn it on", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Saved notes" })).toBeVisible();
+  await page.getByLabel("New note").fill("Synthetic note: I like short answers");
+  await page.getByRole("button", { name: "Add note" }).click();
+  await expect(page.getByText("Synthetic note: I like short answers").first()).toBeVisible();
+  await expect(page.getByLabel("Use my saved notes as context for text messages")).not.toBeChecked();
+  const forged = await page.evaluate(async () => (await fetch("api/v1/memory", {
+    method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body: "forged" }) })).status);
+  expect(forged).toBe(403); // no CSRF token
+  // notes left by other runs may be listed too: delete one, and exactly one goes
+  const mine = page.getByRole("listitem").filter({ hasText: "Synthetic note: I like short answers" });
+  const before = await mine.count();
+  await mine.first().getByRole("button", { name: "Delete" }).click();
+  await expect(mine).toHaveCount(before - 1);
+});

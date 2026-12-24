@@ -16,6 +16,9 @@ from pel_core.viewer.server import tailnet_origin
 from pel_core.web.session import OidcClient, Resolver, SessionStore, Transport
 from pel_core.web.signin import HostSignIn, SignIn
 from pel_core.workspace.app import SESSION_COOKIE, STATE_COOKIE, Service, Workspace
+from pel_core.workspace.chat import ChatApi
+from pel_core.workspace.conversations import ConversationStore
+from pel_core.workspace.manager import ConversationManager
 from pel_core.workspace.preferences import PreferenceStore
 
 CLIENT_ID = "pel-workspace"
@@ -42,6 +45,7 @@ def build_workspace(
     client_id: str = CLIENT_ID,
     oidc_transport: Transport | None = None,
     static_dir: Path | None = STATIC_DIR,
+    conversations: ConversationStore | None = None,
 ) -> Workspace:
     issuer = str(settings.issuer_url).rstrip("/")
     internal = str(settings.issuer_keys_url or settings.issuer_url).rstrip("/")
@@ -80,7 +84,13 @@ def build_workspace(
         public=signin_at(public, secure=True) if public else None,
         public_host=settings.public_host if public else None,
     )
-    return Workspace(
+    workspace = Workspace(
         signin=signin, service=service, policy=policy, preferences=preferences, audit=audit,
         groups=tool_groups(), clock=clock, static_dir=static_dir,
     )  # fmt: skip
+    if conversations is not None:  # W2 (ADR-0036): conversations on the same call path
+        manager = ConversationManager(
+            conversations, service, retention_days=settings.workspace_retention_days, clock=clock
+        )
+        workspace.chat = ChatApi(manager, conversations, policy, preferences, workspace.record)
+    return workspace

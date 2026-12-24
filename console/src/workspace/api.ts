@@ -18,7 +18,7 @@ export function setCsrf(token: string | null): void {
   csrf = token;
 }
 
-type Method = "GET" | "PUT" | "POST" | "DELETE";
+type Method = "GET" | "PUT" | "POST" | "PATCH" | "DELETE";
 
 async function call<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -49,6 +49,7 @@ export const api = {
   get: <T>(path: string) => call<T>("GET", `api/v1/${path}`),
   put: <T>(path: string, body: unknown) => call<T>("PUT", `api/v1/${path}`, body),
   post: <T>(path: string, body: unknown) => call<T>("POST", `api/v1/${path}`, body),
+  patch: <T>(path: string, body: unknown) => call<T>("PATCH", `api/v1/${path}`, body),
   remove: <T>(path: string) => call<T>("DELETE", `api/v1/${path}`),
   signOut: () => call<{ signed_out: boolean }>("POST", "auth/logout", {}),
 };
@@ -74,6 +75,8 @@ export type Session = {
   csrf: string;
   sections: string[];
   api_version: string;
+  modes: Mode[];
+  memory_allowed: boolean;
 };
 
 export type Status = {
@@ -117,6 +120,7 @@ export type Preferences = {
   theme: "system" | "light" | "dark";
   text_preference: "quality" | "speed";
   reduce_motion: boolean;
+  memory_enabled: boolean;
 };
 
 export type BrowserSession = {
@@ -127,3 +131,27 @@ export type BrowserSession = {
   started_seconds_ago: number;
   seen_seconds_ago: number;
 };
+
+export type Mode = "auto" | "text";
+
+export type ConversationSummary = { id: string; title: string; project_id: string | null; updated_at: string };
+
+export type Project = { id: string; name: string };
+
+export type ChatMessage = {
+  id: string;
+  conversation_id: string;
+  seq: number;
+  role: "user" | "assistant";
+  mode: Mode;
+  created_at: string;
+  body?: string | null;
+  tool?: string;
+  reply_to?: string;
+  state?: string;
+  attempts?: number;
+  result?: unknown;
+  error_code?: string;
+};
+
+export type MemoryItem = { id: string; body: string; created_at: string };

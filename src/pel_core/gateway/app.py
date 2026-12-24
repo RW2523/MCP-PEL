@@ -210,6 +210,7 @@ from pel_core.workflows import TemplateError, WorkflowTemplate, load_templates
 from pel_core.workflows.engine import RUN_WORKFLOW, WorkflowEngine
 from pel_core.workflows.steps import StepRunner
 from pel_core.workspace.app import Workspace
+from pel_core.workspace.conversations import PostgresConversations
 from pel_core.workspace.preferences import PostgresPreferences
 from pel_core.workspace.server import build_workspace
 
@@ -1207,6 +1208,7 @@ def build_real_gateway(
                 settings, clock, keys=keys, resolver=resolver, service=service, policy=engine,
                 preferences=PostgresPreferences(app_engine, clock),
                 audit=PostgresAuditLog(app_engine),
+                conversations=PostgresConversations(app_engine, clock),
             )  # fmt: skip
         except Exception as error:
             if app_state is not None:

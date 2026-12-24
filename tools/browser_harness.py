@@ -62,15 +62,27 @@ OBSERVATION = {"caption": "A test pattern on the screen.", "objects": ["pattern"
                "has_visible_text": False, "answer": "No cup is visible."}  # fmt: skip
 
 
+TEXT_ANSWER = (
+    "## Synthetic summary\n\nThe **total** is `42`.\n\n| Item | Count |\n|---|---|\n"
+    "| apples | 3 |\n| pears | 4 |\n\n```python\nprint(42)\n```\n\n"
+    "<img src=x onerror=\"document.title='pwned'\"> [a link](https://example.invalid/x)"
+)
+"""The harness's text answer (W2): Markdown the workspace renders, plus markup and a link it
+must show as plain text (never HTML, never a request to another site)."""
+
+
 def _fake_vision(request: httpx2.Request) -> httpx2.Response:
-    """A stand-in for MCP-PEL's Ollama in the browser tests (live vision, E4): it answers every
-    frame with one fixed observation and keeps nothing."""
+    """A stand-in for MCP-PEL's Ollama in the browser tests: every frame (live vision, E4) gets
+    one fixed observation, every text chat (W2) one fixed Markdown answer; it keeps nothing."""
     if request.url.path == "/api/version":
         return httpx2.Response(200, json={"version": "0.40.25"})
     if request.url.path == "/api/tags":
         models = [{"name": n, "digest": e["manifest_sha256"]} for n, e in VISION_LOCK.items()]
         return httpx2.Response(200, json={"models": models})
-    lines = [{"message": {"content": json.dumps(OBSERVATION)}, "done": False},
+    sent = json.loads(request.content or b"{}")
+    seen = any(m.get("images") for m in sent.get("messages", []))
+    answer = json.dumps(OBSERVATION) if seen else TEXT_ANSWER
+    lines = [{"message": {"content": answer}, "done": False},
              {"message": {"content": ""}, "done": True, "eval_count": 5}]  # fmt: skip
     return httpx2.Response(200, content="\n".join(json.dumps(x) for x in lines).encode())
 

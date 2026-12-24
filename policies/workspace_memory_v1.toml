@@ -1,0 +1,10 @@
+id = "workspace_memory_v1"
+version = 1
+effect = "permit"
+description = """People with a data role may save short notes in the workspace and use them as \
+context for their own local text generation (W2, ADR-0036). Off until the person turns it on; \
+never shown to the planner or to anyone else."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin", "developer"]
+capabilities = ["workspace_memory"]
+recipient_profiles = ["external_safe"]

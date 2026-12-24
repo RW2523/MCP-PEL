@@ -15,27 +15,30 @@ import {
   setCsrf,
   type Backend,
   type BrowserSession,
+  type MemoryItem,
   type Model,
   type Preferences,
   type Session,
   type Status,
   type Tool,
 } from "./api";
+import { Chat } from "./chat";
 import "./workspace.css";
 
-type Section = "home" | "tools" | "models" | "settings" | "sessions";
+type Section = "home" | "chat" | "tools" | "models" | "settings" | "sessions";
 const TITLES: Record<Section, string> = {
   home: "Home",
+  chat: "Chat",
   tools: "Tools",
   models: "Models",
   settings: "Settings",
   sessions: "Sessions",
 };
-const DEFAULTS: Preferences = { theme: "system", text_preference: "quality", reduce_motion: false };
+const DEFAULTS: Preferences = { theme: "system", text_preference: "quality", reduce_motion: false, memory_enabled: false };
 type Connection = "online" | "offline" | "checking";
 
 function sectionFromHash(allowed: string[]): Section {
-  const wanted = window.location.hash.replace(/^#\/?/, "") as Section;
+  const wanted = window.location.hash.replace(/^#\/?/, "").split("/")[0] as Section;
   return allowed.includes(wanted) ? wanted : "home";
 }
 
@@ -249,10 +252,50 @@ function Choice<T extends string>({ legend, value, options, onChange }: { legend
   );
 }
 
-function Settings({ preferences, onSaved }: { preferences: Preferences; onSaved: (p: Preferences) => void }) {
+function Memory() {
+  const [items, setItems] = useState<MemoryItem[] | null>(null);
+  const [draft, setDraft] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const load = useCallback(() => {
+    api.get<{ items: MemoryItem[] }>("memory").then((r) => setItems(r.items), (e: unknown) => setMessage(describe(e)));
+  }, []);
+  useEffect(load, [load]);
+  const add = () => {
+    const body = draft.trim();
+    if (!body) return;
+    api.post("memory", { body }).then(() => { setDraft(""); load(); }, (e: unknown) => setMessage(describe(e)));
+  };
+  const remove = (id: string) => api.remove(`memory/${id}`).then(load, (e: unknown) => setMessage(describe(e)));
+  return (
+    <Card title="Saved notes">
+      <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+        Short notes you write yourself (at most 20). With memory on, they are given to the local text model as context for your
+        own text messages. They are never shown to the planner, to other people or to anything outside this Spark.
+      </p>
+      {message && <p role="status" className="mb-2 text-sm">{message}</p>}
+      <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+        {(items ?? []).map((i) => (
+          <li key={i.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+            <span className="min-w-0 break-words">{i.body}</span>
+            <button type="button" onClick={() => remove(i.id)} className="rounded-lg border border-slate-300 px-3 py-1 text-sm dark:border-slate-700">Delete</button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 flex gap-2">
+        <input aria-label="New note" value={draft} maxLength={300} onChange={(e) => setDraft(e.target.value)} placeholder="For example: I report in USD"
+          className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
+        <button type="button" onClick={add} className="rounded-xl border border-slate-300 px-4 py-2 text-sm dark:border-slate-700">Add note</button>
+      </div>
+    </Card>
+  );
+}
+
+function Settings({ preferences, onSaved, memoryAllowed }: { preferences: Preferences; onSaved: (p: Preferences) => void; memoryAllowed: boolean }) {
   const [draft, setDraft] = useState(preferences);
   const [message, setMessage] = useState<string | null>(null);
-  useEffect(() => setDraft(preferences), [preferences]);
+  useEffect(() => {
+    setDraft(preferences);
+  }, [preferences]);
   const save = () => {
     setMessage(null);
     api.put<Preferences>("preferences", draft).then(
@@ -277,6 +320,12 @@ function Settings({ preferences, onSaved }: { preferences: Preferences; onSaved:
           <input type="checkbox" checked={draft.reduce_motion} onChange={(e) => setDraft({ ...draft, reduce_motion: e.target.checked })} />
           Reduce motion
         </label>
+        {memoryAllowed && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={draft.memory_enabled} onChange={(e) => setDraft({ ...draft, memory_enabled: e.target.checked })} />
+            Use my saved notes as context for text messages
+          </label>
+        )}
         <div className="flex items-center gap-3">
           <button type="button" onClick={save} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">
             Save
@@ -387,7 +436,9 @@ function App() {
     );
   }, []);
   useEffect(start, [start]);
-  useEffect(() => applyPreferences(preferences), [preferences]);
+  useEffect(() => {
+    applyPreferences(preferences);
+  }, [preferences]);
 
   // Connection status: the server's own answer, every 20 seconds and when the network returns.
   useEffect(() => {
@@ -463,12 +514,18 @@ function App() {
             </button>
           </div>
         </header>
-        <main id="main" className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+        <main id="main" className={`mx-auto space-y-4 p-4 sm:p-6 ${section === "chat" ? "max-w-6xl" : "max-w-5xl"}`}>
           {connection === "offline" && <Notice>Offline: showing what was last loaded. Changes need a connection.</Notice>}
           {section === "home" && <Home session={session} status={status} tools={tools} connection={connection} />}
           {section === "tools" && <Tools tools={tools} error={toolsError} />}
           {section === "models" && <Models />}
-          {section === "settings" && <Settings preferences={preferences} onSaved={setPreferences} />}
+          {section === "chat" && <Chat preference={preferences.text_preference} />}
+          {section === "settings" && (
+            <>
+              <Settings preferences={preferences} onSaved={setPreferences} memoryAllowed={session.memory_allowed} />
+              {session.memory_allowed && <Memory />}
+            </>
+          )}
           {section === "sessions" && <Sessions />}
         </main>
       </div>

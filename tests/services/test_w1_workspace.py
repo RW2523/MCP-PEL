@@ -106,7 +106,12 @@ def test_preferences_need_csrf_and_the_origin_and_are_audited(
     live: LiveReal, identities: dict[str, Any], app_engine: Engine
 ) -> None:
     person = Person(live, identities, "employee-a")
-    chosen = {"theme": "dark", "text_preference": "speed", "reduce_motion": True}
+    chosen = {
+        "theme": "dark",
+        "text_preference": "speed",
+        "reduce_motion": True,
+        "memory_enabled": False,
+    }  # memory_enabled since W2 (ADR-0036)
     assert person.request("PUT", "/api/v1/preferences", chosen, csrf=False).status_code == 403
     forged = person.request("PUT", "/api/v1/preferences", chosen, origin="https://evil.example")
     assert forged.status_code == 403

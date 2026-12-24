@@ -41,6 +41,7 @@ from pel_core.schemas import (
 )
 from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, HostSignIn, SignIn, error, json_response
+from pel_core.workspace.chat import ChatApi
 from pel_core.workspace.preferences import Preferences, PreferenceStore
 
 SESSION_COOKIE = "pel_workspace_session"
@@ -135,6 +136,8 @@ class Workspace:
     clock: Clock = utc_now
     static_dir: Path | None = None
     rate: RateLimit = field(default_factory=RateLimit)
+    chat: ChatApi | None = None
+    """Conversations, projects and memory (W2, ADR-0036)."""
 
     @property
     def sessions(self) -> SessionStore:
@@ -147,7 +150,7 @@ class Workspace:
             stores.append(("tailnet", self.signin.public.sessions))
         return stores
 
-    def _record(self, ctx: TrustedContext, action: str, outcome: Literal["allowed", "denied"],
+    def record(self, ctx: TrustedContext, action: str, outcome: Literal["allowed", "denied"],
                 reason: ReasonCode | None = None) -> None:  # fmt: skip
         self.audit.record(
             AuditEvent(
@@ -164,7 +167,7 @@ class Workspace:
 
     def _refused(self, ctx: TrustedContext, why: str) -> None:
         reason = ReasonCode.INVALID_INPUT if why == "csrf" else ReasonCode.NO_MATCHING_POLICY
-        self._record(ctx, USE_ACTION, "denied", reason)
+        self.record(ctx, USE_ACTION, "denied", reason)
 
     def _tool(self, ctx: TrustedContext, name: str) -> dict[str, Any] | None:
         """A tool's released answer through the gateway, or None (not permitted or refused)."""
@@ -186,10 +189,14 @@ class Workspace:
         sections = ["home", "tools", "settings", "sessions"]
         if visible & set(DISCOVERY_TOOLS):
             sections.insert(2, "models")
+        modes = self.chat.manager.modes(ctx) if self.chat is not None else []
+        if modes:
+            sections.insert(1, "chat")
         return json_response({
             "user_id": ctx.user_id, "roles": sorted(ctx.roles), "device_id": ctx.device_id,
             "device_enrolled": ctx.device_enrolled, "purpose": ctx.purpose,
-            "csrf": session.csrf, "sections": sections, "api_version": "v1",
+            "csrf": session.csrf, "sections": sections, "api_version": "v1", "modes": modes,
+            "memory_allowed": self.chat is not None and self.chat.memory_allowed(ctx),
         })  # fmt: skip
 
     def status(self, request: Request, ctx: TrustedContext) -> Response:
@@ -236,8 +243,12 @@ class Workspace:
             chosen = Preferences.model_validate_json(body)
         except ValidationError:
             return error("invalid", 422)
+        if chosen.memory_enabled and (
+            self.chat is None or not await anyio.to_thread.run_sync(self.chat.memory_allowed, ctx)
+        ):
+            return error("not_permitted", 403)
         await anyio.to_thread.run_sync(self.preferences.put, ctx.tenant_id, ctx.user_id, chosen)
-        await anyio.to_thread.run_sync(self._record, ctx, PREFERENCES_ACTION, "allowed")
+        await anyio.to_thread.run_sync(self.record, ctx, PREFERENCES_ACTION, "allowed")
         return json_response(chosen.model_dump())
 
     def list_sessions(self, request: Request, ctx: TrustedContext) -> Response:
@@ -257,14 +268,14 @@ class Workspace:
     def end_session(self, request: Request, ctx: TrustedContext) -> Response:
         handle = request.path_params["handle"]
         ended = any(store.end_handle(ctx.user_id, handle) for _, store in self._stores())
-        self._record(ctx, SESSIONS_ACTION, "allowed" if ended else "denied",
+        self.record(ctx, SESSIONS_ACTION, "allowed" if ended else "denied",
                      None if ended else ReasonCode.INVALID_INPUT)  # fmt: skip
         return json_response({"ended": True}) if ended else error("not_found", 404)
 
     def end_others(self, request: Request, ctx: TrustedContext) -> Response:
         current = request.cookies.get(SESSION_COOKIE) or ""
         ended = sum(store.end_others(ctx.user_id, current) for _, store in self._stores())
-        self._record(ctx, SESSIONS_ACTION, "allowed")
+        self.record(ctx, SESSIONS_ACTION, "allowed")
         return json_response({"ended": ended})
 
     # --- the page and its files -------------------------------------------------------------
@@ -322,6 +333,8 @@ class Workspace:
             Route(f"{api}/sessions/{{handle:str}}", self._limited(write(self.end_session)),
                   methods=["DELETE"]),
         ]  # fmt: skip
+        if self.chat is not None:
+            routes += self.chat.routes(api, read, write, self._limited)
         routes += [Route(f"/{served}", self._file(served)) for served in STATIC_FILES]
         if self.static_dir is not None and (self.static_dir / "assets").is_dir():
             routes.append(Mount("/assets", StaticFiles(directory=self.static_dir / "assets")))
