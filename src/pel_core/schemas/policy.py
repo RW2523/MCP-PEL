@@ -56,6 +56,8 @@ class ReasonCode(StrEnum):
     STEP_FAILED = "step_failed"
     """A workflow or agent step's application failed or was unavailable (not a denial)."""
     RESULT_UNAVAILABLE = "result_unavailable"
+    EMERGENCY_STOP = "emergency_stop"
+    """The owner's emergency stop is in force (F1, ADR-0033): only a few read-only tools answer."""
     """A job result asked for before it exists or after it was erased (not a denial)."""
 
 

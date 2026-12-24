@@ -278,6 +278,32 @@ def decide_access_request(
     return grant_id
 
 
+def cmd_emergency(settings: Settings, args: argparse.Namespace) -> int:
+    """``emergency-stop``, ``resume`` and ``emergency-status`` (F1, ADR-0033)."""
+    from pel_core import emergency
+
+    engine = _migrator(settings)
+    try:
+        if args.command == "emergency-stop":
+            command = emergency.request_stop(engine, args.by)
+            print(
+                "emergency stop set: nothing new starts; the gateway cancels every job and "
+                f"stops MCP-PEL's model applications ({command}). Lift it with pelctl resume."
+            )
+        elif args.command == "resume":
+            print("lifted" if emergency.lift(engine, args.by) else "no emergency stop in force")
+        else:
+            state = emergency.status(engine)
+            print(f"active since {state.since:%Y-%m-%d %H:%M:%S}Z by {state.set_by}"
+                  if state.active and state.since else "not active")  # fmt: skip
+    except ValueError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
+    finally:
+        engine.dispose()
+    return 0
+
+
 def cmd_access_requests(settings: Settings, args: argparse.Namespace) -> int:
     engine = _migrator(settings)
     rows = list_access_requests(engine, everything=args.all)
@@ -528,6 +554,11 @@ def main(argv: list[str] | None = None) -> int:
         role.add_argument("user_id")
         role.add_argument("role", choices=ASSIGNABLE_ROLES)
         role.set_defaults(add=add)
+    stop = commands.add_parser("emergency-stop", help="stop all MCP-PEL work now")
+    stop.add_argument("--by", required=True, help="who is stopping it (recorded)")
+    lift = commands.add_parser("resume", help="lift the emergency stop")
+    lift.add_argument("--by", required=True, help="who is lifting it (recorded)")
+    commands.add_parser("emergency-status", help="whether an emergency stop is in force")
     listing = commands.add_parser("access-requests", help="list pending access requests")
     listing.add_argument("--all", action="store_true", help="include decided and lapsed ones")
     grant_it = commands.add_parser("approve-access-request",
@@ -548,6 +579,9 @@ def main(argv: list[str] | None = None) -> int:
         "remove-role": cmd_role,
         "show-change": cmd_show_change,
         "access-requests": cmd_access_requests,
+        "emergency-stop": cmd_emergency,
+        "resume": cmd_emergency,
+        "emergency-status": cmd_emergency,
         "approve-access-request": cmd_decide_access,
         "deny-access-request": cmd_decide_access,
         "generate-receipt-key": cmd_generate_receipt_key,

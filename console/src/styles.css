@@ -17,6 +17,7 @@ button, .button { font: inherit; padding: 0.35rem 0.8rem; border: 1px solid var(
 table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
 th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .muted { opacity: 0.7; }
+button.danger { border-color: #b3261e; color: #b3261e; font-weight: 600; }
 .mono { font-family: ui-monospace, monospace; font-size: 0.85em; word-break: break-all; }
 .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; align-items: end; }
 .form label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.9rem; }

@@ -244,8 +244,14 @@ class Console:
                 "AND (body_canonical::jsonb ->> 'tenant_id') = :t "
                 "AND (body_canonical::jsonb ->> 'receipt_id') IS NOT NULL"
             ), {"t": ctx.tenant_id}).scalar_one()  # fmt: skip
+            stop = db.execute(text(
+                "SELECT active, since, set_by FROM pel.emergency_state"
+            )).first()  # fmt: skip
         return _json({
             "measured_at": self.clock().isoformat(),
+            # F1 (ADR-0033): machine-wide; only the owner lifts it (pelctl resume).
+            "emergency_stop": {"active": bool(stop.active), "since": _iso(stop.since),
+                               "set_by": stop.set_by} if stop is not None else None,
             "host_memory": host_memory(),
             "applications": [
                 {"app_id": a.app_id, "state": a.state, "failures": a.failures,
@@ -473,7 +479,7 @@ class Console:
         amount = request.path_params.get("amount")
         named = bool(target) and APP_ID.fullmatch(target) is not None
         valid = (
-            (action == "storage_cleanup" and not target and amount is None)
+            (action in ("storage_cleanup", "emergency_stop") and not target and amount is None)
             or (action in TARGETED_COMMANDS and named and amount is None)
             or (action == "scale_workers" and named and isinstance(amount, int)
                 and 0 <= amount <= MAX_WORKERS)

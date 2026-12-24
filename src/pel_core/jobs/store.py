@@ -19,12 +19,24 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Connection, Engine, and_, func, insert, or_, select, update
+from sqlalchemy import (
+    Boolean,
+    Connection,
+    Engine,
+    and_,
+    func,
+    insert,
+    literal_column,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from pel_core.budgets import DiskGuard
 from pel_core.clock import Clock
 from pel_core.db.tables import job_events, jobs
+from pel_core.emergency import NOT_STOPPED
 from pel_core.jobs.pools import (
     DEFAULT_DEADLINE_SECONDS,
     DEFAULT_POOL,
@@ -443,6 +455,7 @@ class PostgresJobStore:
             jobs.c.not_before <= now,
             jobs.c.deadline > now,
             jobs.c.capability.in_(list(capabilities)),
+            literal_column(NOT_STOPPED, Boolean),  # the emergency stop (F1): nothing starts
         ]
         if pool is not None:
             conditions.append(jobs.c.pool == pool)
@@ -587,6 +600,27 @@ class PostgresJobStore:
             if job.state is JobState.RUNNING:
                 return self._move(db, job, JobState.CANCEL_REQUESTED, "cancel_requested")
             return self._move(db, job, JobState.CANCELED, "canceled_before_start")
+
+    def cancel_all(self, reason: str) -> dict[str, int]:
+        """The emergency stop (F1): queued work is canceled at once, running work is asked to
+        stop (its worker ends the step: SIGTERM, the grace period, then kill)."""
+        canceled = stopping = 0
+        with self._engine.begin() as db:
+            rows = db.execute(
+                select(*_SELECTED)
+                .where(jobs.c.state.in_([JobState.QUEUED.value, JobState.RETRY_WAIT.value,
+                                         JobState.RUNNING.value]))
+                .with_for_update(skip_locked=True)
+            ).mappings().all()  # fmt: skip
+            for row in rows:
+                job = _job(row)
+                if job.state is JobState.RUNNING:
+                    self._move(db, job, JobState.CANCEL_REQUESTED, reason)
+                    stopping += 1
+                else:
+                    self._move(db, job, JobState.CANCELED, reason)
+                    canceled += 1
+        return {"jobs_canceled": canceled, "jobs_stopping": stopping}
 
     def purge_payloads(self, older_than: timedelta) -> int:
         """Erase the request and result of finished jobs last changed before ``older_than``

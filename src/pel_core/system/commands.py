@@ -31,6 +31,7 @@ from pel_core.clock import Clock
 if TYPE_CHECKING:
     from pel_core.adapters.lifecycle import LifecycleManager
     from pel_core.artifacts import ArtifactStore
+    from pel_core.emergency import EmergencyState
     from pel_core.jobs.store import PostgresJobStore
     from pel_core.orchestration.workers import WorkerControl
 
@@ -50,6 +51,7 @@ class CommandRunner:
     jobs: PostgresJobStore
     job_retention: timedelta
     workers: WorkerControl | None = None
+    emergency: EmergencyState | None = None
 
     def run_pending(self) -> int:
         """Carry out pending requests; returns how many were finished."""
@@ -92,6 +94,13 @@ class CommandRunner:
                 outcome = (self.workers.drain(target) if action == "drain_worker"
                            else self.workers.request_restart(target))  # fmt: skip
                 return ("refused" if outcome == "unknown_worker" else "done"), outcome, None
+            if action == "emergency_stop":  # F1: stop everything MCP-PEL runs, now
+                if self.emergency is None:
+                    return "refused", "no_emergency_state", None
+                self.emergency.set("gateway:command")
+                ended = self.jobs.cancel_all("emergency_stop")
+                stopped = self.lifecycle.stop_all() if self.lifecycle is not None else []
+                return "done", "stopped", ended | {"apps_stopped": len(stopped)}
             if action == "unload_app":
                 if self.lifecycle is None or not self.lifecycle.has(target):
                     return "refused", "unknown_app", None

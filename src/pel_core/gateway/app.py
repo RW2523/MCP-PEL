@@ -65,6 +65,7 @@ from pel_core.db.engine import make_engine
 from pel_core.documents import DocumentRegistry
 from pel_core.egress import DestinationError, EgressClient, load_destinations, load_owner_egress
 from pel_core.egress.client import Fetch, Resolver
+from pel_core.emergency import EmergencyState
 from pel_core.forecast import Forecast
 from pel_core.gateway.access_tools import AccessTools
 from pel_core.gateway.agent_tools import AgentTools, CodeAccess
@@ -358,6 +359,8 @@ class RealGateway:
     notify_owner: str | None = None
     viewer: Viewer | None = None
     """The managed viewer (P8), mounted at /viewer when ``PEL_ENABLE_VIEWER`` is on."""
+    emergency: EmergencyState | None = None
+    """The owner's emergency stop (F1, ADR-0033); the command runner sets it."""
     housekeeping_seconds: float = 30.0
     job_retention: timedelta = timedelta(hours=24)
     worker_count: int = 2
@@ -550,7 +553,7 @@ class RealGateway:
 
         commands = CommandRunner(
             self.app_engine, self.clock, self.lifecycle, self.artifacts, self.jobs,
-            self.job_retention, workers=control,
+            self.job_retention, workers=control, emergency=self.emergency,
         )  # fmt: skip
 
         scheduler = (
@@ -1060,9 +1063,10 @@ def build_real_gateway(
         access = AccessTools(AccessRequests(app_engine, clock, dict(purposes)))
         extra_tools["request_access"] = access.request_access
         extra_tools["get_access_status"] = access.get_access_status
+    emergency = EmergencyState(app_engine, clock)
     self_service = SelfServiceTools(
         engine, PostgresSources(app_engine), {signer.key_id: signer.public_key},
-        lifecycle=lifecycle, forecast=forecast,
+        lifecycle=lifecycle, forecast=forecast, emergency_stop=emergency.active,
     )  # fmt: skip
     if notifier is not None:  # get_job_result declares the notification job's result too
         capabilities = tuple(
@@ -1078,6 +1082,7 @@ def build_real_gateway(
     capabilities = _mark_open_world(capabilities, templates)
     service = GatewayService(
         incidents=incidents,
+        emergency_stop=emergency.active,
         registry=CapabilityRegistry(capabilities),
         policy=engine,
         store=PostgresFinanceStore(query_engine),
@@ -1156,6 +1161,7 @@ def build_real_gateway(
         notifier=notifier,
         notify_owner=notify_owner,
         viewer=viewer,
+        emergency=emergency,
         documents=documents,
         vectors=vectors if documents is not None else None,
         job_retention=timedelta(hours=settings.job_payload_retention_hours),

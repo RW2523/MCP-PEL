@@ -361,6 +361,9 @@ function SystemView({ canSeeAlerts, canOperate }: { canSeeAlerts: boolean; canOp
       ))}</tbody></table>
       <p className="muted">An application a job is using is never unloaded; the request is refused as busy.</p>
       {canOperate && <p><button onClick={() => ask("api/v1/commands/storage_cleanup", "Storage clean-up")}>Clean up storage now</button></p>}
+      {canOperate && <p><button className="danger" onClick={() => {
+        if (window.confirm("Emergency stop: cancel every job and stop every MCP-PEL model application now? Only the owner can lift it, with pelctl resume.")) ask("api/v1/commands/emergency_stop", "Emergency stop");
+      }}>Emergency stop</button> <span className="muted">Cancels all work and stops MCP-PEL's models. Only the owner lifts it (pelctl resume).</span></p>}
       <h2>Recent requests</h2>
       {commands.data && commands.data.commands.length > 0 ? (
         <table><tbody>{commands.data.commands.map((c) => (

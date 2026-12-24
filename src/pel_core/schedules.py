@@ -264,6 +264,7 @@ class Scheduler:
                     "SELECT id, tenant_id, user_id, agent_id, client_id, grant_id, capability, "
                     "arguments, every_minutes, daily_at, timezone, max_runs, runs, failures "
                     "FROM pel.schedules WHERE status = 'active' AND next_run_at <= :now "
+                    "AND NOT EXISTS (SELECT 1 FROM pel.emergency_state WHERE active) "  # F1 stop
                     "ORDER BY next_run_at LIMIT 1 FOR UPDATE SKIP LOCKED"
                 ),
                 {"now": now},

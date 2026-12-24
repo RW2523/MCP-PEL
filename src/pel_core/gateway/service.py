@@ -25,6 +25,7 @@ from pydantic import JsonValue
 
 from pel_core.audit.log import AuditEvent, AuditSink, identity_fields, new_event_id
 from pel_core.clock import Clock
+from pel_core.emergency import ALLOWED_DURING_STOP
 from pel_core.errors import PelError
 from pel_core.gateway.agent_tools import AgentTools
 from pel_core.gateway.artifact_tools import ArtifactTools
@@ -121,8 +122,10 @@ class GatewayService:
         preview_tools: PreviewTools | None = None,
         extra_tools: Mapping[str, Callable[[TrustedContext, Any], Payload]] | None = None,
         incidents: Incidents | None = None,
+        emergency_stop: Callable[[], bool] | None = None,
     ) -> None:
         self._incidents = incidents
+        self._emergency_stop = emergency_stop
         self._registry = registry
         self._output_checks: dict[str, Draft202012Validator] = {}
         self._policy = policy
@@ -284,6 +287,12 @@ class GatewayService:
         if definition is None:
             raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.UNREGISTERED_CAPABILITY)
         trace.capability = definition.name
+        if (
+            self._emergency_stop is not None
+            and definition.name not in ALLOWED_DURING_STOP
+            and self._emergency_stop()
+        ):  # the owner's emergency stop (F1): only a few read-only answers about the caller
+            raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.EMERGENCY_STOP)
 
         execution = trace.note(self._policy.allow_execution(ctx, definition.name))
         if not execution.allowed:
