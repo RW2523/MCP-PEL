@@ -176,3 +176,33 @@ default policy, security best practices) and the 0.1.12 `policy_dns` source.
   requirement, UID 1500. Pinned by SHA-256 in the adapter.
 - **Measured:** about 1.3–1.7 s per computation. Device tests:
   `tests/spark/test_p7_openshell_device.py` (9) and `tests/services/test_p7_agents_device.py`.
+
+## TensorRT-LLM (F2, playbook read 2026-12-24, not installed)
+
+Source: `nvidia/trt-llm/README.md` in NVIDIA/dgx-spark-playbooks at `c2de3cef` (main identical).
+
+- **Image:** `nvcr.io/nvidia/tensorrt-llm/release:1.3.0rc13` (single Spark). NGC lists it as
+  multi-architecture; the arm64 variant is `sha256:4f30c464ead64fb9727a24064b25057dacc07bef848022421108e544c91f0965`,
+  19.5 GB compressed (index digest `sha256:2f0b65e1...`). The two-Spark section uses `1.3.0rc5`
+  (an inconsistency in the playbook). Newer tags exist (up to `1.3.0rc19`); not evaluated.
+- **Serve:** `trtllm-serve "$MODEL_HANDLE" --max_batch_size 64 --trust_remote_code --port 8355
+  --extra_llm_api_options /tmp/extra-llm-api-config.yml`, config `kv_cache_config:
+  {dtype: auto, free_gpu_memory_fraction: 0.9}`, `cuda_graph_config: {enable_padding: true}`,
+  `disable_overlap_scheduler: true`. OpenAI-compatible `/v1/chat/completions` on 8355; the
+  playbook names no health endpoint.
+- **Playbook practices MCP-PEL will not copy:** `--network host` and `--ipc host`, `HF_TOKEN` in
+  the container, downloading weights at start (`hf download`), `sudo` drop_caches, `--restart
+  always` Open WebUI, tiktoken files fetched from the internet (gpt-oss). MCP-PEL instead pins the
+  image by digest, downloads weights once with approval, serves offline on `mcp-pel-noegress`
+  with a dead resolver and loopback-only ports, like its vLLM profiles.
+- **Models it lists as supported on one Spark** include `nvidia/Qwen3-8B-FP8` (9.5 GB,
+  Apache-2.0, not gated, revision `2cebc4c89e25`), Qwen3-14B/32B FP8 or FP4, Llama-3.1-8B FP8/FP4,
+  gpt-oss-20b/120b (MXFP4), Nemotron-3 Nano/Super, Phi-4 variants. No sizes or licences in the
+  README; checked on Hugging Face where named here.
+- **Memory:** GB10 unified memory; lower `free_gpu_memory_fraction` or batch size on OOM;
+  `TRT_LLM_DISABLE_LOAD_WEIGHTS_IN_PARALLEL=1` for load-time OOM.
+- **Inconsistencies in the playbook:** prose says port 8000 where the command uses 8355; port
+  8356 listed but unused; Open WebUI "port 3000" vs its 8080 URL.
+- **On this Spark already:** `nvcr.io/nvidia/tritonserver:26.06-trtllm-python-py3` (arm64, 24.2 GB)
+  and EchoMind's own `echomind-trtllm` images. MCP-PEL does not use or change EchoMind's images.
+
