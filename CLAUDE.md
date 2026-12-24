@@ -218,7 +218,9 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
     released, stored or sent anything is never re-run;
   - steps never run without their systemd-scope caps; they die with the gateway, and a gateway
     taking control cleans up leftovers (`pel_core.sandbox.cleanup`);
-  - the calendar stays off until the owner configures it.
+  - the calendar stays off until the owner configures it;
+  - a closing gateway ends its running jobs (`Worker.stopping`); worker ids carry the process id
+    and a random tag (`process_worker_id`), so two gateways never share one.
 
 ## Stage 2: product completion and Private AI Workspace (owner, 2026-12-24) — gated
 

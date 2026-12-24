@@ -3,7 +3,8 @@
 Date: 2026-12-23. Reference machine: NVIDIA DGX Spark (aarch64, GB10, driver 580.159.03, CUDA
 13.0, Ubuntu 24.04.4 with kernel 6.17.0-1026-nvidia, 121 GiB unified memory). Synthetic data only.
 Every claim names its evidence: a test, a command run on this Spark, or a document. What was not
-run is said to be not run. Branch `final-stabilization`; final revision in section 9.
+run is said to be not run. Branch `final-stabilization`; final revision in section 9. The final
+remediation (ADR-0032, 2026-12-24) and its validation on revision `276ae08` are in section 14.
 
 This report follows the MVP report (`docs/MVP_ACCEPTANCE_REPORT.md`, baseline `v0.1.0`) and covers
 the extended phases E1–E7 and the final stabilization the owner asked for on 2026-12-22.
@@ -293,3 +294,72 @@ Owner actions, none of which this project can do itself:
 5. **Approval of the image pin refreshes** in `docs/IMAGE_SCAN.md` (downloads).
 6. **Authorization to push** the branch, which also turns GitHub's x86 CI job green again, and
    to tag the baseline publicly.
+
+## 14. Final remediation (ADR-0032), 2026-12-24
+
+An end-to-end read of the code after `v0.2.0` (four reviewers, each finding checked in the code)
+found defects no test caught. The owner asked for all of them to be fixed before Stage 2. Every
+fix below has a test that fails on the code before it (shown by running it there).
+
+### 14.1 Defects fixed
+
+| ID | Defect | Fix | Regression test |
+|---|---|---|---|
+| S1 | A stored job result was released after its grant was revoked, expired or replaced | released only under the live grant it was made under, while every tool in it is still permitted | `tests/services/test_remediation_results.py` (4), `tests/unit/test_remediation_security.py` |
+| S2 | A workflow sent a Telegram message with the notification permit withdrawn | Cedar asked when sending, in workflows and the notification job | `tests/services/test_remediation_notify.py` |
+| S3 | An operator saw other tenants' security incidents | list and alert scoped to the operator's tenant | `test_final_console_catalog.py::test_an_operator_sees_only_their_own_tenants_incidents` |
+| S4 | The console's database role could clear a revocation | trigger: a revocation is final except for `pel_migrator` (migration 0023) | `test_p8_console.py::test_the_console_role_cannot_undo_a_revocation` |
+| S5 | L3 text reached the embedding model | L3+ documents are not indexed | `test_p5_documents.py::test_restricted_documents_are_never_indexed_or_shown_to_a_model` |
+| R1 | Cancelling an image left its ComfyUI prompt rendering | the step is asked to stop first and removes its own prompt | `test_isolated_steps.py::test_cancelling_an_image_step_stops_its_own_comfyui_prompt` |
+| R2 | Every job had a fixed 10-minute deadline (the coder may run 15) | per-capability deadlines in the pool file; the gateway refuses ones too short | `tests/services/test_remediation_recovery.py` |
+| R3 | After a lost worker, work that may have released, stored or sent something was re-run | only replayable capabilities are re-run | `tests/services/test_remediation_recovery.py` (8 cases) |
+| R4 | Steps ran without their CPU and memory caps when no user scope existed | real mode refuses; the gateway and the step refuse to run | `test_isolated_steps.py::test_a_step_without_its_kernel_caps_does_not_run`, `test_settings.py` |
+| R5 | Step processes, folders and job reservations outlived a crashed gateway | steps die with the gateway; a gateway taking control cleans up | `tests/unit/test_remediation_cleanup.py`, `test_remediation_recovery.py` |
+| R6 | An OpenShell computation could not be stopped mid-run | watched `sandbox exec`; the sandbox is deleted on cancel | unit test and device test on the real OpenShell |
+| — | HR record views did not name their department in the audit | `AuditEvent.resource` (an identifier) | `test_hr_managed_view.py` |
+| — | A stored `.pptx` was listed in the viewer but returned 404 | shown as its slides' text through the confined extractor | `test_p8_viewer.py::test_a_presentation_is_shown_as_its_slide_text` |
+
+Found while validating the fixes, and fixed the same way:
+
+- **A closing gateway kept a running job alive** (a 10-minute live session held its pool's only
+  slot until the process exited): on close, a running job now stops at once; replayable work goes
+  back to the queue, other work fails as `gateway_stopped`
+  (`test_remediation_recovery.py::test_a_stopping_gateway_ends_its_running_jobs_at_once`).
+- **Worker ids were the same in every gateway process**, so leases were fenced as if an old and a
+  new gateway were one worker: ids now carry the pid and a random tag.
+- **Test hygiene** (no product change): tests that revoke a grant leave a live one; the browser
+  harness is stopped gracefully and revokes its own leftover grants; the sign-out browser test
+  waits for the signed-out page; the GitHub ARM job's sandbox probe uses its own home.
+
+About 15 stale or contradictory documents were corrected (K3s, Qwen3.6, Tailscale, encryption in
+transit, CI, planner tools, tool count, ADR-0029's missing section); the traceability summary was
+recounted from its rows (543 rows, none mandatory-missing).
+
+### 14.2 Test results on one revision
+
+Code revision **`276ae08`** (2026-12-24). Later commits change documentation only.
+
+| Suite | Command | Result |
+|---|---|---|
+| Lint, types, offline tests, secret scan | `make check` | **1452 passed**; ruff and mypy clean (366 files); secret scan clean |
+| Services (PostgreSQL, Keycloak, Qdrant) | `make test-services` | **383 passed** (4 min 58 s) |
+| Browser (Playwright, per role) | `make test-browser` | **18 passed**, four runs in a row, nothing left behind |
+| Device (GB10, both sandboxes, K3s mode, drills) | `make spark-smoke` | **72 passed** (53 min 30 s), none skipped, no model app left running |
+| K3s | `make k3s-verify` | **11 passed**; Ollama 5.8 s, vLLM 94.5 s, ComfyUI 7.9 s to ready |
+| Release evidence | `make release-check` | **PASSED**: backup at schema 0023 restored, audit chain intact (79,282 events), 2,672 receipts; warnings are known test residue |
+| Stability, 30 minutes with the model | `tools/soak.py --minutes 30 --with-model` | **PASSED**: 16,448 calls, 289 real `generate_text` through confined steps (p50 1.04 s, p95 1.31 s); exactly 50 aggregates released, then 3,285 `RELEASE_DENIED` (the budget held); no other refusal or failure; second half against first: memory +2.9 MiB, threads +0.3, files +0.2, database connections 0; checked afterwards: no step process, gateway, model container or scratch folder left (`var/soak/soak-20261224T022348Z.json`) |
+| Mac to Spark, a real MCP host | Claude Code on the owner's Mac over Tailscale | **pending**: the owner runs it later; the `v0.3.0` tag waits for it. The previous Mac check (2026-12-23, `v0.2.0`) passed on the code before this remediation |
+
+Device timings from this run: `generate_text` cold 97.7 s, warm 1.1 s; vLLM planner ready after
+99 s (71.7 GiB), a structured call 6.79 s; `ask` 197 s cold; the Qwen3.6 fallback answered in
+260 s; image analysis 110 s cold; live vision first observation 110 s, then 1.11 s median per
+frame (0.90 frames/s); presentation review 114 s; agent 178 s; coder 203 s (all including cold
+starts). Failed, skipped or blocked: none in these suites.
+
+### 14.3 Still open
+
+Owner actions (unchanged): disk encryption (R37) and an independent security review before any
+real sensitive data; the K3s reboot check; the calendar ICS link (the calendar stays off until it
+is configured); image pin refreshes (R58). Code limits recorded in `docs/LIMITATIONS.md`: the role
+re-check inside the release window, external anchoring of the audit log (audit D7), the per-field
+budget lock (audit D4), and two bounded prompt-injection paths.

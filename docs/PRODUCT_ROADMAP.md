@@ -179,5 +179,6 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 
 | Phase | State |
 |---|---|
-| Stage 1 (ADR-0032) | validation in progress (offline, services and browser passed on `276ae08`; GPU running) |
-| F1–R1 | not started (gated on Stage 1) |
+| Stage 1 (ADR-0032) | validated on `276ae08` except the Mac check, which the owner runs later; the `v0.3.0` tag waits for it (extended report section 14) |
+| F1 | in progress on branch `stage2-f1` (owner, 2026-12-24: proceed while the Mac check waits) |
+| F2–R1 | not started |

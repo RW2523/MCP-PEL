@@ -1,7 +1,23 @@
 # Status
 
-Last updated 2026-12-23 (final stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` locally, not pushed. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-23 (final stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## Final remediation (2026-12-23 to 2026-12-24, ADR-0032)
+
+All suites ran on code revision `276ae08` on this Spark; results and timings are in
+`docs/EXTENDED_ACCEPTANCE_REPORT.md` section 14.2.
+
+| What | Evidence | Label |
+|---|---|---|
+| Lint, types, offline tests, secrets | `make check`: 1452 passed | tested off-device |
+| Services | `make test-services`: 383 passed | tested off-device (services) |
+| Browser | `make test-browser`: 18 passed, four runs in a row | tested off-device (browser) |
+| Device suites, both sandboxes, K3s mode, drills | `make spark-smoke`: 72 passed, none skipped | device-verified |
+| K3s | `make k3s-verify`: 11 passed | device-verified |
+| Release evidence | `make release-check`: PASSED (schema 0023, audit chain intact) | done |
+| 30-minute soak with the model | `tools/soak.py --minutes 30 --with-model`: PASSED, no growth, nothing left behind | device-verified |
+| Mac to Spark with a real MCP host | owner runs it later | **not yet run** for this revision |
 
 ## Final stabilization (2026-12-22 to 2026-12-23, ADR-0029, ADR-0030)
 

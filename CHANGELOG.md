@@ -3,6 +3,23 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased (to be tagged `v0.3.0` after the Mac check): final remediation (2026-12-23 to 2026-12-24, ADR-0032)
+
+- A stored job result leaves only under the live grant it was made under and while every tool
+  in it is still permitted; Telegram notifications ask Cedar when they send.
+- Console incident counts and lists are scoped to the operator's tenant.
+- A revocation is final in the database (migration 0023); only the migrator role may undo it.
+- Documents labelled above L2 are never embedded.
+- Cancelling an image job stops its ComfyUI prompt; steps get SIGTERM, a grace period, then kill.
+- Deadlines and whether work may be re-run after a lost worker come from the pool file; work
+  that released, stored or sent anything is never re-run.
+- Steps refuse to run without their cgroup caps, die with the gateway, and a gateway taking
+  control cleans up leftovers. OpenShell computations can be cancelled mid-run.
+- A closing gateway ends its running jobs; worker ids name one process.
+- HR record views are audited with the department; presentations show as slide text in the viewer.
+- Validated on `276ae08`: offline 1452, services 383, browser 18, device 72, K3s 11, release
+  check and a 30-minute soak passed. The Mac check is still to be run.
+
 ## v0.2.0 (local tag, not published): extended product and final stabilization (2026-12-21 to 2026-12-23)
 
 After the local `v0.1.0` tag (the MVP, accepted by the owner after the Mac test). The final

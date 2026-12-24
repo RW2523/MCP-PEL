@@ -307,3 +307,17 @@ What the first run showed, from the raw plans: with the text model down, Qwen4 a
 `unavailable_now`), and for "describe my picture" it listed the person's files instead
 (harmless, their own list, but a substitution; the server note now says so). The four misses
 left are the same as in v4 (a safe plan with a different intent label, and one replan).
+
+## Soak (30 minutes with the model)
+
+`tools/soak.py --minutes 30 --with-model` against a real-mode gateway on this Spark; reports in
+`var/soak/` (not tracked).
+
+| Run | Calls | `generate_text` (confined) | Aggregates | Growth, second half vs first | Left afterwards |
+|---|---|---|---|---|---|
+| 2026-12-23, `c999e1f` | about 16,000 | 288, p50 1.04 s | 50 released, then 3,293 `RELEASE_DENIED` | memory +3.3 MiB, connections 0 | none (in-run sample only) |
+| 2026-12-24, `276ae08` (final remediation) | 16,448 | 289, p50 1.04 s, p95 1.31 s | 50 released, then 3,285 `RELEASE_DENIED` | memory +2.9 MiB, threads +0.3, files +0.2, connections 0 | checked after the run: no step process, gateway, model container or scratch folder |
+
+Control-plane p50 11–34 ms and p95 under 47 ms in both runs. The refusals are the per-grant
+disclosure budget holding under load, not failures.
+
