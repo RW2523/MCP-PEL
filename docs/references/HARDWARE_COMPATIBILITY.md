@@ -30,6 +30,7 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | Python packages (mcp, pydantic, sqlalchemy, alembic, starlette, uvicorn) | pinned in `uv.lock` | installed and tested here | verified |
 | `psycopg[binary]` | 3.3.10 | aarch64 manylinux wheel installed and used here | verified |
 | `cedarpy` | 4.12.2 | aarch64 cp313 wheel installed and used here | verified |
+| poppler-utils (`pdftotext`) | 24.02.0-1ubuntu9.9, DGX OS package | arm64 package already installed; runs inside MCP-PEL's confined document step (F1, 2026-12-24) | verified |
 | PostgreSQL image | 18.7-trixie (digest pinned) | arm64 variant pulled and running here | verified |
 | Keycloak image | 26.8.3 (digest pinned) | arm64 variant pulled and running here | verified |
 | Ollama (installed) | 0.15.4, service off and disabled; 109 GB of models in `~/.ollama` | untouched | not used |

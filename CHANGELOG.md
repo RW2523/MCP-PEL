@@ -3,6 +3,20 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: F1 foundation and essential capabilities (2026-12-24, ADR-0033)
+
+- Twelve new tools on the one authorization path, each answering only about the caller:
+  `get_my_permissions`, `get_disclosure_status`, `verify_receipt`, `list_models`,
+  `get_model_status`, `get_system_status`, `validate_workflow`, `preview_execution`,
+  `request_access`, `get_access_status`, `analyze_document`, `generate_embeddings`.
+- Access requests: a person asks; only the owner decides with `pelctl` (migration 0024).
+- Emergency stop: one flag, every job cancelled and MCP-PEL's models stopped; only the owner lifts
+  it with `pelctl resume` (migration 0025).
+- PDF, Word and Excel uploads, checked on upload and read only in a new confined step; PDFs
+  through poppler's `pdftotext`, the only program that step may run (migration 0026). Scans are
+  read by the local vision model and marked `model_read`.
+- Lineage of every finished job, and a console view (migration 0027).
+
 ## Unreleased (to be tagged `v0.3.0` after the Mac check): final remediation (2026-12-23 to 2026-12-24, ADR-0032)
 
 - A stored job result leaves only under the live grant it was made under and while every tool

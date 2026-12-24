@@ -209,6 +209,18 @@ Each test fails on the code before the fix.
 | Mid-run cancellation (R6) | an OpenShell computation could not be stopped mid-run | `tests/unit/test_openshell_sandbox.py::test_a_running_computation_stops_when_cancelled`, device `tests/spark/test_p7_openshell_device.py::test_a_cancel_stops_a_running_computation` |
 | Audit (HR) | HR record views did not name their department | `tests/services/test_hr_managed_view.py` |
 
+## Added in F1 (2026-12-24, ADR-0033)
+
+| Family | Control | Test |
+|---|---|---|
+| Cross-user isolation | self-service answers only about the caller; someone else's receipt looks like none | `tests/unit/test_f1_self_service.py`, `tests/services/test_f1_self_service.py` |
+| Hidden tools | a hidden tool previews like a missing one; previews and validation create no job or approval | `tests/services/test_f1_previews.py` |
+| Grant issuance | an access request grants nothing; the gateway's role cannot decide one; agents cannot ask; at most five open | `tests/services/test_f1_access_requests.py` |
+| Emergency stop | running work cancelled, nothing claimed, tools refused; only the owner's role lifts it | `tests/services/test_f1_emergency_stop.py` |
+| Untrusted files | the PDF step runs only `pdftotext` (no other program, shell, socket or private file); DTDs and entities refused; bad uploads refused | `tests/unit/test_f1_document_extract.py`, `tests/services/test_f1_documents.py` |
+| Labels and models | an L3 file gives counts only; an L3 scan is never shown to a model; embeddings only of the caller's own text | `tests/services/test_f1_documents.py` |
+| Prompt injection in scans | an instruction in a scanned page is transcribed as text and calls nothing (device) | `tests/services/test_f1_documents_device.py` |
+
 ## Open (partly covered), most important first
 
 1. **Several people under one policy unit (R36, fixed):** the yes/no cap now counts across the
@@ -236,3 +248,4 @@ Each test fails on the code before the fix.
   the GB10.
 - **Audit export:** the console shows a tenant's audit events with chain verification; there is
   no export function.
+

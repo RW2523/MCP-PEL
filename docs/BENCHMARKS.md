@@ -321,3 +321,14 @@ left are the same as in v4 (a safe plan with a different intent label, and one r
 Control-plane p50 11–34 ms and p95 under 47 ms in both runs. The refusals are the per-grant
 disclosure budget holding under load, not failures.
 
+## F1 documents and embeddings (2026-12-24, this Spark)
+
+`tests/services/test_f1_documents_device.py` with the real models in MCP-PEL's own Ollama and
+confined steps (`make spark-smoke` includes it).
+
+| What | Time |
+|---|---|
+| A PNG scan read by Qwen4, including Ollama's cold start | 107 s |
+| A second scan, model warm | 1 s |
+| A two-page PDF through the confined `pdftotext` step | 0.4 s |
+| Embeddings of two short texts (nomic-embed-text, loaded on demand) | 9.5 s |

@@ -247,3 +247,10 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   read with the system's poppler `pdftotext` inside a confined step (no download); Word and Excel
   with the standard library inside the confined sandbox, like PowerPoint; scanned pages with the
   local vision model (results labelled model-read). Design: ADR-0033.
+- F1 as built (2026-12-24, ADR-0033): self-service tools answer about the caller only (someone
+  else's receipt, request or model looks like none); previews never call a handler or request an
+  approval; access requests are rows only `pelctl` decides; the emergency stop is one database
+  flag only `pel_migrator` lifts (`pelctl resume`), checked in the job claim and scheduler SQL;
+  `pel_core.sandbox.document_extract` is the only confined step that may execute a program
+  (`pdftotext`, for a PDF); lineage edges are written in the job's success transaction. A new
+  job capability goes in the eight places listed in `docs/DEVELOPMENT_LEARNINGS.md`.

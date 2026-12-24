@@ -60,10 +60,10 @@ records, live vision). Neither is a general application API.
 | Kubernetes networking fix on the running system | partial | `route_localnet` fix verified; **the reboot check waits for the owner** |
 | Prometheus and Grafana | verified | ADR-0030 |
 | Authorized model fallback | verified | Qwen3.6 fallback planner; reviewed workflow fallbacks (E7) |
-| Emergency stop | **missing** | operator commands cover unload, clean-up, scale, drain and restart, not one stop for all work |
+| Emergency stop | implemented (F1) | one flag (migration 0025): claims and schedules refuse, jobs cancelled, models stopped, only read-only tools answer; only `pelctl resume` lifts it |
 | Permission revocation | verified | grants, devices, in-flight work, stored results (ADR-0032) |
-| Secure multi-format file ingestion | partial | PNG, text and `.pptx` checked; no PDF, DOCX, spreadsheet or scanned images |
-| Data lineage tracking | partial | labels follow data through workflows and agents, receipts, audit; no general lineage store or view |
+| Secure multi-format file ingestion | verified (F1) | PDF, DOCX, XLSX checked on upload and read in a confined step (PDF via `pdftotext`, device-verified); PNG scans read by Qwen4; JPEG and scanned PDFs without text still missing |
+| Data lineage tracking | implemented (F1) | `pel.lineage_edges` per finished job (migration 0027) and a console view; a person-facing view belongs to W2 |
 | Planner cancellation and deadlines | implemented | per-capability deadlines (R2); a model call is not cancellable mid-request |
 | Real resource forecasting | verified | E7 (ADR-0026) |
 | Application start, stop and recovery | verified | lifecycle manager, crash recovery and cleanup (R5) |
@@ -74,18 +74,18 @@ records, live vision). Neither is a general application API.
 
 | Tool | Class | Reuse |
 |---|---|---|
-| list_models | missing | lifecycle registry, manifests, forecast outlook |
-| get_model_status | partial | `estimate_job_resources` reports readiness per app |
-| generate_embeddings | missing | Ollama `nomic-embed-text` step; vectors must never be returned to a host (only stored, or a reviewed summary) |
-| analyze_document | partial | `.pptx` extraction and text indexing; PDF, DOCX, spreadsheets and OCR missing |
-| request_access | missing | grants stay issued by the owner with `pelctl` (owner decision): a request is a pending row the owner approves |
-| get_access_status | missing | the same request rows |
-| get_my_permissions | partial | `list_capabilities` |
-| verify_receipt | partial | `pelctl verify-receipt` (CLI only) |
-| get_disclosure_status | missing | ledger budgets per grant and per tenant |
-| preview_execution | partial | PCAD dry run inside `ask`, plan-digest approvals; no tool |
-| validate_workflow | partial | the template validator, internal only |
-| get_system_status | partial | console system view (admin authority); a data-role view must show only what that role may see |
+| list_models | implemented (F1) | reviewed model list kept equal to the deployment by a test |
+| get_model_status | implemented (F1) | the lifecycle outlook |
+| generate_embeddings | verified (F1) | the caller's own text only; device-verified with nomic-embed-text |
+| analyze_document | verified (F1) | PDF, DOCX, XLSX, PPTX in a confined step; PNG scans by the vision model (device-verified) |
+| request_access | implemented (F1) | a pending row (migration 0024); the owner decides with `pelctl` |
+| get_access_status | implemented (F1) | the caller's own requests |
+| get_my_permissions | implemented (F1) | resolved identity, grant expiry and tools |
+| verify_receipt | implemented (F1) | own receipts only; optional response digest check |
+| get_disclosure_status | implemented (F1) | floor, per-grant budget and use, yes/no limit (own grant only) |
+| preview_execution | implemented (F1) | the same checks as a call, nothing runs |
+| validate_workflow | implemented (F1) | inputs, step permissions, model readiness, approval state |
+| get_system_status | implemented (F1) | the caller's tools only, bucketed, with the emergency stop |
 
 ### F2: TensorRT-LLM (section 5)
 
@@ -180,5 +180,5 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | Phase | State |
 |---|---|
 | Stage 1 (ADR-0032) | validated on `276ae08` except the Mac check, which the owner runs later; the `v0.3.0` tag waits for it (extended report section 14) |
-| F1 | in progress on branch `stage2-f1` (owner, 2026-12-24: proceed while the Mac check waits) |
+| F1 | **built and tested** on branch `stage2-f1` (ADR-0033); device-verified: scans, PDFs, embeddings. Still open in F1: the K3s reboot check (owner), JPEG scans and scanned PDFs (moved to W3) |
 | F2–R1 | not started |

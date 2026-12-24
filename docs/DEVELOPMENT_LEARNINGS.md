@@ -296,3 +296,14 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   analyst); start it with the features on before a Mac check. A Claude Code session keeps its old
   tool list until it restarts, and its model may refuse a request without calling the server, so
   check the audit log, not the host's answer.
+- A new job capability must be added in eight places, or a test or the worker refuses it:
+  `jobs.pools.JOB_CAPABILITIES`, `pools/worker_pools_v1.toml`, `jobs.worker.JOB_MEMORY_MIB`,
+  `gateway.job_tools.JOB_POLICY_NAMES` and `_shape`, `forecast.CAPABILITY_APPS`, the step
+  permission map in `sandbox.adapter_executor.APPS` (if it calls a model), the app's manifest
+  capabilities, and a write permit in `policies/private_writes_v1.toml`.
+- `run_confined` returns the module's `result` and raises `SandboxFailed(<code>)` for any
+  refusal: tests expect the exception, not an `ok: false` document.
+- Landlock's read-only rule has no execute right: a confined step that must run one program gets
+  an `executables` rule for that file and its dynamic loader only.
+- The synthetic PNG font (`pel_core.media.synthetic`) has 15 letters and no digits; device tests
+  that read text from an image must use words made of them.

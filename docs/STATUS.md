@@ -3,6 +3,25 @@
 Last updated 2026-12-23 (final stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## F1 foundation and essential capabilities (2026-12-24, ADR-0033)
+
+Built on branch `stage2-f1` while the Stage 1 Mac check waits (owner, 2026-12-24).
+
+Whole suites on this branch after F1: `make check` 1513 passed; `make test-services` 406 passed;
+`make test-browser` 18 passed; the F1 device test passed on the GB10. The full `make spark-smoke`
+and `make k3s-verify` were not re-run for F1 (F1 changes no model profile or K3s file).
+
+| What | Evidence | Label |
+|---|---|---|
+| Self-service: `get_my_permissions`, `get_disclosure_status`, `verify_receipt`, `list_models`, `get_model_status`, `get_system_status` | `tests/unit/test_f1_self_service.py` 11, `tests/services/test_f1_self_service.py` 3 | tested off-device (services) |
+| `validate_workflow`, `preview_execution` (run nothing) | `tests/services/test_f1_previews.py` 4 | tested off-device (services) |
+| `request_access`, `get_access_status`; `pelctl access-requests`, `approve-access-request`, `deny-access-request` (migration 0024) | `tests/services/test_f1_access_requests.py` 5 | tested off-device (services) |
+| Emergency stop (migration 0025): console button, `pelctl emergency-stop` and `resume` | `tests/services/test_f1_emergency_stop.py` 3 | tested off-device (services) |
+| PDF, Word, Excel uploads (migration 0026); `analyze_document`; confined reader | `tests/unit/test_f1_document_extract.py` 11 (real kernel), `tests/services/test_f1_documents.py` 8 | tested on this Spark's kernel; services |
+| A scan, a PDF and embeddings with the real models | `tests/services/test_f1_documents_device.py` 1 (scan 107 s cold, PDF 0.4 s, embeddings 9.5 s) | device-verified |
+| `generate_embeddings` | the same two suites | device-verified |
+| Lineage (migration 0027) and the console view | `tests/unit/test_f1_lineage.py` 3, services 1 | tested off-device (services) |
+
 ## Final remediation (2026-12-23 to 2026-12-24, ADR-0032)
 
 All suites ran on code revision `276ae08` on this Spark; results and timings are in
