@@ -37,5 +37,8 @@ export default defineConfig({
     reuseExistingServer: false,
     stdout: "ignore",
     stderr: "pipe",
+    // Stop the harness with SIGTERM and let it close the gateway, end its jobs and revoke the
+    // HR case grant it issued; a plain kill left them behind for the next run.
+    gracefulShutdown: { signal: "SIGTERM", timeout: 20_000 },
   },
 });

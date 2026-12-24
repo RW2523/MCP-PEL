@@ -146,6 +146,9 @@ def main() -> int:
             approvals[key] = approval_id
     # The HR managed view: an hr_case grant for the synthetic HR administrator, as the owner
     # would issue it with pelctl; revoked when the harness stops.
+    with migrator.begin() as db:  # what an earlier harness that was killed did not revoke
+        db.execute(text("UPDATE pel.grants SET revoked_at = now() WHERE revoked_at IS NULL "
+                        "AND approved_by = 'pelctl:browser-harness'"))  # fmt: skip
     hr_grant = issue_grant(migrator, "user-hr-admin-a", "hr_case", 30, "browser-harness")
 
     fixture_path.write_text(json.dumps({
