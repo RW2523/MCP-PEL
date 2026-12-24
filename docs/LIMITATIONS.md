@@ -11,12 +11,16 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11).
 - **No independent security review.** The blueprint requires one before any sensitive use.
 - **Synthetic data only.** Nothing has been run on real private data, by design.
-- **Not built yet:** TensorRT-LLM (F2), the workspace (W1-W6), the knowledge graph and GraphRAG
+- **Not built yet:** the workspace (W1-W6), the knowledge graph and GraphRAG
   (W3), NOCA (W4), speech and video (A1), the adapter SDK, OpenAPI importer and MCP bridge (D1).
   Training, quantization pipelines, Isaac Sim and multi-Spark stay deferred by the owner. NVFP4
   model variants were not approved (step C).
 - **Documents (F1):** scans are PNG only; scanned PDFs without a text layer give no text; text
   from a scan is model-read and may be wrong.
+- **TensorRT-LLM (F2):** serves one model, Qwen3-8B FP8 (7 of 12 exact answers on the fixed
+  suite against Qwen4's 11). TensorRT-LLM 1.3.0rc13 cannot serve the Qwen4 or Qwen3.6 models, so
+  the planner stays on vLLM. `generate_text`'s `speed` preference follows measurements and mostly
+  picks Qwen4 on Ollama; answers are returned whole (no streaming to the caller). Docker only.
 
 ## By design
 

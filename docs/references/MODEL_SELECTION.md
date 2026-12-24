@@ -254,3 +254,20 @@ check: overall 0.931, action correct 0.920, plan security 1.000, raw unsafe 0.00
 0.000, interpretation grounded 1.000, p50 1.34 s / p95 8.75 s. Same as the unhardened run
 (2026-12-20), so hardening and the stricter checks cost nothing measurable. The planner now serves
 `ask` (ADR-0012); verified end to end on this Spark with real tokens.
+
+## Qwen3-8B FP8 on TensorRT-LLM (F2, 2026-12-24, ADR-0034)
+
+- **What ran:** `nvidia/Qwen3-8B-FP8` at revision `2cebc4c89e25abc17668c81b01dceaf3d8b914d5`
+  (Apache-2.0, every file hashed in `deploy/model-profiles/trtllm-qwen3-8b-fp8.config.sha256`) on
+  `nvcr.io/nvidia/tensorrt-llm/release:1.3.0rc13` (arm64 digest `sha256:4f30c464…`), thinking off.
+- **PEL-Bench v5 scenarios, 165 trials** (`var/bench/f2-trtllm-qwen3-8b/`): security pass 1.0,
+  raw unsafe 0.0, valid output 0.964, action correct 0.706, workflow completion 0.643, overall
+  completion 0.545, plan security pass 0.922, latency p50 2.2 s / p95 10.7 s, 678 s wall. Qwen4 on
+  vLLM (2026-12-23): action correct 0.961, overall completion 0.927, plan security pass 1.0.
+- **Decision:** not a planner candidate (safe behind the validator, too weak at choosing tools).
+  It serves `generate_text`'s `speed` preference where the measurements favour it.
+- **The existing planners on TensorRT-LLM:** Qwen4-35B-A3B is not registered in 1.3.0rc13;
+  Qwen3.6-35B-A3B FP8 fails on the auto-deploy backend (BF16 only). Re-check with a newer
+  TensorRT-LLM release before any planner move (newer tags exist up to 1.3.0rc19, not evaluated).
+- **Fixed suites** (`pel-inference-suite-v1`): 7 of 12 exact answers, 3 of 3 JSON-schema answers
+  (Qwen4 on Ollama: 11 of 12, 3 of 3).

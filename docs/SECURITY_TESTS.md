@@ -221,6 +221,17 @@ Each test fails on the code before the fix.
 | Labels and models | an L3 file gives counts only; an L3 scan is never shown to a model; embeddings only of the caller's own text | `tests/services/test_f1_documents.py` |
 | Prompt injection in scans | an instruction in a scanned page is transcribed as text and calls nothing (device) | `tests/services/test_f1_documents_device.py` |
 
+## Added in F2 (2026-12-24, ADR-0034)
+
+| Family | Control | Test |
+|---|---|---|
+| Runtime hardening | the TensorRT-LLM and vLLM reference profiles: no route, dead resolver, read-only root, no capabilities, loopback port, pinned digest, every model file hashed, no Python files, no host network or IPC | `tests/unit/test_f2_backends.py`, `tests/unit/test_no_outside_dns.py` (now every profile) |
+| Telemetry | TensorRT-LLM's usage telemetry off four ways, no tracing endpoint | `tests/unit/test_f2_backends.py` |
+| Outbound code | the TensorRT-LLM adapter has no HTTP client of its own (the vLLM adapter's loopback one) | `tests/security/test_test_only_code_paths.py` |
+| Caller choice | a caller cannot name a backend for `generate_text`; `quality` never moves; suites only on reviewed backends with fixed prompts; developers only | `tests/unit/test_f2_backends.py`, `tests/services/test_f2_backends.py` |
+| Visibility | backends shown only behind the caller's own tools; nothing on an unenrolled device | `tests/services/test_f2_backends.py` |
+| Confinement | every TensorRT-LLM call runs in a confined step (device) and the container stops with the gateway | `tests/services/test_f2_backends_device.py` |
+
 ## Open (partly covered), most important first
 
 1. **Several people under one policy unit (R36, fixed):** the yes/no cap now counts across the

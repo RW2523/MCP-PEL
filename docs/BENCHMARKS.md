@@ -332,3 +332,32 @@ confined steps (`make spark-smoke` includes it).
 | A second scan, model warm | 1 s |
 | A two-page PDF through the confined `pdftotext` step | 0.4 s |
 | Embeddings of two short texts (nomic-embed-text, loaded on demand) | 9.5 s |
+
+## F2 inference backends (2026-12-24, this Spark)
+
+`tools/measure_backends.py` (bare servers, the same fixed prompts of `pel-inference-suite-v1`,
+thinking off; recorded in `deploy/inference/backend_measurements.json`). Medians of 3 runs after
+a warm-up; "4 at once" is the total output rate of four parallel requests; the long prompt is
+10,306 tokens. Memory is the fall in `MemAvailable` while serving.
+
+| | TensorRT-LLM Qwen3-8B FP8 | vLLM Qwen3-8B FP8 (same files) | Ollama Qwen4-35B-A3B Q4_K_M |
+|---|---|---|---|
+| Cold start (start to first answer) | 76.9 s | 83.3 s | 86.5 s |
+| Time to first token | 0.051 s | 0.076 s | 0.082 s |
+| Decode rate, one request | 22.0 tok/s | 25.9 tok/s | 66.6 tok/s |
+| End to end, 160-token answer | 5.68 s | 5.06 s | 2.25 s |
+| 4 requests at once | 100.2 tok/s | 106.8 tok/s | 50.5 tok/s |
+| First token, 10K-token prompt | 1.44 s | 1.52 s | 4.99 s |
+| Memory while serving | 19.1 GiB | 32.9 GiB (utilization 0.25) | 53.5 GiB |
+| Exact answers (12) / JSON-schema (3) | 7 / 3 | 7 / 3 | 11 / 3 |
+
+Through the gateway (`tests/services/test_f2_backends_device.py`, every call a confined step):
+`benchmark_model` on TensorRT-LLM gave 22.0 tok/s, first token 0.092 s, 4 at once 92.8 tok/s,
+long-prompt first token 1.49 s; `evaluate_model` 7/12 and 3/3; `generate_text` with `speed` on a
+long prompt ran on TensorRT-LLM in 77 s including its cold start.
+
+PEL-Bench on Qwen3-8B FP8 / TensorRT-LLM: see `docs/references/MODEL_SELECTION.md` (F2).
+
+Reading: on the same model TensorRT-LLM is not faster than vLLM here except at the first token
+and in memory; Qwen4's mixture of experts (about 3B active parameters) decodes 3x faster than the
+dense 8B model. Selection follows these numbers per request.

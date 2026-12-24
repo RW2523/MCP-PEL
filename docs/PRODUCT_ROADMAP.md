@@ -91,10 +91,10 @@ records, live vision). Neither is a general application API.
 
 | Requirement | Class | Gap |
 |---|---|---|
-| TensorRT-LLM backend | missing | was deferred in P4; now mandatory. Playbook read, GB10 image and model choice, owner-approved download |
-| Common inference backend interface | partial | adapters share `ApplicationAdapter` and the lifecycle; the planner and `generate_text` are bound to one app each |
-| Backend selection by task, compatibility, latency, resources | missing | E7 forecast and PEL-Bench give the inputs |
-| list_inference_backends, compare_inference_backends, benchmark_model, evaluate_model | missing | PEL-Bench and baselines exist as tools, not MCP capabilities |
+| TensorRT-LLM backend | implemented (F2) | 1.3.0rc13 serving Qwen3-8B FP8, device-verified; Qwen4 and Qwen3.6 unsupported in this release (measured) |
+| Common inference backend interface | implemented (F2) | `llm.structured` and `llm.chat` on one OpenAI-compatible client; Ollama reports the same timings |
+| Backend selection by task, compatibility, latency, resources | implemented (F2) | `generate_text` `preference`: ready before cold, then estimated time from measurements; unavailable (e.g. no memory) skipped |
+| list_inference_backends, compare_inference_backends, benchmark_model, evaluate_model | implemented (F2) | the first two for everyone with text tools; the suites for developers, fixed synthetic prompts, numbers only |
 
 ### W1–W6: Private AI Workspace (sections 6, 10–13)
 
@@ -181,4 +181,5 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 |---|---|
 | Stage 1 (ADR-0032) | validated on `276ae08` except the Mac check, which the owner runs later; the `v0.3.0` tag waits for it (extended report section 14) |
 | F1 | **built and tested** on branch `stage2-f1` (ADR-0033); device-verified: scans, PDFs, embeddings. Still open in F1: the K3s reboot check (owner), JPEG scans and scanned PDFs (moved to W3) |
-| F2–R1 | not started |
+| F2 | **built and device-verified** on branch `stage2-f1` (ADR-0034): TensorRT-LLM, the common text operation, measured selection, four tools. Measured: not faster than vLLM on the same model except first token and memory |
+| W1–R1 | not started |

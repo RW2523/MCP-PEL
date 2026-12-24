@@ -3,6 +3,27 @@
 Last updated 2026-12-23 (final stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## F2 TensorRT-LLM and measured backend selection (2026-12-24, ADR-0034)
+
+Built on branch `stage2-f1` after F1. Owner approved the image (19.5 GB) and model (9.5 GB)
+downloads on 2026-12-24; both verified (image digest, model files against Hugging Face's hashes).
+
+Whole suites after F2: `make check` 1556 passed (plus lint, types, secrets); `make test-services`
+410 passed; the F2 device test passed on the GB10. `make spark-smoke` and `make k3s-verify` were not
+re-run as a whole for F2 (no existing profile or K3s file changed; the Ollama adapter gained two
+timing fields, covered by its unit test).
+
+| What | Evidence | Label |
+|---|---|---|
+| TensorRT-LLM 1.3.0rc13 serving Qwen3-8B FP8 (hardened profile, telemetry off, KV cap, chunked prefill, guided JSON) | started, measured and stopped by `tools/measure_backends.py`; `tests/unit/test_f2_backends.py` (profile checks) | device-verified |
+| `TrtllmAdapter`, `llm.chat` on vLLM and TensorRT-LLM, confined steps | `tests/unit/test_f2_backends.py` 29; `tests/services/test_f2_backends_device.py` 1 | device-verified |
+| `generate_text` `preference` and measured selection | unit (selection rules), services 4 (`tests/services/test_f2_backends.py`), device (speed ran on TensorRT-LLM) | device-verified |
+| `list_inference_backends`, `compare_inference_backends`, `benchmark_model`, `evaluate_model` | services 4, device 1 (evaluate 7/12 and 3/3; benchmark 22 tok/s) | device-verified |
+| Comparison with vLLM (same weights) and Ollama | `deploy/inference/backend_measurements.json`, `docs/BENCHMARKS.md` (F2) | measured on this Spark |
+| Qwen4 and Qwen3.6 on TensorRT-LLM | not registered / auto-deploy failed (BF16 only) | unsupported (recorded) |
+| PEL-Bench, Qwen3-8B on TensorRT-LLM | 165 trials: security 1.0, overall completion 0.545 (Qwen4: 0.927) | measured; not a planner |
+| K3s | Docker only (a K3s profile would need a 35.6 GB image import by the owner) | evaluated, not adopted |
+
 ## F1 foundation and essential capabilities (2026-12-24, ADR-0033)
 
 Built on branch `stage2-f1` while the Stage 1 Mac check waits (owner, 2026-12-24).

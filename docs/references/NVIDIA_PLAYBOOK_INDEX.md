@@ -141,7 +141,7 @@ entries; this index supersedes it for names and paths.
 | `playbook-topic-modeling` | playbook- prefix | unmapped | not read |
 | `station-topic-modeling` | Station | unmapped | not read |
 | `playbook-trt-llm` | playbook- prefix | F2 — TensorRT-LLM | not read (the `trt-llm` README was used) |
-| `trt-llm` | Spark | F2 — TensorRT-LLM (mandatory, Stage 2) | read 2026-12-24 (pinned commit and main identical, "Last Updated 04/28/2026"): image `nvcr.io/nvidia/tensorrt-llm/release:1.3.0rc13`, `trtllm-serve` on port 8355 (OpenAI-compatible), `free_gpu_memory_fraction` 0.8-0.9; facts in `APPLICATION_INTEGRATION_GUIDE.md` (TensorRT-LLM) |
+| `trt-llm` | Spark | F2 — TensorRT-LLM (mandatory, Stage 2) | read 2026-12-24 (pinned commit and main identical, "Last Updated 04/28/2026"): image `nvcr.io/nvidia/tensorrt-llm/release:1.3.0rc13`, `trtllm-serve` on port 8355 (OpenAI-compatible), `free_gpu_memory_fraction` 0.8-0.9; facts in `APPLICATION_INTEGRATION_GUIDE.md` (TensorRT-LLM). **Built in F2** (ADR-0034): `adapters/manifests/trtllm-qwen3-8b.toml`, device-verified |
 | `playbook-txt2kg` | playbook- prefix | P7 — `build_knowledge_graph` | not read |
 | `station-txt2kg` | Station | P7 — `build_knowledge_graph` | not read |
 | `txt2kg` | Spark | P7 — `build_knowledge_graph` | **read** (2026-12-21); **deferred**: adds ArangoDB, its own Ollama and a web UI; Qdrant + Ollama already cover document search, lighter and faster |

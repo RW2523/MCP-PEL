@@ -254,3 +254,9 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   `pel_core.sandbox.document_extract` is the only confined step that may execute a program
   (`pdftotext`, for a PDF); lineage edges are written in the job's success transaction. A new
   job capability goes in the eight places listed in `docs/DEVELOPMENT_LEARNINGS.md`.
+- F2 as built (2026-12-24, ADR-0034): TensorRT-LLM 1.3.0rc13 serves `nvidia/Qwen3-8B-FP8` (owner
+  approved both downloads) through `pel_core.adapters.trtllm`, Docker only, thinking always off;
+  `generate_text`'s `preference` is `quality` (always Qwen4 on Ollama) or `speed` (chosen from
+  `deploy/inference/backend_measurements.json`, written only by `tools/measure_backends.py`);
+  a caller never names a backend for it. A new text backend is a reviewed change in the places
+  listed in ADR-0034's consequences.

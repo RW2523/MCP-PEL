@@ -177,7 +177,17 @@ default policy, security best practices) and the 0.1.12 `policy_dns` source.
 - **Measured:** about 1.3–1.7 s per computation. Device tests:
   `tests/spark/test_p7_openshell_device.py` (9) and `tests/services/test_p7_agents_device.py`.
 
-## TensorRT-LLM (F2, playbook read 2026-12-24, not installed)
+## TensorRT-LLM (F2, playbook read 2026-12-24; built and device-verified, ADR-0034)
+
+As built: profile `deploy/model-profiles/trtllm-qwen3-8b-fp8.sh` (+ `.yml`, `.config.sha256`),
+adapter `pel_core.adapters.trtllm`, manifest `trtllm-qwen3-8b`, port 8355 on loopback, Docker
+only. Differences from the playbook found on the device: KV cache sized by `max_tokens` (the
+page cache makes the free-memory fraction tiny on GB10), chunked prefill on, no reasoning parser
+(it forces thinking before JSON), telemetry off. Measurements: `docs/BENCHMARKS.md` (F2).
+Health `/health`, identity `/v1/models` (`id` only, no `root`), `/metrics` exists but is not
+scraped. Start to healthy 76-90 s with a warm cache.
+
+### Playbook notes (read before building)
 
 Source: `nvidia/trt-llm/README.md` in NVIDIA/dgx-spark-playbooks at `c2de3cef` (main identical).
 

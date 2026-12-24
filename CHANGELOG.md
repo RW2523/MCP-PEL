@@ -3,6 +3,19 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: F2 TensorRT-LLM and measured backend selection (2026-12-24, ADR-0034)
+
+- TensorRT-LLM 1.3.0rc13 (arm64, digest-pinned) serving `nvidia/Qwen3-8B-FP8` in MCP-PEL's
+  hardened container: no route out, telemetry off, every model file checked, loopback only,
+  every call in a confined step. Device-verified on the GB10.
+- One text operation for every engine (`llm.chat`, streamed so the first token is timed).
+- `generate_text` gains `preference`: `quality` (default) keeps Qwen4; `speed` picks the
+  backend with the shortest estimated time for the request from measurements on this Spark.
+- Four tools: `list_inference_backends`, `compare_inference_backends` (read-only),
+  `benchmark_model`, `evaluate_model` (developers; fixed synthetic suites; numbers only).
+- `tools/measure_backends.py` and `deploy/inference/backend_measurements.json`: TensorRT-LLM,
+  vLLM (same Qwen3-8B files) and Ollama measured with the same prompts.
+
 ## Unreleased, branch `stage2-f1`: F1 foundation and essential capabilities (2026-12-24, ADR-0033)
 
 - Twelve new tools on the one authorization path, each answering only about the caller:

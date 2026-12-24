@@ -30,6 +30,7 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | Python packages (mcp, pydantic, sqlalchemy, alembic, starlette, uvicorn) | pinned in `uv.lock` | installed and tested here | verified |
 | `psycopg[binary]` | 3.3.10 | aarch64 manylinux wheel installed and used here | verified |
 | `cedarpy` | 4.12.2 | aarch64 cp313 wheel installed and used here | verified |
+| TensorRT-LLM image | `nvcr.io/nvidia/tensorrt-llm/release:1.3.0rc13`, arm64 digest `sha256:4f30c464ead6…` (35.6 GB unpacked; PyTorch 2.11 NV 26.02) | pulled here 2026-12-24 (owner approved); `trtllm-serve` serves `nvidia/Qwen3-8B-FP8` on the GB10 (cold start 77 s, 19.1 GiB, 22 tok/s); Qwen4 not registered, Qwen3.6 FP8 fails on auto-deploy (BF16 only); F2 device test passed | verified (Qwen3-8B FP8) |
 | poppler-utils (`pdftotext`) | 24.02.0-1ubuntu9.9, DGX OS package | arm64 package already installed; runs inside MCP-PEL's confined document step (F1, 2026-12-24) | verified |
 | PostgreSQL image | 18.7-trixie (digest pinned) | arm64 variant pulled and running here | verified |
 | Keycloak image | 26.8.3 (digest pinned) | arm64 variant pulled and running here | verified |

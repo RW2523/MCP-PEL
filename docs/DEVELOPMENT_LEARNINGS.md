@@ -307,3 +307,20 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   an `executables` rule for that file and its dynamic loader only.
 - The synthetic PNG font (`pel_core.media.synthetic`) has 15 letters and no digits; device tests
   that read text from an image must use words made of them.
+
+## F2 (2026-12-24)
+
+- `trtllm-serve serve --help` needs `--gpus all` even to print: the package imports `libcuda` at
+  start-up. Inspect options in a `--network none` container with the GPU.
+- On GB10, size TensorRT-LLM's KV cache with `kv_cache_config.max_tokens`, not the free-memory
+  fraction: the page cache makes "free GPU memory" small and variable.
+- TensorRT-LLM with `--reasoning_parser` forces thinking before guided JSON; for structured
+  output leave the parser out and send `chat_template_kwargs: {enable_thinking: false}`.
+- Turn on `enable_chunked_prefill` or prompts above `max_num_tokens` get a 400.
+- The manifest `version` must be `X.Y.Z`: a release candidate tag goes in the comment.
+- Adding an application touches: the adapter, manifest, profile (and its hash list), the
+  executor's `APPS` and `_adapter`, `STEP_LIMITS`, the orchestration `PROFILES`, the gateway's
+  registration, the contract test's `DEVICE_ADAPTERS`, the manifest test's `REAL`, and the
+  outbound-HTTP inventory in `tests/security/test_test_only_code_paths.py`.
+- Compare engines on the same weights: Qwen4 on Ollama was 3x faster than Qwen3-8B on
+  TensorRT-LLM because of the model (3B active parameters), not the engine.

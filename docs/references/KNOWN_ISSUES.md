@@ -351,3 +351,27 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **`verify_receipt` knows the current signing key only**: a receipt signed before a key
   rotation reports `unknown_signing_key` (there is no retired-key list yet).
 - **Lineage starts with F1**: jobs finished before migration 0027 have no edges.
+
+## F2 (2026-12-24)
+
+- **TensorRT-LLM 1.3.0rc13 cannot serve the existing Qwen models.** Qwen4-35B-A3B
+  (`Qwen4MoeForConditionalGeneration`) is not registered; Qwen3.6-35B-A3B FP8 runs only on the
+  prototype auto-deploy backend, which failed after 643 s (`Input matrix dtype must be BF16`).
+  Both stay on vLLM. TensorRT-LLM serves `nvidia/Qwen3-8B-FP8` from the playbook's list.
+- **On GB10 the page cache counts as used GPU memory.** `free_gpu_memory_fraction` alone gave a
+  0.87 GiB KV cache (12,640 tokens) with 94 GiB of page cache; the profile caps the cache at
+  65,536 tokens instead (4.1 GiB measured). The playbook's `sudo drop_caches` is not used.
+- **A reasoning parser makes every JSON-schema answer think first** (TensorRT-LLM forces the
+  think block before the constrained output), so 64 tokens ran out before any JSON. The profile
+  has no reasoning parser and the adapter always sends thinking off.
+- **Prompts longer than `max_num_tokens` (8,192) are refused without chunked prefill**; the
+  profile turns it on, so the 16K context works.
+- **`trtllm-serve` collects anonymous usage telemetry by default.** Off four ways in the profile,
+  and the container has no outbound route.
+- **TensorRT-LLM is not faster than vLLM on the same model here** (Qwen3-8B FP8: 22.0 vs 25.9
+  tokens/s; 100 vs 107 tokens/s at 4 concurrent) except at the first token (0.051 vs 0.076 s) and
+  in memory (19.1 vs 32.9 GiB). Qwen4 on Ollama decodes 3x faster than either. `speed` follows
+  the measurements, so it mostly picks Ollama.
+- **Numbers from `benchmark_model` include each confined step's start-up**; they are what a
+  caller sees through MCP-PEL. Selection uses `tools/measure_backends.py`'s bare-server numbers.
+- **Docker only.** No K3s profile for TensorRT-LLM (the owner would import a 35.6 GB image).
