@@ -369,3 +369,11 @@ dense 8B model. Selection follows these numbers per request.
 | Build a graph from one synthetic note (one chunk), Qwen4 Q4_K_M on Ollama | 88 s including Ollama's cold start; 11 entities, 11 relations |
 | Graph answer (named entities + Qdrant top excerpts, one Qwen4 call) | 7 s warm, grounded |
 
+## W3 video, Wan 2.2 TI2V 5B (2026-12-24, GB10, MCP-PEL's ComfyUI 0.28.2)
+
+| Clip | Path | Time | Memory |
+|---|---|---|---|
+| 832×480, 17 frames, 16 fps, 8 steps | adapter in-process (smoke) | 14 s | MemAvailable down by up to 25.6 GiB |
+| 832×480, 73 frames (3.04 s), 24 fps, 20 steps | gateway, worker, confined step | 85 s including ComfyUI start | up to 26.1 GiB |
+| 1280×704, 121 frames (5 s), 24 fps | not yet measured (the run was cut off by a reboot) | — | — |
+

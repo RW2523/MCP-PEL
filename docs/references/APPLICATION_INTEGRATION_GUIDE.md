@@ -282,3 +282,39 @@ ComfyUI README.
   an external service.
 - **Spark notes:** dropping page caches with sudo is the README's answer to memory pressure;
   MCP-PEL does not do that (the lifecycle manager stops idle models instead).
+
+## NVIDIA NOCA (W4, read 2026-12-24; not installed)
+
+Read: the `NVIDIA/NOCA` README and GitHub API (Apache-2.0; releases v0.0.1 2026-12-16 and
+v0.0.2 2026-12-23), docs.nvidia.com/noca overview, quickstart requirements, inference and
+architecture pages. Not read: the CLI, agent and controller docs.
+
+- **What it is:** "NVIDIA-Labs Open Computer Agent", an experimental research toolkit (arXiv
+  2612.29645). A Go CLI `noca`; a Python agent (Pydantic AI; planner, executor, assessor) published
+  as `ghcr.io/nvidia/noca` (Linux amd64 and arm64, digests in `agent-image.json`); three target
+  controllers over HTTPS (computer :8000, browser :8001 via CDP, terminal :8002); OpenShell
+  **v0.1.4** as its sandbox runtime (it downloads it on first `noca gateway start`); a host
+  inference router on :8090.
+- **Models:** none bundled. Router aliases `noca/planning`, `noca/general` (must accept
+  screenshots and forced tool calls), optional `noca/parser` (Omniparser) and a guardrail model.
+  The documented path is build.nvidia.com with an `NVIDIA_API_KEY`; a `local` provider takes an
+  OpenAI-compatible `--base-url` (Chat Completions). vLLM and Ollama are not named.
+- **Target:** a separate machine: a Multipass Ubuntu 24.04 VM (`noca vm create`, Xfce, X11), an
+  existing Linux desktop over SSH with an X11 session, a Windows or macOS desktop, or the operator
+  machine itself (`vm add local`). Wayland is not supported.
+- **Install:** `curl -fsSL .../install.sh | sh` (version pinnable); host needs Docker, Cosign,
+  lsof, curl, tar, sha256sum, Multipass (for VMs) and a Secret Service or systemd credential
+  backend. Sandboxes pull the agent image from ghcr.io; Linux targets may install Chromium.
+- **Safety:** OpenShell network policy per binary, destination and path; tool approvals on by
+  default (`--approve-tools` pre-approves); provider keys stay on the host router; transfers
+  capped at 1 GiB. The docs state plainly: "Sandbox isolation does not isolate effects performed
+  by controllers on that target."
+- **Limits:** experimental; one task per sandbox; terminal cancellation may not stop the
+  command; controller state is process-local; guardrails reject images; 102 open issues.
+
+**For MCP-PEL (owner decisions needed before any install):** the `curl | sh` installer is not
+used (pinned, checked release assets instead, as for OpenShell); its OpenShell v0.1.4 differs from
+MCP-PEL's v0.1.12; the target must be isolated from the Spark and from EchoMind (a VM needs
+Multipass, a sudo install, or a separate machine); the model must be local (Qwen4 on vLLM through
+the `local` provider), never the cloud default; every action goes through the gateway's
+authorization and an approval bound to the task.

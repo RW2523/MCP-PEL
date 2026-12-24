@@ -367,3 +367,17 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   alone (filter by their own ids, delete what they make).
 - `Contract` is strict: parse model JSON with `strict=False`, as the jobs do.
 
+## W3 video (2026-12-24)
+
+- Check what a pinned image already has before asking for a new one: MCP-PEL's ComfyUI 0.28.2
+  had every core Wan node and PyAV with libx264 (`docker run --rm --network none --read-only
+  --entrypoint sh <image id> -c 'grep ...'`), so video needed model files only.
+- Hugging Face repositories get renamed (`Comfy-Org/Wan_2.2_ComfyUI_Repackaged` answers 307 to
+  `Comfy-Org/Wan-2.2`); take sizes and LFS SHA-256 from `api/models/<repo>/tree/<revision>/<path>`
+  and download with `resolve/<revision>/` so the bytes match the pinned revision.
+- A confined step cannot (and should not) re-hash large model files: verify them in the control
+  plane's compatibility check before the app starts, and let health check identity.
+- Every artifact-shaped output schema lists media types: adding one to the store means adding it
+  to `list_artifacts` too, or the gateway's output check refuses the whole list.
+- Hashing 18 GB on this Spark's NVMe takes about 9 s.
+

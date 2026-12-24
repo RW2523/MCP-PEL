@@ -3,6 +3,18 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: W3 video generation (2026-12-24, ADR-0038)
+
+- Wan 2.2 TI2V 5B on MCP-PEL's own ComfyUI (owner approved the 18 GB download; Apache-2.0;
+  every file pinned by SHA-256): `generate_video`, `generate_video_from_image` (from the
+  caller's own PNG at L2 or below) and `list_video_workflows`, from two reviewed templates;
+  480p or 720p, 16:9, 9:16 or 1:1, 1–5 seconds, 16 or 24 fps.
+- Videos are checked as MP4 and stored as private artifacts (migration 0031); the managed
+  viewer plays them with byte ranges and exports them only on an explicit download.
+- The workspace's Knowledge screen gains a Video card.
+- Fix: `list_artifacts`'s output schema did not allow `video/mp4`, so the gateway's output check
+  would have refused a person's whole list once they had a video (found by the services test).
+
 ## Unreleased, branch `stage2-f1`: W3 knowledge graph and Knowledge screen (2026-12-24, ADR-0037)
 
 - Knowledge graphs in PostgreSQL (migration 0030, owner decision): `build_knowledge_graph`

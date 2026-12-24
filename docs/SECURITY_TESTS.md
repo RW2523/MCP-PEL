@@ -221,6 +221,16 @@ Each test fails on the code before the fix.
 | Labels and models | an L3 file gives counts only; an L3 scan is never shown to a model; embeddings only of the caller's own text | `tests/services/test_f1_documents.py` |
 | Prompt injection in scans | an instruction in a scanned page is transcribed as text and calls nothing (device) | `tests/services/test_f1_documents_device.py` |
 
+## Added in W3 video (2026-12-24, ADR-0038)
+
+| Family | Control | Test |
+|---|---|---|
+| Reviewed workflows only | two pinned templates, core nodes only; every placeholder filled, nothing else settable; a prompt is a value, never structure; a changed template is refused | `tests/unit/test_w3_video.py` |
+| Model identity | the Wan files pinned by size and SHA-256 (lock and adapter equal); a changed file fails closed before ComfyUI starts; health needs exactly the reviewed files listed | the same |
+| Output handling | only `pel_NNNNN_.mp4` from the output folder is read; at most 16 MB; the MP4 structure is checked, metadata boxes refused | the same |
+| Inputs to the model | image-to-video only from the caller's own PNG at L2 or below; someone else's image looks like none; uploads are PNGs under a random fixed name | `tests/services/test_w3_video.py`, unit tests |
+| Data authority | only the handle comes back over MCP; the viewer plays it (byte ranges), audits a view once, exports only on an explicit download; another person gets 404 | `tests/services/test_w3_video.py` |
+
 ## Added in W3 (2026-12-24, ADR-0037)
 
 | Family | Control | Test |

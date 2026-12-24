@@ -3,6 +3,20 @@
 Last updated 2026-12-24 (Stage 2 W2). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## W3 video generation (2026-12-24, ADR-0038)
+
+Owner approved the Wan 2.2 TI2V 5B download (18.15 GB, Apache-2.0, three files from
+`Comfy-Org/Wan-2.2` at `5df3a4a3`, each SHA-256 verified). Migration 0031 applied, rolled back and
+re-applied. No new image, package or custom node: MCP-PEL's ComfyUI 0.28.2 already had the Wan
+nodes and PyAV with libx264.
+
+| What | Evidence | Label |
+|---|---|---|
+| Reviewed templates (pinned, core nodes only, every placeholder used), frame and size arithmetic, MP4 check, adapter video path against a fake ComfyUI, model identity and fail-closed hash check | `tests/unit/test_w3_video.py` 35 | tested off-device (unit) |
+| `generate_video`, `generate_video_from_image` (own PNG at L2 or below only), `list_video_workflows`; MP4 artifacts; viewer byte ranges, one audit per view, download only on request; `list_artifacts` schema fix (the test fails on the old schema) | `tests/services/test_w3_video.py` 3 (before the 16:56 reboot) | tested off-device (services) |
+| Real Wan 2.2 5B on this Spark, through the adapter (in-process) | 832×480, 17 frames at 16 fps, 8 steps: 14 s; valid MP4 (`isom`; ftyp, free, mdat, moov); ComfyUI healthy with the Wan files listed; MemAvailable fell by up to 25.6 GiB; hashing the 18 GB took 9 s | **device-verified** (GB10) |
+| Real Wan 2.2 5B through the gateway, job worker and confined step | `tests/services/test_w3_video_device.py`: 832×480, 73 frames (3.04 s at 24 fps): 85 s, valid MP4, MemAvailable down by up to 26.1 GiB. The 720p and image-to-video runs did not finish: the first attempt's viewer session expired during the 720p render (test fixed to sign in per run), and the re-run was cut off by the Spark's reboot at 16:56 | **device-verified at 480p; 720p and image-to-video not yet run on the device** |
+
 ## W3 knowledge graph and Knowledge screen (2026-12-24, ADR-0037)
 
 Built on branch `stage2-f1` after W2. Owner decision: the graph in PostgreSQL tables. Migration

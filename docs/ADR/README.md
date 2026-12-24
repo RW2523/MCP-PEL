@@ -44,3 +44,4 @@ the implementer.
 | [0035](0035-w1-workspace-foundation.md) | W1 workspace foundation | Accepted (owner, 2026-12-24) |
 | [0036](0036-w2-conversations.md) | W2 conversations | Accepted (2026-12-24) |
 | [0037](0037-w3-knowledge-graph.md) | W3 knowledge graph and GraphRAG | Accepted (owner: PostgreSQL tables, 2026-12-24) |
+| [0038](0038-w3-video-generation.md) | W3 video generation with Wan 2.2 TI2V 5B | Accepted (owner: Wan 2.2 5B download, 2026-12-24) |

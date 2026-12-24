@@ -100,7 +100,8 @@ receipts and audit as an MCP call, and the same answer. Only these names exist h
 answers 404: `store_artifact`, `list_artifacts`, `delete_artifact`, `analyze_document`,
 `index_document`, `list_documents`, `delete_document`, `search_documents`,
 `answer_from_documents`, `build_knowledge_graph`, `query_knowledge_graph`, `answer_from_graph`,
-`analyze_image`, `generate_image`, `get_job_status`, `get_job_result`, `cancel_job`.
+`analyze_image`, `generate_image`, `get_job_status`, `get_job_result`, `cancel_job`,
+`generate_video`, `generate_video_from_image`, `list_video_workflows` (ADR-0038).
 
 - Every call is a write (CSRF token and Origin), whatever the tool does.
 - Body at most 6.2 MB (a stored file's base64 plus its JSON).

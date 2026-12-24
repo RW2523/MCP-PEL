@@ -385,7 +385,8 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   longer document is graphed up to there and the result says how many were read.
 - **Entities are merged by exact normalised name and kind** across the documents a person may
   see: "Acme" and "Acme Corp" stay apart.
-- **Video generation is not built yet**: it needs a video model, a download the owner decides.
+- **Video (ADR-0038)**: one video at a time; `process_video` and `analyze_video` are not
+  built; a clip is at most 5 seconds and 16 MB; regeneration means calling again with the same seed.
 - **The phone navigation scrolls sideways** now that it has seven sections (W5 reworks mobile).
 - **Synthetic test data accumulates**: the services tests leave their synthetic documents (the
   analyst has hundreds). Harmless, and what found the `list_documents` ordering bug.
