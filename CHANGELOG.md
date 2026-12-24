@@ -3,6 +3,21 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: W3 knowledge graph and Knowledge screen (2026-12-24, ADR-0037)
+
+- Knowledge graphs in PostgreSQL (migration 0030, owner decision): `build_knowledge_graph`
+  (Qwen4 proposes triples per chunk; only facts whose names occur in the chunk are kept, with
+  their document and chunk), `query_knowledge_graph` (an entity and its relations, depth 1–2)
+  and `answer_from_graph` (GraphRAG: graph facts plus Qdrant excerpts, withheld unless every
+  citation and number traces). A graph follows its document's access, label and deletion.
+- The workspace's Knowledge screen: upload, label, make searchable, analyse, delete files;
+  documents and their graphs; cited answers from documents or graphs; a graph view drawn in
+  plain SVG; image creation. Raw content opens in the managed viewer.
+- One allowlisted tool relay (`POST tools/{name}`) on the gateway's call path.
+- Fix: `list_documents` lists newest first (sorted by id it cut new documents off after 200).
+- Fix: a document too large to chunk now fails with `document_too_large` instead of an
+  unhandled error.
+
 ## Unreleased, branch `stage2-f1`: W2 conversations (2026-12-24, ADR-0036)
 
 - Conversations in the workspace: new, history, search, rename, delete, projects, on any of the

@@ -91,3 +91,23 @@ released `get_job_result`, fetched again for that request.
 
 Retention: conversations untouched for `PEL_WORKSPACE_RETENTION_DAYS` (default 180) are deleted
 when the person next lists them.
+
+## Knowledge (W3, ADR-0037)
+
+`POST tools/{name}` with the tool's own arguments as the JSON body calls one tool through
+`GatewayService.call` under the person's context: the same Cedar policies, release checks,
+receipts and audit as an MCP call, and the same answer. Only these names exist here; any other
+answers 404: `store_artifact`, `list_artifacts`, `delete_artifact`, `analyze_document`,
+`index_document`, `list_documents`, `delete_document`, `search_documents`,
+`answer_from_documents`, `build_knowledge_graph`, `query_knowledge_graph`, `answer_from_graph`,
+`analyze_image`, `generate_image`, `get_job_status`, `get_job_result`, `cancel_job`.
+
+- Every call is a write (CSRF token and Origin), whatever the tool does.
+- Body at most 6.2 MB (a stored file's base64 plus its JSON).
+- A refusal keeps the gateway's code: `policy_denied`, `release_denied`, `approval_required`
+  403; `invalid_schema` 422; `resource_queued`, `canceled`, `timeout`, `quota_exceeded` 409;
+  `result_expired` 410; others 503.
+- Raw file content never comes back here: it opens in the managed viewer (`/viewer`, its own
+  sign-in).
+- `GET session` lists `knowledge` in `sections` when the person may use `list_documents` or
+  `list_artifacts`.

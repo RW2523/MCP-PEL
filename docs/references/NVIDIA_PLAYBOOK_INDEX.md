@@ -28,7 +28,7 @@ entries; this index supersedes it for names and paths.
 | `cli-coding-agent` | Spark | P7 candidate | not read |
 | `playbook-cli-coding-agent` | playbook- prefix | P7 candidate | not read |
 | `comfy-ui` | Spark | P5 — `generate_image`. **Read 2026-12-21** (venv install and 0.0.0.0 listen not used; adapted to a hardened container) | read |
-| `playbook-comfyui` | playbook- prefix | P5 — `generate_image` via approved templates | not read |
+| `playbook-comfyui` | playbook- prefix | P5.4 image generation; W3 video | **read** (2026-12-24, video sections: `APPLICATION_INTEGRATION_GUIDE.md`) |
 | `station-comfyui` | Station | P5 — `generate_image` via approved templates | not read |
 | `playbook-connect-multiple-sparks` | playbook- prefix | unmapped | not read |
 | `connect-three-sparks` | Spark | multi-node only | not read |
@@ -149,9 +149,9 @@ entries; this index supersedes it for names and paths.
 | `unsloth` | Spark | P7 — `submit_training_job` | **read** (2026-12-21); **deferred, owner skipped** training in P7. Needs the NGC PyTorch image (~9.5 GB) and a base model |
 | `playbook-vibe-coding` | playbook- prefix | unmapped | not read |
 | `vibe-coding` | Spark | unmapped | not read |
-| `playbook-video-gen-guide` | playbook- prefix | P5 or later — `generate_video` (D7) | not read |
+| `playbook-video-gen-guide` | playbook- prefix | W3 — `generate_video` | **read** (2026-12-24): LTX-2.3 on Windows with RTX GPUs, not Spark |
 | `playbook-video-producer` | playbook- prefix | unmapped | not read |
-| `playbook-visual-gen-ai` | playbook- prefix | P5 candidate | not read |
+| `playbook-visual-gen-ai` | playbook- prefix | W3 video reference | **read** (2026-12-24): LTX-2 on Windows with RTX GPUs, not Spark |
 | `playbook-vllm` | playbook- prefix | P4 — planner serving. **Read 2026-12-21** (Advanced path: settings, caches, health checks, troubleshooting, UMA note) | read |
 | `station-vllm` | Station | P4 — `generate_text` (single device) | not read |
 | `vllm` | Spark | P4 — `generate_text` (single device). **Read 2026-12-20** (Qwen3.6 section used for step A) | read |

@@ -114,7 +114,7 @@ records, live vision). Neither is a general application API.
 
 | Requirement | Class | Gap |
 |---|---|---|
-| Triples, entities, normalisation, graph store, provenance, labels, traversal, QA, hybrid retrieval, invalidation, contradictions, viewer, export | missing | txt2kg was deferred by the owner in P7; **now mandatory**. Qdrant vector retrieval is verified and is the base |
+| Triples, entities, normalisation, graph store, provenance, labels, traversal, QA, hybrid retrieval, invalidation, contradictions, viewer, export | implemented (W3, ADR-0037), except contradictions and export | PostgreSQL tables (owner decision); triples by Qwen4 kept only when grounded in their chunk; provenance per relation; the document's ACL and label; one- and two-hop traversal; GraphRAG combines graph facts with Qdrant excerpts and withholds untraceable answers; a rebuild or deletion invalidates; SVG view in the workspace. Contradiction detection and export are not built |
 | Graph database choice (Neo4j vs ArangoDB) | missing | licence and ARM64 evaluation, then an owner-approved image |
 | GraphRAG retrieval selection and PEL-Bench evaluation | missing | PEL-Bench exists |
 
@@ -163,7 +163,7 @@ closing (Stage 1). The new identifiers continue them; none restarts a completed 
 | **F2** TensorRT-LLM | P4 adapters, lifecycle, PEL-Bench | the playbook, a GB10-compatible image and one officially supported model; a common inference backend interface; measured comparison with vLLM and Ollama; backend selection from measurements | the image and model download (size named first) |
 | **W1** workspace foundation | P8 viewer sign-in, tailnet | a separate workspace app (React, TypeScript, Vite; Tailwind and PWA tooling need npm approval), sign-in, sessions, navigation, discovery, preferences | npm packages (Tailwind, PWA plugin) |
 | **W2** conversations (done, ADR-0036) | `ask`, jobs, receipts | conversation, context and project managers on the gateway; validated content only | — |
-| **W3** knowledge and creative | Qdrant, artifacts, ComfyUI | binary uploads, collections, cited answers, **knowledge graph and GraphRAG** (txt2kg reference, graph database choice), video interface | graph database image; triple-extraction model if not already local |
+| **W3** knowledge and creative (built except video, ADR-0037) | Qdrant, artifacts, ComfyUI | binary uploads, collections, cited answers, **knowledge graph and GraphRAG** (PostgreSQL, owner decision), video interface | a video model download (owner decision pending) |
 | **W4** agents and NOCA | agents, coder, workflows, approvals | workspace screens for agents, workflows, schedules, approvals, notifications, coder diffs; **NOCA** adapter and an isolated target | NOCA components; the target environment (VM or separate machine) |
 | **W5** mobile and live | live vision, viewer | PWA, microphone and camera sessions with lifetimes and indicators, mobile approvals | a phone for testing |
 | **W6** workspace validation | browser tests | devices, users, sessions, failures, same policies as MCP | — |

@@ -354,3 +354,16 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - SQL with optional parts: write one fixed statement with `CAST(:x AS type) IS NULL OR ...`, not
   fragments joined at run time (ruff S608, and easier review).
 
+## W3 (2026-12-24)
+
+- A model-proposed structure (triples) is untrusted: validate its shape with a closed schema,
+  then check it against the source text deterministically before storing it.
+- Store per-document derived data (graphs) keyed by document and filter by
+  `DocumentRegistry.visible` at every query; deleting a document must delete them (documents are
+  soft-deleted, so `ON DELETE CASCADE` alone never fires).
+- The workspace calls ordinary tools through one allowlisted relay (`WORKSPACE_TOOLS`) rather
+  than one route per tool; add a tool there only when the page needs it.
+- Persistent synthetic data across runs: services and browser tests must not assume they are
+  alone (filter by their own ids, delete what they make).
+- `Contract` is strict: parse model JSON with `strict=False`, as the jobs do.
+

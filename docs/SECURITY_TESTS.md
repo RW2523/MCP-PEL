@@ -221,6 +221,16 @@ Each test fails on the code before the fix.
 | Labels and models | an L3 file gives counts only; an L3 scan is never shown to a model; embeddings only of the caller's own text | `tests/services/test_f1_documents.py` |
 | Prompt injection in scans | an instruction in a scanned page is transcribed as text and calls nothing (device) | `tests/services/test_f1_documents_device.py` |
 
+## Added in W3 (2026-12-24, ADR-0037)
+
+| Family | Control | Test |
+|---|---|---|
+| Model output is untrusted | triples kept only when both names occur in their chunk; predicates 1–4 lower-case words; closed schema with fixed kinds; invented facts and injected predicates dropped | `tests/unit/test_w3_knowledge.py`, `tests/services/test_w3_knowledge_graph.py` |
+| Grounded answers | a graph answer is withheld unless its citations exist, its markers are cited and its numbers appear in what it cites | the same |
+| Access follows the document | a graph is visible only where its document is (owner, shared roles, same tenant), checked at every query; only the owner builds; a deleted document's graph rows are deleted | `tests/services/test_w3_knowledge_graph.py` |
+| One call path, narrow relay | the workspace relays only an allowlisted set of tools, each through `GatewayService.call`; anything else is 404; CSRF and Origin on every relayed call; someone else's job looks like none | `tests/services/test_w3_workspace_tools.py`, `console/tests/workspace.spec.ts` |
+| Data authority | file content never comes back through the relay; it opens in the managed viewer | the same |
+
 ## Added in W2 (2026-12-24, ADR-0036)
 
 | Family | Control | Test |

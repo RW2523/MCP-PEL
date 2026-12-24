@@ -252,3 +252,33 @@ plus vector retrieval → grounded answer), not the stack. Unpinned images, no d
 authentication, a second Ollama, a web UI, LangChain tracing and disabled TLS checks each conflict
 with the security invariants. MCP-PEL already has Qwen4 on Ollama (extraction), nomic-embed-text
 and Qdrant (vectors) and PostgreSQL. Which graph store to use is the owner's decision (W3).
+
+## Video generation (W3, playbooks read 2026-12-24 at `c2de3cef`; not built yet)
+
+Read: `nvidia/playbook-comfyui/README.md` (the only Spark one with video),
+`assets/scripts/download-models.sh`, `assets/Dockerfile`, the four video workflows
+(`wan-text-to-video.json`, `wan-image-to-video.json`, `cosmos-video2world.json`,
+`hunyuan-1080p-video.json`); `playbook-video-gen-guide` (LTX-2.3) and `playbook-visual-gen-ai`
+(LTX-2) target Windows with GeForce/RTX PRO, not Spark; build.nvidia.com's video page matches the
+ComfyUI README.
+
+- **Models (Comfy-Org repackaged files):** Wan 2.1 T2V 14B `wan2.1_t2v_14B_bf16.safetensors`
+  (Tier 1) with `umt5_xxl_fp8_e4m3fn_scaled.safetensors` and `wan_2.1_vae.safetensors`; Wan 2.1
+  I2V 14B 720p `wan2.1_i2v_720p_14B_bf16.safetensors` plus `clip_vision_h.safetensors` (Tier 2);
+  Cosmos-Predict2 14B Video2World 720p 16 fps (Tier 2); HunyuanVideo T2V 720p bf16 (Tier 3).
+  Per-file sizes not stated; cumulative tiers about 70, 180 and 230 GB.
+- **Workflow defaults:** Wan T2V 1280×720, 81 frames, 16 fps (about 5 s), 30 steps, cfg 6,
+  uni_pc; Wan I2V the same at 20 steps; Cosmos 1280×704, 93 frames, 16 fps; Hunyuan 1920×1056,
+  49 frames, 24 fps. The four workflows use only core ComfyUI nodes.
+- **Memory (stated peaks, not measured on this Spark):** about 80 GB for Wan at 720p, 100 GB
+  Tier 2, 120 GB Hunyuan 1080p. No Spark timings are given ("several minutes").
+- **ComfyUI:** the playbook pins v0.33.2 in Docker and v0.48.1 for the host (they disagree) and
+  clones custom nodes unpinned. **MCP-PEL's own ComfyUI 0.28.2 image already has the needed core
+  nodes** (checked 2026-12-24 inside the image, no network): `nodes_wan.py` (`WanImageToVideo`
+  and others), `nodes_hunyuan.py`, `nodes_video.py` (`SaveWEBM`, `SaveVideo`, `CreateVideo`),
+  model code for Wan, HunyuanVideo, Cosmos and LTX (`lightricks`). No new image or custom node.
+- **Licences:** not stated in the playbooks for any video model; check each model card before
+  downloading. Weights are fetched at setup by `hf download`, not at run time; no workflow calls
+  an external service.
+- **Spark notes:** dropping page caches with sudo is the README's answer to memory pressure;
+  MCP-PEL does not do that (the lifecycle manager stops idle models instead).

@@ -376,6 +376,20 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   caller sees through MCP-PEL. Selection uses `tools/measure_backends.py`'s bare-server numbers.
 - **Docker only.** No K3s profile for TensorRT-LLM (the owner would import a 35.6 GB image).
 
+## W3 (2026-12-24)
+
+- **Graph quality depends on Qwen4.** The grounding check drops facts whose names are not in the
+  text, not a wrong relation between two real names. Answers list their facts so a person can
+  check them. Contradiction detection and graph export are not built.
+- **A build reads at most 64 chunks** (about 50,000 characters) with one model call each; a
+  longer document is graphed up to there and the result says how many were read.
+- **Entities are merged by exact normalised name and kind** across the documents a person may
+  see: "Acme" and "Acme Corp" stay apart.
+- **Video generation is not built yet**: it needs a video model, a download the owner decides.
+- **The phone navigation scrolls sideways** now that it has seven sections (W5 reworks mobile).
+- **Synthetic test data accumulates**: the services tests leave their synthetic documents (the
+  analyst has hundreds). Harmless, and what found the `list_documents` ordering bug.
+
 ## W2 (2026-12-24)
 
 - **Auto mode plans one message at a time.** The planner sees the latest message only, so a

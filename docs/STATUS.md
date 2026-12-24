@@ -3,6 +3,22 @@
 Last updated 2026-12-24 (Stage 2 W2). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## W3 knowledge graph and Knowledge screen (2026-12-24, ADR-0037)
+
+Built on branch `stage2-f1` after W2. Owner decision: the graph in PostgreSQL tables. Migration
+0030 applied, rolled back and re-applied. No new package, image or model. Video generation is
+not built yet (a model download, owner decision).
+
+| What | Evidence | Label |
+|---|---|---|
+| Triples kept only when grounded in their chunk; short predicates; closed schema; cited graph answers withheld unless they trace | `tests/unit/test_w3_knowledge.py` 22 | tested off-device (unit) |
+| `build_knowledge_graph`, `query_knowledge_graph`, `answer_from_graph`; a graph follows its document's access, owner-only builds, deletion removes it; `list_documents` newest first (regression test fails on the old order) | `tests/services/test_w3_knowledge_graph.py` 5 (real PostgreSQL, Qdrant, Cedar; scripted model with an invented fact and an injected predicate) | tested off-device (services) |
+| Workspace tool relay: allowlist only, CSRF and Origin, same answers as MCP, someone else's job looks like none | `tests/services/test_w3_workspace_tools.py` 4 | tested off-device (services) |
+| Knowledge screen: upload, make searchable, build a graph, SVG view, cited graph answer, remove | `console/tests/workspace.spec.ts` (1 new) | tested off-device (browser) |
+| With the real Qwen4 and nomic-embed-text on this Spark | `uv run pytest -m spark tests/services/test_w3_knowledge_device.py` 1 passed (134 s): a graph of 11 entities and 11 relations from a synthetic note in 88 s including cold start, every kept name in the text; "Which company does the Bluefin project belong to?" answered "Acme Corp [4]", grounded, 7 s; "What is the Redfin budget?" answered "75,000 euros [8]", grounded; Ollama stopped afterwards. Qwen4 also proposed "Maria Lopez works for Acme Corp", implied but not stated: real names, an inferred relation (KNOWN_ISSUES) | **device-verified** (GB10) |
+
+Whole suites after W3: `make check` 1618 passed; `make test-services` 436 passed (435 in the full run, plus the write-coverage test updated for the graph tools and re-run); `make test-browser` 27 passed; `make docs` current.
+
 ## W2 conversations (2026-12-24, ADR-0036)
 
 Built on branch `stage2-f1` after W1. Migration 0029 applied, rolled back and re-applied. No new

@@ -269,3 +269,9 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   answer again through `get_job_result` (so revocation withdraws it); notes are the person's
   own, opt-in, Cedar `workspace_memory`, never for the planner; answers render without HTML,
   images or followed links. Every SQL statement there is a fixed literal matching tenant and user.
+- W3 as built (2026-12-24, ADR-0037; owner chose PostgreSQL tables for the graph): a graph
+  belongs to an indexed document, follows its access (`DocumentRegistry.visible` at every query),
+  is built only by its owner and is deleted with it; triples are kept only when both names occur
+  in their chunk; graph answers are withheld unless citations and numbers trace. The workspace
+  reaches tools only through the allowlisted relay `WORKSPACE_TOOLS` (one gateway call each).
+  Video generation waits for the owner's model choice (a download).

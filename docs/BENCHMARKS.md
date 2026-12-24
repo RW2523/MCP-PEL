@@ -361,3 +361,11 @@ PEL-Bench on Qwen3-8B FP8 / TensorRT-LLM: see `docs/references/MODEL_SELECTION.m
 Reading: on the same model TensorRT-LLM is not faster than vLLM here except at the first token
 and in memory; Qwen4's mixture of experts (about 3B active parameters) decodes 3x faster than the
 dense 8B model. Selection follows these numbers per request.
+
+## W3 knowledge graph (2026-12-24, GB10, `tests/services/test_w3_knowledge_device.py`)
+
+| Step | Measured |
+|---|---|
+| Build a graph from one synthetic note (one chunk), Qwen4 Q4_K_M on Ollama | 88 s including Ollama's cold start; 11 entities, 11 relations |
+| Graph answer (named entities + Qdrant top excerpts, one Qwen4 call) | 7 s warm, grounded |
+
