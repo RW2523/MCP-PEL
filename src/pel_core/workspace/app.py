@@ -11,6 +11,7 @@ need the session's CSRF token and an allowed Origin, and each session has a requ
 from __future__ import annotations
 
 import hashlib
+import json
 import threading
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -82,6 +83,22 @@ RATE_PER_SECOND = 10.0
 RATE_BURST = 40.0
 """Each browser session's request budget: a burst of 40, then 10 a second (429 beyond)."""
 DISCOVERY_TOOLS = ("list_models", "list_inference_backends")
+WORKSPACE_TOOLS = frozenset({
+    "store_artifact", "list_artifacts", "delete_artifact", "analyze_document",
+    "index_document", "list_documents", "delete_document", "search_documents",
+    "answer_from_documents", "build_knowledge_graph", "query_knowledge_graph", "answer_from_graph",
+    "analyze_image", "generate_image", "get_job_status", "get_job_result", "cancel_job",
+})  # fmt: skip
+"""Tools the Knowledge screen calls by name (W3, ADR-0037), each through ``GatewayService.call``
+under the person's context, exactly as an MCP host would: the gateway decides each call. Any other
+name answers 404 here."""
+TOOL_BODY_BYTES = 6_200_000
+"""A stored file's base64 (``store_artifact``'s own limit) plus its JSON."""
+KNOWLEDGE_TOOLS = ("list_documents", "list_artifacts")
+
+
+TOOL_DENIED = frozenset({ErrorCode.POLICY_DENIED, ErrorCode.UNAUTHORIZED, ErrorCode.RELEASE_DENIED,
+                         ErrorCode.APPROVAL_REQUIRED})  # fmt: skip
 
 
 class Service(Protocol):
@@ -189,6 +206,8 @@ class Workspace:
         sections = ["home", "tools", "settings", "sessions"]
         if visible & set(DISCOVERY_TOOLS):
             sections.insert(2, "models")
+        if visible & set(KNOWLEDGE_TOOLS):
+            sections.insert(1, "knowledge")
         modes = self.chat.manager.modes(ctx) if self.chat is not None else []
         if modes:
             sections.insert(1, "chat")
@@ -278,6 +297,36 @@ class Workspace:
         self.record(ctx, SESSIONS_ACTION, "allowed")
         return json_response({"ended": ended})
 
+    async def call_tool(self, request: Request, ctx: TrustedContext) -> Response:
+        """One allowlisted tool through the gateway's call path (W3): the same Cedar policies,
+        release checks, receipts and audit as an MCP call. A refusal is passed on as its code."""
+        name = request.path_params["name"]
+        if name not in WORKSPACE_TOOLS:
+            return error("not_found", 404)
+        body = await request.body()
+        if len(body) > TOOL_BODY_BYTES:
+            return error("too_large", 413)
+        try:
+            arguments = json.loads(body or b"{}")
+        except ValueError:
+            return error("invalid", 422)
+        if not isinstance(arguments, dict):
+            return error("invalid", 422)
+
+        def call() -> Response:
+            try:
+                return json_response(self.service.call(ctx, name, arguments))
+            except PelError as e:
+                status = (403 if e.code in TOOL_DENIED
+                          else 422 if e.code is ErrorCode.INVALID_SCHEMA
+                          else 410 if e.code is ErrorCode.RESULT_EXPIRED
+                          else 409 if e.code in (ErrorCode.RESOURCE_QUEUED, ErrorCode.CANCELED,
+                                                 ErrorCode.TIMEOUT, ErrorCode.QUOTA_EXCEEDED)
+                          else 503)  # fmt: skip
+                return error(e.code.value.lower(), status)
+
+        return await anyio.to_thread.run_sync(call)
+
     # --- the page and its files -------------------------------------------------------------
 
     async def index(self, request: Request) -> Response:
@@ -333,6 +382,8 @@ class Workspace:
             Route(f"{api}/sessions/{{handle:str}}", self._limited(write(self.end_session)),
                   methods=["DELETE"]),
         ]  # fmt: skip
+        routes.append(Route(f"{api}/tools/{{name:str}}", self._limited(write(self.call_tool)),
+                            methods=["POST"]))  # fmt: skip
         if self.chat is not None:
             routes += self.chat.routes(api, read, write, self._limited)
         routes += [Route(f"/{served}", self._file(served)) for served in STATIC_FILES]

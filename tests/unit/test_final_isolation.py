@@ -45,6 +45,7 @@ from pel_core.registry.jobs import (
     PLANNER_CAPABILITIES,
     VISION_CAPABILITIES,
 )
+from pel_core.registry.knowledge import KNOWLEDGE_CAPABILITIES
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
@@ -87,7 +88,8 @@ def _base_definitions() -> tuple[CapabilityDefinition, ...]:
     return (
         *BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES, *JOB_CAPABILITIES, *ARTIFACT_CAPABILITIES,
         *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES, *PLANNER_CAPABILITIES,
-        *IMAGE_GENERATION_CAPABILITIES, *DOCUMENT_CAPABILITIES, *LIVE_VISION_CAPABILITIES,
+        *IMAGE_GENERATION_CAPABILITIES, *DOCUMENT_CAPABILITIES, *KNOWLEDGE_CAPABILITIES,
+        *LIVE_VISION_CAPABILITIES,
         apply_code_change_capability(), EXTRACT_PRESENTATION, news_capability(feeds),
         SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES, *SELF_SERVICE_CAPABILITIES,
         PREVIEW_EXECUTION, *access_capabilities(["financial_reporting", "hr_case"]),

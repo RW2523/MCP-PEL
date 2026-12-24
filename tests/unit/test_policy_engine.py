@@ -64,6 +64,7 @@ def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: Poli
         "forecasts_v1",
         "hr_records_v1",  # the HR managed view (owner decision 2026-12-23)
         "inference_backends_v1",  # F2 (ADR-0034)
+        "knowledge_graph_v1",  # W3 (ADR-0037)
         "live_vision_v1",
         "local_image_generation_v1",
         "local_inference_v1",

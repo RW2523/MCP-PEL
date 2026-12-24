@@ -21,6 +21,7 @@ EVERY_TOOL = {
     "get_model_status", "get_system_status", "preview_execution", "validate_workflow",
     "request_access", "get_access_status", "analyze_document", "generate_embeddings",
     "list_inference_backends", "compare_inference_backends", "benchmark_model", "evaluate_model",
+    "build_knowledge_graph", "query_knowledge_graph", "answer_from_graph",  # W3 (ADR-0037)
 }  # fmt: skip
 
 

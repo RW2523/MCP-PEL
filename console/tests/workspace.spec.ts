@@ -180,6 +180,14 @@ test("saved notes are the person's own and memory is off until they turn it on",
   await signIn(page, "employee-a");
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Saved notes" })).toBeVisible();
+  const mine = page.getByRole("listitem").filter({ hasText: "Synthetic note: I like short answers" });
+  await expect(page.getByRole("button", { name: "Add note" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  while ((await mine.count()) > 0) { // notes left by an earlier run
+    const left = await mine.count();
+    await mine.first().getByRole("button", { name: "Delete" }).click();
+    await expect(mine).toHaveCount(left - 1);
+  }
   await page.getByLabel("New note").fill("Synthetic note: I like short answers");
   await page.getByRole("button", { name: "Add note" }).click();
   await expect(page.getByText("Synthetic note: I like short answers").first()).toBeVisible();
@@ -188,9 +196,61 @@ test("saved notes are the person's own and memory is off until they turn it on",
     method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ body: "forged" }) })).status);
   expect(forged).toBe(403); // no CSRF token
-  // notes left by other runs may be listed too: delete one, and exactly one goes
-  const mine = page.getByRole("listitem").filter({ hasText: "Synthetic note: I like short answers" });
-  const before = await mine.count();
+  await expect(mine).toHaveCount(1);
   await mine.first().getByRole("button", { name: "Delete" }).click();
-  await expect(mine).toHaveCount(before - 1);
+  await expect(mine).toHaveCount(0);
+});
+
+// --- W3 knowledge and the knowledge graph (ADR-0037) -----------------------------------------
+
+const shortId = (id: string) => `${id.slice(0, 8)}…${id.slice(-4)}`;
+
+test("a person uploads a file, builds its knowledge graph, explores it and gets a cited answer", async ({ page }) => {
+  await signIn(page, "analyst-a");
+  await page.getByRole("link", { name: "Knowledge" }).click();
+  await expect(page.getByRole("heading", { name: "Your files" })).toBeVisible();
+
+  const stored = page.waitForResponse((r) => r.url().endsWith("/api/v1/tools/store_artifact"));
+  await page.locator("input[type=file]").setInputFiles({
+    name: "synthetic-report.txt", mimeType: "text/plain",
+    buffer: Buffer.from("Synthetic project report.\n\nMaria Lopez works for Acme Corp. Acme Corp is located in Lisbon."),
+  });
+  const artifact = ((await (await stored).json()) as { artifact_id: string }).artifact_id;
+  await expect(page.getByRole("status").filter({ hasText: "Stored synthetic-report.txt" })).toBeVisible();
+
+  const file = page.getByRole("listitem").filter({ hasText: shortId(artifact) });
+  const indexed = page.waitForResponse(async (r) => r.url().endsWith("/tools/get_job_result") && (await r.text()).includes('"document_id"'));
+  await file.getByRole("button", { name: "Make searchable" }).click();
+  const document = ((await (await indexed).json()) as { result: { document_id: string } }).result.document_id;
+  await expect(page.getByRole("status").filter({ hasText: "Searchable now" })).toBeVisible({ timeout: 30_000 });
+
+  const row = page.getByRole("listitem").filter({ hasText: shortId(document) });
+  await row.getByRole("button", { name: "Build graph" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Graph built: 3 entities, 2 relations" })).toBeVisible({ timeout: 30_000 });
+  await expect(row.getByText("graph: 3 entities, 2 relations")).toBeVisible();
+
+  await page.getByLabel("Entity").fill("Acme Corp");
+  await page.getByRole("button", { name: "Look up" }).click();
+  const drawing = page.getByRole("img", { name: "Knowledge graph" });
+  await expect(drawing.getByText("Lisbon", { exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "works for" }).first()).toBeVisible();
+  expect(await page.getByText("Atlantis").count()).toBe(0); // invented by the model, dropped
+
+  await page.getByLabel("Question").fill("Who does Maria Lopez work for?");
+  await page.getByRole("button", { name: "Ask" }).click();
+  const cited = page.getByLabel("Cited answer");
+  await expect(cited.getByText("Maria Lopez works for Acme Corp [1].")).toBeVisible({ timeout: 30_000 });
+  await expect(cited.getByText("Every citation and number traced")).toBeVisible();
+
+  const unlisted = await page.evaluate(async () => (await fetch("api/v1/tools/compute_privately", { method: "POST" })).status);
+  expect(unlisted).toBe(403); // no CSRF token: refused before the allowlist is even consulted
+
+  page.once("dialog", (d) => void d.accept());
+  await row.getByRole("button", { name: "Remove" }).click();
+  // (the answer above still lists its facts; the document's own row is gone)
+  await expect(row.filter({ has: page.getByRole("button", { name: "Rebuild graph" }) })).toHaveCount(0);
+  await expect(page.getByLabel("Entity")).toBeVisible();
+  page.once("dialog", (d) => void d.accept());
+  await file.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: shortId(artifact) })).toHaveCount(0);
 });

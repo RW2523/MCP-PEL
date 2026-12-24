@@ -38,6 +38,7 @@ from pel_core.registry.jobs import (
     PLANNER_CAPABILITIES,
     VISION_CAPABILITIES,
 )
+from pel_core.registry.knowledge import KNOWLEDGE_CAPABILITIES
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
@@ -54,6 +55,7 @@ FORECAST_TOOLS = frozenset({
     "submit_mock_task", "generate_text", "ask", "analyze_image", "generate_image",
     "index_document", "search_documents", "answer_from_documents", "run_workflow", "run_agent",
     "start_vision_session", "analyze_document", "generate_embeddings",
+    "build_knowledge_graph", "answer_from_graph",
 })  # fmt: skip
 """Job tools ``estimate_job_resources`` can forecast (the gateway uses this set)."""
 
@@ -99,6 +101,9 @@ def base_groups(root: Path = REPO) -> list[Group]:
          IMAGE_GENERATION_CAPABILITIES),
         ("Document search (Qdrant)", "`PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_DOCUMENTS`",
          DOCUMENT_CAPABILITIES),
+        ("Knowledge graph (PostgreSQL)",
+         "`PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_DOCUMENTS` (ADR-0037)",
+         KNOWLEDGE_CAPABILITIES),
         ("Live vision",
          "`PEL_ENABLE_LOCAL_INFERENCE`, `PEL_ENABLE_VIEWER` and `PEL_ENABLE_LIVE_VISION`",
          LIVE_VISION_CAPABILITIES),

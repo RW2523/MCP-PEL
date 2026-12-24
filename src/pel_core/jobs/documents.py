@@ -206,20 +206,8 @@ class IndexDocument(_Base):
             # L3+ text is never shown to a model, the embedding model included (THREAT_MODEL.md;
             # remediation S5): such documents stay in the store and the managed viewer only.
             raise HandlerFailed("label_not_indexable")
-        data = self._artifacts.read(ctx, artifact_id)
-        if data is None:
-            raise HandlerFailed("artifact_not_found")
-        try:
-            if record.media_type == "text/plain":
-                text = check_text(data)
-            else:  # PDF, Word, Excel, PowerPoint: read in a confined step (F1, ADR-0033)
-                from pel_core.jobs.analysis import extract_document
-
-                text = str(extract_document(record.media_type, data, max_chars=INDEX_MAX_CHARS,
-                                            should_cancel=should_cancel)["text"])  # fmt: skip
-            chunks = chunk_text(text)
-        except MediaRefused as refused:
-            raise HandlerFailed(str(refused)) from None
+        chunks = document_chunks(self._artifacts, ctx, artifact_id, record.media_type,
+                                 should_cancel)  # fmt: skip
         if not chunks:
             raise HandlerFailed("empty_document")
         # Embed first: a wait (Deferred) or failure here leaves nothing behind. Before (R51) the
@@ -244,6 +232,30 @@ class IndexDocument(_Base):
             raise HandlerFailed(f"vectors_{error}") from None
         self._registry.set_chunks(document_id, len(chunks))
         return {"document_id": document_id, "chunks": len(chunks), "label": record.label}
+
+
+def document_chunks(
+    artifacts: ArtifactStore, ctx: TrustedContext, artifact_id: str, media_type: str,
+    should_cancel: Callable[[], bool],
+) -> list[str]:  # fmt: skip
+    """A stored document's chunks, as indexing makes them (also used by the knowledge graph, so
+    its chunk numbers match the vector store's)."""
+    data = artifacts.read(ctx, artifact_id)
+    if data is None:
+        raise HandlerFailed("artifact_not_found")
+    try:
+        if media_type == "text/plain":
+            text = check_text(data)
+        else:  # PDF, Word, Excel, PowerPoint: read in a confined step (F1, ADR-0033)
+            from pel_core.jobs.analysis import extract_document
+
+            text = str(extract_document(media_type, data, max_chars=INDEX_MAX_CHARS,
+                                        should_cancel=should_cancel)["text"])  # fmt: skip
+        return chunk_text(text)
+    except MediaRefused as refused:
+        raise HandlerFailed(str(refused)) from None
+    except DocumentRefused as refused:
+        raise HandlerFailed(str(refused)) from None
 
 
 def _excerpt(hit: VectorHit, document: VisibleDocument) -> str | None:

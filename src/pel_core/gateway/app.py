@@ -111,11 +111,18 @@ from pel_core.jobs.documents import (
 )
 from pel_core.jobs.images import GENERATE_IMAGE, IMAGE_APP, GenerateImage
 from pel_core.jobs.inference import GENERATE_TEXT, TEXT_APP, GenerateText
+from pel_core.jobs.knowledge import (
+    ANSWER_FROM_GRAPH,
+    BUILD_KNOWLEDGE_GRAPH,
+    AnswerFromGraph,
+    BuildKnowledgeGraph,
+)
 from pel_core.jobs.pools import JOB_CAPABILITIES as POOLED_CAPABILITIES
 from pel_core.jobs.pools import PoolError, load_pools
 from pel_core.jobs.store import JobLimits
 from pel_core.jobs.vision import ANALYZE_IMAGE, AnalyzeImage
 from pel_core.jobs.worker import JOB_MEMORY_MIB
+from pel_core.knowledge import GraphStore
 from pel_core.ledger import MemoryReleaseCommitter, PostgresReleaseCommitter
 from pel_core.meetings import MeetingTools
 from pel_core.news import READ_NEWS_FEEDS, NewsTools
@@ -177,6 +184,7 @@ from pel_core.registry.jobs import (
     ask_result_schema,
     job_result_capability,
 )
+from pel_core.registry.knowledge import KNOWLEDGE_CAPABILITIES, KNOWLEDGE_RESULTS
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES, VISION_SESSION_RESULT
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
@@ -376,6 +384,8 @@ class RealGateway:
     artifacts: ArtifactStore | None = None
     documents: DocumentRegistry | None = None
     vectors: QdrantStore | None = None
+    graphs: GraphStore | None = None
+    """Knowledge graphs of indexed documents (W3, ADR-0037)."""
     workflows: Mapping[str, WorkflowTemplate] = field(default_factory=dict)
     agents: Mapping[str, AgentProfile] = field(default_factory=dict)
     sandbox: AgentSandbox | None = None
@@ -449,6 +459,12 @@ class RealGateway:
                     handlers[INDEX_DOCUMENT] = IndexDocument(*parts, artifacts=self.artifacts)
                 handlers[SEARCH_DOCUMENTS] = SearchDocuments(*parts)
                 handlers[ANSWER_FROM_DOCUMENTS] = AnswerFromDocuments(*parts)
+                if self.graphs is not None:  # W3 (ADR-0037)
+                    handlers[ANSWER_FROM_GRAPH] = AnswerFromGraph(*parts, graphs=self.graphs)
+                    if self.artifacts is not None:
+                        handlers[BUILD_KNOWLEDGE_GRAPH] = BuildKnowledgeGraph(
+                            *parts, artifacts=self.artifacts, graphs=self.graphs
+                        )
         if self.lifecycle.has(IMAGE_APP) and self.artifacts is not None:
             handlers[GENERATE_IMAGE] = GenerateImage(self.lifecycle, self.artifacts, self.owners)
         if self.lifecycle.has(PLANNER_APP):
@@ -833,6 +849,7 @@ def build_real_gateway(
     lifecycle = None
     app_state = None
     documents: DocumentRegistry | None = None
+    graphs: GraphStore | None = None
     capabilities: tuple[CapabilityDefinition, ...] = (
         *BUILTIN_CAPABILITIES,
         *PREDICATE_CAPABILITIES,
@@ -972,7 +989,8 @@ def build_real_gateway(
                     f"cannot reach the vector store: {type(error).__name__}"
                 ) from None
             documents = DocumentRegistry(app_engine, clock)
-            capabilities = (*capabilities, *DOCUMENT_CAPABILITIES)
+            graphs = GraphStore(app_engine, clock)
+            capabilities = (*capabilities, *DOCUMENT_CAPABILITIES, *KNOWLEDGE_CAPABILITIES)
     job_tools = JobTools(job_store, artifacts=artifact_store)
     capabilities = (*capabilities, *ANALYSIS_CAPABILITIES)  # confined readers (F1, ADR-0033)
     # E5b (ADR-0027): the egress gateway, off unless switched on.
@@ -1099,7 +1117,7 @@ def build_real_gateway(
     if any(c.name == GENERATE_EMBEDDINGS.name for c in capabilities):
         extra_results.append(EMBEDDINGS_RESULT)
     if documents is not None:
-        extra_results += [INDEX_RESULT, SEARCH_RESULT, ANSWER_RESULT]
+        extra_results += [INDEX_RESULT, SEARCH_RESULT, ANSWER_RESULT, *KNOWLEDGE_RESULTS]
     if templates:
         extra_results.append(workflow_result_schema(templates))
     if frames is not None:
@@ -1168,7 +1186,7 @@ def build_real_gateway(
         preview_tools=PreviewTools(templates, forecast),
         extra_tools=extra_tools,
         document_tools=(
-            DocumentTools(job_tools, documents, vectors)
+            DocumentTools(job_tools, documents, vectors, graphs)
             if documents is not None and vectors is not None
             else None
         ),
@@ -1250,6 +1268,7 @@ def build_real_gateway(
         workspace=workspace,
         emergency=emergency,
         documents=documents,
+        graphs=graphs,
         vectors=vectors if documents is not None else None,
         job_retention=timedelta(hours=settings.job_payload_retention_hours),
     )

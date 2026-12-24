@@ -42,6 +42,14 @@ name = "answer_from_documents"
 operation = "ollama.chat"
 
 [[capabilities]]
+name = "build_knowledge_graph"
+operation = "ollama.chat"
+
+[[capabilities]]
+name = "answer_from_graph"
+operation = "ollama.chat"
+
+[[capabilities]]
 name = "index_document"
 operation = "ollama.embed"
 

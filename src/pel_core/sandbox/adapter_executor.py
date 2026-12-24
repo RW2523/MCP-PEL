@@ -46,6 +46,7 @@ APPS: dict[str, tuple[int, frozenset[str]]] = {
         "search_documents", "answer_from_documents", "run_workflow", "run_agent", "ask",
         "analyze_document", "generate_embeddings",  # F1: a scan's transcription, own-text vectors
         "benchmark_model", "evaluate_model",  # F2: the fixed synthetic suites
+        "build_knowledge_graph", "answer_from_graph",  # W3: triples and graph answers
     })),
     "vllm-qwen4": (8000, frozenset({"ask", "run_agent", "run_workflow"})),
     "vllm-qwen36": (8000, frozenset({"ask", "run_agent", "run_workflow"})),  # same port

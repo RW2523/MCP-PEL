@@ -10,6 +10,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import ColumnElement, Engine, and_, insert, or_, select, update
 
@@ -35,6 +36,9 @@ class VisibleDocument:
     owned: bool
     chunk_count: int
     shared_roles: tuple[str, ...]
+    artifact_id: str = ""
+    """The stored artifact it was indexed from (the knowledge graph reads it again, W3)."""
+    created_at: datetime | None = None
 
 
 def chunk_text(text: str) -> list[str]:
@@ -130,6 +134,8 @@ class DocumentRegistry:
                 owned=(row["tenant_id"], row["user_id"], row["agent_id"]) == owner,
                 chunk_count=row["chunk_count"],
                 shared_roles=tuple(row["shared_roles"]),
+                artifact_id=row["artifact_id"],
+                created_at=row["created_at"],
             )
             for row in rows
         }

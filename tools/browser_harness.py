@@ -12,7 +12,10 @@ loopback only; needs ``make stack-up``.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
+import math
+import re
 import secrets
 import signal
 import sys
@@ -57,7 +60,28 @@ def _serve(app: Any, port: int) -> uvicorn.Server:
 
 VISION_LOCK = {
     "qwen4:35b-a3b": {"manifest_sha256": "a" * 64, "layers": {"model": "x", "projector": "y"}},
+    "nomic-embed-text:latest": {"manifest_sha256": "b" * 64, "layers": {"model": "z"}},
 }
+GRAPH_TRIPLES = [
+    {"subject": "Maria Lopez", "subject_kind": "person", "predicate": "works for",
+     "object": "Acme Corp", "object_kind": "organization"},
+    {"subject": "Acme Corp", "subject_kind": "organization", "predicate": "located in",
+     "object": "Lisbon", "object_kind": "place"},
+    {"subject": "Acme Corp", "subject_kind": "organization", "predicate": "owns",
+     "object": "Atlantis", "object_kind": "place"},  # invented: the grounding check drops it
+]  # fmt: skip
+"""W3: the triples the stand-in proposes for a chunk naming Maria Lopez."""
+
+
+def _embed(text: str) -> list[float]:
+    """Word-overlap embeddings (as the document services tests): enough to rank synthetic text."""
+    vector = [0.0] * 768
+    for word in re.findall(r"[a-z0-9]+", text.lower().split(": ", 1)[-1]):
+        vector[int(hashlib.md5(word.encode()).hexdigest(), 16) % 768] += 1.0  # noqa: S324
+    norm = math.sqrt(sum(x * x for x in vector)) or 1.0
+    return [x / norm for x in vector]
+
+
 OBSERVATION = {"caption": "A test pattern on the screen.", "objects": ["pattern"],
                "has_visible_text": False, "answer": "No cup is visible."}  # fmt: skip
 
@@ -80,8 +104,19 @@ def _fake_vision(request: httpx2.Request) -> httpx2.Response:
         models = [{"name": n, "digest": e["manifest_sha256"]} for n, e in VISION_LOCK.items()]
         return httpx2.Response(200, json={"models": models})
     sent = json.loads(request.content or b"{}")
-    seen = any(m.get("images") for m in sent.get("messages", []))
-    answer = json.dumps(OBSERVATION) if seen else TEXT_ANSWER
+    if request.url.path == "/api/embed":
+        return httpx2.Response(200, json={"embeddings": [_embed(t) for t in sent["input"]]})
+    shape = sent.get("format")
+    required = shape.get("required", []) if isinstance(shape, dict) else []
+    said = " ".join(str(m.get("content", "")) for m in sent.get("messages", []))
+    if "triples" in required:  # W3: knowledge graph extraction
+        answer = json.dumps({"triples": GRAPH_TRIPLES if "Maria Lopez" in said else []})
+    elif "citations" in required:  # cited answers (documents and graphs)
+        answer = json.dumps({"answer": "Maria Lopez works for Acme Corp [1].", "citations": [1]})
+    elif any(m.get("images") for m in sent.get("messages", [])):
+        answer = json.dumps(OBSERVATION)
+    else:
+        answer = TEXT_ANSWER
     lines = [{"message": {"content": answer}, "done": False},
              {"message": {"content": ""}, "done": True, "eval_count": 5}]  # fmt: skip
     return httpx2.Response(200, content="\n".join(json.dumps(x) for x in lines).encode())
@@ -115,6 +150,7 @@ def main() -> int:
             "enable_viewer": True,
             "enable_live_vision": True,
             "enable_workspace": True,
+            "enable_documents": True,  # W3: the Knowledge screen
             "policy_dir": ROOT / "policies",
         }
     )
@@ -134,6 +170,17 @@ def main() -> int:
     hostile = _mcp(f"http://127.0.0.1:{settings.port}/mcp", token, "store_artifact", {
         "media_type": "text/plain",
         "content_base64": base64.b64encode(HOSTILE.encode()).decode()})  # fmt: skip
+
+    # The viewer tests expect the synthetic employee to own no file. Clear what an earlier run
+    # (or a services test that stopped half-way) left, through MCP as that person.
+    employee = httpx2.post(identities["token_endpoint"], data={
+        "grant_type": "password", "client_id": "pel-test-runner",
+        "client_secret": identities["clients"]["pel-test-runner"]["secret"],
+        "username": "employee-a", "password": identities["passwords"]["employee-a"],
+        "scope": "openid"}).json()["access_token"]  # fmt: skip
+    mcp = f"http://127.0.0.1:{settings.port}/mcp"
+    for left in _mcp(mcp, employee, "list_artifacts", {})["artifacts"]:
+        _mcp(mcp, employee, "delete_artifact", {"artifact_id": left["artifact_id"]})
 
     # A harness stopped by the previous run may have left its live session unfinished (running
     # until its lease runs out, holding the vision pool's one slot): settle the synthetic

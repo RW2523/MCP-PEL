@@ -1,0 +1,10 @@
+id = "knowledge_graph_v1"
+version = 1
+effect = "permit"
+description = """People may build the knowledge graph of their own indexed documents, query the \
+graphs of documents they may see and get cited answers from them (W3, ADR-0037). Who may see a \
+graph is who may see its document, decided by the registry at every call."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["build_knowledge_graph", "query_knowledge_graph", "answer_from_graph"]
+recipient_profiles = ["external_safe"]

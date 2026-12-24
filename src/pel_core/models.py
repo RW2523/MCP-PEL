@@ -34,9 +34,11 @@ EMBEDDING_MODEL = "nomic-embed-text:latest"
 MODELS: tuple[LocalModel, ...] = (
     LocalModel(TEXT_MODEL, TEXT_APP, "text_and_vision",
                ("generate_text", "analyze_image", "answer_from_documents",
-                "start_vision_session", "analyze_document"), "Apache-2.0"),
+                "start_vision_session", "analyze_document", "build_knowledge_graph",
+                "answer_from_graph"), "Apache-2.0"),
     LocalModel(EMBEDDING_MODEL, TEXT_APP, "embedding",
-               ("index_document", "search_documents", "generate_embeddings"), "Apache-2.0"),
+               ("index_document", "search_documents", "generate_embeddings",
+                "answer_from_graph"), "Apache-2.0"),
     LocalModel("Qwen4-35B-A3B-FP8", PLANNER_APP, "planner", ("ask", "run_agent"), "Apache-2.0"),
     LocalModel("Qwen3.6-35B-A3B-FP8", FALLBACK_APP, "planner_fallback", ("ask", "run_agent"),
                "Apache-2.0"),

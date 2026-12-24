@@ -46,6 +46,8 @@ JOB_POLICY_NAMES = {
     "index_document": "index_document",
     "search_documents": "search_documents",
     "answer_from_documents": "answer_from_documents",
+    "build_knowledge_graph": "build_knowledge_graph",  # W3 (ADR-0037)
+    "answer_from_graph": "answer_from_graph",
     MOCK_CAPABILITY: "submit_mock_task",
     TEXT_CAPABILITY: "generate_text",
     ASK_CAPABILITY: "ask",
@@ -323,6 +325,28 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
                 for r in result.get("results", [])[:10]
             )
         }
+    if capability == "build_knowledge_graph":
+        return {key: (str(result[key]) if key == "document_id" else int(result[key]))
+                for key in ("document_id", "chunks_read", "chunks_total", "entities",
+                            "relations")}  # fmt: skip
+    if capability == "answer_from_graph":
+        said = result.get("answer")
+        return {
+            "answer": None if said is None else str(said)[:800],
+            "grounded": bool(result.get("grounded", False)),
+            "citations": list[JsonValue](int(n) for n in result.get("citations", [])[:10]),
+            "facts": list[JsonValue](
+                {"n": int(f["n"]), "subject": str(f["subject"])[:120],
+                 "predicate": str(f["predicate"])[:60], "object": str(f["object"])[:120],
+                 "document_id": str(f["document_id"]), "chunk": int(f["chunk"])}
+                for f in result.get("facts", [])[:20]
+            ),
+            "sources": list[JsonValue](
+                {"n": int(c["n"]), "document_id": str(c["document_id"]), "chunk": int(c["chunk"]),
+                 "excerpt": str(c["excerpt"])[:400]}
+                for c in result.get("sources", [])[:5]
+            ),
+        }  # fmt: skip
     if capability == "answer_from_documents":
         answer = result.get("answer")
 

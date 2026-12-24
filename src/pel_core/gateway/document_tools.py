@@ -1,5 +1,6 @@
-"""Handlers for the document capabilities (P5.3). Long work (embedding, search, answers) runs as
-jobs; listing and deletion are direct. Ownership and sharing come from the registry."""
+"""Handlers for the document capabilities (P5.3) and the knowledge graph (W3, ADR-0037). Long
+work (embedding, search, answers, graph builds) runs as jobs; listing, graph queries and deletion
+are direct. Ownership and sharing come from the registry, at every call."""
 
 from __future__ import annotations
 
@@ -8,10 +9,11 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, JsonValue
 
-from pel_core.documents import DocumentRegistry
+from pel_core.documents import EXCERPT_LABELS, DocumentRegistry
 from pel_core.errors import PelError
 from pel_core.gateway.job_tools import JobTools, _not_yours
 from pel_core.guard import parse_arguments
+from pel_core.knowledge import GraphStore
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 from pel_core.vector import QdrantError, QdrantStore
 
@@ -44,11 +46,30 @@ class NoArguments(Contract):
     pass
 
 
+class BuildGraphRequest(Contract):
+    document_id: Annotated[str, Field(pattern=r"^doc-[0-9a-f]{32}$")]
+    wait_seconds: Annotated[int, Field(ge=0, le=20)] = 0
+
+
+class GraphQuery(Contract):
+    entity: Annotated[str, Field(min_length=1, max_length=120)] | None = None
+    depth: Annotated[int, Field(ge=1, le=2)] = 1
+
+
+class GraphQuestion(Contract):
+    question: Annotated[str, Field(min_length=1, max_length=500)]
+    wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
+
+
 class DocumentTools:
-    def __init__(self, jobs: JobTools, registry: DocumentRegistry, vectors: QdrantStore) -> None:
+    def __init__(
+        self, jobs: JobTools, registry: DocumentRegistry, vectors: QdrantStore,
+        graphs: GraphStore | None = None,
+    ) -> None:  # fmt: skip
         self._jobs = jobs
         self._registry = registry
         self._vectors = vectors
+        self._graphs = graphs
 
     def index_document(self, ctx: TrustedContext, arguments: Any) -> Payload:
         request = parse_arguments(IndexRequest, arguments)
@@ -80,7 +101,11 @@ class DocumentTools:
     def list_documents(self, ctx: TrustedContext, arguments: Any) -> Payload:
         parse_arguments(NoArguments, arguments)
         listed: list[JsonValue] = []
-        for d in sorted(self._registry.visible(ctx).values(), key=lambda d: d.id)[:200]:
+        # Newest first (W3): sorted by id, a person with more than 200 documents never saw new ones.
+        newest = sorted(self._registry.visible(ctx).values(),
+                        key=lambda d: (d.created_at.timestamp() if d.created_at else 0.0, d.id),
+                        reverse=True)  # fmt: skip
+        for d in newest[:200]:
             roles: list[JsonValue] = list(d.shared_roles)
             listed.append(
                 {
@@ -100,4 +125,51 @@ class DocumentTools:
         # The registry already hides it; leftover vectors are never returned.
         with contextlib.suppress(QdrantError):
             self._vectors.delete_document(tenant_id=ctx.tenant_id, document_id=document_id)
+        if self._graphs is not None:  # its knowledge graph goes with it (W3)
+            self._graphs.delete(document_id)
         return {"document_id": document_id, "deleted": True}
+
+    # --- knowledge graph (W3, ADR-0037) ------------------------------------------------------
+
+    def build_knowledge_graph(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        request = parse_arguments(BuildGraphRequest, arguments)
+        found = self._registry.visible(ctx).get(request.document_id)
+        if found is None or not found.owned:  # someone else's document looks like none
+            raise _not_yours()
+        return self._jobs.submit_job(
+            ctx, "build_knowledge_graph", {"document_id": request.document_id},
+            request.wait_seconds,
+        )  # fmt: skip
+
+    def answer_from_graph(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        request = parse_arguments(GraphQuestion, arguments, max_bytes=4_000)
+        return self._jobs.submit_job(
+            ctx, "answer_from_graph", {"question": request.question}, request.wait_seconds
+        )
+
+    def query_knowledge_graph(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        request = parse_arguments(GraphQuery, arguments, max_bytes=2_000)
+        if self._graphs is None:
+            raise PelError(ErrorCode.NOT_INSTALLED, ReasonCode.NO_MATCHING_POLICY)
+        visible = sorted(d.id for d in self._registry.visible(ctx).values()
+                         if d.label in EXCERPT_LABELS)  # fmt: skip
+        graphs = self._graphs.graphs(ctx.tenant_id, visible)
+        found = self._graphs.neighbourhood(ctx.tenant_id, sorted(graphs), request.entity,
+                                           request.depth)  # fmt: skip
+        return {
+            "graphs": [
+                {"document_id": g.document_id, "entities": g.entities, "relations": g.relations,
+                 "chunks_read": g.chunks_read, "chunks_total": g.chunks_total}
+                for g in sorted(graphs.values(), key=lambda g: g.document_id)[:200]
+            ],
+            "entities": [
+                {"name": e.name, "kind": e.kind, "mentions": e.mentions,
+                 "documents": list[JsonValue](e.documents[:200])}
+                for e in found.entities
+            ],
+            "relations": [
+                {"subject": r.subject, "predicate": r.predicate, "object": r.object,
+                 "document_id": r.document_id, "chunk": r.chunk}
+                for r in found.relations
+            ],
+        }  # fmt: skip

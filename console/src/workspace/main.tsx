@@ -23,12 +23,14 @@ import {
   type Tool,
 } from "./api";
 import { Chat } from "./chat";
+import { Knowledge } from "./knowledge";
 import "./workspace.css";
 
-type Section = "home" | "chat" | "tools" | "models" | "settings" | "sessions";
+type Section = "home" | "chat" | "knowledge" | "tools" | "models" | "settings" | "sessions";
 const TITLES: Record<Section, string> = {
   home: "Home",
   chat: "Chat",
+  knowledge: "Knowledge",
   tools: "Tools",
   models: "Models",
   settings: "Settings",
@@ -490,13 +492,13 @@ function App() {
       </a>
       <nav aria-label="Workspace" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur md:static md:w-56 md:border-r md:border-t-0 md:bg-transparent dark:border-slate-800 dark:bg-slate-950/95">
         <p className="hidden px-5 pt-6 pb-4 text-lg font-semibold md:block">MCP-PEL</p>
-        <ul className="flex justify-around md:block md:space-y-1 md:px-3">
+        <ul className="flex justify-around overflow-x-auto md:block md:space-y-1 md:overflow-visible md:px-3">
           {nav.map((s) => (
             <li key={s}>
               <a
                 href={`#/${s}`}
                 aria-current={section === s ? "page" : undefined}
-                className={`block rounded-xl px-3 py-3 text-center text-sm md:py-2 md:text-left ${section === s ? "bg-indigo-50 font-semibold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900"}`}
+                className={`block shrink-0 whitespace-nowrap rounded-xl px-2.5 py-3 text-center text-sm md:px-3 md:py-2 md:text-left ${section === s ? "bg-indigo-50 font-semibold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900"}`}
               >
                 {TITLES[s]}
               </a>
@@ -520,6 +522,7 @@ function App() {
           {section === "tools" && <Tools tools={tools} error={toolsError} />}
           {section === "models" && <Models />}
           {section === "chat" && <Chat preference={preferences.text_preference} />}
+          {section === "knowledge" && <Knowledge tools={new Set((tools ?? []).map((t) => t.name))} />}
           {section === "settings" && (
             <>
               <Settings preferences={preferences} onSaved={setPreferences} memoryAllowed={session.memory_allowed} />

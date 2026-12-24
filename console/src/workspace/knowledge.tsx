@@ -1,0 +1,479 @@
+// Knowledge (W3, ADR-0037): a person's files, searchable documents, knowledge graphs, cited
+// answers and images. Every action is one tool call through the workspace's relay, which asks
+// the gateway under the same policies as an MCP host; long work runs as the person's own jobs.
+// Raw file content is never shown here: it opens in the managed viewer (separate sign-in).
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+
+import { ApiError, api, describe } from "./api";
+import { Markdown } from "./markdown";
+
+type Artifact = { artifact_id: string; media_type: string; size_bytes: number; label: string; expires_at: string };
+type Document = { document_id: string; label: string; owned: boolean; chunks: number; shared_roles: string[] };
+type GraphInfo = { document_id: string; entities: number; relations: number; chunks_read: number; chunks_total: number };
+type Entity = { name: string; kind: string; mentions: number; documents: string[] };
+type Relation = { subject: string; predicate: string; object: string; document_id: string; chunk: number };
+type Graph = { graphs: GraphInfo[]; entities: Entity[]; relations: Relation[] };
+type Job = { job_id: string; state: string; attempts: number; result?: unknown; error_code?: string };
+
+const FINISHED = new Set(["succeeded", "failed", "canceled", "timed_out"]);
+const TYPES: Record<string, string> = {
+  txt: "text/plain", md: "text/plain", pdf: "application/pdf", png: "image/png",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+};
+const SHORT: Record<string, string> = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k.toUpperCase()]));
+const DOCUMENT_TYPES = new Set(Object.values(TYPES).filter((t) => t !== "image/png"));
+const button = "rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800";
+const primary = "rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50";
+const field = "rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
+
+function tool<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  return api.post<T>(`tools/${name}`, args);
+}
+
+/** Start a job tool and follow it to the end; ``onState`` sees each state. */
+async function runJob<T>(name: string, args: Record<string, unknown>, onState: (s: string) => void): Promise<T> {
+  let job = await tool<Job>(name, { ...args, wait_seconds: 0 });
+  onState(job.state);
+  while (!FINISHED.has(job.state)) {
+    await new Promise((r) => window.setTimeout(r, 1500));
+    job = await tool<Job>("get_job_status", { job_id: job.job_id });
+    onState(job.state);
+  }
+  if (job.state !== "succeeded") throw new ApiError(409, job.error_code ?? job.state);
+  const done = await tool<Job>("get_job_result", { job_id: job.job_id });
+  return done.result as T;
+}
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+      <h2 className="mb-3 text-base font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function short(id: string): string {
+  return `${id.slice(0, 8)}…${id.slice(-4)}`;
+}
+
+function base64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
+    reader.onerror = () => reject(new Error("unreadable"));
+    reader.readAsDataURL(file);
+  });
+}
+
+// --- files --------------------------------------------------------------------------------
+
+function Files({ onIndexed }: { onIndexed: () => void }) {
+  const [files, setFiles] = useState<Artifact[] | null>(null);
+  const [label, setLabel] = useState("L2");
+  const [busy, setBusy] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState<string | null>(null);
+  const [summary, setSummary] = useState<Record<string, unknown> | null>(null);
+  const load = useCallback(() => {
+    tool<{ artifacts: Artifact[] }>("list_artifacts").then((r) => setFiles(r.artifacts), (e: unknown) => setMessage(describe(e)));
+  }, []);
+  useEffect(load, [load]);
+  const mark = (id: string, state: string | null) => setBusy((b) => {
+    const next = { ...b };
+    if (state === null) delete next[id];
+    else next[id] = state;
+    return next;
+  });
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    const type = file.type && Object.values(TYPES).includes(file.type) ? file.type : TYPES[file.name.split(".").pop()?.toLowerCase() ?? ""];
+    if (!type) return setMessage("This file type is not supported: use text, PDF, Word, Excel, PowerPoint or PNG.");
+    if (file.size > 4_400_000) return setMessage("This file is larger than 4.4 MB.");
+    setMessage("Uploading…");
+    try {
+      await tool("store_artifact", { media_type: type, content_base64: await base64(file), label: type === "image/png" ? "L2" : label });
+      setMessage(`Stored ${file.name}.`);
+      load();
+    } catch (e) {
+      setMessage(describe(e));
+    }
+  };
+  const index = (a: Artifact) => {
+    mark(a.artifact_id, "queued");
+    runJob<{ document_id: string; chunks: number }>("index_document", { artifact_id: a.artifact_id }, (s) => mark(a.artifact_id, s)).then(
+      (r) => { setMessage(`Searchable now: ${r.chunks} parts.`); onIndexed(); },
+      (e: unknown) => setMessage(describe(e)),
+    ).finally(() => mark(a.artifact_id, null));
+  };
+  const analyze = (a: Artifact) => {
+    mark(a.artifact_id, "queued");
+    const run = a.media_type === "image/png"
+      ? runJob<Record<string, unknown>>("analyze_image", { artifact_id: a.artifact_id, task: "describe" }, (s) => mark(a.artifact_id, s))
+      : runJob<Record<string, unknown>>("analyze_document", { artifact_id: a.artifact_id }, (s) => mark(a.artifact_id, s));
+    run.then(setSummary, (e: unknown) => setMessage(describe(e))).finally(() => mark(a.artifact_id, null));
+  };
+  const remove = (a: Artifact) => {
+    if (!window.confirm("Delete this file from the Spark? This cannot be undone.")) return;
+    tool("delete_artifact", { artifact_id: a.artifact_id }).then(load, (e: unknown) => setMessage(describe(e)));
+  };
+
+  return (
+    <Card title="Your files">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="text-sm">
+          <span className="mr-2">Label</span>
+          <select aria-label="Label" value={label} onChange={(e) => setLabel(e.target.value)} className={field}>
+            <option value="L1">L1 internal</option>
+            <option value="L2">L2 confidential</option>
+            <option value="L3">L3 restricted (never shown to a model)</option>
+          </select>
+        </label>
+        <label className={`${primary} cursor-pointer`}>
+          Upload a file
+          <input type="file" className="sr-only" accept=".txt,.md,.pdf,.docx,.xlsx,.pptx,.png" onChange={(e) => void upload(e.target.files?.[0])} />
+        </label>
+        <a href="../viewer/" className="text-sm text-indigo-700 underline dark:text-indigo-300">Open or download in the managed viewer</a>
+      </div>
+      {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+      <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+        {files === null && <li className="py-2 text-sm">Loading…</li>}
+        {files?.length === 0 && <li className="py-2 text-sm text-slate-500">No file yet.</li>}
+        {files?.map((a) => (
+          <li key={a.artifact_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+            <div className="text-sm">
+              <code>{short(a.artifact_id)}</code> <span className="text-slate-500">{SHORT[a.media_type] ?? a.media_type}</span>{" "}
+              <span className="text-slate-500">{Math.max(1, Math.round(a.size_bytes / 1024))} KB · {a.label} · kept until {a.expires_at.slice(0, 10)}</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {busy[a.artifact_id] ? (
+                <span role="status" className="text-sm">{busy[a.artifact_id]}…</span>
+              ) : (
+                <>
+                  {(a.media_type === "text/plain" || DOCUMENT_TYPES.has(a.media_type)) && a.label !== "L3" && (
+                    <button type="button" className={button} onClick={() => index(a)}>Make searchable</button>
+                  )}
+                  {(a.media_type === "image/png" || (DOCUMENT_TYPES.has(a.media_type) && a.media_type !== "text/plain")) && a.label !== "L3" && (
+                    <button type="button" className={button} onClick={() => analyze(a)}>Analyze</button>
+                  )}
+                  <button type="button" className={`${button} text-rose-800 dark:text-rose-200`} onClick={() => remove(a)}>Delete</button>
+                </>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {summary && (
+        <div className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+          <p className="mb-1 text-xs font-semibold">Analysis</p>
+          {typeof summary.text === "string" && <Markdown text={summary.text} />}
+          {typeof summary.description === "string" && <Markdown text={summary.description} />}
+          <p className="text-xs text-slate-500">
+            {Object.entries(summary).filter(([k, v]) => typeof v === "number" || (typeof v === "string" && k === "format")).map(([k, v]) => `${k.replaceAll("_", " ")}: ${String(v)}`).join(" · ")}
+          </p>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// --- documents and graphs ------------------------------------------------------------------
+
+function Documents({ version, onGraph }: { version: number; onGraph: () => void }) {
+  const [documents, setDocuments] = useState<Document[] | null>(null);
+  const [graphs, setGraphs] = useState<Record<string, GraphInfo>>({});
+  const [busy, setBusy] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState<string | null>(null);
+  const load = useCallback(() => {
+    tool<{ documents: Document[] }>("list_documents").then((r) => setDocuments(r.documents), (e: unknown) => setMessage(describe(e)));
+    tool<Graph>("query_knowledge_graph").then((g) => setGraphs(Object.fromEntries(g.graphs.map((x) => [x.document_id, x]))), () => setGraphs({}));
+  }, []);
+  useEffect(load, [load, version]);
+  const build = (d: Document) => {
+    setBusy((b) => ({ ...b, [d.document_id]: "queued" }));
+    runJob<{ entities: number; relations: number; chunks_read: number; chunks_total: number }>(
+      "build_knowledge_graph", { document_id: d.document_id }, (s) => setBusy((b) => ({ ...b, [d.document_id]: s })),
+    ).then(
+      (r) => { setMessage(`Graph built: ${r.entities} entities, ${r.relations} relations (${r.chunks_read} of ${r.chunks_total} parts read).`); load(); onGraph(); },
+      (e: unknown) => setMessage(describe(e)),
+    ).finally(() => setBusy((b) => { const n = { ...b }; delete n[d.document_id]; return n; }));
+  };
+  const remove = (d: Document) => {
+    if (!window.confirm("Remove this document from search? Its knowledge graph goes too; the file is kept.")) return;
+    tool("delete_document", { document_id: d.document_id }).then(() => { load(); onGraph(); }, (e: unknown) => setMessage(describe(e)));
+  };
+  return (
+    <Card title="Searchable documents">
+      {message && <p role="status" className="mb-2 text-sm">{message}</p>}
+      {documents === null ? <p className="text-sm">Loading…</p> : documents.length === 0 ? (
+        <p className="text-sm text-slate-500">No searchable document yet: upload a file and choose “Make searchable”.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          {documents.map((d) => {
+            const g = graphs[d.document_id];
+            return (
+              <li key={d.document_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <div>
+                  <code>{short(d.document_id)}</code>{" "}
+                  <span className="text-slate-500">{d.chunks} parts · {d.label}{d.owned ? "" : " · shared with you"}{d.shared_roles.length ? ` · shared with ${d.shared_roles.join(", ")}` : ""}</span>
+                  {g && <span className="ml-2 text-xs text-emerald-800 dark:text-emerald-300">graph: {g.entities} entities, {g.relations} relations</span>}
+                </div>
+                {d.owned && (
+                  <div className="flex gap-2">
+                    {busy[d.document_id] ? <span role="status">{busy[d.document_id]}…</span> : (
+                      <>
+                        <button type="button" className={button} onClick={() => build(d)}>{g ? "Rebuild graph" : "Build graph"}</button>
+                        <button type="button" className={`${button} text-rose-800 dark:text-rose-200`} onClick={() => remove(d)}>Remove</button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** A small force layout, computed once per graph (no library). */
+function layout(nodes: string[], edges: [string, string][], width: number, height: number): Record<string, [number, number]> {
+  const at: Record<string, [number, number]> = {};
+  nodes.forEach((n, i) => {
+    const angle = (2 * Math.PI * i) / Math.max(1, nodes.length);
+    at[n] = [width / 2 + (width / 3) * Math.cos(angle), height / 2 + (height / 3) * Math.sin(angle)];
+  });
+  for (let step = 0; step < 200; step++) {
+    const force: Record<string, [number, number]> = Object.fromEntries(nodes.map((n) => [n, [0, 0]]));
+    for (const a of nodes) {
+      for (const b of nodes) {
+        if (a === b) continue;
+        const [ax, ay] = at[a] ?? [0, 0];
+        const [bx, by] = at[b] ?? [0, 0];
+        const dx = ax - bx, dy = ay - by, d2 = Math.max(dx * dx + dy * dy, 25);
+        const f = force[a];
+        if (f) { f[0] += (dx / d2) * 3000; f[1] += (dy / d2) * 3000; }
+      }
+    }
+    for (const [s, o] of edges) {
+      const [sx, sy] = at[s] ?? [0, 0];
+      const [ox, oy] = at[o] ?? [0, 0];
+      const fs = force[s], fo = force[o];
+      if (fs && fo) { fs[0] += (ox - sx) * 0.02; fs[1] += (oy - sy) * 0.02; fo[0] -= (ox - sx) * 0.02; fo[1] -= (oy - sy) * 0.02; }
+    }
+    for (const n of nodes) {
+      const p = at[n], f = force[n];
+      if (!p || !f) continue;
+      p[0] = Math.min(width - 60, Math.max(60, p[0] + Math.max(-10, Math.min(10, f[0]))));
+      p[1] = Math.min(height - 20, Math.max(20, p[1] + Math.max(-10, Math.min(10, f[1]))));
+    }
+  }
+  return at;
+}
+
+function GraphView({ relations }: { relations: Relation[] }) {
+  const width = 720, height = 420;
+  const nodes = useMemo(() => [...new Set(relations.flatMap((r) => [r.subject, r.object]))].slice(0, 40), [relations]);
+  const edges = useMemo(() => relations.filter((r) => nodes.includes(r.subject) && nodes.includes(r.object)).slice(0, 80), [relations, nodes]);
+  const at = useMemo(() => layout(nodes, edges.map((e) => [e.subject, e.object]), width, height), [nodes, edges]);
+  if (nodes.length === 0) return <p className="text-sm text-slate-500">No relation to draw.</p>;
+  return (
+    <svg role="img" aria-label="Knowledge graph" viewBox={`0 0 ${width} ${height}`} className="h-auto w-full rounded-xl bg-slate-50 dark:bg-slate-950">
+      {edges.map((e, i) => {
+        const [x1, y1] = at[e.subject] ?? [0, 0];
+        const [x2, y2] = at[e.object] ?? [0, 0];
+        return (
+          <g key={i}>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} className="stroke-slate-400 dark:stroke-slate-600" strokeWidth={1.2} />
+            <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 3} textAnchor="middle" className="fill-slate-500 text-[10px]">{e.predicate}</text>
+          </g>
+        );
+      })}
+      {nodes.map((n) => {
+        const [x, y] = at[n] ?? [0, 0];
+        return (
+          <g key={n}>
+            <circle cx={x} cy={y} r={6} className="fill-indigo-500" />
+            <text x={x} y={y - 9} textAnchor="middle" className="fill-slate-800 text-[11px] font-medium dark:fill-slate-100">{n.length > 28 ? `${n.slice(0, 27)}…` : n}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function GraphExplorer({ version }: { version: number }) {
+  const [entity, setEntity] = useState("");
+  const [depth, setDepth] = useState(1);
+  const [graph, setGraph] = useState<Graph | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const look = useCallback((name: string, hops: number) => {
+    const args: Record<string, unknown> = name.trim() ? { entity: name.trim(), depth: hops } : {};
+    tool<Graph>("query_knowledge_graph", args).then(setGraph, (e: unknown) => setMessage(describe(e)));
+  }, []);
+  useEffect(() => {
+    look("", 1);
+  }, [look, version]);
+  return (
+    <Card title="Knowledge graph">
+      <div className="flex flex-wrap gap-2">
+        <input aria-label="Entity" value={entity} maxLength={120} onChange={(e) => setEntity(e.target.value)} placeholder="An entity, for example a person or a company"
+          onKeyDown={(e) => e.key === "Enter" && look(entity, depth)} className={`${field} min-w-0 flex-1`} />
+        <select aria-label="Depth" value={depth} onChange={(e) => setDepth(Number(e.target.value))} className={field}>
+          <option value={1}>Direct relations</option>
+          <option value={2}>Two steps</option>
+        </select>
+        <button type="button" className={button} onClick={() => look(entity, depth)}>Look up</button>
+      </div>
+      {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+      {graph && (
+        <div className="mt-3 space-y-3">
+          <GraphView relations={graph.relations} />
+          {graph.entities.length > 0 && (
+            <p className="flex flex-wrap gap-1">
+              {graph.entities.slice(0, 30).map((e) => (
+                <button key={`${e.name}-${e.kind}`} type="button" onClick={() => { setEntity(e.name); look(e.name, depth); }}
+                  className="rounded-full bg-slate-200 px-2 py-0.5 text-xs dark:bg-slate-800">{e.name} <span className="text-slate-500">{e.kind}</span></button>
+              ))}
+            </p>
+          )}
+          {graph.relations.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead><tr><th className="py-1 pr-2">Subject</th><th className="pr-2">Relation</th><th className="pr-2">Object</th><th>Source</th></tr></thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {graph.relations.map((r, i) => (
+                    <tr key={i}><td className="py-1 pr-2">{r.subject}</td><td className="pr-2">{r.predicate}</td><td className="pr-2">{r.object}</td><td><code>{short(r.document_id)}</code> part {r.chunk + 1}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {graph.graphs.length === 0 && <p className="text-sm text-slate-500">No graph yet: build one from a searchable document.</p>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// --- questions ----------------------------------------------------------------------------
+
+type Excerpt = { n: number; document_id: string; chunk: number; excerpt: string | null };
+type Fact = { n: number; subject: string; predicate: string; object: string; document_id: string; chunk: number };
+type Answered = { answer: string | null; grounded: boolean; citations: (Excerpt | number)[]; sources: Excerpt[]; facts?: Fact[] };
+type Hits = { results: (Excerpt & { score: number; label: string })[] };
+
+type How = "graph" | "documents" | "search";
+
+function Ask({ tools }: { tools: Set<string> }) {
+  const offered: [How, string, string][] = [
+    ["graph", "answer_from_graph", "Answer from the knowledge graph"],
+    ["documents", "answer_from_documents", "Answer from document excerpts"],
+    ["search", "search_documents", "Search only"],
+  ];
+  const ways = offered.filter(([, name]) => tools.has(name));
+  const [question, setQuestion] = useState("");
+  const [how, setHow] = useState<How>(ways[0]?.[0] ?? "documents");
+  const [state, setState] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<Answered | null>(null);
+  const [hits, setHits] = useState<Hits | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const go = () => {
+    const q = question.trim();
+    if (!q) return;
+    setAnswer(null); setHits(null); setMessage(null); setState("queued");
+    const done = () => setState(null);
+    if (how === "search") {
+      runJob<Hits>("search_documents", { query: q }, setState).then(setHits, (e: unknown) => setMessage(describe(e))).finally(done);
+    } else {
+      runJob<Answered>(how === "graph" ? "answer_from_graph" : "answer_from_documents", { question: q }, setState)
+        .then(setAnswer, (e: unknown) => setMessage(describe(e))).finally(done);
+    }
+  };
+  const cited = new Set((answer?.citations ?? []).map((c) => (typeof c === "number" ? c : c.n)));
+  return (
+    <Card title="Ask your documents">
+      <div className="flex flex-wrap gap-2">
+        <input aria-label="Question" value={question} maxLength={500} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()}
+          placeholder="For example: who works for which company?" className={`${field} min-w-0 flex-1`} />
+        <select aria-label="Answer from" value={how} onChange={(e) => setHow(e.target.value as How)} className={field}>
+          {ways.map(([value, , words]) => <option key={value} value={value}>{words}</option>)}
+        </select>
+        <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${state}…` : "Ask"}</button>
+      </div>
+      {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+      {answer && (
+        <div className="mt-3 space-y-2" aria-label="Cited answer">
+          {answer.answer ? (
+            <>
+              <Markdown text={answer.answer} />
+              <p className="text-xs text-emerald-800 dark:text-emerald-300">Every citation and number traced to what it cites.</p>
+            </>
+          ) : (
+            <p className="text-sm">No answer could be traced to your documents, so none is shown. The material found is below.</p>
+          )}
+          <ol className="space-y-1 text-xs">
+            {(answer.facts ?? []).map((f) => (
+              <li key={`f${f.n}`} className={cited.has(f.n) ? "font-semibold" : ""}>[{f.n}] {f.subject} — {f.predicate} — {f.object} <span className="text-slate-500">({short(f.document_id)}, part {f.chunk + 1})</span></li>
+            ))}
+            {answer.sources.map((s) => (
+              <li key={`s${s.n}`} className={cited.has(s.n) ? "font-semibold" : ""}>[{s.n}] “{s.excerpt}” <span className="text-slate-500">({short(s.document_id)}, part {s.chunk + 1})</span></li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {hits && (
+        <ol className="mt-3 space-y-2 text-sm">
+          {hits.results.length === 0 && <li>Nothing found.</li>}
+          {hits.results.map((h, i) => (
+            <li key={i}><span className="text-xs text-slate-500">{short(h.document_id)}, part {h.chunk + 1}, {h.label}</span><br />{h.excerpt ?? "(cited by reference only: its label is above L2)"}</li>
+          ))}
+        </ol>
+      )}
+    </Card>
+  );
+}
+
+function Images() {
+  const [prompt, setPrompt] = useState("");
+  const [state, setState] = useState<string | null>(null);
+  const [made, setMade] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const go = () => {
+    if (!prompt.trim()) return;
+    setMade(null); setMessage(null); setState("queued");
+    runJob<{ artifact_id: string; width: number; height: number }>("generate_image", { prompt: prompt.trim() }, setState)
+      .then((r) => setMade(r.artifact_id), (e: unknown) => setMessage(describe(e)))
+      .finally(() => setState(null));
+  };
+  return (
+    <Card title="Create an image">
+      <div className="flex flex-wrap gap-2">
+        <input aria-label="Image description" value={prompt} maxLength={500} onChange={(e) => setPrompt(e.target.value)} placeholder="Describe the image" className={`${field} min-w-0 flex-1`} />
+        <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${state}…` : "Create"}</button>
+      </div>
+      {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+      {made && <p role="status" className="mt-2 text-sm">Created <code>{short(made)}</code>, stored privately. <a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">See it in the managed viewer</a>.</p>}
+      <p className="mt-2 text-xs text-slate-500">Made by the reviewed image template on this Spark (ComfyUI). Video generation is not available yet.</p>
+    </Card>
+  );
+}
+
+export function Knowledge({ tools }: { tools: Set<string> }) {
+  const [version, setVersion] = useState(0);
+  const bump = () => setVersion((v) => v + 1);
+  return (
+    <div className="space-y-4">
+      {tools.has("list_artifacts") && <Files onIndexed={bump} />}
+      {tools.has("list_documents") && <Documents version={version} onGraph={bump} />}
+      {(tools.has("answer_from_graph") || tools.has("answer_from_documents")) && <Ask tools={tools} />}
+      {tools.has("query_knowledge_graph") && <GraphExplorer version={version} />}
+      {tools.has("generate_image") && <Images />}
+    </div>
+  );
+}

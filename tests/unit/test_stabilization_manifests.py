@@ -30,6 +30,7 @@ TOOLS = {
     "generate_image", "run_workflow", "list_workflows", "run_agent", "list_agents",
     "analyze_document", "generate_embeddings",  # F1 (ADR-0033)
     "benchmark_model", "evaluate_model",  # F2 (ADR-0034)
+    "build_knowledge_graph", "answer_from_graph",  # W3 (ADR-0037)
 }  # fmt: skip
 LABELS = {"proposed", "mock-tested", "device-verified", "unsupported", "deferred"}
 

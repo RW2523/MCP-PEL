@@ -189,6 +189,9 @@ class GatewayService:
                 "answer_from_documents",
                 "list_documents",
                 "delete_document",
+                "build_knowledge_graph",  # W3 (ADR-0037)
+                "query_knowledge_graph",
+                "answer_from_graph",
             ):
                 self._handlers[name] = _job_handler(getattr(document_tools, name))
         if artifact_tools is not None:

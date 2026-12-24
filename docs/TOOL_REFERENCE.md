@@ -300,6 +300,40 @@ Remove one of your documents from search (the text artifact is kept).
 - Input: `document_id` (string).
 - Output: `document_id` (string); `deleted` (one of True).
 
+## Knowledge graph (PostgreSQL)
+
+Enabled by: `PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_DOCUMENTS` (ADR-0037).
+
+### `build_knowledge_graph` (0.1.0)
+
+Build the knowledge graph of one of your indexed documents: a local model reads it chunk by chunk and keeps only facts whose names occur in the text. Replaces an earlier graph of that document. Then poll get_job_status and get_job_result.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: knowledge_graph_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `document_id` (string); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+
+### `query_knowledge_graph` (0.1.0)
+
+Look up the knowledge graphs of the documents you may see: an entity by name and the relations around it (depth 1 or 2), or the most-mentioned entities. Each relation names its document and chunk.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: knowledge_graph_v1 (allow_execution).
+- Input: `entity`? (string); `depth`? (integer).
+- Output: `graphs` (array); `entities` (array); `relations` (array).
+
+### `answer_from_graph` (0.1.0)
+
+Answer a question from the knowledge graphs and documents you may see (GraphRAG), citing numbered facts and excerpts. The answer is withheld if a citation or a number cannot be traced to what it cites.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: knowledge_graph_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `question` (string); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+
 ## Live vision
 
 Enabled by: `PEL_ENABLE_LOCAL_INFERENCE`, `PEL_ENABLE_VIEWER` and `PEL_ENABLE_LIVE_VISION`.
@@ -573,7 +607,7 @@ Before starting a job tool you may use: whether its model application is ready, 
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
 - Release formats: summary.
 - Permitted by: forecasts_v1 (allow_execution).
-- Input: `tool` (one of analyze_document, analyze_image, answer_from_documents, ask, generate_embeddings, generate_image, …).
+- Input: `tool` (one of analyze_document, analyze_image, answer_from_documents, answer_from_graph, ask, build_knowledge_graph, …).
 - Output: `tool` (string); `capability` (string); `advice` (one of run_now, expect_wait, expect_cold_start, try_later, unavailable); `application` (one of none, ready, cold, unavailable); `application_reason` (string); `pool_load` (one of idle, busy, full); `expected_wait` (one of none, under_1_min, 1_to_5_min, over_5_min, refused_until_room, unknown); `typical_run_seconds` (integer/null); `slow_run_seconds` (integer/null); `gpu_hot` (boolean/null).
 
 ## Schedules
