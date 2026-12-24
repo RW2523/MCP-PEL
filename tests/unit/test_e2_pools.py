@@ -10,6 +10,7 @@ import pytest
 from pel_core.agents.runner import RUN_AGENT
 from pel_core.coding.apply import APPLY_CODE_CHANGE
 from pel_core.gateway.job_tools import MOCK_CAPABILITY
+from pel_core.jobs.analysis import ANALYZE_DOCUMENT, GENERATE_EMBEDDINGS
 from pel_core.jobs.ask import ASK
 from pel_core.jobs.documents import ANSWER_FROM_DOCUMENTS, INDEX_DOCUMENT, SEARCH_DOCUMENTS
 from pel_core.jobs.images import GENERATE_IMAGE
@@ -28,7 +29,7 @@ def test_the_job_list_is_every_handler_capability() -> None:
     assert {
         MOCK_CAPABILITY, GENERATE_TEXT, ASK, ANALYZE_IMAGE, GENERATE_IMAGE, INDEX_DOCUMENT,
         SEARCH_DOCUMENTS, ANSWER_FROM_DOCUMENTS, RUN_WORKFLOW, RUN_AGENT, APPLY_CODE_CHANGE,
-        VISION_SESSION, SEND_NOTIFICATION,
+        VISION_SESSION, SEND_NOTIFICATION, ANALYZE_DOCUMENT, GENERATE_EMBEDDINGS,
     } == JOB_CAPABILITIES  # fmt: skip
 
 

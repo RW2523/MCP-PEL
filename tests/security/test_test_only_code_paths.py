@@ -99,6 +99,12 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
             probe = source[source.index("def _probe(") : source.index("\ndef _load(")]
             source = source.replace(probe, "")
             assert "--probe" in source
+        if name == "sandbox/document_extract.py":
+            # F1 (ADR-0033): the confined reader's own test-only probe (``--probe``) imports
+            # socket to prove the step reaches nothing. Only there.
+            probe = source[source.index("def _probe(") : source.index("\ndef main(")]
+            source = source.replace(probe, "")
+            assert "--probe" in source
         if name == "egress/client.py":
             # E5b (ADR-0027): the one module that connects beyond loopback. It may import socket
             # only to resolve and to connect to the address it checked; asserted below.
@@ -175,6 +181,7 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         "coding/git.py",
         "preflight.py",
         "sandbox/compute.py",
+        "sandbox/document_extract.py",
         "sandbox/runner.py",
         "sandbox/scope.py",
         "system/telemetry.py",
@@ -187,6 +194,14 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     body = compute[compute.index("def main(") :]
     assert body.index("confine(") < body.index("read_text()") < body.index("exec(compile(")
     assert compute.count("exec(compile(") == 1
+    # sandbox/document_extract (F1, ADR-0033): runs only poppler's pdftotext at a fixed path,
+    # only for a PDF, after confinement (Landlock lets it execute that one file and its loader).
+    reader = (SRC / "sandbox" / "document_extract.py").read_text()
+    assert 'PDFTOTEXT = Path("/usr/bin/pdftotext")' in reader
+    assert "shell=True" not in reader
+    body = reader[reader.index("def main(") :]
+    assert body.index("confine(") < body.index("sys.stdin.buffer.read(")
+    assert 'executables=[PDFTOTEXT, LOADER] if args.format == "pdf" else []' in body
     # sandbox/scope: systemd-run at a fixed path, to create a capped scope.
     scope = (SRC / "sandbox" / "scope.py").read_text()
     assert 'SYSTEMD_RUN = "/usr/bin/systemd-run"' in scope
@@ -216,9 +231,12 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         assert "shell=True" not in (SRC / "adapters" / adapter).read_text()
     runner = (SRC / "sandbox" / "runner.py").read_text()
     # sandbox/runner starts only MCP-PEL's own confined modules (an allowlist it checks), with
-    # ``python -I -m`` (final stabilization: the executor and the confined adapter step).
-    assert ('CONFINED_MODULES = ("pel_core.sandbox.executor", '
-            '"pel_core.sandbox.adapter_executor")') in runner  # fmt: skip
+    # ``python -I -m`` (final stabilization: the executor and the confined adapter step; F1:
+    # the confined document reader).
+    from pel_core.sandbox.runner import CONFINED_MODULES
+
+    assert CONFINED_MODULES == ("pel_core.sandbox.executor", "pel_core.sandbox.adapter_executor",
+                                "pel_core.sandbox.document_extract")  # fmt: skip
     assert "module[0] not in CONFINED_MODULES" in runner
     assert 'sys.executable, "-I", "-m", module[0]' in runner
     assert "shell=True" not in runner

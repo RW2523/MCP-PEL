@@ -98,13 +98,13 @@ Enabled by: always (real mode).
 
 ### `store_artifact` (0.1.0)
 
-Store a PNG image or UTF-8 text privately on the server and get an opaque handle. Images are checked and stripped of metadata. Contents are never returned over MCP.
+Store a PNG image, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and get an opaque handle. Files are checked, images stripped of metadata; contents never come back over MCP.
 
 - Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
 - Release formats: summary.
 - Permitted by: private_artifacts_v1 (allow_execution); private_writes_v1 (authorize_effect).
-- Input: `media_type` (one of image/png, text/plain, application/vnd.openxmlformats-officedocument.presentationml.presentation); `content_base64` (string); `label`? (one of L1, L2, L3); `ttl_days`? (integer).
-- Output: `artifact_id` (string); `media_type` (one of image/png, text/plain, application/json, application/vnd.openxmlformats-officedocument.presentationml.presentation); `size_bytes` (integer); `label` (one of L0, L1, L2, L3, L4); `expires_at` (string).
+- Input: `media_type` (one of image/png, text/plain, application/vnd.openxmlformats-officedocument.presentationml.presentation, application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet); `content_base64` (string); `label`? (one of L1, L2, L3); `ttl_days`? (integer).
+- Output: `artifact_id` (string); `media_type` (one of image/png, text/plain, application/json, application/vnd.openxmlformats-officedocument.presentationml.presentation, application/pdf, application/vnd.openxmlformats-officedocument.wordprocessingml.document, …); `size_bytes` (integer); `label` (one of L0, L1, L2, L3, L4); `expires_at` (string).
 
 ### `list_artifacts` (0.1.0)
 
@@ -148,6 +148,30 @@ Describe one of your stored PNG images with the local vision model (Qwen4). Retu
 - Release formats: summary.
 - Permitted by: local_vision_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `artifact_id` (string); `task`? (one of describe, list_objects); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+
+### `generate_embeddings` (0.1.0)
+
+Embed up to 16 short texts you send with the local embedding model and get the vectors back. Only your own text: vectors of anything stored on the server never leave.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: document_analysis_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `texts` (array); `purpose`? (one of document, query); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+
+## Document analysis
+
+Enabled by: always (real mode), in confined steps; a scan also needs local inference (ADR-0033).
+
+### `analyze_document` (0.1.0)
+
+Read one of your stored PDF, Word, Excel or PowerPoint files, or a PNG scan (read by the local vision model): its structure, and its text for labels up to L2. Runs locally.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: document_analysis_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `artifact_id` (string); `wait_seconds`? (integer).
 - Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
 
 ## Planner (Qwen4 on vLLM)
@@ -505,7 +529,7 @@ Before starting a job tool you may use: whether its model application is ready, 
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
 - Release formats: summary.
 - Permitted by: forecasts_v1 (allow_execution).
-- Input: `tool` (one of analyze_image, answer_from_documents, ask, generate_image, generate_text, index_document, …).
+- Input: `tool` (one of analyze_document, analyze_image, answer_from_documents, ask, generate_embeddings, generate_image, …).
 - Output: `tool` (string); `capability` (string); `advice` (one of run_now, expect_wait, expect_cold_start, try_later, unavailable); `application` (one of none, ready, cold, unavailable); `application_reason` (string); `pool_load` (one of idle, busy, full); `expected_wait` (one of none, under_1_min, 1_to_5_min, over_5_min, refused_until_room, unknown); `typical_run_seconds` (integer/null); `slow_run_seconds` (integer/null); `gpu_hot` (boolean/null).
 
 ## Schedules

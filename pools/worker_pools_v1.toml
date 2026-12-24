@@ -60,3 +60,7 @@ apply_code_change = { pool = "cpu", priority = 6, deadline_seconds = 300 }
 send_agent_notification = { pool = "cpu", priority = 6, deadline_seconds = 300 }
 run_workflow = { pool = "analytics", priority = 5, deadline_seconds = 1800 }
 mock_long_task = { pool = "cpu", priority = 5, deadline_seconds = 600, replay_after_worker_loss = true }
+# F1 (ADR-0033): reading a stored file (a confined step; a scan uses the vision model) and
+# embedding the caller's own text. Both only read, so a lost worker's run may be repeated.
+analyze_document = { pool = "cpu", priority = 5, deadline_seconds = 900, replay_after_worker_loss = true }
+generate_embeddings = { pool = "embeddings", priority = 6, deadline_seconds = 900, replay_after_worker_loss = true }

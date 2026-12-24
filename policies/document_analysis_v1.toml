@@ -1,0 +1,10 @@
+id = "document_analysis_v1"
+version = 1
+effect = "permit"
+description = """People may read their own stored PDF, Word, Excel, PowerPoint files and PNG scans \
+in a confined step (text only up to L2), and embed short texts they send themselves. Vectors of \
+stored data never leave (ADR-0033)."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin", "developer"]
+capabilities = ["analyze_document", "generate_embeddings"]
+recipient_profiles = ["external_safe"]

@@ -34,6 +34,14 @@ def safe_entry_name(name: str) -> bool:
 
 def check_pptx(data: bytes) -> list[zipfile.ZipInfo]:
     """The zip's entries, if the file may be stored as a presentation. Raises MediaRefused."""
+    return check_ooxml(data, REQUIRED, "not a presentation")
+
+
+def check_ooxml(
+    data: bytes, required: tuple[str, ...], kind: str = "not the expected document"
+) -> list[zipfile.ZipInfo]:
+    """The zip's entries, if it is an Office Open XML file holding ``required`` (F1 uses this
+    for Word and Excel files too). Raises MediaRefused."""
     if not data.startswith(b"PK\x03\x04"):
         raise MediaRefused("not a zip")
     try:
@@ -44,8 +52,8 @@ def check_pptx(data: bytes) -> list[zipfile.ZipInfo]:
     if not 0 < len(entries) <= MAX_ENTRIES:
         raise MediaRefused("too many entries")
     names = {entry.filename for entry in entries}
-    if len(names) != len(entries) or not all(required in names for required in REQUIRED):
-        raise MediaRefused("not a presentation")
+    if len(names) != len(entries) or not all(part in names for part in required):
+        raise MediaRefused(kind)
     total = 0
     for entry in entries:
         if not safe_entry_name(entry.filename) or entry.flag_bits & 0x1:

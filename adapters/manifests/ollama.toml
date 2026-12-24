@@ -49,6 +49,15 @@ operation = "ollama.embed"
 name = "search_documents"
 operation = "ollama.embed"
 
+# F1 (ADR-0033): a scanned page's transcription, and embeddings of the caller's own text.
+[[capabilities]]
+name = "analyze_document"
+operation = "ollama.chat"
+
+[[capabilities]]
+name = "generate_embeddings"
+operation = "ollama.embed"
+
 [security]
 network_mode = "restricted"
 allow_user_supplied_commands = false

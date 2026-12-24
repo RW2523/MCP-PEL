@@ -32,7 +32,7 @@ from pel_core.jobs.grants import SignedGrant
 from pel_core.jobs.inference import RETRY_LATER, TEXT_APP, TEXT_MODEL
 from pel_core.jobs.store import Job
 from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed
-from pel_core.media import MediaRefused, check_text
+from pel_core.media import DOCUMENT_FORMATS, MediaRefused, check_text
 from pel_core.schemas import Contract, TrustedContext
 from pel_core.vector import QdrantError, QdrantStore, VectorHit
 
@@ -40,6 +40,8 @@ INDEX_DOCUMENT = "index_document"
 SEARCH_DOCUMENTS = "search_documents"
 ANSWER_FROM_DOCUMENTS = "answer_from_documents"
 EMBEDDING_MODEL = "nomic-embed-text:latest"
+INDEX_MAX_CHARS = 200_000
+"""The most text one indexed file contributes (a longer file is indexed up to here)."""
 EXCERPT_CHARS = 400
 BATCH = 32
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
@@ -196,7 +198,9 @@ class IndexDocument(_Base):
         ctx = self._owner(job)
         artifact_id = str(job.request["artifact_id"])
         record = self._artifacts.describe(ctx, artifact_id)
-        if record is None or record.media_type != "text/plain":
+        if record is None or (
+            record.media_type != "text/plain" and record.media_type not in DOCUMENT_FORMATS
+        ):
             raise HandlerFailed("artifact_not_found")
         if record.label not in EXCERPT_LABELS:
             # L3+ text is never shown to a model, the embedding model included (THREAT_MODEL.md;
@@ -206,7 +210,14 @@ class IndexDocument(_Base):
         if data is None:
             raise HandlerFailed("artifact_not_found")
         try:
-            chunks = chunk_text(check_text(data))
+            if record.media_type == "text/plain":
+                text = check_text(data)
+            else:  # PDF, Word, Excel, PowerPoint: read in a confined step (F1, ADR-0033)
+                from pel_core.jobs.analysis import extract_document
+
+                text = str(extract_document(record.media_type, data, max_chars=INDEX_MAX_CHARS,
+                                            should_cancel=should_cancel)["text"])  # fmt: skip
+            chunks = chunk_text(text)
         except MediaRefused as refused:
             raise HandlerFailed(str(refused)) from None
         if not chunks:

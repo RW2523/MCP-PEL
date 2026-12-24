@@ -100,7 +100,11 @@ def public_key_pem(key: Ed25519PublicKey) -> str:
     ).decode("ascii")
 
 
-CONFINED_MODULES = ("pel_core.sandbox.executor", "pel_core.sandbox.adapter_executor")
+CONFINED_MODULES = (
+    "pel_core.sandbox.executor",
+    "pel_core.sandbox.adapter_executor",
+    "pel_core.sandbox.document_extract",  # F1: PDF, DOCX, XLSX, PPTX, no network
+)
 """The only modules ``run_confined`` starts: each confines itself before reading its input."""
 
 

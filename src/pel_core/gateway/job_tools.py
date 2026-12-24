@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import Field, JsonValue
 
@@ -19,6 +19,7 @@ from pel_core.errors import PelError
 from pel_core.guard import parse_arguments
 from pel_core.jobs import Job, JobConflict, JobState, PostgresJobStore
 from pel_core.jobs.store import JobRefused
+from pel_core.media import DOCUMENT_FORMATS
 from pel_core.registry.jobs import (
     ASK_INTENTS,
     ASK_MAX_LISTED,
@@ -48,8 +49,12 @@ JOB_POLICY_NAMES = {
     MOCK_CAPABILITY: "submit_mock_task",
     TEXT_CAPABILITY: "generate_text",
     ASK_CAPABILITY: "ask",
+    "analyze_document": "analyze_document",  # F1 (ADR-0033)
+    "generate_embeddings": "generate_embeddings",
 }
 """Which public capability's policy governs each internal job capability (for grants)."""
+READABLE = frozenset({*DOCUMENT_FORMATS, "image/png"})
+"""What ``analyze_document`` reads: PDF, Word, Excel, PowerPoint and PNG scans (F1)."""
 Payload = dict[str, JsonValue]
 Permits = Callable[[TrustedContext, str], "bool | None"]
 """True when the caller may use the tool now, False when not, None when the name is not a gateway
@@ -97,6 +102,20 @@ ASK_ARGUMENT_BYTES = 16_000
 class AnalyzeImageRequest(Contract):
     artifact_id: Annotated[str, Field(pattern=r"^art-[0-9a-f]{32}$")]
     task: Literal["describe", "list_objects"] = "describe"
+    wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
+
+
+class AnalyzeDocumentRequest(Contract):
+    artifact_id: Annotated[str, Field(pattern=r"^art-[0-9a-f]{32}$")]
+    wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
+
+
+class EmbeddingsRequest(Contract):
+    texts: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=2000)]],
+        Field(min_length=1, max_length=16),
+    ]
+    purpose: Literal["document", "query"] = "document"
     wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
 
 
@@ -308,6 +327,27 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
             "grounded": bool(result.get("grounded", False)),
             "citations": excerpts("citations"),
             "sources": excerpts("sources"),
+        }
+    if capability == "analyze_document":  # F1 (ADR-0033): text only up to L2, set by the job
+        text = result.get("text")
+        return {
+            "artifact_id": str(result["artifact_id"]),
+            "format": str(result["format"]),
+            "unit_kind": str(result["unit_kind"]),
+            "units": int(result["units"]),
+            "words": int(result["words"]),
+            "tables": int(result["tables"]),
+            "headings": [cast("JsonValue", str(h)[:120]) for h in result.get("headings", [])][:20],
+            "text": None if text is None else str(text)[:20_000],
+            "truncated": bool(result["truncated"]),
+            "model_read": bool(result["model_read"]),
+            "label": str(result["label"]),
+        }
+    if capability == "generate_embeddings":  # vectors of the caller's own text only
+        return {
+            "model": str(result["model"]),
+            "dimensions": int(result["dimensions"]),
+            "vectors": [[float(x) for x in v] for v in result["vectors"][:16]],
         }
     if capability == IMAGE_CAPABILITY:
         return {
@@ -534,6 +574,27 @@ class JobTools:
             None,
             request.wait_seconds,
         )
+
+    def analyze_document(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """Queue a reading of one of the caller's own stored files (F1, ADR-0033)."""
+        request = parse_arguments(AnalyzeDocumentRequest, arguments)
+        if self._artifacts is not None:
+            record = self._artifacts.describe(ctx, request.artifact_id)
+            if record is None or record.media_type not in READABLE:
+                raise _not_yours()  # someone else's handle reads like a missing one
+        return self._submit_and_wait(
+            ctx, "analyze_document", {"artifact_id": request.artifact_id}, None,
+            request.wait_seconds,
+        )  # fmt: skip
+
+    def generate_embeddings(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """Queue embeddings of the caller's own text (never of anything stored here)."""
+        request = parse_arguments(EmbeddingsRequest, arguments, max_bytes=200_000)
+        return self._submit_and_wait(
+            ctx, "generate_embeddings",
+            {"texts": list(request.texts), "purpose": request.purpose}, None,
+            request.wait_seconds,
+        )  # fmt: skip
 
     def ask(self, ctx: TrustedContext, arguments: Any) -> Payload:
         """Queue a planning job, then wait briefly for it (the planner may need a cold start)."""

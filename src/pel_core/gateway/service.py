@@ -202,6 +202,8 @@ class GatewayService:
                 "ask",
                 "analyze_image",
                 "generate_image",
+                "analyze_document",
+                "generate_embeddings",
                 "get_job_status",
                 "cancel_job",
                 "get_job_result",

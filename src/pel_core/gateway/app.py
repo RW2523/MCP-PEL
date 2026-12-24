@@ -89,6 +89,9 @@ from pel_core.identity.tokens import GATEWAY_SCOPE, JwtVerifier
 from pel_core.identity.transport import RegistryTokenVerifier
 from pel_core.incidents import SEVERE_EGRESS, Incidents
 from pel_core.jobs import GrantIssuer, GrantVerifier, PostgresJobStore, Worker, mock_long_task
+from pel_core.jobs.analysis import ANALYZE_DOCUMENT as ANALYZE_DOCUMENT_JOB
+from pel_core.jobs.analysis import GENERATE_EMBEDDINGS as GENERATE_EMBEDDINGS_JOB
+from pel_core.jobs.analysis import AnalyzeDocument, GenerateEmbeddings
 from pel_core.jobs.ask import ASK, FALLBACK_APP, PLANNER_APP, Ask
 from pel_core.jobs.documents import (
     ANSWER_FROM_DOCUMENTS,
@@ -123,6 +126,13 @@ from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.access import access_capabilities
 from pel_core.registry.agents import agent_capabilities, apply_code_change_capability
+from pel_core.registry.analysis import (
+    ANALYSIS_CAPABILITIES,
+    ANALYSIS_RESULT,
+    EMBEDDING_CAPABILITIES,
+    EMBEDDINGS_RESULT,
+    GENERATE_EMBEDDINGS,
+)
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES, LIST_ARTIFACTS
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import (
@@ -392,6 +402,10 @@ class RealGateway:
                 lambda ctx, capability, outcome: self.service.record_step(ctx, capability, outcome),
                 self.notify_owner, self.service.permits,
             )  # fmt: skip
+        if self.artifacts is not None:  # F1: confined readers; a scan also needs the model
+            handlers[ANALYZE_DOCUMENT_JOB] = AnalyzeDocument(
+                self.lifecycle, self.artifacts, self.owners
+            )
         if self.lifecycle is None:
             return handlers
         if self.lifecycle.has(TEXT_APP):
@@ -400,6 +414,7 @@ class RealGateway:
                 handlers[VISION_SESSION] = VisionSession(self.lifecycle, self.owners, self.frames)
             if self.artifacts is not None:
                 handlers[ANALYZE_IMAGE] = AnalyzeImage(self.lifecycle, self.artifacts, self.owners)
+            handlers[GENERATE_EMBEDDINGS_JOB] = GenerateEmbeddings(self.lifecycle)
             if self.documents is not None and self.vectors is not None:
                 parts = (self.lifecycle, self.owners, self.documents, self.vectors)
                 if self.artifacts is not None:
@@ -899,6 +914,7 @@ def build_real_gateway(
             )  # fmt: skip
         if TEXT_APP in apps:
             capabilities = (*capabilities, *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES)
+            capabilities = (*capabilities, *EMBEDDING_CAPABILITIES)  # own text only (F1)
             if settings.enable_live_vision and settings.enable_viewer:
                 capabilities = (*capabilities, *LIVE_VISION_CAPABILITIES)
                 frames = LiveFrames()
@@ -924,6 +940,7 @@ def build_real_gateway(
             documents = DocumentRegistry(app_engine, clock)
             capabilities = (*capabilities, *DOCUMENT_CAPABILITIES)
     job_tools = JobTools(job_store, artifacts=artifact_store)
+    capabilities = (*capabilities, *ANALYSIS_CAPABILITIES)  # confined readers (F1, ADR-0033)
     # E5b (ADR-0027): the egress gateway, off unless switched on.
     extra_tools: dict[str, Any] = {}
     notifier: TelegramNotifier | None = None
@@ -1032,7 +1049,9 @@ def build_real_gateway(
                 )  # fmt: skip
             agent_tools = AgentTools(job_tools, profiles, code)
     # get_job_result declares every result shape enabled here (R20).
-    extra_results: list[dict[str, Any]] = []
+    extra_results: list[dict[str, Any]] = [ANALYSIS_RESULT]
+    if any(c.name == GENERATE_EMBEDDINGS.name for c in capabilities):
+        extra_results.append(EMBEDDINGS_RESULT)
     if documents is not None:
         extra_results += [INDEX_RESULT, SEARCH_RESULT, ANSWER_RESULT]
     if templates:

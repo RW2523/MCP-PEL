@@ -20,6 +20,7 @@ from pel_core.egress import load_destinations
 from pel_core.policy import load_policy_set
 from pel_core.registry.access import access_capabilities
 from pel_core.registry.agents import agent_capabilities, apply_code_change_capability
+from pel_core.registry.analysis import ANALYSIS_CAPABILITIES, EMBEDDING_CAPABILITIES
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
@@ -51,7 +52,7 @@ ALWAYS = "always (real mode)"
 FORECAST_TOOLS = frozenset({
     "submit_mock_task", "generate_text", "ask", "analyze_image", "generate_image",
     "index_document", "search_documents", "answer_from_documents", "run_workflow", "run_agent",
-    "start_vision_session",
+    "start_vision_session", "analyze_document", "generate_embeddings",
 })  # fmt: skip
 """Job tools ``estimate_job_resources`` can forecast (the gateway uses this set)."""
 
@@ -85,7 +86,9 @@ def base_groups(root: Path = REPO) -> list[Group]:
          "(tests and drills)", JOB_CAPABILITIES),
         ("Private files", ALWAYS, ARTIFACT_CAPABILITIES),
         ("Local inference (Ollama)", "`PEL_ENABLE_LOCAL_INFERENCE`",
-         (*INFERENCE_CAPABILITIES, *VISION_CAPABILITIES)),
+         (*INFERENCE_CAPABILITIES, *VISION_CAPABILITIES, *EMBEDDING_CAPABILITIES)),
+        ("Document analysis", ALWAYS + ", in confined steps; a scan also needs local inference "
+         "(ADR-0033)", ANALYSIS_CAPABILITIES),
         ("Planner (Qwen4 on vLLM)", "`PEL_ENABLE_LOCAL_INFERENCE`", PLANNER_CAPABILITIES),
         ("Image generation (ComfyUI)",
          "`PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_IMAGE_GENERATION`",

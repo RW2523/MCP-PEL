@@ -321,7 +321,18 @@ def test_real_mode_end_to_end(
         "list_artifacts",
         "delete_artifact",
         "extract_presentation",  # E5a (ADR-0025): needs only the artifact store and the sandbox
+        "analyze_document",  # F1 (ADR-0033): confined readers
         "estimate_job_resources",  # E7 (ADR-0026): offered whenever a job tool is
+        # F1 (ADR-0033): answers about the caller, a preview, and access requests
+        "get_my_permissions",
+        "get_disclosure_status",
+        "verify_receipt",
+        "list_models",
+        "get_model_status",
+        "get_system_status",
+        "preview_execution",
+        "request_access",
+        "get_access_status",
     ]
 
     result = live_real.call(analyst, "compute_privately", args())

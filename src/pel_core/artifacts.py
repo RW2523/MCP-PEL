@@ -43,6 +43,9 @@ MediaType = Literal[
     "text/plain",
     "image/png",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/pdf",  # F1 (ADR-0033): read only in a confined step
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ]
 Label = Literal["L0", "L1", "L2", "L3", "L4"]
 MAX_ARTIFACT_BYTES = 16 * 1024 * 1024

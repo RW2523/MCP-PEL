@@ -29,6 +29,7 @@ JOB_CAPABILITIES: frozenset[str] = frozenset({
     "mock_long_task", "generate_text", "ask", "analyze_image", "generate_image",
     "index_document", "search_documents", "answer_from_documents", "run_workflow", "run_agent",
     "apply_code_change", "vision_session", "send_agent_notification",
+    "analyze_document", "generate_embeddings",  # F1 (ADR-0033)
 })  # fmt: skip
 """Every capability that runs as a durable job. A test pins it to the handlers' constants."""
 DEFAULT_POOL = "cpu"

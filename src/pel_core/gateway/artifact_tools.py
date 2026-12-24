@@ -14,7 +14,17 @@ from pydantic import Field, JsonValue
 from pel_core.artifacts import ArtifactRecord, ArtifactRefused, ArtifactStore, QuotaExceeded
 from pel_core.errors import PelError
 from pel_core.guard import parse_arguments
-from pel_core.media import PPTX, MediaRefused, check_pptx, check_text, sanitize_png
+from pel_core.media import (
+    DOCX,
+    PDF,
+    PPTX,
+    XLSX,
+    MediaRefused,
+    check_document,
+    check_pptx,
+    check_text,
+    sanitize_png,
+)
 from pel_core.registry.artifacts import MAX_UPLOAD_BASE64
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 
@@ -26,6 +36,9 @@ class StoreRequest(Contract):
         "image/png",
         "text/plain",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ]
     content_base64: Annotated[str, Field(min_length=4, max_length=MAX_UPLOAD_BASE64)]
     label: Literal["L1", "L2", "L3"] = "L2"
@@ -69,6 +82,8 @@ class ArtifactTools:
                 data, _ = sanitize_png(data)
             elif request.media_type == PPTX:
                 check_pptx(data)  # as a zip only; parsed only in the sandbox (ADR-0025)
+            elif request.media_type in (PDF, DOCX, XLSX):
+                check_document(request.media_type, data)  # read only in a confined step (F1)
             else:
                 data = check_text(data).encode("utf-8")
             record = self.store.put(

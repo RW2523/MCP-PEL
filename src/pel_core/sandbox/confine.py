@@ -154,7 +154,10 @@ def _no_new_privileges() -> None:
 
 
 def _apply_landlock(
-    read_only: Iterable[Path], read_write: Iterable[Path], connect_ports: Iterable[int] = ()
+    read_only: Iterable[Path],
+    read_write: Iterable[Path],
+    connect_ports: Iterable[int] = (),
+    executables: Iterable[Path] = (),
 ) -> None:
     abi = landlock_abi()
     if abi < MINIMUM_ABI:
@@ -170,15 +173,18 @@ def _apply_landlock(
     )
     try:
         rules = [(p, FS_READ_ONLY) for p in read_only] + [(p, FS_READ_WRITE) for p in read_write]
+        rules += [(p, FS_READ_FILE | FS_EXECUTE) for p in executables]  # single files only
         for path, access in rules:
             if not path.exists():
                 continue
             fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
             try:
+                if access & FS_EXECUTE and (path.is_dir() or path.is_symlink()):
+                    raise ConfinementError("an executable rule names one regular file")
                 allowed = (
                     access
                     if path.is_dir()
-                    else access & (FS_READ_FILE | FS_WRITE_FILE | FS_TRUNCATE)
+                    else access & (FS_READ_FILE | FS_WRITE_FILE | FS_TRUNCATE | FS_EXECUTE)
                 )
                 beneath = _PathBeneathAttr(allowed_access=allowed, parent_fd=fd)
                 _check(
@@ -278,15 +284,18 @@ def confine(
     cpu_seconds: int,
     max_tasks: int | None = None,
     connect_ports: Iterable[int] = (),
+    executables: Iterable[Path] = (),
 ) -> None:
     """Confine the current process for good. Raises ConfinementError if any layer fails.
     ``max_tasks``: a process and thread cap when no systemd scope provides one.
     ``connect_ports``: TCP ports the process may connect to (an adapter step's one model port);
-    empty means no network at all."""
+    empty means no network at all.
+    ``executables``: single program files (and their loader) the process may run; empty, as for
+    every step but the PDF reader, means no program at all."""
     if platform.system() != "Linux" or platform.machine() != "aarch64":
         raise ConfinementError("confinement is implemented for Linux aarch64 only")
     _no_new_privileges()
     _apply_rlimits(memory_mib, cpu_seconds, max_tasks)
     ports = sorted(set(connect_ports))
-    _apply_landlock(list(read_only), list(read_write), ports)
+    _apply_landlock(list(read_only), list(read_write), ports, list(executables))
     _apply_seccomp(tcp=bool(ports))

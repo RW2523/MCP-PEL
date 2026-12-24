@@ -27,6 +27,7 @@ TOOLS = {
     "delete_artifact", "generate_text", "analyze_image", "ask", "index_document",
     "search_documents", "answer_from_documents", "list_documents", "delete_document",
     "generate_image", "run_workflow", "list_workflows", "run_agent", "list_agents",
+    "analyze_document", "generate_embeddings",  # F1 (ADR-0033)
 }  # fmt: skip
 LABELS = {"proposed", "mock-tested", "device-verified", "unsupported", "deferred"}
 

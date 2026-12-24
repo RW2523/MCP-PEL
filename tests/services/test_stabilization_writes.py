@@ -26,7 +26,9 @@ from pel_core.cli import revoke_grant
 from pel_core.gateway.app import build_real_gateway
 from pel_core.jobs import PostgresJobStore
 from pel_core.policy import PolicySet, load_policy_set
+from pel_core.registry.access import access_capabilities
 from pel_core.registry.agents import apply_code_change_capability
+from pel_core.registry.analysis import ANALYSIS_CAPABILITIES, EMBEDDING_CAPABILITIES
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
@@ -150,6 +152,10 @@ def test_every_write_capability_is_covered_by_the_write_permit() -> None:
         EXTRACT_PRESENTATION,
         SEND_AGENT_NOTIFICATION,
         *schedule_capabilities({c.name: c.input_schema for c in definitions}),
+        # F1 (ADR-0033): document reading, own-text embeddings, access requests
+        *ANALYSIS_CAPABILITIES,
+        *EMBEDDING_CAPABILITIES,
+        *access_capabilities(["financial_reporting", "hr_case"]),
     )
     writes = {d.name for d in definitions if d.side_effect is not SideEffectClass.NONE}
     writes |= {"run_workflow", "run_agent"}  # built from templates and profiles at start-up

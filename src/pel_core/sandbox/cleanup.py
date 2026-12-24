@@ -28,6 +28,7 @@ from pel_core.db.tables import reservations
 
 STEP_MODULES = (
     "pel_core.sandbox.adapter_executor", "pel_core.sandbox.executor", "pel_core.sandbox.compute",
+    "pel_core.sandbox.document_extract",
 )  # fmt: skip
 """Every confined module MCP-PEL starts (``runner.CONFINED_MODULES`` and the agent compute
 backend). A test pins this list to those modules."""
