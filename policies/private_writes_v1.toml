@@ -14,5 +14,6 @@ capabilities = [
   "run_workflow", "run_agent", "apply_code_change",
   "start_vision_session", "update_vision_session", "stop_vision_session",
   "schedule_task", "cancel_schedule", "extract_presentation", "send_agent_notification",
+  "request_access",
 ]
 recipient_profiles = ["external_safe"]

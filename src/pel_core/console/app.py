@@ -573,7 +573,21 @@ class Console:
                 "FROM pel.grants g JOIN pel.users u ON u.id = g.user_id "
                 "WHERE u.tenant_id = :t ORDER BY g.issued_at DESC LIMIT 200"
             ), {"t": ctx.tenant_id}).all()  # fmt: skip
+            requests = db.execute(text(
+                "SELECT id, user_id, purpose, minutes, reason, requested_at, expires_at, status, "
+                "decided_by, grant_id, (status = 'pending' AND expires_at <= now()) AS lapsed "
+                "FROM pel.access_requests WHERE tenant_id = :t ORDER BY requested_at DESC "
+                "LIMIT 100"
+            ), {"t": ctx.tenant_id}).all()  # fmt: skip
         return _json({
+            # Read only: the owner decides each request with pelctl (F1, ADR-0033).
+            "access_requests": [{"request_id": a.id, "user_id": a.user_id,
+                                 "purpose": a.purpose, "minutes": a.minutes,
+                                 "reason": a.reason, "requested_at": _iso(a.requested_at),
+                                 "expires_at": _iso(a.expires_at),
+                                 "status": "expired" if a.lapsed else a.status,
+                                 "decided_by": a.decided_by, "grant_id": a.grant_id}
+                                for a in requests],
             "people": [{"user_id": p.id, "kind": p.kind, "active": p.active,
                         "roles": [r for r in p.roles.split(",") if r]} for p in people],
             "devices": [{"client_id": d.client_id, "kind": d.kind, "enrolled": d.enrolled,

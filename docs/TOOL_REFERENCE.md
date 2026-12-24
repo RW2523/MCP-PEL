@@ -378,6 +378,30 @@ Before calling a tool: whether you may, what it would change, whether it needs a
 - Input: `tool` (string); `arguments_json`? (string).
 - Output: `tool` (string); `permitted` (boolean); `side_effect` (one of none, private_write, external_effect); `destructive` (boolean/null); `reaches_outside` (boolean/null); `arguments_valid` (boolean/null); `runs_as_job` (boolean/null); `approval` (one of not_needed, needed, needed_unless_standing); `release_formats` (array); `advice` (one of run_now, expect_wait, expect_cold_start, try_later, unavailable).
 
+## Access requests
+
+Enabled by: always (real mode); the owner decides with `pelctl` (ADR-0033).
+
+### `request_access` (0.1.0)
+
+Ask the owner for a time-limited grant for a purpose your role allows, with a short reason. It grants nothing by itself: the owner decides. See get_access_status.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: access_requests_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `purpose` (one of financial_reporting, hr_case); `minutes` (integer); `reason` (string).
+- Output: `request_id` (string); `purpose` (one of financial_reporting, hr_case); `minutes` (integer); `status` (one of pending, approved, denied, expired); `requested_at` (string); `expires_at` (string); `decided_at` (string/null); `grant_id` (string/null).
+
+### `get_access_status` (0.1.0)
+
+Your own access requests (newest first) and what the owner decided.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: access_requests_v1 (allow_execution).
+- Input: none.
+- Output: `requests` (array).
+
 ## Egress: news, notifications, calendar
 
 Enabled by: `PEL_ENABLE_EGRESS`; the chat and calendar from the owner egress file (ADR-0027).

@@ -1,0 +1,10 @@
+id = "access_requests_v1"
+version = 1
+effect = "permit"
+description = """People may ask the owner for a time-limited grant for a purpose their role allows, \
+and see their own requests. A request grants nothing: only the owner decides, with pelctl \
+(ADR-0033)."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin", "developer"]
+capabilities = ["request_access", "get_access_status"]
+recipient_profiles = ["external_safe"]

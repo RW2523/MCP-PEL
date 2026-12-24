@@ -36,6 +36,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 
+from pel_core.access_requests import AccessRequests, requestable_purposes
 from pel_core.adapters import ApplicationAdapter, LifecycleManager
 from pel_core.adapters.comfyui import ComfyUIAdapter
 from pel_core.adapters.ollama import OllamaAdapter
@@ -65,6 +66,7 @@ from pel_core.documents import DocumentRegistry
 from pel_core.egress import DestinationError, EgressClient, load_destinations, load_owner_egress
 from pel_core.egress.client import Fetch, Resolver
 from pel_core.forecast import Forecast
+from pel_core.gateway.access_tools import AccessTools
 from pel_core.gateway.agent_tools import AgentTools, CodeAccess
 from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.document_tools import DocumentTools
@@ -118,6 +120,7 @@ from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.presentations import PresentationTools
 from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
+from pel_core.registry.access import access_capabilities
 from pel_core.registry.agents import agent_capabilities, apply_code_change_capability
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES, LIST_ARTIFACTS
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
@@ -1051,6 +1054,12 @@ def build_real_gateway(
         forecast_tools = ForecastTools(forecast, engine, job_tools_offered)
     # F1 (ADR-0033): what the caller may do, receive and use; answers about the caller only.
     capabilities = (*capabilities, *SELF_SERVICE_CAPABILITIES, PREVIEW_EXECUTION)
+    purposes = requestable_purposes(policies)
+    if purposes:  # people may ask the owner for a grant; only pelctl decides (F1)
+        capabilities = (*capabilities, *access_capabilities(sorted(purposes)))
+        access = AccessTools(AccessRequests(app_engine, clock, dict(purposes)))
+        extra_tools["request_access"] = access.request_access
+        extra_tools["get_access_status"] = access.get_access_status
     self_service = SelfServiceTools(
         engine, PostgresSources(app_engine), {signer.key_id: signer.public_key},
         lifecycle=lifecycle, forecast=forecast,

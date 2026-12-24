@@ -53,6 +53,7 @@ def document(policies: PolicySet, document_id: str, **overrides: Any) -> PolicyD
 
 def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: PolicySet) -> None:
     assert [d.id for d in policies.documents] == [
+        "access_requests_v1",  # F1 (ADR-0033)
         "baseline_agents_no_data_v1",
         "baseline_unenrolled_device_v1",
         "capability_discovery_v1",

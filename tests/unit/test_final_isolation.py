@@ -25,6 +25,7 @@ from pel_core.agents.profiles import load_profiles
 from pel_core.egress import load_destinations
 from pel_core.gateway.app import FORECAST_TOOLS
 from pel_core.jobs.worker import Worker
+from pel_core.registry.access import access_capabilities
 from pel_core.registry.agents import agent_capabilities, apply_code_change_capability
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
@@ -87,7 +88,7 @@ def _base_definitions() -> tuple[CapabilityDefinition, ...]:
         *IMAGE_GENERATION_CAPABILITIES, *DOCUMENT_CAPABILITIES, *LIVE_VISION_CAPABILITIES,
         apply_code_change_capability(), EXTRACT_PRESENTATION, news_capability(feeds),
         SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES, *SELF_SERVICE_CAPABILITIES,
-        PREVIEW_EXECUTION,
+        PREVIEW_EXECUTION, *access_capabilities(["financial_reporting", "hr_case"]),
     )  # fmt: skip
 
 

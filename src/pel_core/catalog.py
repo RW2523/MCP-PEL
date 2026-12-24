@@ -14,8 +14,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from pel_core.access_requests import requestable_purposes
 from pel_core.agents.profiles import load_profiles
 from pel_core.egress import load_destinations
+from pel_core.policy import load_policy_set
+from pel_core.registry.access import access_capabilities
 from pel_core.registry.agents import agent_capabilities, apply_code_change_capability
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
@@ -98,6 +101,8 @@ def base_groups(root: Path = REPO) -> list[Group]:
          (EXTRACT_PRESENTATION,)),
         ("Self-service", ALWAYS + "; each answers about the caller only (ADR-0033)",
          (*SELF_SERVICE_CAPABILITIES, PREVIEW_EXECUTION)),
+        ("Access requests", ALWAYS + "; the owner decides with `pelctl` (ADR-0033)",
+         access_capabilities(sorted(requestable_purposes(load_policy_set(root / "policies"))))),
         ("Egress: news, notifications, calendar",
          "`PEL_ENABLE_EGRESS`; the chat and calendar from the owner egress file (ADR-0027)",
          (news_capability(feeds), SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES)),

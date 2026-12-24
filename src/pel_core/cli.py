@@ -209,23 +209,101 @@ def issue_grant(engine: Engine, user_id: str, purpose: str, minutes: int, approv
         raise ValueError(f"minutes must be between 1 and {MAX_GRANT_MINUTES}")
     if not approved_by.strip() or len(approved_by) > 64:
         raise ValueError("--by names the person issuing the grant")
+    with engine.begin() as db:
+        return _insert_grant(db, user_id, purpose, minutes, approved_by)
+
+
+def _insert_grant(db: Any, user_id: str, purpose: str, minutes: int, approved_by: str) -> str:
     now = utc_now()
     grant_id = f"grant-{secrets.token_hex(8)}"
-    with engine.begin() as db:
-        person = db.execute(
-            text("SELECT kind, active FROM pel.users WHERE id = :u"), {"u": user_id}
-        ).first()
-        if person is None or not person.active or person.kind != "human":
-            raise ValueError("no active person with that id")
-        db.execute(
-            text(
-                "INSERT INTO pel.grants (id, user_id, purpose, issued_at, expires_at, approved_by) "
-                "VALUES (:id, :u, :p, :now, :until, :by)"
-            ),
-            {"id": grant_id, "u": user_id, "p": purpose, "now": now,
-             "until": now + timedelta(minutes=minutes), "by": f"pelctl:{approved_by.strip()}"},
-        )  # fmt: skip
+    person = db.execute(
+        text("SELECT kind, active FROM pel.users WHERE id = :u"), {"u": user_id}
+    ).first()
+    if person is None or not person.active or person.kind != "human":
+        raise ValueError("no active person with that id")
+    db.execute(
+        text(
+            "INSERT INTO pel.grants (id, user_id, purpose, issued_at, expires_at, approved_by) "
+            "VALUES (:id, :u, :p, :now, :until, :by)"
+        ),
+        {"id": grant_id, "u": user_id, "p": purpose, "now": now,
+         "until": now + timedelta(minutes=minutes), "by": f"pelctl:{approved_by.strip()}"},
+    )  # fmt: skip
     return grant_id
+
+
+_REQUESTS = (
+    "SELECT id, user_id, tenant_id, purpose, minutes, reason, requested_at, expires_at, status, "
+    "decided_by, grant_id FROM pel.access_requests "
+)
+_PENDING_REQUESTS = text(
+    _REQUESTS + "WHERE status = 'pending' AND expires_at > now() ORDER BY requested_at LIMIT 200"
+)
+_ALL_REQUESTS = text(_REQUESTS + "ORDER BY requested_at LIMIT 200")
+
+
+def list_access_requests(engine: Engine, *, everything: bool = False) -> list[Any]:
+    """Pending access requests (all of them with ``everything``), oldest first."""
+    with engine.connect() as db:
+        return list(db.execute(_ALL_REQUESTS if everything else _PENDING_REQUESTS).all())
+
+
+def decide_access_request(
+    engine: Engine, request_id: str, approve: bool, by: str, minutes: int | None = None
+) -> str | None:
+    """Approve (issuing the grant in the same transaction) or deny one pending request.
+    Returns the grant id when approved, None when denied. Raises ValueError if it cannot."""
+    if not by.strip() or len(by) > 64:
+        raise ValueError("--by names the person deciding")
+    with engine.begin() as db:
+        row = db.execute(text(
+            "SELECT user_id, purpose, minutes, status, expires_at > now() AS live "
+            "FROM pel.access_requests WHERE id = :id FOR UPDATE"
+        ), {"id": request_id}).first()  # fmt: skip
+        if row is None or row.status != "pending" or not row.live:
+            raise ValueError("no pending access request with that id")
+        grant_id = None
+        if approve:
+            chosen = row.minutes if minutes is None else minutes
+            if not 1 <= chosen <= MAX_GRANT_MINUTES:
+                raise ValueError(f"minutes must be between 1 and {MAX_GRANT_MINUTES}")
+            if not _PURPOSE.fullmatch(row.purpose):
+                raise ValueError("the request names an invalid purpose")
+            grant_id = _insert_grant(db, row.user_id, row.purpose, chosen, by)
+        db.execute(text(
+            "UPDATE pel.access_requests SET status = :s, decided_at = now(), decided_by = :by, "
+            "grant_id = :g WHERE id = :id"
+        ), {"s": "approved" if approve else "denied", "by": f"pelctl:{by.strip()}",
+            "g": grant_id, "id": request_id})  # fmt: skip
+    return grant_id
+
+
+def cmd_access_requests(settings: Settings, args: argparse.Namespace) -> int:
+    engine = _migrator(settings)
+    rows = list_access_requests(engine, everything=args.all)
+    engine.dispose()
+    if not rows:
+        print("no pending access requests" if not args.all else "no access requests")
+    for r in rows:
+        print(f"{r.id}  {r.user_id} ({r.tenant_id})  {r.purpose} for {r.minutes} min  "
+              f"{r.status}  requested {r.requested_at:%Y-%m-%d %H:%M}Z")  # fmt: skip
+        print(f"    reason: {r.reason}")
+    return 0
+
+
+def cmd_decide_access(settings: Settings, args: argparse.Namespace) -> int:
+    engine = _migrator(settings)
+    try:
+        grant = decide_access_request(
+            engine, args.request_id, args.approve, args.by, getattr(args, "minutes", None)
+        )
+    except ValueError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
+    finally:
+        engine.dispose()
+    print(f"approved: issued {grant}" if grant else "denied")
+    return 0
 
 
 def cmd_issue_grant(settings: Settings, args: argparse.Namespace) -> int:
@@ -450,6 +528,18 @@ def main(argv: list[str] | None = None) -> int:
         role.add_argument("user_id")
         role.add_argument("role", choices=ASSIGNABLE_ROLES)
         role.set_defaults(add=add)
+    listing = commands.add_parser("access-requests", help="list pending access requests")
+    listing.add_argument("--all", action="store_true", help="include decided and lapsed ones")
+    grant_it = commands.add_parser("approve-access-request",
+                                   help="approve a request: issues its grant")  # fmt: skip
+    grant_it.add_argument("request_id")
+    grant_it.add_argument("--by", required=True, help="who is approving it (recorded)")
+    grant_it.add_argument("--minutes", type=int, help="shorter or longer than requested")
+    grant_it.set_defaults(approve=True)
+    refuse = commands.add_parser("deny-access-request", help="deny an access request")
+    refuse.add_argument("request_id")
+    refuse.add_argument("--by", required=True, help="who is denying it (recorded)")
+    refuse.set_defaults(approve=False)
     show = commands.add_parser("show-change", help="show a coder change and its exact diff")
     show.add_argument("change_id")
     args = parser.parse_args(argv)
@@ -457,6 +547,9 @@ def main(argv: list[str] | None = None) -> int:
         "add-role": cmd_role,
         "remove-role": cmd_role,
         "show-change": cmd_show_change,
+        "access-requests": cmd_access_requests,
+        "approve-access-request": cmd_decide_access,
+        "deny-access-request": cmd_decide_access,
         "generate-receipt-key": cmd_generate_receipt_key,
         "load-synthetic": cmd_load_synthetic,
         "seed-dev-registry": cmd_seed_dev_registry,

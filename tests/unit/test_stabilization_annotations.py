@@ -56,4 +56,4 @@ def test_a_read_cannot_be_declared_destructive() -> None:
 
 
 def test_every_tool_is_covered() -> None:
-    assert len({d.name for d in ALL}) == len(ALL) == 44  # as docs/TOOL_REFERENCE.md (F1 +8)
+    assert len({d.name for d in ALL}) == len(ALL) == 46  # as docs/TOOL_REFERENCE.md (F1 +10)
