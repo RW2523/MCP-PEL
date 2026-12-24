@@ -378,8 +378,15 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 
 ## W1 (2026-12-24)
 
-- **Not on the tailnet yet.** `tailscale serve` forwards only `/mcp`, `/viewer` and
-  `/.well-known/...`; `/workspace` needs one more path, an owner-approved network change.
+- **On the tailnet since 2026-12-24 (owner approved).** `deploy/tailnet/serve.sh` forwards
+  `/workspace` as well; checked from the Spark through the tailnet name, not yet from the Mac or
+  a phone. The Spark does not resolve its own MagicDNS name, so checks there pin the name to the
+  Tailscale address (`curl --resolve`, Chromium `--host-resolver-rules`).
+- **Fixed 2026-12-24: Keycloak's sign-in cookies were not Secure over the tailnet.**
+  `tailscale serve` forwards plain http, so Keycloak set `KEYCLOAK_IDENTITY` and its other
+  cookies without Secure (pre-existing since P2.8; the viewer and MCP sign-ins were affected
+  too). Keycloak now trusts `X-Forwarded-Proto` (`--proxy-headers=xforwarded`); its advertised
+  endpoints stay the fixed hostname. Regression test in `tests/security`.
 - **Sessions live in memory**, like the viewer's: a gateway restart signs everyone out.
 - **One device for every workspace browser.** Browsers are not enrolled one by one (device
   enrolment stays with the owner's scripts); the sessions list names each browser coarsely.

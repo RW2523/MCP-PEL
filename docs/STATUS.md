@@ -17,9 +17,11 @@ seed-dev-registry`); migration 0028 applied.
 | Preferences (migration 0028), sessions list and sign-out by handle | unit `tests/unit/test_w1_workspace.py` 13, services | tested off-device (services) |
 | React + Tailwind page, light and dark, phone layout, own service worker and manifest | `console/tests/workspace.spec.ts` 6 (real Keycloak sign-in, headless Chromium) | tested off-device (browser) |
 | Offline start-up; no API answer cached | browser test | tested off-device (browser) |
-| Over the tailnet name | `tailscale serve` has no `/workspace` path yet | **not yet: needs the owner's approval** |
+| Over the tailnet name (owner approved 2026-12-24) | `deploy/tailnet/serve.sh enable` adds `/workspace`; real-mode gateway; headless Chromium mapped to the Spark's Tailscale address: Keycloak sign-in as `employee-a`, 19 tools shown, service worker registered at the tailnet name, `PUT` without CSRF 403, nothing in local or session storage, workspace cookie Secure HttpOnly SameSite=Strict; `/console/` and `/` 404 | **device-verified (tailnet, from the Spark)**; not yet opened from the Mac or a phone |
+| Keycloak cookies Secure on the tailnet | found in that check: Keycloak saw plain http behind `tailscale serve`; `--proxy-headers=xforwarded` (advertised URLs unchanged, fixed hostname); `tests/security/test_test_only_code_paths.py::test_keycloak_marks_sign_in_cookies_secure_on_the_tailnet` fails on the old compose file | **device-verified** (all four Keycloak cookies Secure) |
 
 Whole suites after W1: `make check` 1569 passed; `make test-services` 419 passed; `make test-browser` 24 passed.
+After the tailnet path and the Keycloak cookie fix: `make check` 1570 passed; `make test-services` 419 passed; `make test-browser` 24 passed.
 
 ## F2 TensorRT-LLM and measured backend selection (2026-12-24, ADR-0034)
 

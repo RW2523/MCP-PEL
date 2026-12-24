@@ -16,7 +16,8 @@ security platform.
 
 1. **Where it runs.** In the gateway process, mounted at `/workspace` like the managed viewer
    (`PEL_ENABLE_WORKSPACE`, off by default). It is served wherever the gateway is: loopback and
-   the existing tailnet name (no new port, no Tailscale change). The console stays loopback-only.
+   the existing tailnet name (no new port; one more `tailscale serve` path, `/workspace`, owner
+   approved 2026-12-24). The console stays loopback-only.
 2. **Sign-in.** Its own confidential Keycloak client `pel-workspace` (code flow with PKCE S256,
    audience and scope `pel-workspace`), its own cookies (HttpOnly, SameSite=Strict, Secure over
    https), the viewer's `HostSignIn` and server-side `SessionStore` (tokens never reach the

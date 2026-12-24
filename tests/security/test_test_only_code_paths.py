@@ -305,8 +305,8 @@ def test_the_sdk_resource_check_stays_on_in_real_mode() -> None:
 
 def test_tailnet_exposure_is_serve_only_and_path_limited() -> None:
     """P2.8: never Funnel (public internet); forward only the MCP, sign-in and viewer paths.
-    The viewer (owner decision 2026-12-22, ADR-0024) is the one browser page on the tailnet; the
-    operator console never is."""
+    The viewer (owner decision 2026-12-22, ADR-0024) and the workspace (owner decision 2026-12-24,
+    ADR-0035) are the only browser pages on the tailnet; the operator console never is."""
     script = (SRC.parents[1] / "deploy" / "tailnet" / "serve.sh").read_text()
     commands = [line.strip() for line in script.splitlines() if line.strip().startswith('"$TS"')]
     assert "funnel" not in script.replace("never `tailscale funnel`", "")
@@ -322,11 +322,23 @@ def test_tailnet_exposure_is_serve_only_and_path_limited() -> None:
         "/realms/mcp-pel",
         "/resources",
         "/viewer",
+        "/workspace",
     }
     assert not any("8766" in line for line in commands)  # the console's port, never forwarded
     for line in commands:
         assert "0.0.0.0" not in line  # noqa: S104
     assert targets  # the enable branch exists
+
+
+def test_keycloak_marks_sign_in_cookies_secure_on_the_tailnet() -> None:
+    """W1 tailnet check (2026-12-24): behind tailscale serve Keycloak saw plain http and set its
+    sign-in cookies without Secure. It trusts X-Forwarded-Proto now, while its advertised URLs
+    stay the fixed hostname (KNOWN_ISSUES, 2026-12-21) and its port stays loopback-only."""
+    compose = (SRC.parents[1] / "deploy" / "compose.yaml").read_text()
+    keycloak = compose.split("container_name: mcp-pel-keycloak", 1)[1].split("healthcheck:", 1)[0]
+    assert "- --proxy-headers=xforwarded" in keycloak
+    assert "--hostname-backchannel-dynamic=${KC_HOSTNAME_BACKCHANNEL_DYNAMIC:-false}" in keycloak
+    assert '"127.0.0.1:18080:8080"' in keycloak
 
 
 def test_the_gateway_still_binds_loopback_only() -> None:

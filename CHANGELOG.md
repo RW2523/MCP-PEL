@@ -12,6 +12,9 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   backends their MCP host may use, from the same gateway path; preferences (migration 0028);
   their own sessions, signed out one by one or all others; per-session request budget.
 - `docs/WORKSPACE_API.md`.
+- On the tailnet (owner approved): `deploy/tailnet/serve.sh` forwards `/workspace`.
+- Fix: Keycloak's sign-in cookies are Secure over the tailnet (`--proxy-headers=xforwarded`);
+  before, `tailscale serve`'s plain-http hop left them without Secure.
 
 ## Unreleased, branch `stage2-f1`: F2 TensorRT-LLM and measured backend selection (2026-12-24, ADR-0034)
 

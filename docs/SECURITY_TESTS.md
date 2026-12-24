@@ -231,6 +231,7 @@ Each test fails on the code before the fix.
 | Session isolation | a person ends only their own sessions; handles are not cookie values; revoking the device ends the session | `tests/services/test_w1_workspace.py`, `tests/unit/test_w1_workspace.py` |
 | Abuse | per-session request budget (429) | services and unit tests |
 | Browser storage | no tokens, local storage or session storage; the service worker never caches an API answer or a sign-in; no inline scripts or styles | `console/tests/workspace.spec.ts`, `tests/unit/test_w1_workspace.py` |
+| Tailnet exposure | only `/mcp`, `/viewer`, `/workspace`, metadata and sign-in paths are forwarded, never Funnel or the console; Keycloak's sign-in cookies are Secure behind `tailscale serve` | `tests/security/test_test_only_code_paths.py` (`test_tailnet_exposure_is_serve_only_and_path_limited`, `test_keycloak_marks_sign_in_cookies_secure_on_the_tailnet`) |
 
 ## Added in F2 (2026-12-24, ADR-0034)
 

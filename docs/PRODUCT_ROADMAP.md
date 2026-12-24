@@ -100,7 +100,7 @@ records, live vision). Neither is a general application API.
 
 | Requirement | Class | Existing base |
 |---|---|---|
-| W1 Keycloak sign-in, secure browser sessions, tailnet access | implemented (W1), tailnet pending | own client `pel-workspace` with `HostSignIn`; the tailnet path needs the owner's `tailscale serve` approval; device enrolment stays in scripts (owner decision) |
+| W1 Keycloak sign-in, secure browser sessions, tailnet access | implemented (W1) | own client `pel-workspace` with `HostSignIn`; `/workspace` on `tailscale serve` (owner approved 2026-12-24), checked from the Spark through the tailnet name; device enrolment stays in scripts (owner decision) |
 | W1 navigation, connection status, capability and model discovery, preferences, roles, device and session management | implemented (W1) | `/workspace` (ADR-0035): sections by the person's tools, status polling, tools by catalog group, models and backends, preferences, own sessions |
 | W2 conversations, history, projects, context, memory, renderers, progress, receipts, previews | missing | `ask`, jobs, receipts and the planner exist behind MCP |
 | W3 uploads, binary documents, OCR, collections, cited answers, comparisons, graphs, images, video, retention, downloads | partial | artifact store, Qdrant search and cited answers, image analysis and generation; no binary documents, OCR, graphs or video |

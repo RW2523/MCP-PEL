@@ -80,6 +80,10 @@ services:
       - --http-port=8080
       - --hostname=${KC_HOSTNAME:-http://127.0.0.1:18080}
       - --hostname-backchannel-dynamic=${KC_HOSTNAME_BACKCHANNEL_DYNAMIC:-false}
+      # tailscale serve terminates TLS and forwards plain http with X-Forwarded-Proto: https; trust
+      # it so Keycloak marks its sign-in cookies Secure on the tailnet. The advertised URLs stay
+      # the fixed --hostname above (not derived from headers). Port 18080 is loopback-only.
+      - --proxy-headers=xforwarded
       - --health-enabled=true
       - --log-level=WARN
     env_file:
