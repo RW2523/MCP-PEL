@@ -189,6 +189,37 @@ class PresentationTools:
             }
         }
 
+    def slide_text(self, ctx: TrustedContext, artifact_id: str) -> str | None:
+        """The deck's slides as plain text, for its owner in the managed viewer (human only, never
+        MCP). Parsed by the same confined extractor; no picture is stored. None when it is not
+        the owner's readable deck or cannot be parsed."""
+        record = self._artifacts.describe(ctx, artifact_id)
+        if record is None or record.media_type != PPTX:
+            return None
+        data = self._artifacts.read(ctx, artifact_id)  # owner-scoped, digest checked
+        if data is None:
+            return None
+        try:
+            outcome = self._sandbox.run(
+                EXTRACTOR, {"max_slides": MAX_SLIDES}, timeout_seconds=30, memory_mib=512,
+                files={"deck.pptx": data},
+            )  # fmt: skip
+        except (SandboxError, SandboxCanceled):
+            return None
+        value = outcome.value if outcome.ok else None
+        slides = _clean_slides(value.get("slides") if isinstance(value, Mapping) else None)
+        if slides is None:
+            return None
+        lines: list[str] = []
+        for slide in slides:
+            lines.append(f"Slide {slide['number']}: {slide['title']}")
+            if slide["text"]:
+                lines.append(slide["text"])
+            if slide["notes"]:
+                lines.append(f"Notes: {slide['notes']}")
+            lines.append("")
+        return "\n".join(lines)
+
     def _store_images(
         self, ctx: TrustedContext, data: bytes, slides: list[dict[str, Any]], label: str
     ) -> dict[str, str]:

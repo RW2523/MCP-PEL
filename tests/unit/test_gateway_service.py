@@ -376,8 +376,10 @@ def test_audit_events_have_no_field_for_arguments_or_results() -> None:
     assert set(AuditEvent.model_fields) == {
         "event_id", "at", "action", "outcome", "user_id", "tenant_id", "client_id", "session_id",
         "capability", "error_code", "reason", "policy_id", "decision_ids", "release_format",
-        "receipt_id",
+        "receipt_id", "resource",  # resource: a validated name (an HR department), never text
     }  # fmt: skip
+    pattern = AuditEvent.model_json_schema()["properties"]["resource"]["anyOf"][0]["pattern"]
+    assert " " not in pattern  # an identifier: no free text can be stored in it
 
 
 class _BrokenAudit:

@@ -46,6 +46,9 @@ class AuditEvent(Contract):
     decision_ids: tuple[Identifier, ...] = ()
     release_format: ReleaseFormat | None = None
     receipt_id: Identifier | None = None
+    resource: Identifier | None = None
+    """Which resource a managed view showed (the HR view's department), as a validated name;
+    never free text and never a person (remediation: HR audit)."""
 
 
 class AuditSink(Protocol):

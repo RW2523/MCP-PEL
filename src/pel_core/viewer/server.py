@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from pel_core.artifacts import ArtifactStore
@@ -11,6 +12,7 @@ from pel_core.hr import HrRecords
 from pel_core.identity.jwks import IssuerKeys
 from pel_core.identity.tokens import JwtVerifier
 from pel_core.policy import CedarPolicyEngine
+from pel_core.schemas import TrustedContext
 from pel_core.secrets import read_secret
 from pel_core.settings import Settings
 from pel_core.viewer.app import SESSION_COOKIE, STATE_COOKIE, Viewer
@@ -45,6 +47,7 @@ def build_viewer(
     static_dir: Path | None = STATIC_DIR,
     frames: LiveFrames | None = None,
     hr: HrRecords | None = None,
+    decks: Callable[[TrustedContext, str], str | None] | None = None,
 ) -> Viewer:
     issuer = str(settings.issuer_url).rstrip("/")
     internal = str(settings.issuer_keys_url or settings.issuer_url).rstrip("/")
@@ -85,5 +88,5 @@ def build_viewer(
     )
     return Viewer(
         signin=signin, policy=policy, artifacts=artifacts, audit=audit, clock=clock,
-        static_dir=static_dir, frames=frames, hr=hr,
+        static_dir=static_dir, frames=frames, hr=hr, decks=decks,
     )  # fmt: skip

@@ -57,6 +57,12 @@ def test_an_hr_admin_with_an_hr_case_grant_sees_their_tenants_records_and_each_v
                                "hire_year"}  # fmt: skip
     assert {r["department"] for r in records} == {"engineering"}
     assert audit_count(app_engine, HR, "view_hr_records", "allowed") == before + 1
+    with app_engine.connect() as db:  # remediation: the record view names its department
+        latest = db.execute(text(
+            "SELECT body_canonical FROM pel.audit_events WHERE body_canonical LIKE :u "
+            "AND body_canonical LIKE '%\"capability\":\"view_hr_records\"%' "
+            "ORDER BY seq DESC LIMIT 1"), {"u": f'%"user_id":"{HR}"%'}).scalar_one()  # fmt: skip
+    assert '"resource":"engineering"' in latest
     assert hr.get("/api/hr/records/Robert');DROP").status_code == 404  # never reaches SQL
 
 

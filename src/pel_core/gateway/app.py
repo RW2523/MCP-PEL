@@ -1083,6 +1083,7 @@ def build_real_gateway(
                 settings, clock, keys=keys, resolver=resolver, policy=engine,
                 artifacts=artifact_store, audit=PostgresAuditLog(app_engine), frames=frames,
                 hr=_hr_records(settings),
+                decks=presentation_tools.slide_text if presentation_tools is not None else None,
             )  # fmt: skip
         except Exception as error:
             if app_state is not None:

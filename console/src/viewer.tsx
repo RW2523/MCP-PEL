@@ -16,6 +16,15 @@ import { createRoot } from "react-dom/client";
 import { ApiError, describe, get, post, postFrame, setCsrf } from "./api";
 import "./styles.css";
 
+const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+/** How a stored artifact is listed; a presentation is shown as its slides' text. */
+function kindOf(mediaType: string): string {
+  if (mediaType === "image/png") return "Image";
+  if (mediaType === PPTX) return "Presentation";
+  return "Text";
+}
+
 type Artifact = {
   artifact_id: string;
   media_type: string;
@@ -287,7 +296,7 @@ function App() {
           {artifacts.map((a) => (
             <li key={a.artifact_id}>
               <button aria-current={chosen?.artifact_id === a.artifact_id} onClick={() => setChosen(a)}>
-                {a.media_type === "image/png" ? "Image" : "Text"} · {Math.ceil(a.size_bytes / 1024)} KB · {a.label}
+                {kindOf(a.media_type)} · {Math.ceil(a.size_bytes / 1024)} KB · {a.label}
                 <br /><span className="muted mono">{a.artifact_id.slice(0, 16)}…</span>
               </button>
             </li>

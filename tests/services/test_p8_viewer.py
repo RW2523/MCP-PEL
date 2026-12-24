@@ -167,3 +167,27 @@ def test_an_altered_file_is_never_shown(
         assert shown.status_code == 404
     finally:
         path.write_bytes(original)  # leave the shared store consistent for backups and drills
+
+
+def test_a_presentation_is_shown_as_its_slide_text(
+    live_viewer: LiveReal, tokens: Tokens, identities: dict[str, Any]
+) -> None:
+    """Remediation: a stored .pptx was listed in the viewer but opening it returned 404. The
+    deck is read by the same confined parser as extract_presentation and shown as plain text;
+    the file itself never leaves, and nothing goes over MCP."""
+    from pel_core.media.pptx import PPTX
+    from tests.pptxtools import deck
+
+    data = deck([("Quarterly plan", "Hire two engineers", "Speak slowly"),
+                 ("&lt;script&gt;x&lt;/script&gt;", "Budget review", "")])  # fmt: skip
+    artifact = store(live_viewer, tokens.password("pel-test-runner", "analyst-a"), data, PPTX)
+    shown = Person(live_viewer, identities, "analyst-a").get(f"/api/artifacts/{artifact}/content")
+    assert shown.status_code == 200, shown.text
+    assert shown.headers["content-type"] == "text/plain; charset=utf-8"
+    assert "sandbox" in shown.headers["content-security-policy"]
+    body = shown.text
+    assert "Quarterly plan" in body
+    assert "Hire two engineers" in body
+    assert "Notes: Speak slowly" in body
+    assert "<script>x</script>" in body  # shown as text, never run
+    assert not shown.content.startswith(b"PK")  # never the file itself

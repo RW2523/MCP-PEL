@@ -12,6 +12,7 @@ running or framing it.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -29,6 +30,7 @@ from pel_core.artifacts import ArtifactStore
 from pel_core.audit.log import AuditEvent, AuditSink, new_event_id
 from pel_core.clock import Clock, utc_now
 from pel_core.hr import HrRecords
+from pel_core.media.pptx import PPTX
 from pel_core.policy import CedarPolicyEngine
 from pel_core.schemas import ErrorCode, ReasonCode, TrustedContext
 from pel_core.vision.live import MAX_FRAME_BYTES, LiveFrames, owner_of
@@ -78,20 +80,22 @@ class Viewer:
     """Live vision slots (E4); None when live vision is off."""
     hr: HrRecords | None = None
     """The HR managed view's data access; None when its database role is not set up."""
+    decks: Callable[[TrustedContext, str], str | None] | None = None
+    """A stored .pptx as its slides' text (the confined extractor); None when it is off."""
 
     @property
     def sessions(self) -> SessionStore:
         return self.signin.sessions
 
     def _record(self, ctx: TrustedContext, action: str, outcome: Literal["allowed", "denied"],
-                reason: ReasonCode | None = None) -> None:  # fmt: skip
+                reason: ReasonCode | None = None, resource: str | None = None) -> None:  # fmt: skip
         self.audit.record(
             AuditEvent(
                 event_id=new_event_id(), at=self.clock(), action="call", outcome=outcome,
                 user_id=ctx.user_id, tenant_id=ctx.tenant_id, client_id=ctx.client_id,
                 session_id=ctx.session_id, capability=action,
                 error_code=None if outcome == "allowed" else ErrorCode.POLICY_DENIED,
-                reason=reason,
+                reason=reason, resource=resource,
             )
         )  # fmt: skip
 
@@ -138,7 +142,8 @@ class Viewer:
         if records is None:
             self._record(ctx, HR_ACTION, "denied", ReasonCode.INVALID_INPUT)
             return error("not_found", 404)
-        self._record(ctx, HR_ACTION, "allowed")  # every record view is audited
+        # Every record view is audited with its department (checked by the reader's pattern).
+        self._record(ctx, HR_ACTION, "allowed", resource=request.path_params["department"])
         return json_response({"records": records})
 
     def list_artifacts(self, request: Request, ctx: TrustedContext) -> Response:
@@ -160,6 +165,15 @@ class Viewer:
             self._record(ctx, VIEW_ACTION, "denied", decision.reason)
             return error("forbidden", 403)
         record = self.artifacts.describe(ctx, artifact_id)
+        if record is not None and record.media_type == PPTX and self.decks is not None:
+            # A deck is shown as its slides' text, never as the file (remediation: PPTX view).
+            shown = self.decks(ctx, artifact_id)
+            if shown is None:
+                self._record(ctx, VIEW_ACTION, "denied", ReasonCode.EXPLICIT_DENY)
+                return error("not_found", 404)
+            self._record(ctx, VIEW_ACTION, "allowed")
+            return Response(shown.encode(), media_type=CONTENT_TYPES["text/plain"],
+                            headers=CONTENT_HEADERS)  # fmt: skip
         data = self.artifacts.read(ctx, artifact_id) if record is not None else None
         if record is None or data is None or record.media_type not in CONTENT_TYPES:
             # Someone else's, deleted, expired, altered on disk or unknown: indistinguishable.
