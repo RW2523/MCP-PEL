@@ -1,0 +1,183 @@
+# MCP-PEL product roadmap: Stage 2 reconciled with the implementation (2026-12-24)
+
+Requirements: [PRODUCT_COMPLETION_REQUIREMENTS.md](PRODUCT_COMPLETION_REQUIREMENTS.md) (all of
+Stage 2) and [WORKSPACE_REQUIREMENTS.md](WORKSPACE_REQUIREMENTS.md). This file classifies each
+requirement against the code as it stands, orders the work and says what each phase needs from
+the owner. It is the progress tracker for Stage 2: update it after every phase.
+
+**Gate.** Stage 1 (final remediation, ADR-0032) must pass its acceptance criteria and be tagged
+before any Stage 2 implementation starts (owner, 2026-12-24).
+
+**Classes.** *verified* = run on this Spark; *implemented* = built and tested off the device;
+*partial* = part built (the gap is named); *missing* = not built; *blocked* = cannot proceed (the
+evidence and a proposed resolution are named); *deferred* = deferred by the owner.
+
+## 1. Authoritative capability inventory (generated from the code)
+
+`pel_core.catalog.all_groups()` (the same list behind `docs/TOOL_REFERENCE.md`, the console
+Catalog and the annotation test) registers **36 MCP tools, all unique**. The "38" reported earlier
+in conversation was a counting mistake (also noted in `docs/REQUIREMENTS_TRACEABILITY.md`). Which
+of the 36 a person sees depends on role, grant and settings: an analyst with every feature on saw
+27 on the Mac (2026-12-23); `submit_mock_task` exists only with `PEL_ENABLE_MOCK_JOBS`.
+
+| Group | Enabled by | Tools |
+|---|---|---|
+| Private data | always | list_capabilities, compute_privately, compare_privately |
+| Jobs | always (`submit_mock_task` tests only) | submit_mock_task, get_job_status, cancel_job, get_job_result |
+| Private files | always | store_artifact, list_artifacts, delete_artifact |
+| Local inference (Ollama) | `PEL_ENABLE_LOCAL_INFERENCE` | generate_text, analyze_image |
+| Planner (Qwen4 on vLLM) | `PEL_ENABLE_LOCAL_INFERENCE` | ask |
+| Image generation (ComfyUI) | plus `PEL_ENABLE_IMAGE_GENERATION` | generate_image |
+| Document search (Qdrant) | plus `PEL_ENABLE_DOCUMENTS` | index_document, search_documents, answer_from_documents, list_documents, delete_document |
+| Live vision | plus `PEL_ENABLE_VIEWER`, `PEL_ENABLE_LIVE_VISION` | start_vision_session, get_vision_observations, update_vision_session, stop_vision_session |
+| Coder changes | agents, a coder profile, a registered repository | apply_code_change |
+| Presentations | the confined sandbox | extract_presentation |
+| Egress | `PEL_ENABLE_EGRESS` and the owner egress file | read_news_feeds, send_agent_notification, propose_meeting_times |
+| Workflows | templates whose tools are enabled | run_workflow, list_workflows |
+| Agents | `PEL_ENABLE_AGENTS` and the planner | run_agent, list_agents |
+| Resource estimates | any job tool | estimate_job_resources |
+| Schedules | any schedulable tool | schedule_task, list_schedules, cancel_schedule |
+
+Other interfaces today: the operator console API (`/api/v1/...`: status, system, alerts, jobs,
+approvals, audit, registry and revocation, policy simulation, catalog, incidents, operator
+commands, orchestration) and the managed viewer API (`/viewer/api/...`: session, artifacts, HR
+records, live vision). Neither is a general application API.
+
+## 2. Classification
+
+### F1: foundation completion (section 3)
+
+| Requirement | Class | Evidence or gap |
+|---|---|---|
+| CPU budget management | verified | step `CPUQuota` and `RLIMIT_CPU`, container `--cpus`, K3s limits (ADR-0029 device test) |
+| GPU admission and scheduling | verified | reservations before a model starts, one-job GPU pools, K3s time-slicing; **no hard GPU limit exists on the GB10** (no MIG) |
+| Unified memory management | verified | ledger against measured `MemAvailable`, eviction, step `MemoryMax` |
+| Storage quotas and cleanup | implemented | artifact quotas, `DiskGuard`, sweeps, crash cleanup (R5) |
+| Isolated execution workers | verified | a confined process per model, document and image step (ADR-0029, 71/71 device run) |
+| Persistent worker scaling and draining | implemented | `pel.worker_controls` saved and reloaded (E6) |
+| Docker deployment | verified | every device run |
+| Kubernetes application compatibility | verified | Ollama, vLLM, ComfyUI as Deployments (`make k3s-verify`) |
+| Kubernetes networking fix on the running system | partial | `route_localnet` fix verified; **the reboot check waits for the owner** |
+| Prometheus and Grafana | verified | ADR-0030 |
+| Authorized model fallback | verified | Qwen3.6 fallback planner; reviewed workflow fallbacks (E7) |
+| Emergency stop | **missing** | operator commands cover unload, clean-up, scale, drain and restart, not one stop for all work |
+| Permission revocation | verified | grants, devices, in-flight work, stored results (ADR-0032) |
+| Secure multi-format file ingestion | partial | PNG, text and `.pptx` checked; no PDF, DOCX, spreadsheet or scanned images |
+| Data lineage tracking | partial | labels follow data through workflows and agents, receipts, audit; no general lineage store or view |
+| Planner cancellation and deadlines | implemented | per-capability deadlines (R2); a model call is not cancellable mid-request |
+| Real resource forecasting | verified | E7 (ADR-0026) |
+| Application start, stop and recovery | verified | lifecycle manager, crash recovery and cleanup (R5) |
+| Hard limits vs admission vs estimates | implemented | ADR-0029 budget table; console Resource budgets panel |
+| OpenShell stays the agent default | verified | `PEL_AGENT_SANDBOX=openshell` |
+
+### Essential capabilities (section 4)
+
+| Tool | Class | Reuse |
+|---|---|---|
+| list_models | missing | lifecycle registry, manifests, forecast outlook |
+| get_model_status | partial | `estimate_job_resources` reports readiness per app |
+| generate_embeddings | missing | Ollama `nomic-embed-text` step; vectors must never be returned to a host (only stored, or a reviewed summary) |
+| analyze_document | partial | `.pptx` extraction and text indexing; PDF, DOCX, spreadsheets and OCR missing |
+| request_access | missing | grants stay issued by the owner with `pelctl` (owner decision): a request is a pending row the owner approves |
+| get_access_status | missing | the same request rows |
+| get_my_permissions | partial | `list_capabilities` |
+| verify_receipt | partial | `pelctl verify-receipt` (CLI only) |
+| get_disclosure_status | missing | ledger budgets per grant and per tenant |
+| preview_execution | partial | PCAD dry run inside `ask`, plan-digest approvals; no tool |
+| validate_workflow | partial | the template validator, internal only |
+| get_system_status | partial | console system view (admin authority); a data-role view must show only what that role may see |
+
+### F2: TensorRT-LLM (section 5)
+
+| Requirement | Class | Gap |
+|---|---|---|
+| TensorRT-LLM backend | missing | was deferred in P4; now mandatory. Playbook read, GB10 image and model choice, owner-approved download |
+| Common inference backend interface | partial | adapters share `ApplicationAdapter` and the lifecycle; the planner and `generate_text` are bound to one app each |
+| Backend selection by task, compatibility, latency, resources | missing | E7 forecast and PEL-Bench give the inputs |
+| list_inference_backends, compare_inference_backends, benchmark_model, evaluate_model | missing | PEL-Bench and baselines exist as tools, not MCP capabilities |
+
+### W1–W6: Private AI Workspace (sections 6, 10–13)
+
+| Requirement | Class | Existing base |
+|---|---|---|
+| W1 Keycloak sign-in, secure browser sessions, tailnet access | partial | the viewer's sign-in (`HostSignIn`) on the tailnet; device enrolment stays in scripts (owner decision) |
+| W1 navigation, connection status, capability and model discovery, preferences, roles, device and session management | missing | console and viewer pages exist; no workspace |
+| W2 conversations, history, projects, context, memory, renderers, progress, receipts, previews | missing | `ask`, jobs, receipts and the planner exist behind MCP |
+| W3 uploads, binary documents, OCR, collections, cited answers, comparisons, graphs, images, video, retention, downloads | partial | artifact store, Qdrant search and cited answers, image analysis and generation; no binary documents, OCR, graphs or video |
+| W4 agents, workflows, schedules, job history, approval and notification centres, coder diff and tests, commits | partial | all exist as tools or console views; no workspace screens; NOCA missing |
+| W5 mobile, PWA, camera and microphone, live vision, mobile approvals | partial | live vision in the viewer from the Mac's camera; no PWA, microphone or mobile approvals |
+| W6 validation across devices, users, sessions, failures | missing | browser tests per role exist for console and viewer |
+| Workspace backend (conversation, context, intent and model routers, sessions, events, projects, approvals, notifications, preferences) | missing | must sit on the gateway's one authorization path; no second platform |
+| Private application API (section 13) | missing | MCP, console and viewer APIs only |
+
+### Knowledge graph and GraphRAG (section 7)
+
+| Requirement | Class | Gap |
+|---|---|---|
+| Triples, entities, normalisation, graph store, provenance, labels, traversal, QA, hybrid retrieval, invalidation, contradictions, viewer, export | missing | txt2kg was deferred by the owner in P7; **now mandatory**. Qdrant vector retrieval is verified and is the base |
+| Graph database choice (Neo4j vs ArangoDB) | missing | licence and ARM64 evaluation, then an owner-approved image |
+| GraphRAG retrieval selection and PEL-Bench evaluation | missing | PEL-Bench exists |
+
+### NOCA computer automation (section 9)
+
+| Requirement | Class | Gap |
+|---|---|---|
+| NOCA adapter behind OpenShell, isolated target environment, capabilities, approvals, screenshots policy, workspace view | missing | NOCA was read, not installed (E5a). Whether a target VM or desktop can run on the GB10 is unknown: first step is the compatibility check; if blocked, the owner is asked for a target architecture |
+
+### A1: speech, voice, video and advanced capabilities (sections 14, 15)
+
+| Requirement | Class | Gap |
+|---|---|---|
+| transcribe_audio, generate_audio, voice sessions | missing | no audio models; the `audio` pool name exists |
+| analyze_video, generate_video, generate_video_from_image, list_video_workflows, estimate_video_resources, process_video | missing | ComfyUI images verified; video workflows and models need evaluation and owner-approved downloads |
+| generate_structured_output | partial | the planner uses closed structured output internally; no tool |
+| invoke_private_api | missing | needs the egress allowlist or a registered internal API, reviewed |
+| evaluate_model, benchmark_model | partial | PEL-Bench and baselines (operator tools) |
+
+### D1: developer ecosystem (section 16)
+
+| Requirement | Class | Gap |
+|---|---|---|
+| Adapter SDK (manifest, schemas, lifecycle, health, resources, permissions, labels, secrets, cancel, templates, docs) | partial | the adapter contract, manifests and the shared contract suite exist; not packaged or documented as an SDK |
+| OpenAPI importer | missing | drafts only, review before activation |
+| MCP server bridge | missing | downstream servers behind the same gates; no token forwarding |
+| Policy simulator | implemented | console policy playground |
+| Privacy disclosure preview | missing | ledger and release guard dry run |
+| Policy-scoped execution cache | missing | keys must include tenant, identity, permissions, data and model versions, labels |
+| Adapter certification tests | partial | the shared contract suite on real adapters |
+| Reproducible PEL-Bench | implemented | `pel_core.bench`, scenario files, reports |
+
+### Deferred by the owner (section 19)
+
+Training and fine-tuning, standalone quantization pipelines, Isaac Sim and robotics, multi-Spark
+federation. Using existing pre-quantized models for inference is allowed.
+
+## 3. Phases (dependency order), reconciled with existing names
+
+Existing phases P0–P9, E1–E7, the final stabilization and the final remediation are complete or
+closing (Stage 1). The new identifiers continue them; none restarts a completed phase.
+
+| Phase | Builds on | Content | Needs from the owner |
+|---|---|---|---|
+| **F1** foundation and essential APIs | P9, E1, E7, ADR-0029, ADR-0032 | emergency stop; binary document ingestion (PDF, DOCX, spreadsheets; OCR later); lineage view; the twelve essential capabilities on the one authorization path | approval of any parsing library (Python packages) and an OCR model download |
+| **F2** TensorRT-LLM | P4 adapters, lifecycle, PEL-Bench | the playbook, a GB10-compatible image and one officially supported model; a common inference backend interface; measured comparison with vLLM and Ollama; backend selection from measurements | the image and model download (size named first) |
+| **W1** workspace foundation | P8 viewer sign-in, tailnet | a separate workspace app (React, TypeScript, Vite; Tailwind and PWA tooling need npm approval), sign-in, sessions, navigation, discovery, preferences | npm packages (Tailwind, PWA plugin) |
+| **W2** conversations | `ask`, jobs, receipts | conversation, context and project managers on the gateway; validated content only | — |
+| **W3** knowledge and creative | Qdrant, artifacts, ComfyUI | binary uploads, collections, cited answers, **knowledge graph and GraphRAG** (txt2kg reference, graph database choice), video interface | graph database image; triple-extraction model if not already local |
+| **W4** agents and NOCA | agents, coder, workflows, approvals | workspace screens for agents, workflows, schedules, approvals, notifications, coder diffs; **NOCA** adapter and an isolated target | NOCA components; the target environment (VM or separate machine) |
+| **W5** mobile and live | live vision, viewer | PWA, microphone and camera sessions with lifetimes and indicators, mobile approvals | a phone for testing |
+| **W6** workspace validation | browser tests | devices, users, sessions, failures, same policies as MCP | — |
+| **A1** speech, voice, video | lifecycle, pools, ComfyUI | speech models (transcription, synthesis), voice sessions, **video generation** (one model chosen from measurements), video analysis, structured output | model downloads (each named with its size and licence) |
+| **D1** developer ecosystem | adapter contract | SDK packaging, OpenAPI importer, MCP bridge, disclosure preview, execution cache, certification | — |
+| **R1** final release validation | all | every suite on one revision in Docker and K3s, Mac and mobile, reports and deliverables | the Mac and phone checks; push authorization |
+
+Mandatory and never silently deferred: TensorRT-LLM (F2), NOCA (W4), knowledge graphs and
+GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is recorded here as
+**blocked** with the evidence, alternatives and a proposed resolution, and the owner is asked.
+
+## 4. Progress
+
+| Phase | State |
+|---|---|
+| Stage 1 (ADR-0032) | validation in progress (offline, services and browser passed on `276ae08`; GPU running) |
+| F1–R1 | not started (gated on Stage 1) |

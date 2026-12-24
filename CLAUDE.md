@@ -100,7 +100,7 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 ## P7 decisions (owner, 2026-12-21)
 
 - **Agent workers use NVIDIA OpenShell v0.1.12**, pinned binaries (never the `curl | sh` installer), gateway as a user service on 127.0.0.1 with mTLS. v0.1.13 is unusable until upstream publishes its Docker driver again (ai-openshell/openshell#6705). Design and limits: ADR-0017; setup: `tools/openshell_setup.py`, `make openshell-verify`.
-- **Training (Unsloth) and quantization (Model Optimizer) were skipped by the owner; txt2kg is deferred** (Qdrant + Ollama already cover document search). Ask again before building any of them.
+- **Training (Unsloth) and quantization (Model Optimizer) were skipped by the owner.** txt2kg was deferred here, then made mandatory by the owner on 2026-12-24 (Stage 2, `docs/PRODUCT_ROADMAP.md`).
 - Every MCP-PEL container gets a dead resolver (`--dns 127.0.0.1`): masquerade off alone still let DNS out.
 
 ## P8 decisions (owner, 2026-12-21)
@@ -218,9 +218,24 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
     released, stored or sent anything is never re-run;
   - steps never run without their systemd-scope caps; they die with the gateway, and a gateway
     taking control cleans up leftovers (`pel_core.sandbox.cleanup`);
-  - the next approved roadmap is `docs/NEXT_ROADMAP.md` (Private AI Workspace and its mandatory
-    integrations): do not start it before the remediation baseline is validated, and ask the owner
-    for the full master prompt first. The calendar stays off until the owner configures it.
+  - the calendar stays off until the owner configures it.
+
+## Stage 2: product completion and Private AI Workspace (owner, 2026-12-24) — gated
+
+- Requirements saved unchanged: `docs/PRODUCT_COMPLETION_REQUIREMENTS.md` (all) and
+  `docs/WORKSPACE_REQUIREMENTS.md` (workspace sections). Classification, phases (F1, F2, W1–W6,
+  A1, D1, R1) and progress: `docs/PRODUCT_ROADMAP.md`; update it after every phase.
+- **Order:** Stage 1 (ADR-0032) must pass and be tagged first; only then F1.
+- **Mandatory now** (owner): TensorRT-LLM, NVIDIA NOCA, knowledge graphs and GraphRAG (txt2kg as
+  the reference; this replaces the earlier P7 deferral), video generation, the workspace, the
+  essential capabilities, speech and voice, the adapter SDK, the OpenAPI importer and the MCP
+  bridge. Never defer one silently: if blocked, record it as blocked with evidence and ask.
+- **Still deferred:** training and fine-tuning, quantization pipelines, Isaac Sim and robotics,
+  multi-Spark federation (pre-quantized models for inference are allowed).
+- The tool inventory is generated from `pel_core.catalog` (36 tools; the earlier "38" was wrong).
+- The workspace and the application API sit on the gateway's one authorization path; no second
+  execution or security platform. Each download, npm or Python package and model start is still
+  asked for first.
 - When work starts: one job lifecycle (extend the durable jobs, no second queue), one
   authorization path (`GatewayService._dispatch`), admin capabilities only in the console API,
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry
