@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import functools
 import logging
+import os
+import secrets
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -258,6 +260,13 @@ def health_routes(engine: Engine, keys: IssuerKeys) -> list[Route]:
     return [Route("/healthz", healthz), Route("/readyz", readyz)]
 
 
+def process_worker_id(base: str) -> str:
+    """A worker id unique to this gateway process (remediation R5). Leases are fenced by worker id
+    and attempt: with fixed ids, a gateway still shutting down and its successor were the same
+    worker, so the old process could renew, finish or lose a job the new one had claimed."""
+    return f"{base}-{os.getpid()}-{secrets.token_hex(3)}"
+
+
 @dataclass(frozen=True)
 class DevGateway:
     app: Starlette
@@ -396,6 +405,7 @@ class RealGateway:
     def start_worker(self, worker_id: str = "gateway-worker-1", poll_seconds: float = 0.2) -> None:
         """Run ``worker_count`` job workers (distinct ids, so attempt fencing holds) and one
         housekeeping thread."""
+        worker_id = process_worker_id(worker_id)
         issuer = GrantIssuer(
             owners=self.owners,
             policy=self.policy_engine,
@@ -489,6 +499,7 @@ class RealGateway:
                 pool=pool,
                 can_claim=memory_floor_met if min_free_mib else None,
                 incidents=self.incidents,
+                stopping=self._worker_stop,
             )
 
         # Each worker has a short, stable name the operator steers it by (E6): <pool>-<n>.

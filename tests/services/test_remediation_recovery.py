@@ -16,7 +16,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from pel_core.jobs import JobState, PostgresJobStore
 from pel_core.jobs.pools import JOB_CAPABILITIES, load_pools
@@ -27,6 +27,31 @@ from tests.services.test_p3_jobs import _grants as _grants
 pytestmark = pytest.mark.services
 __all__ = ["_quiet_queue", "clock"]
 POOLS = load_pools(Path("pools/worker_pools_v1.toml"), JOB_CAPABILITIES)
+
+
+USED = (
+    "ask",
+    "run_workflow",
+    "run_agent",
+    "index_document",
+    "generate_image",
+    "generate_text",
+    "search_documents",
+    "analyze_image",
+    "vision_session",
+    "send_agent_notification",
+)
+
+
+@pytest.fixture(autouse=True)
+def _settled(migrator: Engine) -> None:
+    """Unfinished jobs of these capabilities left by an earlier, interrupted run would be claimed
+    instead of this test's own (the analyst's synthetic jobs only)."""
+    with migrator.begin() as db:
+        db.execute(text(
+            "UPDATE pel.jobs SET state = 'canceled', lease_owner = NULL, lease_expires_at = NULL "
+            "WHERE capability = ANY(:c) AND user_id = 'user-analyst-a' AND state NOT IN "
+            "('succeeded', 'failed', 'canceled', 'timed_out')"), {"c": list(USED)})  # fmt: skip
 
 
 @pytest.fixture
@@ -123,3 +148,53 @@ def test_a_gateway_taking_control_releases_what_a_crashed_one_held(
         assert not leftover.exists()
     finally:
         gateway.close()
+
+
+def test_a_stopping_gateway_ends_its_running_jobs_at_once(
+    pooled: PostgresJobStore, clock: ShiftClock, migrator: Engine
+) -> None:
+    """R5: a gateway being closed stopped claiming, but a running job (a 10-minute live session)
+    kept renewing its lease until the process exited, holding its pool's one slot. Now a stop
+    ends it promptly: replayable work goes back to the queue, other work fails as
+    ``gateway_stopped`` (never re-run, like a lost worker)."""
+    import threading
+    import time
+
+    from pel_core.jobs import Job
+    from pel_core.jobs.worker import Canceled
+    from tests.services.test_p3_jobs import make_worker
+
+    def long_running(job: Job, should_cancel: object) -> dict[str, int]:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if should_cancel():  # type: ignore[operator]
+                raise Canceled
+            time.sleep(0.02)
+        return {"value": 1}
+
+    for capability, ends in (
+        ("run_agent", JobState.FAILED),
+        ("generate_text", JobState.RETRY_WAIT),
+    ):
+        job = pooled.submit(ctx(), capability, {"n": secrets.token_hex(4)}, side_effect="none",
+                            idempotency_key=f"k-{secrets.token_hex(8)}")  # fmt: skip
+        stopping = threading.Event()
+        worker = make_worker(pooled, f"w-{secrets.token_hex(4)}", {capability: long_running})
+        worker.stopping = stopping
+        runner = threading.Thread(target=worker.run_once)
+        runner.start()
+        time.sleep(0.5)
+        started = time.monotonic()
+        stopping.set()
+        runner.join(timeout=10)
+        assert not runner.is_alive()
+        assert time.monotonic() - started < 5
+        after = pooled.get_for_owner(ctx(), job.id)
+        assert after is not None
+        assert after.state is ends, capability
+        if ends is JobState.FAILED:
+            assert after.error_code == "gateway_stopped"
+        with migrator.begin() as db:  # settle it, so later tests claim only their own jobs
+            db.execute(text("UPDATE pel.jobs SET state = 'canceled', lease_owner = NULL, "
+                            "lease_expires_at = NULL WHERE id = :j AND state = 'retry_wait'"),
+                       {"j": job.id})  # fmt: skip

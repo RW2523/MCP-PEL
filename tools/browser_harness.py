@@ -117,6 +117,16 @@ def main() -> int:
         "media_type": "text/plain",
         "content_base64": base64.b64encode(HOSTILE.encode()).decode()})  # fmt: skip
 
+    # A harness stopped by the previous run may have left its live session unfinished (running
+    # until its lease runs out, holding the vision pool's one slot): settle the synthetic
+    # analyst's leftovers first, so this run's session is the one that runs.
+    settle = make_engine(settings, "migrator", pool_size=1)
+    with settle.begin() as db:
+        db.execute(text(
+            "UPDATE pel.jobs SET state = 'canceled', lease_owner = NULL, lease_expires_at = NULL "
+            "WHERE capability = 'vision_session' AND user_id = 'user-analyst-a' AND state NOT IN "
+            "('succeeded', 'failed', 'canceled', 'timed_out')"))  # fmt: skip
+    settle.dispose()
     vision = _mcp(f"http://127.0.0.1:{settings.port}/mcp", token, "start_vision_session",
                   {"focus": "Is there a cup?", "interval_seconds": 0.5, "minutes": 10})  # fmt: skip
 

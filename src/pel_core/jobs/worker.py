@@ -121,6 +121,10 @@ class Worker:
     reauthorize_every: float = 5.0
     """While a job runs, its owner and policy are re-checked this often (seconds). Revocation,
     expiry or a policy change stops the job and discards its result."""
+    stopping: threading.Event | None = None
+    """Set when the gateway closes (R5): a running job is stopped at once instead of renewing
+    its lease until the process exits. Replayable work goes back to the queue; anything else
+    fails as ``gateway_stopped`` and is never re-run."""
     granted_handlers: Mapping[str, GrantedHandler] = field(default_factory=dict)
     """Adapter-backed handlers; they receive the verified grant. The handler runs in this process,
     and each model, document or image step it makes runs in its own confined process
@@ -180,6 +184,7 @@ class Worker:
         lost = threading.Event()
         stop = threading.Event()
         revoked = threading.Event()
+        shutdown = threading.Event()
         last_check = [time.monotonic()]
 
         def still_authorized() -> bool:
@@ -201,6 +206,9 @@ class Worker:
         def beat() -> None:
             while not stop.wait(self.heartbeat_every):
                 try:
+                    if self.stopping is not None and self.stopping.is_set():
+                        shutdown.set()
+                        cancel.set()
                     if not still_authorized():
                         revoked.set()
                         cancel.set()
@@ -277,6 +285,14 @@ class Worker:
             # Authorization ended while it ran: whatever it produced is discarded.
             deferred = None
             outcome, payload, error = JobState.FAILED, None, "not_authorized"
+        elif shutdown.is_set() and outcome is not JobState.SUCCEEDED:
+            # The gateway is closing (R5): safe work waits for the next gateway; work that may
+            # already have released, stored or sent something is not repeated.
+            if job.side_effect == "none" and self.store.replayable(job.capability):
+                deferred = "gateway_stopped"
+            else:
+                deferred = None
+                outcome, payload, error = JobState.FAILED, None, "gateway_stopped"
         if lost.is_set():
             return None  # someone else owns it now; reporting would be refused anyway
         try:

@@ -158,6 +158,8 @@ test("an ended viewer session is refused", async ({ page }) => {
   const f = fixture();
   await signIn(page, f.viewer, "analyst-a");
   await page.getByRole("button", { name: "Sign out" }).click();
+  // The page shows "Sign in" once the server has ended the session; asking earlier raced it.
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
   const status = await page.evaluate(async (id) => (await fetch(`api/artifacts/${id}/content`)).status, f.image);
   expect(status).toBe(401);
 });

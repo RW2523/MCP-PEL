@@ -94,3 +94,18 @@ def test_only_scratch_folders_are_removed(tmp_path: Path) -> None:
 def test_every_confined_module_is_known_to_the_cleanup() -> None:
     assert set(CONFINED_MODULES) <= set(STEP_MODULES)
     assert "pel_core.sandbox.compute" in STEP_MODULES
+
+
+def test_worker_ids_name_one_gateway_process() -> None:
+    """R5: with fixed worker ids, a gateway still shutting down and its successor fenced leases
+    as the same worker (the browser suite caught a session job lost this way)."""
+    from pel_core.gateway.app import process_worker_id
+
+    first, second = process_worker_id("gateway-worker-1"), process_worker_id("gateway-worker-1")
+    assert first != second
+    assert first.startswith(f"gateway-worker-1-{os.getpid()}-")
+    code = "from pel_core.gateway.app import process_worker_id; print(process_worker_id('w'))"
+    environment = {**os.environ, "PYTHONPATH": "src"}
+    other = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,  # noqa: S603 - fixed argv
+                           check=True, env=environment).stdout.strip()  # fmt: skip
+    assert not other.startswith(f"w-{os.getpid()}-")

@@ -144,7 +144,7 @@ class PostgresJobStore:
         self.disk = disk
         """Admission on free disk space (final stabilization): below the floor, no new job."""
 
-    def _replayable(self, capability: str) -> bool:
+    def replayable(self, capability: str) -> bool:
         """May a job whose worker was lost run again? From the pool file (R3); without one
         (tests), only the mock capability, which touches nothing."""
         if self.pools is None:
@@ -653,7 +653,7 @@ class PostgresJobStore:
                 elif (
                     job.side_effect == "none"
                     and job.real_attempts < job.max_attempts
-                    and self._replayable(job.capability)
+                    and self.replayable(job.capability)
                 ):
                     self._move(
                         db, job, JobState.RETRY_WAIT, "lease_expired_retry",
