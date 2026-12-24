@@ -44,6 +44,7 @@ from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
 from pel_core.registry.schedules import schedule_capabilities
 from pel_core.registry.self_service import SELF_SERVICE_CAPABILITIES
+from pel_core.registry.video import VIDEO_CAPABILITIES
 from pel_core.registry.workflows import workflow_capabilities
 from pel_core.schemas import CapabilityDefinition, SideEffectClass
 from pel_core.workflows import WorkflowTemplate, load_templates
@@ -55,7 +56,7 @@ FORECAST_TOOLS = frozenset({
     "submit_mock_task", "generate_text", "ask", "analyze_image", "generate_image",
     "index_document", "search_documents", "answer_from_documents", "run_workflow", "run_agent",
     "start_vision_session", "analyze_document", "generate_embeddings",
-    "build_knowledge_graph", "answer_from_graph",
+    "build_knowledge_graph", "answer_from_graph", "generate_video", "generate_video_from_image",
 })  # fmt: skip
 """Job tools ``estimate_job_resources`` can forecast (the gateway uses this set)."""
 
@@ -101,6 +102,9 @@ def base_groups(root: Path = REPO) -> list[Group]:
          IMAGE_GENERATION_CAPABILITIES),
         ("Document search (Qdrant)", "`PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_DOCUMENTS`",
          DOCUMENT_CAPABILITIES),
+        ("Video generation (ComfyUI, Wan 2.2)",
+         "`PEL_ENABLE_LOCAL_INFERENCE`, `PEL_ENABLE_IMAGE_GENERATION` and the Wan 2.2 files "
+         "(ADR-0038)", VIDEO_CAPABILITIES),
         ("Knowledge graph (PostgreSQL)",
          "`PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_DOCUMENTS` (ADR-0037)",
          KNOWLEDGE_CAPABILITIES),

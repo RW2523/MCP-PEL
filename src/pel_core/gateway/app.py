@@ -120,6 +120,7 @@ from pel_core.jobs.knowledge import (
 from pel_core.jobs.pools import JOB_CAPABILITIES as POOLED_CAPABILITIES
 from pel_core.jobs.pools import PoolError, load_pools
 from pel_core.jobs.store import JobLimits
+from pel_core.jobs.video import GENERATE_VIDEO, GENERATE_VIDEO_FROM_IMAGE, GenerateVideo
 from pel_core.jobs.vision import ANALYZE_IMAGE, AnalyzeImage
 from pel_core.jobs.worker import JOB_MEMORY_MIB
 from pel_core.knowledge import GraphStore
@@ -190,6 +191,7 @@ from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
 from pel_core.registry.schedules import schedule_capabilities
 from pel_core.registry.self_service import SELF_SERVICE_CAPABILITIES
+from pel_core.registry.video import VIDEO_CAPABILITIES, VIDEO_RESULT
 from pel_core.registry.workflows import workflow_capabilities, workflow_result_schema
 from pel_core.resources import DEFAULT_HEADROOM_MIB, ResourceLedger, meminfo_mib
 from pel_core.runtime.aggregate import SyntheticFinanceStore
@@ -467,6 +469,8 @@ class RealGateway:
                         )
         if self.lifecycle.has(IMAGE_APP) and self.artifacts is not None:
             handlers[GENERATE_IMAGE] = GenerateImage(self.lifecycle, self.artifacts, self.owners)
+            for video in (GENERATE_VIDEO, GENERATE_VIDEO_FROM_IMAGE):  # W3 (ADR-0038)
+                handlers[video] = GenerateVideo(self.lifecycle, self.artifacts, self.owners, video)
         if self.lifecycle.has(PLANNER_APP):
             handlers[ASK] = Ask(self.service, self.owners, self.lifecycle)
         return handlers
@@ -920,6 +924,14 @@ def build_real_gateway(
                 ),
             }
         )
+        # W3 (ADR-0038): the video tools exist only where the Wan 2.2 files are installed (their
+        # hashes are checked before ComfyUI starts, by the adapter's compatibility check).
+        image_adapter = apps.get(IMAGE_APP)
+        video_on = bool(
+            image_adapter is not None
+            and getattr(image_adapter, "video_installed", None)
+            and image_adapter.video_installed()  # type: ignore[attr-defined]
+        )
         if settings.isolate_adapter_steps:
             # Each model, document and image step runs in a confined process (ADR-0029); the
             # control plane (start, stop, health) stays here. Stand-ins with a test transport
@@ -973,6 +985,8 @@ def build_real_gateway(
             capabilities = (*capabilities, *PLANNER_CAPABILITIES)
         if IMAGE_APP in apps:
             capabilities = (*capabilities, *IMAGE_GENERATION_CAPABILITIES)
+            if video_on:
+                capabilities = (*capabilities, *VIDEO_CAPABILITIES)
         if TEXT_APP in apps and (vectors is not None or settings.enable_documents):
             try:
                 vectors = vectors or QdrantStore(
@@ -1118,6 +1132,8 @@ def build_real_gateway(
         extra_results.append(EMBEDDINGS_RESULT)
     if documents is not None:
         extra_results += [INDEX_RESULT, SEARCH_RESULT, ANSWER_RESULT, *KNOWLEDGE_RESULTS]
+    if any(c.name == "generate_video" for c in capabilities):
+        extra_results.append(VIDEO_RESULT)
     if templates:
         extra_results.append(workflow_result_schema(templates))
     if frames is not None:

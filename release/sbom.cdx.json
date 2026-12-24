@@ -3715,6 +3715,54 @@
       "version": "879db523c30d"
     },
     {
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "name": "comfyui/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "machine-learning-model",
+      "version": "c3355d30191f"
+    },
+    {
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "456f901338bd9eadbded3828b819109a9b68e8a525ca5cf8d0049a69fcfeca1e"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "name": "comfyui/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+      "type": "machine-learning-model",
+      "version": "456f901338bd"
+    },
+    {
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "name": "comfyui/vae/wan2.2_vae.safetensors",
+      "type": "machine-learning-model",
+      "version": "e40321bd36b9"
+    },
+    {
       "licenses": [
         {
           "expression": "Apache-2.0"

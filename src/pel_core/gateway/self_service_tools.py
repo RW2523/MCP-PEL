@@ -12,11 +12,12 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from datetime import datetime
-from typing import TYPE_CHECKING, Annotated, Any, Protocol, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, cast
 
 from pydantic import Field, JsonValue
 from sqlalchemy import Engine, text
 
+from pel_core.clock import utc_now
 from pel_core.errors import PelError
 from pel_core.forecast import CAPABILITY_APPS, TOOL_JOBS, Forecast
 from pel_core.guard import parse_arguments
@@ -74,12 +75,45 @@ class ModelRequest(Contract):
     model: Annotated[str, Field(min_length=1, max_length=64)]
 
 
+class _JobsQuery(Contract):
+    state: Literal["active", "finished", "all"] = "all"
+
+
+_CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
+_SUBJECT = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
+
+
 class Sources(Protocol):
     """What the self-service tools read from the ledger, for one caller at a time."""
 
     def budget_used(self, ctx: TrustedContext, resource: str) -> int: ...
     def grant_expires_at(self, ctx: TrustedContext) -> datetime | None: ...
     def receipt(self, receipt_id: str) -> SignedReceipt | None: ...
+    def my_jobs(self, ctx: TrustedContext, which: str) -> list[Any]: ...
+    def my_approvals(self, ctx: TrustedContext) -> list[Any]: ...
+
+
+_ACTIVE = ("queued", "running", "retry_wait", "cancel_requested")
+_MY_JOBS = text(
+    """
+    SELECT id, capability, state, created_at, updated_at, attempts, error_code FROM pel.jobs
+    WHERE tenant_id = :t AND user_id = :u AND agent_id IS NOT DISTINCT FROM :a
+      AND (:which = 'all' OR (:which = 'active') = (state = ANY(:active)))
+    ORDER BY created_at DESC, id LIMIT 50
+    """
+)
+_MY_APPROVALS = text(
+    """
+    SELECT id, scope->>'action' AS action, scope->>'workflow' AS workflow,
+           scope->>'repository' AS repository, requested_at, expires_at, decision, decided_at,
+           used_at, uses, max_uses
+    FROM pel.approvals
+    WHERE tenant_id = :t AND user_id = :u AND agent_id IS NOT DISTINCT FROM :a
+    ORDER BY requested_at DESC, id LIMIT 50
+    """
+)
+"""Only the caller's rows, newest first; never a job's request or result, never an approval's
+inputs or text (W4, ADR-0039)."""
 
 
 class PostgresSources:
@@ -104,6 +138,17 @@ class PostgresSources:
             ), {"g": ctx.grant_id, "u": ctx.user_id}).scalar_one_or_none()  # fmt: skip
         return cast("datetime | None", found)
 
+    def my_jobs(self, ctx: TrustedContext, which: str) -> list[Any]:
+        with self._engine.connect() as db:
+            return list(db.execute(_MY_JOBS, {"t": ctx.tenant_id, "u": ctx.user_id,
+                                              "a": ctx.agent_id, "which": which,
+                                              "active": list(_ACTIVE)}).all())  # fmt: skip
+
+    def my_approvals(self, ctx: TrustedContext) -> list[Any]:
+        with self._engine.connect() as db:
+            return list(db.execute(_MY_APPROVALS, {"t": ctx.tenant_id, "u": ctx.user_id,
+                                                   "a": ctx.agent_id}).all())  # fmt: skip
+
     def receipt(self, receipt_id: str) -> SignedReceipt | None:
         with self._engine.connect() as db:
             row = db.execute(text(
@@ -118,6 +163,9 @@ class MemorySources:
 
     def __init__(self, committer: MemoryReleaseCommitter) -> None:
         self._committer = committer
+        self.jobs: list[Any] = []
+        self.approvals: list[Any] = []
+        """Test mode has no job store or approvals table: rows set by unit tests."""
 
     def budget_used(self, ctx: TrustedContext, resource: str) -> int:
         return sum(
@@ -132,6 +180,13 @@ class MemorySources:
     def receipt(self, receipt_id: str) -> SignedReceipt | None:
         found = self._committer.receipts.get(receipt_id)
         return found if isinstance(found, SignedReceipt) else None
+
+    def my_jobs(self, ctx: TrustedContext, which: str) -> list[Any]:
+        return [r for r in self.jobs if (r.tenant_id, r.user_id) == (ctx.tenant_id, ctx.user_id)]
+
+    def my_approvals(self, ctx: TrustedContext) -> list[Any]:
+        return [r for r in self.approvals
+                if (r.tenant_id, r.user_id) == (ctx.tenant_id, ctx.user_id)]  # fmt: skip
 
 
 def _time(value: datetime | None) -> str | None:
@@ -162,6 +217,57 @@ class SelfServiceTools:
 
     def _tools(self, ctx: TrustedContext) -> dict[str, CapabilityDefinition]:
         return {d.name: d for d in self._visible(ctx)}
+
+    # --- list_my_jobs and list_my_approvals (W4, ADR-0039) -----------------------------------
+
+    def list_my_jobs(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        asked = parse_arguments(_JobsQuery, arguments)
+        from pel_core.gateway.job_tools import JOB_POLICY_NAMES
+
+        jobs: list[JsonValue] = []
+        for r in self._sources.my_jobs(ctx, asked.state):
+            code = r.error_code if r.error_code and _CODE.fullmatch(r.error_code) else None
+            jobs.append({
+                "job_id": r.id, "tool": JOB_POLICY_NAMES.get(r.capability, r.capability),
+                "state": r.state, "created_at": _time(r.created_at),
+                "updated_at": _time(r.updated_at), "attempts": int(r.attempts), "error_code": code,
+            })  # fmt: skip
+        return {"jobs": jobs}
+
+    def list_my_approvals(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        parse_arguments(_NoArguments, arguments)
+        now = utc_now()
+        listed: list[JsonValue] = []
+        for r in self._sources.my_approvals(ctx):
+            if r.workflow:
+                kind, subject = "workflow", r.workflow
+            elif r.action == "apply_code_change":
+                kind, subject = "code_change", r.repository
+            elif r.action == "send_agent_notification":
+                kind, subject = "notification", "owner_chat"
+            else:
+                kind, subject = "other", None
+            if r.decision == "denied":
+                state = "denied"
+            elif r.decision == "approved":
+                state = (
+                    "used"
+                    if r.uses >= r.max_uses
+                    else "expired"
+                    if r.expires_at <= now
+                    else "approved"
+                )
+            else:
+                state = "expired" if r.expires_at <= now else "pending"
+            if subject is not None and not _SUBJECT.fullmatch(str(subject)):
+                subject = None
+            listed.append({
+                "approval_id": r.id, "kind": kind, "subject": subject, "state": state,
+                "requested_at": _time(r.requested_at), "expires_at": _time(r.expires_at),
+                "decided_at": _time(r.decided_at),
+                "uses": int(r.uses), "max_uses": int(r.max_uses),
+            })  # fmt: skip
+        return {"approvals": listed}
 
     # --- get_my_permissions -----------------------------------------------------------
 

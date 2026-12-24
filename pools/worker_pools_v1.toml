@@ -53,6 +53,9 @@ search_documents = { pool = "embeddings", priority = 6, deadline_seconds = 1200,
 index_document = { pool = "embeddings", priority = 3, deadline_seconds = 1200 }
 analyze_image = { pool = "vision", priority = 5, deadline_seconds = 1200, replay_after_worker_loss = true }
 generate_image = { pool = "vision", priority = 4, deadline_seconds = 900 }
+# W3 (ADR-0038): minutes on the GPU; never re-run after a lost worker (it stores an artifact).
+generate_video = { pool = "vision", priority = 3, deadline_seconds = 2400 }
+generate_video_from_image = { pool = "vision", priority = 3, deadline_seconds = 2400 }
 # E4 live vision (ADR-0024): a session holds the vision pool's one slot while it runs (at most
 # 10 minutes, after a cold start).
 vision_session = { pool = "vision", priority = 6, deadline_seconds = 1200 }

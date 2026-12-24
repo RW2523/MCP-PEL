@@ -162,6 +162,8 @@ class GatewayService:
                 "list_models",
                 "get_model_status",
                 "get_system_status",
+                "list_my_jobs",  # W4 (ADR-0039)
+                "list_my_approvals",
             ):
                 self._handlers[name] = _job_handler(getattr(self_service, name))
         if preview_tools is not None:  # F1: the same checks as a call, and nothing runs
@@ -205,6 +207,9 @@ class GatewayService:
                 "ask",
                 "analyze_image",
                 "generate_image",
+                "generate_video",  # W3 (ADR-0038)
+                "generate_video_from_image",
+                "list_video_workflows",
                 "analyze_document",
                 "generate_embeddings",
                 "get_job_status",

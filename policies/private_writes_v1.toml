@@ -11,7 +11,7 @@ capabilities = [
   "generate_text", "ask", "analyze_image", "generate_image",
   "store_artifact", "delete_artifact",
   "index_document", "search_documents", "answer_from_documents", "delete_document",
-  "build_knowledge_graph", "answer_from_graph",
+  "build_knowledge_graph", "answer_from_graph", "generate_video", "generate_video_from_image",
   "run_workflow", "run_agent", "apply_code_change",
   "start_vision_session", "update_vision_session", "stop_vision_session",
   "schedule_task", "cancel_schedule", "extract_presentation", "send_agent_notification",

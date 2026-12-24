@@ -45,6 +45,7 @@ class Built:
         self.service = service
         self.committer = committer
         self.stop = stop
+        self.sources: MemorySources | None = None
 
     def call(self, ctx: TrustedContext, name: str, arguments: Any = None) -> Any:
         return self.service.call(ctx, name, arguments or {})
@@ -59,8 +60,9 @@ def built(
     audit = AuditLog()
     committer = MemoryReleaseCommitter(ReceiptSigner.ephemeral(), audit, clock)
     stop = [False]
+    sources = MemorySources(committer)
     tools = SelfServiceTools(
-        policy, MemorySources(committer), {committer.signer.key_id: committer.signer.public_key},
+        policy, sources, {committer.signer.key_id: committer.signer.public_key},
         emergency_stop=lambda: stop[0],
     )  # fmt: skip
     service = GatewayService(
@@ -70,7 +72,9 @@ def built(
         policy=policy, store=open_store(), release_guard=ReleaseGuard(clock), committer=committer,
         audit=audit, clock=clock, policy_hash=policies.hash, self_service=tools,
     )  # fmt: skip
-    return Built(service, committer, stop)
+    made = Built(service, committer, stop)
+    made.sources = sources
+    return made
 
 
 # --- the model list is the deployment's ---------------------------------------------------
@@ -86,8 +90,10 @@ def test_the_model_list_matches_what_the_deployment_runs() -> None:
         ("Qwen3.6-35B-A3B-FP8", "qwen36-35b-a3b-fp8.sh"),
     ):
         assert f"models/{entry}" in (REPO / "deploy/model-profiles" / profile).read_text()
-    assert {m.id for m in MODELS if m.application == "comfyui"} == {CHECKPOINT.removesuffix(
-        ".safetensors")}  # fmt: skip
+    comfy_lock = json.loads((REPO / "deploy/model-profiles/comfyui-models.lock.json").read_text())
+    assert "wan2.2_ti2v_5B_fp16.safetensors" in comfy_lock["video"]  # W3 (ADR-0038)
+    assert {m.id for m in MODELS if m.application == "comfyui"} == {
+        CHECKPOINT.removesuffix(".safetensors"), "Wan2.2-TI2V-5B"}  # fmt: skip
     assert len({m.id for m in MODELS}) == len(MODELS)
 
 
@@ -244,3 +250,78 @@ def test_every_self_service_tool_is_read_only_and_covered_by_the_policy() -> Non
     for definition in SELF_SERVICE_CAPABILITIES:
         assert definition.side_effect.value == "none"
         assert f'"{definition.name}"' in text
+
+
+# --- list_my_jobs and list_my_approvals (W4, ADR-0039) ----------------------------------------
+
+
+def _sources(built: Built) -> MemorySources:
+    assert built.sources is not None
+    return built.sources
+
+
+def test_job_history_is_the_callers_own_with_tool_names_and_no_content(
+    built: Built, context_for: ContextFor
+) -> None:
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    analyst = context_for("analyst")
+    at = datetime(2026, 12, 24, 12, tzinfo=UTC)
+    row = {"created_at": at, "updated_at": at, "attempts": 1, "request": {"prompt": "SECRET"}}
+    _sources(built).jobs = [
+        SimpleNamespace(id="job-" + "a" * 32, tenant_id=analyst.tenant_id, user_id=analyst.user_id,
+                        capability="vision_session", state="succeeded", error_code=None, **row),
+        SimpleNamespace(id="job-" + "b" * 32, tenant_id=analyst.tenant_id, user_id=analyst.user_id,
+                        capability="generate_text", state="failed",
+                        error_code="Not A Safe Code; DROP", **row),
+        SimpleNamespace(id="job-" + "c" * 32, tenant_id=analyst.tenant_id, user_id="someone-else",
+                        capability="ask", state="running", error_code=None, **row),
+    ]  # fmt: skip
+    jobs = built.call(analyst, "list_my_jobs")["jobs"]
+    assert [j["job_id"][-1] for j in jobs] == ["a", "b"]  # someone else's job is not listed
+    assert jobs[0]["tool"] == "start_vision_session"  # the tool, not the internal job name
+    assert jobs[1]["error_code"] is None  # an unsafe code is not passed on
+    assert "SECRET" not in str(jobs)
+    assert set(jobs[0]) == {"job_id", "tool", "state", "created_at", "updated_at", "attempts",
+                            "error_code"}  # fmt: skip
+
+
+def test_approvals_show_kind_subject_and_state_only(built: Built, context_for: ContextFor) -> None:
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    analyst = context_for("analyst")
+    now = datetime.now(UTC)
+    base = {"tenant_id": analyst.tenant_id, "user_id": analyst.user_id, "requested_at": now,
+            "decided_at": None, "uses": 0, "max_uses": 1, "action": None, "workflow": None,
+            "repository": None}  # fmt: skip
+
+    def row(n: str, **changes: Any) -> Any:
+        return SimpleNamespace(**{**base, "id": "apr-" + n * 32, "decision": None,
+                                  "expires_at": now + timedelta(hours=1), **changes})  # fmt: skip
+
+    _sources(built).approvals = [
+        row("1", workflow="department_brief_reviewed_v1"),
+        row("2", action="apply_code_change", repository="demo_repo", decision="approved",
+            decided_at=now),
+        row("3", action="send_agent_notification", decision="denied", decided_at=now),
+        row("4", workflow="news_digest_v1", expires_at=now - timedelta(minutes=1)),
+        row("5", action="apply_code_change", repository="Bad Name!", decision="approved",
+            decided_at=now, uses=1),
+        row("6", action="something_else"),
+    ]  # fmt: skip
+    listed = built.call(analyst, "list_my_approvals")["approvals"]
+    shown = [(a["kind"], a["subject"], a["state"]) for a in listed]
+    assert shown == [
+        ("workflow", "department_brief_reviewed_v1", "pending"),
+        ("code_change", "demo_repo", "approved"),
+        ("notification", "owner_chat", "denied"),
+        ("workflow", "news_digest_v1", "expired"),
+        ("code_change", None, "used"),  # an unexpected subject is not passed on
+        ("other", None, "pending"),
+    ]
+    assert "text" not in str(listed)
+    assert "inputs" not in str(listed)
+    stranger = built.call(context_for("employee"), "list_my_approvals")
+    assert stranger == {"approvals": []}

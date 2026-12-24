@@ -213,13 +213,16 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | k3s/k3s-airgap-images-arm64.tar.zst | v1.36.8+k3s1 | Apache-2.0 |  |
 | k3s/k3s-arm64 | v1.36.8+k3s1 | Apache-2.0 |  |
 
-## Models (5)
+## Models (8)
 
 | Component | Version | Licence | Flag |
 |---|---|---|---|
 | ollama/nomic-embed-text:latest | 970aa74c0a90 | see model license layer |  |
 | ollama/qwen4:35b-a3b | daea797ee6a0 | see model license layer |  |
 | comfyui/DreamShaper_8_pruned.safetensors | 879db523c30d | CreativeML-OpenRAIL-M (inferred) |  |
+| comfyui/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors | c3355d30191f | Apache-2.0 |  |
+| comfyui/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors | 456f901338bd | Apache-2.0 |  |
+| comfyui/vae/wan2.2_vae.safetensors | e40321bd36b9 | Apache-2.0 |  |
 | huggingface/Qwen3.6-35B-A3B-FP8 | c653bba4 | Apache-2.0 |  |
 | huggingface/Qwen4-35B-A3B-FP8 | see profile | Apache-2.0 |  |
 

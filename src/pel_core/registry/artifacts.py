@@ -20,7 +20,16 @@ _RECORD = _closed(
         "artifact_id": ARTIFACT_ID_SCHEMA,
         "media_type": {
             "type": "string",
-            "enum": ["image/png", "text/plain", "application/json", PPTX, PDF, DOCX, XLSX],
+            "enum": [
+                "image/png",
+                "text/plain",
+                "application/json",
+                PPTX,
+                PDF,
+                DOCX,
+                XLSX,
+                "video/mp4",
+            ],  # W3 (ADR-0038): generated, never uploaded
         },
         "size_bytes": {"type": "integer", "minimum": 0},
         "label": {"type": "string", "enum": ["L0", "L1", "L2", "L3", "L4"]},

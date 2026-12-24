@@ -1,0 +1,10 @@
+id = "local_video_generation_v1"
+version = 1
+effect = "permit"
+description = """People may make short videos with the local Wan 2.2 model on MCP-PEL's ComfyUI \
+from two reviewed templates (text, or one of their own PNG images, ADR-0038). The video is their \
+own private artifact; only its handle is returned. No graph, node or file name comes from a caller."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin"]
+capabilities = ["generate_video", "generate_video_from_image", "list_video_workflows"]
+recipient_profiles = ["external_safe"]

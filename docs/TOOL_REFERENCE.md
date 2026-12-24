@@ -300,6 +300,40 @@ Remove one of your documents from search (the text artifact is kept).
 - Input: `document_id` (string).
 - Output: `document_id` (string); `deleted` (one of True).
 
+## Video generation (ComfyUI, Wan 2.2)
+
+Enabled by: `PEL_ENABLE_LOCAL_INFERENCE`, `PEL_ENABLE_IMAGE_GENERATION` and the Wan 2.2 files (ADR-0038).
+
+### `generate_video` (0.1.0)
+
+Make a short video from a text description with the local Wan 2.2 model and a reviewed workflow: 1-5 seconds, 480p or 720p, 16 or 24 fps. The video is stored privately; only its handle comes back (watch it in the managed viewer). Takes minutes: poll get_job_status and get_job_result.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: local_video_generation_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `prompt` (string); `negative_prompt`? (string); `aspect_ratio`? (one of 16:9, 9:16, 1:1); `resolution`? (one of 480p, 720p); `duration_seconds`? (integer); `fps`? (one of 16, 24); `steps`? (integer); `seed`? (integer); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+
+### `generate_video_from_image` (0.1.0)
+
+Make a short video that starts from one of your stored PNG images, guided by a text description, with the local Wan 2.2 model and a reviewed workflow. Stored privately; only its handle comes back.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: local_video_generation_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `artifact_id` (string); `prompt` (string); `negative_prompt`? (string); `aspect_ratio`? (one of 16:9, 9:16, 1:1); `resolution`? (one of 480p, 720p); `duration_seconds`? (integer); `fps`? (one of 16, 24); `steps`? (integer); `seed`? (integer); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+
+### `list_video_workflows` (0.1.0)
+
+The reviewed video workflows and the choices each accepts. Runs nothing.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: local_video_generation_v1 (allow_execution).
+- Input: none.
+- Output: `model` (string); `licence` (string); `workflows` (array); `aspect_ratios` (array); `resolutions` (array); `max_duration_seconds` (integer); `frame_rates` (array).
+
 ## Knowledge graph (PostgreSQL)
 
 Enabled by: `PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_DOCUMENTS` (ADR-0037).
@@ -457,8 +491,8 @@ Whether one local model you may use is ready, would need a cold start, or cannot
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
 - Release formats: summary.
 - Permitted by: self_service_v1 (allow_execution).
-- Input: `model` (one of qwen4:35b-a3b, nomic-embed-text:latest, Qwen4-35B-A3B-FP8, Qwen3.6-35B-A3B-FP8, DreamShaper_8_pruned).
-- Output: `model` (one of qwen4:35b-a3b, nomic-embed-text:latest, Qwen4-35B-A3B-FP8, Qwen3.6-35B-A3B-FP8, DreamShaper_8_pruned); `application` (string/null); `state` (one of ready, cold, unavailable); `reason` (string).
+- Input: `model` (one of qwen4:35b-a3b, nomic-embed-text:latest, Qwen4-35B-A3B-FP8, Qwen3.6-35B-A3B-FP8, DreamShaper_8_pruned, Wan2.2-TI2V-5B).
+- Output: `model` (one of qwen4:35b-a3b, nomic-embed-text:latest, Qwen4-35B-A3B-FP8, Qwen3.6-35B-A3B-FP8, DreamShaper_8_pruned, Wan2.2-TI2V-5B); `application` (string/null); `state` (one of ready, cold, unavailable); `reason` (string).
 
 ### `get_system_status` (0.1.0)
 
@@ -469,6 +503,26 @@ The state of this server as far as your tools go: overall state, whether an emer
 - Permitted by: self_service_v1 (allow_execution).
 - Input: none.
 - Output: `state` (one of ok, degraded, stopped); `emergency_stop` (boolean); `gpu_hot` (boolean/null); `tools` (array).
+
+### `list_my_jobs` (0.1.0)
+
+Your own jobs, newest first (at most 50): the tool, its state, when it was made and last changed, attempts and a failure code. Never a request or a result: get_job_result.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: self_service_v1 (allow_execution).
+- Input: `state`? (one of active, finished, all).
+- Output: `jobs` (array).
+
+### `list_my_approvals` (0.1.0)
+
+Your own approval requests, newest first (at most 50): what kind, what for, and whether the owner approved or denied them, they expired or they were used. The owner decides with pelctl; this only shows.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: self_service_v1 (allow_execution).
+- Input: none.
+- Output: `approvals` (array).
 
 ### `preview_execution` (0.1.0)
 

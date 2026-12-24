@@ -43,6 +43,8 @@ JOB_POLICY_NAMES = {
     "send_agent_notification": "send_agent_notification",
     IMAGE_CAPABILITY: "analyze_image",
     "generate_image": "generate_image",
+    "generate_video": "generate_video",  # W3 (ADR-0038)
+    "generate_video_from_image": "generate_video_from_image",
     "index_document": "index_document",
     "search_documents": "search_documents",
     "answer_from_documents": "answer_from_documents",
@@ -136,6 +138,28 @@ class GenerateImageRequest(Contract):
 
 class JobRef(Contract):
     job_id: Annotated[str, Field(pattern=r"^job-[0-9a-f]{32}$")]
+
+
+class _NoArguments(Contract):
+    pass
+
+
+class GenerateVideoRequest(Contract):
+    """W3 (ADR-0038): typed choices only; the template, model and frame count are fixed here."""
+
+    prompt: Annotated[str, Field(min_length=1, max_length=500)]
+    negative_prompt: Annotated[str, Field(max_length=300)] | None = None
+    aspect_ratio: Literal["16:9", "9:16", "1:1"] = "16:9"
+    resolution: Literal["480p", "720p"] = "720p"
+    duration_seconds: Annotated[int, Field(ge=1, le=5)] = 3
+    fps: Literal[16, 24] = 24
+    steps: Annotated[int, Field(ge=4, le=40)] = 20
+    seed: Annotated[int, Field(ge=0, le=2**31 - 1)] = 0
+    wait_seconds: Annotated[int, Field(ge=0, le=20)] = 0
+
+
+class GenerateVideoFromImageRequest(GenerateVideoRequest):
+    artifact_id: Annotated[str, Field(pattern=r"^art-[0-9a-f]{32}$")]
 
 
 def _status(job: Job) -> Payload:
@@ -299,6 +323,13 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
             "added": int(result["added"]),
             "removed": int(result["removed"]),
         }
+    if capability in ("generate_video", "generate_video_from_image"):  # W3 (ADR-0038)
+        return {
+            "artifact_id": str(result["artifact_id"]), "width": int(result["width"]),
+            "height": int(result["height"]), "frames": int(result["frames"]),
+            "fps": int(result["fps"]), "duration_seconds": float(result["duration_seconds"]),
+            "seed": int(result["seed"]), "workflow": str(result["workflow"]),
+        }  # fmt: skip
     if capability == "generate_image":
         return {
             "artifact_id": str(result["artifact_id"]),
@@ -602,6 +633,31 @@ class JobTools:
         request = parse_arguments(GenerateImageRequest, arguments, max_bytes=6_000)
         parameters = request.model_dump(exclude={"wait_seconds"})
         return self._submit_and_wait(ctx, "generate_image", parameters, None, request.wait_seconds)
+
+    def generate_video(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """Queue a text-to-video job (W3): typed choices into the reviewed Wan 2.2 template."""
+        request = parse_arguments(GenerateVideoRequest, arguments, max_bytes=6_000)
+        parameters = request.model_dump(exclude={"wait_seconds"}, exclude_none=True)
+        return self._submit_and_wait(ctx, "generate_video", parameters, None, request.wait_seconds)
+
+    def generate_video_from_image(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """Queue an image-to-video job (W3) from one of the caller's own stored PNG images."""
+        request = parse_arguments(GenerateVideoFromImageRequest, arguments, max_bytes=6_000)
+        if self._artifacts is not None:
+            record = self._artifacts.describe(ctx, request.artifact_id)
+            if record is None or record.media_type != "image/png":
+                raise _not_yours()  # someone else's image looks like none
+        parameters = request.model_dump(exclude={"wait_seconds"}, exclude_none=True)
+        return self._submit_and_wait(
+            ctx, "generate_video_from_image", parameters, None, request.wait_seconds
+        )
+
+    def list_video_workflows(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        parse_arguments(_NoArguments, arguments)
+        from pel_core.registry.video import video_listing
+
+        listing: Payload = video_listing()
+        return listing
 
     def analyze_image(self, ctx: TrustedContext, arguments: Any) -> Payload:
         """Queue a vision job over one of the caller's own PNG artifacts."""

@@ -50,7 +50,8 @@ APPS: dict[str, tuple[int, frozenset[str]]] = {
     })),
     "vllm-qwen4": (8000, frozenset({"ask", "run_agent", "run_workflow"})),
     "vllm-qwen36": (8000, frozenset({"ask", "run_agent", "run_workflow"})),  # same port
-    "comfyui": (8188, frozenset({"generate_image", "run_workflow"})),
+    "comfyui": (8188, frozenset({"generate_image", "run_workflow",
+                                 "generate_video", "generate_video_from_image"})),  # W3 video
     # F2 (ADR-0034): TensorRT-LLM, for generate_text's speed preference and the suites.
     "trtllm-qwen3-8b": (8355, frozenset({"generate_text", "benchmark_model", "evaluate_model"})),
 }  # fmt: skip

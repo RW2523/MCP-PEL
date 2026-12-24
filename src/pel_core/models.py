@@ -44,6 +44,8 @@ MODELS: tuple[LocalModel, ...] = (
                "Apache-2.0"),
     LocalModel("DreamShaper_8_pruned", IMAGE_APP, "image", ("generate_image",),
                "other (SD 1.5 derivative; inferred CreativeML OpenRAIL-M)"),
+    LocalModel("Wan2.2-TI2V-5B", IMAGE_APP, "video",
+               ("generate_video", "generate_video_from_image"), "Apache-2.0"),
 )  # fmt: skip
 
 MODEL_IDS = tuple(m.id for m in MODELS)

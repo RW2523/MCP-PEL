@@ -31,6 +31,14 @@ path = "/system_stats"
 name = "generate_image"
 operation = "comfyui.txt2img"
 
+[[capabilities]]
+name = "generate_video"
+operation = "comfyui.txt2video"
+
+[[capabilities]]
+name = "generate_video_from_image"
+operation = "comfyui.img2video"
+
 [security]
 network_mode = "restricted"
 allow_user_supplied_commands = false
@@ -39,7 +47,9 @@ approved_workflows_only = true
 
 [resources]
 # Measured on this Spark 2026-12-21 (SD 1.5 at 512 px, one image): MemAvailable fell by about
-# 5.3 GiB with the model loaded. Peak keeps headroom for larger sizes.
+# 5.3 GiB with the model loaded. W3 (ADR-0038, 2026-12-24): a Wan 2.2 5B clip at 480p took
+# MemAvailable down by up to 26.1 GiB; 720p is not measured yet, so the peak is set high (40)
+# until it is, and admission reserves that much for any ComfyUI job.
 memory_gib = 6.0
-peak_memory_gib = 10.0
+peak_memory_gib = 40.0
 measured = true

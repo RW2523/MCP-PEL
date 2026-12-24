@@ -12,5 +12,25 @@
     "source_tarball_sha256": "0639223012fd47964a73787d82e3ec8baaa184de539586767a85031ae5e6031f",
     "license": "GPL-3.0",
     "image_id": "sha256:243875b7603cda346e879cdd14b6a92f0c4fc6df443afd91956edbefa5f428b8"
+  },
+  "video": {
+    "wan2.2_ti2v_5B_fp16.safetensors": {
+      "folder": "diffusion_models",
+      "bytes": 9999658848,
+      "sha256": "456f901338bd9eadbded3828b819109a9b68e8a525ca5cf8d0049a69fcfeca1e"
+    },
+    "wan2.2_vae.safetensors": {
+      "folder": "vae",
+      "bytes": 1409400960,
+      "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"
+    },
+    "umt5_xxl_fp8_e4m3fn_scaled.safetensors": {
+      "folder": "text_encoders",
+      "bytes": 6735906897,
+      "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"
+    },
+    "source": "https://huggingface.co/Comfy-Org/Wan-2.2 (revision 5df3a4a3ed0628002308022198249dbbbd045d09), split_files/; repackaged from Wan-AI/Wan2.2-TI2V-5B",
+    "license": "Apache-2.0 (Comfy-Org/Wan-2.2 and Wan-AI/Wan2.2-TI2V-5B model cards; not gated)",
+    "approved": "owner, 2026-12-24 (W3)"
   }
 }

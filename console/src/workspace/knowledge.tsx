@@ -459,7 +459,104 @@ function Images() {
       </div>
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}
       {made && <p role="status" className="mt-2 text-sm">Created <code>{short(made)}</code>, stored privately. <a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">See it in the managed viewer</a>.</p>}
-      <p className="mt-2 text-xs text-slate-500">Made by the reviewed image template on this Spark (ComfyUI). Video generation is not available yet.</p>
+      <p className="mt-2 text-xs text-slate-500">Made by the reviewed image template on this Spark (ComfyUI).</p>
+    </Card>
+  );
+}
+
+type VideoMade = { artifact_id: string; width: number; height: number; frames: number; fps: number; duration_seconds: number };
+
+/** Like ``runJob``, but keeps the job id so the person can stop it. */
+async function followJob<T>(name: string, args: Record<string, unknown>, onJob: (id: string) => void, onState: (s: string) => void): Promise<T> {
+  let job = await tool<Job>(name, { ...args, wait_seconds: 0 });
+  onJob(job.job_id);
+  onState(job.state);
+  while (!FINISHED.has(job.state)) {
+    await new Promise((r) => window.setTimeout(r, 2000));
+    job = await tool<Job>("get_job_status", { job_id: job.job_id });
+    onState(job.state);
+  }
+  if (job.state !== "succeeded") throw new ApiError(409, job.error_code ?? job.state);
+  return (await tool<Job>("get_job_result", { job_id: job.job_id })).result as T;
+}
+
+function Videos({ tools }: { tools: Set<string> }) {
+  const [prompt, setPrompt] = useState("");
+  const [start, setStart] = useState("");
+  const [images, setImages] = useState<Artifact[]>([]);
+  const [aspect, setAspect] = useState("16:9");
+  const [resolution, setResolution] = useState("480p");
+  const [seconds, setSeconds] = useState(3);
+  const [fps, setFps] = useState(24);
+  const [job, setJob] = useState<string | null>(null);
+  const [state, setState] = useState<string | null>(null);
+  const [began, setBegan] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const [made, setMade] = useState<VideoMade | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!tools.has("generate_video_from_image")) return;
+    tool<{ artifacts: Artifact[] }>("list_artifacts").then(
+      (r) => setImages(r.artifacts.filter((a) => a.media_type === "image/png" && a.label !== "L3")), () => setImages([]));
+  }, [tools]);
+  useEffect(() => {
+    if (state === null) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [state]);
+  const go = () => {
+    if (!prompt.trim()) return;
+    setMade(null); setMessage(null); setState("queued"); setBegan(Date.now());
+    const args: Record<string, unknown> = { prompt: prompt.trim(), aspect_ratio: aspect, resolution, duration_seconds: seconds, fps };
+    const name = start ? "generate_video_from_image" : "generate_video";
+    if (start) args.artifact_id = start;
+    followJob<VideoMade>(name, args, setJob, setState)
+      .then(setMade, (e: unknown) => setMessage(describe(e)))
+      .finally(() => { setState(null); setJob(null); });
+  };
+  const stop = () => {
+    if (job) tool("cancel_job", { job_id: job }).catch((e: unknown) => setMessage(describe(e)));
+  };
+  return (
+    <Card title="Create a video">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input aria-label="Video description" value={prompt} maxLength={500} onChange={(e) => setPrompt(e.target.value)} placeholder="Describe the scene and the motion" className={`${field} sm:col-span-2`} />
+        {tools.has("generate_video_from_image") && (
+          <select aria-label="Start image" value={start} onChange={(e) => setStart(e.target.value)} className={field}>
+            <option value="">Start from text only</option>
+            {images.map((a) => <option key={a.artifact_id} value={a.artifact_id}>Start from image {short(a.artifact_id)}</option>)}
+          </select>
+        )}
+        <select aria-label="Aspect ratio" value={aspect} onChange={(e) => setAspect(e.target.value)} className={field}>
+          <option value="16:9">Landscape 16:9</option><option value="9:16">Portrait 9:16</option><option value="1:1">Square 1:1</option>
+        </select>
+        <select aria-label="Resolution" value={resolution} onChange={(e) => setResolution(e.target.value)} className={field}>
+          <option value="480p">480p (faster)</option><option value="720p">720p</option>
+        </select>
+        <select aria-label="Duration" value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className={field}>
+          {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} second{n > 1 ? "s" : ""}</option>)}
+        </select>
+        <select aria-label="Frame rate" value={fps} onChange={(e) => setFps(Number(e.target.value))} className={field}>
+          <option value={24}>24 frames a second</option><option value={16}>16 frames a second</option>
+        </select>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${state}…` : "Create video"}</button>
+        {state !== null && (
+          <>
+            <span role="status" className="text-sm">{Math.floor((now - began) / 1000)} s</span>
+            <button type="button" className={button} onClick={stop} disabled={!job}>Stop</button>
+          </>
+        )}
+      </div>
+      {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+      {made && (
+        <p role="status" className="mt-2 text-sm">
+          Created <code>{short(made.artifact_id)}</code>: {made.width}×{made.height}, {made.duration_seconds} s at {made.fps} fps, stored privately.{" "}
+          <a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">Watch or download it in the managed viewer</a>.
+        </p>
+      )}
+      <p className="mt-2 text-xs text-slate-500">Wan 2.2 (5B, Apache-2.0) on this Spark with a reviewed workflow. A video takes a few minutes; 720p takes longer.</p>
     </Card>
   );
 }
@@ -474,6 +571,7 @@ export function Knowledge({ tools }: { tools: Set<string> }) {
       {(tools.has("answer_from_graph") || tools.has("answer_from_documents")) && <Ask tools={tools} />}
       {tools.has("query_knowledge_graph") && <GraphExplorer version={version} />}
       {tools.has("generate_image") && <Images />}
+      {tools.has("generate_video") && <Videos tools={tools} />}
     </div>
   );
 }

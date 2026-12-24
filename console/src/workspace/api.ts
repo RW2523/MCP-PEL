@@ -7,6 +7,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    readonly reviewId: string | null = null,
   ) {
     super(`${status} ${code}`);
   }
@@ -40,7 +41,9 @@ async function call<T>(method: Method, path: string, body?: unknown): Promise<T>
       typeof data === "object" && data !== null && "error" in data
         ? String((data as { error: unknown }).error)
         : "error";
-    throw new ApiError(response.status, code);
+    const review =
+      typeof data === "object" && data !== null && "review_id" in data ? String((data as { review_id: unknown }).review_id) : null;
+    throw new ApiError(response.status, code, review);
   }
   return data as T;
 }
@@ -58,6 +61,7 @@ export function describe(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 0) return "The Spark cannot be reached. Check your connection.";
     if (error.status === 401) return "Your session has ended. Sign in again.";
+    if (error.code === "approval_required") return `This needs the owner's approval first (request ${error.reviewId ?? "pending"}).`;
     if (error.status === 403) return "You are not allowed to do that.";
     if (error.status === 404) return "Not found.";
     if (error.status === 429) return "Too many requests. Wait a moment and try again.";

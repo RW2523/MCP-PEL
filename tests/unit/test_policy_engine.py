@@ -68,6 +68,7 @@ def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: Poli
         "live_vision_v1",
         "local_image_generation_v1",
         "local_inference_v1",
+        "local_video_generation_v1",  # W3 (ADR-0038)
         "local_vision_v1",
         "managed_viewer_listing_v1",
         "managed_viewer_v1",

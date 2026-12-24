@@ -54,7 +54,7 @@ const buttonStyle = "rounded-lg border border-slate-300 px-3 py-1 text-sm hover:
 
 // --- structured results -------------------------------------------------------------------
 
-function Structured({ value, depth = 0 }: { value: unknown; depth?: number }): ReactNode {
+export function Structured({ value, depth = 0 }: { value: unknown; depth?: number }): ReactNode {
   if (value === null || value === undefined) return <span className="text-slate-500">—</span>;
   if (typeof value === "string") return value.length > 160 ? <Markdown text={value} /> : <span>{value}</span>;
   if (typeof value === "number") return <span className="tabular-nums">{value.toLocaleString()}</span>;

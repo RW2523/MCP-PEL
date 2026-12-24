@@ -51,6 +51,7 @@ from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
 from pel_core.registry.schedules import schedule_capabilities
 from pel_core.registry.self_service import SELF_SERVICE_CAPABILITIES
+from pel_core.registry.video import VIDEO_CAPABILITIES
 from pel_core.registry.workflows import workflow_capabilities
 from pel_core.schemas import CapabilityDefinition
 from pel_core.vision.live import RECHECK_SECONDS
@@ -89,6 +90,7 @@ def _base_definitions() -> tuple[CapabilityDefinition, ...]:
         *BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES, *JOB_CAPABILITIES, *ARTIFACT_CAPABILITIES,
         *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES, *PLANNER_CAPABILITIES,
         *IMAGE_GENERATION_CAPABILITIES, *DOCUMENT_CAPABILITIES, *KNOWLEDGE_CAPABILITIES,
+        *VIDEO_CAPABILITIES,
         *LIVE_VISION_CAPABILITIES,
         apply_code_change_capability(), EXTRACT_PRESENTATION, news_capability(feeds),
         SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES, *SELF_SERVICE_CAPABILITIES,

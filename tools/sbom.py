@@ -147,6 +147,12 @@ def model_components() -> list[dict[str, Any]]:
                     "version": model["sha256"][:12],
                     "hashes": [{"alg": "SHA-256", "content": model["sha256"]}],
                     "licenses": [{"expression": "CreativeML-OpenRAIL-M (inferred)"}]})  # fmt: skip
+    video = comfy.get("video", {})  # W3 (ADR-0038): Wan 2.2 TI2V 5B
+    for name, model in sorted((n, m) for n, m in video.items() if isinstance(m, dict)):
+        out.append({"type": "machine-learning-model", "name": f"comfyui/{model['folder']}/{name}",
+                    "version": model["sha256"][:12],
+                    "hashes": [{"alg": "SHA-256", "content": model["sha256"]}],
+                    "licenses": [{"expression": "Apache-2.0"}]})  # fmt: skip
     for profile in sorted((ROOT / "deploy/model-profiles").glob("qwen*.sh")):
         text = profile.read_text()
         revision = re.search(r"revision `?([0-9a-f]{8,40})", text)

@@ -88,6 +88,11 @@ WORKSPACE_TOOLS = frozenset({
     "index_document", "list_documents", "delete_document", "search_documents",
     "answer_from_documents", "build_knowledge_graph", "query_knowledge_graph", "answer_from_graph",
     "analyze_image", "generate_image", "get_job_status", "get_job_result", "cancel_job",
+    "generate_video", "generate_video_from_image", "list_video_workflows",  # ADR-0038
+    # W4 (ADR-0039): agents, the coder, workflows, schedules, history, approvals, access
+    "list_agents", "run_agent", "apply_code_change", "list_workflows", "validate_workflow",
+    "run_workflow", "schedule_task", "list_schedules", "cancel_schedule", "list_my_jobs",
+    "list_my_approvals", "get_access_status", "request_access",
 })  # fmt: skip
 """Tools the Knowledge screen calls by name (W3, ADR-0037), each through ``GatewayService.call``
 under the person's context, exactly as an MCP host would: the gateway decides each call. Any other
@@ -208,6 +213,8 @@ class Workspace:
             sections.insert(2, "models")
         if visible & set(KNOWLEDGE_TOOLS):
             sections.insert(1, "knowledge")
+        if visible & {"list_my_jobs", "list_agents", "list_workflows"}:
+            sections.insert(sections.index("tools"), "automation")  # W4 (ADR-0039)
         modes = self.chat.manager.modes(ctx) if self.chat is not None else []
         if modes:
             sections.insert(1, "chat")
@@ -323,6 +330,9 @@ class Workspace:
                           else 409 if e.code in (ErrorCode.RESOURCE_QUEUED, ErrorCode.CANCELED,
                                                  ErrorCode.TIMEOUT, ErrorCode.QUOTA_EXCEEDED)
                           else 503)  # fmt: skip
+                if e.review_id is not None:  # which approval request to wait for (W4)
+                    return json_response({"error": e.code.value.lower(), "review_id": e.review_id},
+                                         status=status)  # fmt: skip
                 return error(e.code.value.lower(), status)
 
         return await anyio.to_thread.run_sync(call)

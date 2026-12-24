@@ -22,6 +22,8 @@ EVERY_TOOL = {
     "request_access", "get_access_status", "analyze_document", "generate_embeddings",
     "list_inference_backends", "compare_inference_backends", "benchmark_model", "evaluate_model",
     "build_knowledge_graph", "query_knowledge_graph", "answer_from_graph",  # W3 (ADR-0037)
+    "generate_video", "generate_video_from_image", "list_video_workflows",  # W3 (ADR-0038)
+    "list_my_jobs", "list_my_approvals",  # W4 (ADR-0039)
 }  # fmt: skip
 
 

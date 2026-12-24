@@ -46,6 +46,7 @@ MediaType = Literal[
     "application/pdf",  # F1 (ADR-0033): read only in a confined step
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "video/mp4",  # W3 (ADR-0038): made by MCP-PEL's ComfyUI only, never uploaded
 ]
 Label = Literal["L0", "L1", "L2", "L3", "L4"]
 MAX_ARTIFACT_BYTES = 16 * 1024 * 1024

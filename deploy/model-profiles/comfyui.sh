@@ -9,12 +9,15 @@
 #   - project user, read-only root, all capabilities dropped, no-new-privileges, process and
 #     memory caps; checkpoints mounted read-only (DreamShaper 8, sha256 879db523…);
 #   - custom nodes, API (cloud) nodes and prompt metadata in images all disabled;
-#   - input, output, temp and user folders on a private tmpfs that disappears when it stops.
+#   - input, output, temp and user folders on a private tmpfs that disappears when it stops;
+#   - W3 (ADR-0038): the Wan 2.2 TI2V 5B files (diffusion model, VAE, text encoder; SHA-256 in
+#     comfyui-models.lock.json) mounted read-only when present; the adapter checks each hash.
 set -euo pipefail
 
 NAME=mcp-pel-comfyui
 IMAGE=sha256:243875b7603cda346e879cdd14b6a92f0c4fc6df443afd91956edbefa5f428b8
 CHECKPOINTS="$HOME/.local/share/mcp-pel/comfyui/models/checkpoints"
+MODELS="$HOME/.local/share/mcp-pel/comfyui/models"
 NETWORK=mcp-pel-noegress
 PORT=8188
 
@@ -33,6 +36,12 @@ case "${1:-}" in
   start)
     [ -f "$CHECKPOINTS/DreamShaper_8_pruned.safetensors" ] || { echo "checkpoint missing" >&2; exit 1; }
     ensure_network
+    VIDEO=()
+    for folder in diffusion_models vae text_encoders; do
+      if [ -d "$MODELS/$folder" ]; then
+        VIDEO+=(-v "$MODELS/$folder:/opt/comfyui/models/$folder:ro")
+      fi
+    done
     docker run -d --rm --name "$NAME" \
       --gpus all \
       --network "$NETWORK" \
@@ -49,6 +58,7 @@ case "${1:-}" in
       --cpus 8 \
       --shm-size 4g \
       -v "$CHECKPOINTS:/opt/comfyui/models/checkpoints:ro" \
+      "${VIDEO[@]}" \
       -e HOME=/pel-comfy/home -e USER=pel -e LOGNAME=pel \
       -e XDG_CACHE_HOME=/pel-comfy/cache -e TRITON_CACHE_DIR=/pel-comfy/cache/triton \
       -e TORCHINDUCTOR_CACHE_DIR=/pel-comfy/cache/torchinductor \

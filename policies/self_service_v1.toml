@@ -10,5 +10,6 @@ roles = ["financial_analyst", "employee", "hr_admin", "developer", "external_age
 capabilities = [
     "get_my_permissions", "get_disclosure_status", "verify_receipt", "list_models",
     "get_model_status", "get_system_status", "preview_execution",
+    "list_my_jobs", "list_my_approvals",
 ]
 recipient_profiles = ["external_safe"]

@@ -252,7 +252,103 @@ GET_SYSTEM_STATUS = CapabilityDefinition(
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
 
+JOB_STATES = ["queued", "running", "retry_wait", "cancel_requested", "succeeded", "failed",
+              "canceled", "timed_out"]  # fmt: skip
+LIST_MY_JOBS = CapabilityDefinition(
+    name="list_my_jobs",
+    version="0.1.0",
+    description=(
+        "Your own jobs, newest first (at most 50): the tool, its state, when it was made and last "
+        "changed, attempts and a failure code. Never a request or a result: get_job_result."
+    ),
+    input_schema=_closed({"state": {"type": "string", "enum": ["active", "finished", "all"]}}, []),
+    output_schema=_closed(
+        {
+            "jobs": {
+                "type": "array",
+                "maxItems": 50,
+                "items": _closed(
+                    {
+                        "job_id": {"type": "string", "pattern": "^job-[0-9a-f]{32}$"},
+                        "tool": TOOL,
+                        "state": {"type": "string", "enum": JOB_STATES},
+                        "created_at": TIME,
+                        "updated_at": TIME,
+                        "attempts": {"type": "integer", "minimum": 0},
+                        "error_code": {
+                            "type": ["string", "null"],
+                            "pattern": "^[a-z][a-z0-9_]{0,47}$",
+                        },
+                    },
+                    [
+                        "job_id",
+                        "tool",
+                        "state",
+                        "created_at",
+                        "updated_at",
+                        "attempts",
+                        "error_code",
+                    ],
+                ),
+            }
+        },
+        ["jobs"],
+    ),
+    side_effect=SideEffectClass.NONE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+APPROVAL_KINDS = ["workflow", "code_change", "notification", "other"]
+APPROVAL_STATES = ["pending", "approved", "denied", "expired", "used"]
+LIST_MY_APPROVALS = CapabilityDefinition(
+    name="list_my_approvals",
+    version="0.1.0",
+    description=(
+        "Your own approval requests, newest first (at most 50): what kind, what for, and whether "
+        "the owner approved or denied them, they expired or they were used. The owner decides "
+        "with pelctl; this only shows."
+    ),
+    input_schema=NO_ARGUMENTS,
+    output_schema=_closed(
+        {
+            "approvals": {
+                "type": "array",
+                "maxItems": 50,
+                "items": _closed(
+                    {
+                        "approval_id": {"type": "string", "pattern": "^apr-[0-9a-f]{32}$"},
+                        "kind": {"type": "string", "enum": APPROVAL_KINDS},
+                        "subject": {
+                            "type": ["string", "null"],
+                            "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
+                        },
+                        "state": {"type": "string", "enum": APPROVAL_STATES},
+                        "requested_at": TIME,
+                        "expires_at": TIME,
+                        "decided_at": {"type": ["string", "null"], "format": "date-time"},
+                        "uses": {"type": "integer", "minimum": 0},
+                        "max_uses": {"type": "integer", "minimum": 1},
+                    },
+                    [
+                        "approval_id",
+                        "kind",
+                        "subject",
+                        "state",
+                        "requested_at",
+                        "expires_at",
+                        "decided_at",
+                        "uses",
+                        "max_uses",
+                    ],
+                ),
+            }
+        },
+        ["approvals"],
+    ),
+    side_effect=SideEffectClass.NONE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+
 SELF_SERVICE_CAPABILITIES: tuple[CapabilityDefinition, ...] = (
     GET_MY_PERMISSIONS, GET_DISCLOSURE_STATUS, VERIFY_RECEIPT, LIST_MODELS, GET_MODEL_STATUS,
-    GET_SYSTEM_STATUS,
+    GET_SYSTEM_STATUS, LIST_MY_JOBS, LIST_MY_APPROVALS,  # W4 (ADR-0039): history and approvals
 )  # fmt: skip

@@ -1,4 +1,8 @@
-"""The ComfyUI adapter (P5.4): MCP-PEL's own ComfyUI with one reviewed workflow template.
+"""The ComfyUI adapter (P5.4): MCP-PEL's own ComfyUI with reviewed workflow templates only.
+
+Images (P5.4): SD 1.5 (DreamShaper 8). Video (W3, ADR-0038): Wan 2.2 TI2V 5B, text-to-video and
+image-to-video, each one reviewed template; the model files are pinned by SHA-256 and the video
+operations exist only when all three are present and verified.
 
 - No graph ever comes from a caller: typed parameters are filled into the reviewed template, whose
   SHA-256 is pinned here and checked when it is loaded. Only the template's placeholders can be
@@ -54,6 +58,38 @@ CHECKPOINT_SHA256 = (
 """From ``deploy/model-profiles/comfyui-models.lock.json``; a test keeps the two equal."""
 OUTPUT_NODE = "9"
 MAX_IMAGE_BYTES = 16 * 1024 * 1024
+MODELS = CHECKPOINTS.parent
+_T2V_SHA = (
+    "a1c1e8115845fb64f79deacff1547f87274cf76055e4be3b94eeb0e63c9aaf6e"  # pragma: allowlist secret
+)
+_I2V_SHA = (
+    "c77375a5e7e4240667f62963cb6fd02d68f5d990a91dc02d96607591277a7d6b"  # pragma: allowlist secret
+)
+VIDEO_TEMPLATES = {
+    "comfyui.txt2video": (REPO / "deploy/comfyui/templates/txt2video-wan22-5b-v1.json", _T2V_SHA),
+    "comfyui.img2video": (REPO / "deploy/comfyui/templates/img2video-wan22-5b-v1.json", _I2V_SHA),
+}
+_UNET_SHA = (
+    "456f901338bd9eadbded3828b819109a9b68e8a525ca5cf8d0049a69fcfeca1e"  # pragma: allowlist secret
+)
+_VAE_SHA = (
+    "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"  # pragma: allowlist secret
+)
+_TEXT_SHA = (
+    "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"  # pragma: allowlist secret
+)
+VIDEO_FILES = {
+    "diffusion_models": ("wan2.2_ti2v_5B_fp16.safetensors", 9_999_658_848, _UNET_SHA),
+    "vae": ("wan2.2_vae.safetensors", 1_409_400_960, _VAE_SHA),
+    "text_encoders": ("umt5_xxl_fp8_e4m3fn_scaled.safetensors", 6_735_906_897, _TEXT_SHA),
+}
+"""Wan 2.2 TI2V 5B (Comfy-Org/Wan-2.2 at 5df3a4a3, Apache-2.0); from the models lock (a test
+keeps the two equal)."""
+VIDEO_OUTPUT_NODE = "11"
+MAX_VIDEO_BYTES = 16 * 1024 * 1024
+VIDEO_TIMEOUT_SECONDS = 1800.0
+FRAME_RATES = (16, 24)
+VideoSize = Literal[480, 640, 704, 832, 960, 1280]
 _LOOPBACK = re.compile(r"^http://127\.0\.0\.1:(\d{4,5})$")
 Size = Literal[512, 576, 640, 704, 768]
 
@@ -68,6 +104,31 @@ class Txt2Img(Contract):
     seed: Annotated[int, Field(ge=0, le=2**31 - 1)] = 0
 
 
+class Txt2Video(Contract):
+    prompt: Annotated[str, Field(min_length=1, max_length=500)]
+    negative_prompt: Annotated[str, Field(max_length=300)] = (
+        "blurry, low quality, distorted, deformed, static, text, watermark, subtitles"
+    )
+    width: VideoSize = 1280
+    height: VideoSize = 704
+    length: Annotated[int, Field(ge=5, le=121)] = 121
+    """Frames; Wan needs a multiple of four plus one."""
+    fps: Literal[16, 24] = 24
+    steps: Annotated[int, Field(ge=4, le=40)] = 20
+    cfg: Annotated[float, Field(ge=1.0, le=10.0)] = 5.0
+    seed: Annotated[int, Field(ge=0, le=2**31 - 1)] = 0
+
+
+class Img2Video(Txt2Video):
+    image_png_base64: Annotated[str, Field(min_length=8, max_length=8_000_000)]
+
+
+def frames_for(seconds: int, fps: int) -> int:
+    """The frame count Wan accepts (4k + 1) closest to ``seconds`` at ``fps``, 5 to 121."""
+    wanted = seconds * fps
+    return max(5, min(121, ((wanted - 1 + 2) // 4) * 4 + 1))
+
+
 def load_template(path: Path = TEMPLATE, digest: str = TEMPLATE_SHA256) -> dict[str, Any]:
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != digest:
@@ -75,9 +136,11 @@ def load_template(path: Path = TEMPLATE, digest: str = TEMPLATE_SHA256) -> dict[
     return dict(json.loads(data))
 
 
-def fill(template: Mapping[str, Any], request: Txt2Img) -> dict[str, Any]:
-    """Replace each ``$name`` placeholder with the typed value; anything else is copied as is."""
-    values = {f"${k}": v for k, v in request.model_dump().items()}
+def fill(template: Mapping[str, Any], request: Txt2Img | Mapping[str, Any]) -> dict[str, Any]:
+    """Replace each ``$name`` placeholder with the typed value; anything else is copied as is.
+    Every placeholder must be given and every value used, or the template is refused."""
+    plain = request.model_dump() if isinstance(request, Contract) else dict(request)
+    values = {f"${k}": v for k, v in plain.items()}
     graph: dict[str, Any] = json.loads(json.dumps(template))
     seen = set()
     for node in graph.values():
@@ -115,6 +178,43 @@ class ComfyUIAdapter:
         self._timeout = timeout_seconds
         self._verified: tuple[int, int, int] | None = None
         """(inode, size, mtime) of the checkpoint file last verified by SHA-256."""
+        self._models = checkpoints.parent
+        self._video_verified: dict[str, tuple[int, int, int]] = {}
+
+    def video_installed(self) -> bool:
+        """The three Wan 2.2 files are present with their reviewed sizes (fast: no hashing). The
+        gateway offers the video tools only then; ``check_compatibility`` verifies the hashes."""
+        for folder, (name, size, _) in VIDEO_FILES.items():
+            path = self._models / folder / name
+            try:
+                if not path.is_file() or path.stat().st_size != size:
+                    return False
+            except OSError:
+                return False
+        return True
+
+    def video_available(self) -> bool:
+        """All three Wan 2.2 files present and matching their SHA-256 (W3, ADR-0038). Hashing
+        18 GB takes about a minute, so a verified file is remembered by inode, size and mtime."""
+        for folder, (name, size, digest) in VIDEO_FILES.items():
+            path = self._models / folder / name
+            try:
+                info = path.stat()
+            except OSError:
+                return False
+            if not path.is_file() or info.st_size != size:
+                return False
+            key = (info.st_ino, info.st_size, info.st_mtime_ns)
+            if self._video_verified.get(folder) == key:
+                continue
+            sha = hashlib.sha256()
+            with path.open("rb") as stream:
+                for block in iter(lambda: stream.read(16 * 1024 * 1024), b""):
+                    sha.update(block)
+            if sha.hexdigest() != digest:
+                return False
+            self._video_verified[folder] = key
+        return True
 
     def _checkpoint_verified(self) -> bool:
         """The reviewed checkpoint, by SHA-256 (R21; size alone before). Hashing 2 GB takes a few
@@ -165,8 +265,13 @@ class ComfyUIAdapter:
             reasons.append("checkpoint_missing")
         try:
             load_template()
+            if self.video_installed():
+                for path, digest in VIDEO_TEMPLATES.values():
+                    load_template(path, digest)
         except (AdapterRefused, OSError, ValueError):
             reasons.append("template_changed")
+        if self.video_installed() and not self.video_available():
+            reasons.append("video_model_changed")  # fail closed: images stop too
         return CompatibilityReport(compatible=not reasons, reasons=tuple(reasons))
 
     def start(self) -> None:
@@ -189,6 +294,13 @@ class ComfyUIAdapter:
             return HealthStatus(healthy=False, detail="not_running")
         if models != [CHECKPOINT]:
             return HealthStatus(healthy=False, detail="model_identity_mismatch")
+        if self.video_installed():
+            try:  # with video on, ComfyUI must list exactly the reviewed Wan files too
+                for folder, (name, _, _) in VIDEO_FILES.items():
+                    if self._get_json(f"/models/{folder}") != [name]:
+                        return HealthStatus(healthy=False, detail="model_identity_mismatch")
+            except (httpx2.HTTPError, AdapterRefused, ValueError):
+                return HealthStatus(healthy=False, detail="not_running")
         return HealthStatus(healthy=True)
 
     def stop(self) -> None:
@@ -206,6 +318,8 @@ class ComfyUIAdapter:
     ) -> RunResult:
         if grant is None:
             raise AdapterRefused("no_grant")
+        if operation in VIDEO_TEMPLATES:
+            return self._video(operation, parameters, should_cancel)
         if operation != "comfyui.txt2img":
             raise AdapterRefused("unknown_operation")
         try:
@@ -270,6 +384,98 @@ class ComfyUIAdapter:
                 "seed": request.seed,
             }
         )
+
+    # --- video (W3, ADR-0038) ------------------------------------------------------------
+
+    def _video(
+        self, operation: str, parameters: Mapping[str, Any], should_cancel: Callable[[], bool]
+    ) -> RunResult:
+        # The files' hashes are checked by check_compatibility before ComfyUI starts, and health
+        # requires ComfyUI to list exactly them; a confined step does not re-read 18 GB.
+        model = Img2Video if operation == "comfyui.img2video" else Txt2Video
+        try:
+            request = model.model_validate(dict(parameters), strict=False)
+        except ValidationError:
+            raise AdapterRefused("invalid_parameters") from None
+        if (request.length - 1) % 4 or request.width % 32 or request.height % 32:
+            raise AdapterRefused("invalid_parameters")
+        values = request.model_dump(exclude={"image_png_base64"})
+        if isinstance(request, Img2Video):
+            values["image_name"] = self._upload(request.image_png_base64)
+        path, digest = VIDEO_TEMPLATES[operation]
+        graph = fill(load_template(path, digest), values)
+        try:
+            submitted = self._post(
+                "/prompt", {"prompt": graph, "client_id": f"pel-{uuid.uuid4().hex}"}
+            )
+            if submitted.status_code != 200:
+                raise AdapterRefused("invalid_graph")
+            prompt_id = str(submitted.json()["prompt_id"])
+        except (httpx2.HTTPError, ValueError, KeyError, TypeError):
+            raise AdapterRefused("backend_error") from None
+        try:
+            return self._await_video(prompt_id, request, should_cancel)
+        except (httpx2.HTTPError, ValueError, KeyError, IndexError, TypeError):
+            self._cancel(prompt_id)
+            raise AdapterRefused("backend_error") from None
+
+    def _upload(self, png_base64: str) -> str:
+        """The start image goes to ComfyUI's private input folder under a fixed random name."""
+        try:
+            data = base64.b64decode(png_base64, validate=True)
+        except ValueError:
+            raise AdapterRefused("invalid_parameters") from None
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise AdapterRefused("invalid_parameters")
+        name = f"pel-in-{uuid.uuid4().hex}.png"
+        try:
+            with self._http() as http:
+                uploaded = http.post(self._base + "/upload/image",
+                                     files={"image": (name, data, "image/png")},
+                                     data={"type": "input", "overwrite": "true"})  # fmt: skip
+        except httpx2.HTTPError:
+            raise AdapterRefused("backend_error") from None
+        if uploaded.status_code != 200 or uploaded.json().get("name") != name:
+            raise AdapterRefused("backend_error")
+        return name
+
+    def _await_video(
+        self, prompt_id: str, request: Txt2Video, should_cancel: Callable[[], bool]
+    ) -> RunResult:
+        deadline = time.monotonic() + VIDEO_TIMEOUT_SECONDS
+        while True:
+            if should_cancel():
+                self._cancel(prompt_id)
+                raise AdapterCanceled
+            history = self._get_json(f"/history/{prompt_id}").get(prompt_id)
+            if history:
+                status = (history.get("status") or {}).get("status_str")
+                if status == "error":
+                    raise AdapterRefused("generation_failed")
+                outputs = history.get("outputs") or {}
+                if VIDEO_OUTPUT_NODE in outputs:
+                    break
+            if time.monotonic() > deadline:
+                self._cancel(prompt_id)
+                raise AdapterRefused("timeout")
+            time.sleep(self._poll)
+        groups = [e for e in outputs[VIDEO_OUTPUT_NODE].values() if isinstance(e, list)]
+        saved = [entry for entries in groups for entry in entries if isinstance(entry, dict)]
+        video = next(
+            (v for v in saved if re.fullmatch(r"pel_\d{5}_\.mp4", v.get("filename", ""))), None
+        )
+        if video is None or video.get("type") != "output" or video.get("subfolder", "") != "":
+            raise AdapterRefused("unexpected_output")
+        with self._http() as http:
+            where = {"filename": video["filename"], "type": "output", "subfolder": ""}
+            view = http.get(self._base + "/view", params=where)
+        if view.status_code != 200 or len(view.content) > MAX_VIDEO_BYTES:
+            raise AdapterRefused("video_too_large" if view.status_code == 200 else "backend_error")
+        return RunResult(output={
+            "mp4_base64": base64.b64encode(view.content).decode(),
+            "width": request.width, "height": request.height, "frames": request.length,
+            "fps": request.fps, "seed": request.seed,
+        })  # fmt: skip
 
     def _cancel(self, prompt_id: str) -> None:
         """Remove only our own prompt: from the queue if waiting, interrupt only if running."""

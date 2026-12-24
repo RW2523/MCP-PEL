@@ -21,6 +21,7 @@ const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.prese
 /** How a stored artifact is listed; a presentation is shown as its slides' text. */
 function kindOf(mediaType: string): string {
   if (mediaType === "image/png") return "Image";
+  if (mediaType === "video/mp4") return "Video";
   if (mediaType === PPTX) return "Presentation";
   return "Text";
 }
@@ -41,16 +42,38 @@ function Content({ artifact }: { artifact: Artifact }) {
   useEffect(() => {
     setText(null);
     setError(null);
-    if (artifact.media_type === "image/png") return;
+    if (artifact.media_type === "image/png" || artifact.media_type === "video/mp4") return;
     fetch(url, { credentials: "same-origin", cache: "no-store" }).then(
       async (r) => (r.ok ? setText(await r.text()) : setError(describe(new ApiError(r.status, "content")))),
       () => setError("The server could not be reached."),
     );
   }, [url, artifact.media_type]);
   if (error) return <p role="alert">{error}</p>;
+  const save = artifact.media_type === PPTX ? null : (
+    <p>
+      <a href={`${url}?download=1`} download>Download</a>
+    </p>
+  );
   if (artifact.media_type === "image/png")
-    return <img className="artifact" src={url} alt={`Artifact ${artifact.artifact_id}`} />;
-  return text === null ? <p>Loading…</p> : <pre className="artifact">{text}</pre>;
+    return (
+      <>
+        <img className="artifact" src={url} alt={`Artifact ${artifact.artifact_id}`} />
+        {save}
+      </>
+    );
+  if (artifact.media_type === "video/mp4")
+    return (
+      <>
+        <video className="artifact" src={url} controls playsInline preload="metadata" aria-label={`Video ${artifact.artifact_id}`} />
+        {save}
+      </>
+    );
+  return text === null ? <p>Loading…</p> : (
+    <>
+      <pre className="artifact">{text}</pre>
+      {save}
+    </>
+  );
 }
 
 type LiveSession = { session_id: string; focus: string; interval_seconds: number };

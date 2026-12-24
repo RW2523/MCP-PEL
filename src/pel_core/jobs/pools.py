@@ -32,6 +32,7 @@ JOB_CAPABILITIES: frozenset[str] = frozenset({
     "analyze_document", "generate_embeddings",  # F1 (ADR-0033)
     "benchmark_model", "evaluate_model",  # F2 (ADR-0034)
     "build_knowledge_graph", "answer_from_graph",  # W3 (ADR-0037)
+    "generate_video", "generate_video_from_image",  # W3 (ADR-0038)
 })  # fmt: skip
 """Every capability that runs as a durable job. A test pins it to the handlers' constants."""
 DEFAULT_POOL = "cpu"
