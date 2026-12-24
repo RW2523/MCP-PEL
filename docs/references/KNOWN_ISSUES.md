@@ -375,3 +375,14 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **Numbers from `benchmark_model` include each confined step's start-up**; they are what a
   caller sees through MCP-PEL. Selection uses `tools/measure_backends.py`'s bare-server numbers.
 - **Docker only.** No K3s profile for TensorRT-LLM (the owner would import a 35.6 GB image).
+
+## W1 (2026-12-24)
+
+- **Not on the tailnet yet.** `tailscale serve` forwards only `/mcp`, `/viewer` and
+  `/.well-known/...`; `/workspace` needs one more path, an owner-approved network change.
+- **Sessions live in memory**, like the viewer's: a gateway restart signs everyone out.
+- **One device for every workspace browser.** Browsers are not enrolled one by one (device
+  enrolment stays with the owner's scripts); the sessions list names each browser coarsely.
+- **The Tailwind build installs a WebAssembly fallback** (`@tailwindcss/oxide-wasm32-wasi`) beside
+  the native ARM64 binary; it is build-time only and never reaches the browser.
+- **The new npm packages were not vulnerability-scanned** (no OSV query was run for them).

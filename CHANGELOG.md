@@ -3,6 +3,16 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: W1 workspace foundation (2026-12-24, ADR-0035)
+
+- The private AI workspace at `/workspace` on the gateway (`PEL_ENABLE_WORKSPACE`): React,
+  TypeScript and Tailwind, light and dark, phone layout, installable with MCP-PEL's own service
+  worker (static files only, never an API answer).
+- Its own Keycloak client and server-side sessions; each person sees the tools, models and
+  backends their MCP host may use, from the same gateway path; preferences (migration 0028);
+  their own sessions, signed out one by one or all others; per-session request budget.
+- `docs/WORKSPACE_API.md`.
+
 ## Unreleased, branch `stage2-f1`: F2 TensorRT-LLM and measured backend selection (2026-12-24, ADR-0034)
 
 - TensorRT-LLM 1.3.0rc13 (arm64, digest-pinned) serving `nvidia/Qwen3-8B-FP8` in MCP-PEL's

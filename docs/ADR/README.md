@@ -41,3 +41,4 @@ the implementer.
 | [0032](0032-final-remediation.md) | Final security and reliability remediation | Accepted (owner, 2026-12-23) |
 | [0033](0033-f1-foundation-and-essential-capabilities.md) | F1 foundation completion and the essential capabilities | Accepted (owner, 2026-12-24) |
 | [0034](0034-f2-tensorrt-llm-and-backend-selection.md) | F2 TensorRT-LLM, the common text operation and measured backend selection | Accepted (owner, 2026-12-24) |
+| [0035](0035-w1-workspace-foundation.md) | W1 workspace foundation | Accepted (owner, 2026-12-24) |

@@ -260,3 +260,6 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   `deploy/inference/backend_measurements.json`, written only by `tools/measure_backends.py`);
   a caller never names a backend for it. A new text backend is a reviewed change in the places
   listed in ADR-0034's consequences.
+- W1 decision (owner, 2026-12-24): the workspace uses `tailwindcss` and `@tailwindcss/vite`
+  4.3.5 (MIT, pinned in `console/package-lock.json`, installed with `--ignore-scripts`); its PWA
+  is MCP-PEL's own manifest and service worker, no PWA plugin (no Workbox).

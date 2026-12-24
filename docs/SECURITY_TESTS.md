@@ -221,6 +221,17 @@ Each test fails on the code before the fix.
 | Labels and models | an L3 file gives counts only; an L3 scan is never shown to a model; embeddings only of the caller's own text | `tests/services/test_f1_documents.py` |
 | Prompt injection in scans | an instruction in a scanned page is transcribed as text and calls nothing (device) | `tests/services/test_f1_documents_device.py` |
 
+## Added in W1 (2026-12-24, ADR-0035)
+
+| Family | Control | Test |
+|---|---|---|
+| Same policies as MCP | the workspace lists exactly the tools the person's MCP host may use, per role | `tests/services/test_w1_workspace.py` |
+| Role separation | the operator role and other tenants get nothing; agents have no workspace | `tests/services/test_w1_workspace.py`, `console/tests/workspace.spec.ts` |
+| CSRF and Origin | preference and session writes refused without the token or from another origin | services and browser tests |
+| Session isolation | a person ends only their own sessions; handles are not cookie values; revoking the device ends the session | `tests/services/test_w1_workspace.py`, `tests/unit/test_w1_workspace.py` |
+| Abuse | per-session request budget (429) | services and unit tests |
+| Browser storage | no tokens, local storage or session storage; the service worker never caches an API answer or a sign-in; no inline scripts or styles | `console/tests/workspace.spec.ts`, `tests/unit/test_w1_workspace.py` |
+
 ## Added in F2 (2026-12-24, ADR-0034)
 
 | Family | Control | Test |

@@ -100,8 +100,8 @@ records, live vision). Neither is a general application API.
 
 | Requirement | Class | Existing base |
 |---|---|---|
-| W1 Keycloak sign-in, secure browser sessions, tailnet access | partial | the viewer's sign-in (`HostSignIn`) on the tailnet; device enrolment stays in scripts (owner decision) |
-| W1 navigation, connection status, capability and model discovery, preferences, roles, device and session management | missing | console and viewer pages exist; no workspace |
+| W1 Keycloak sign-in, secure browser sessions, tailnet access | implemented (W1), tailnet pending | own client `pel-workspace` with `HostSignIn`; the tailnet path needs the owner's `tailscale serve` approval; device enrolment stays in scripts (owner decision) |
+| W1 navigation, connection status, capability and model discovery, preferences, roles, device and session management | implemented (W1) | `/workspace` (ADR-0035): sections by the person's tools, status polling, tools by catalog group, models and backends, preferences, own sessions |
 | W2 conversations, history, projects, context, memory, renderers, progress, receipts, previews | missing | `ask`, jobs, receipts and the planner exist behind MCP |
 | W3 uploads, binary documents, OCR, collections, cited answers, comparisons, graphs, images, video, retention, downloads | partial | artifact store, Qdrant search and cited answers, image analysis and generation; no binary documents, OCR, graphs or video |
 | W4 agents, workflows, schedules, job history, approval and notification centres, coder diff and tests, commits | partial | all exist as tools or console views; no workspace screens; NOCA missing |
@@ -182,4 +182,5 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | Stage 1 (ADR-0032) | validated on `276ae08` except the Mac check, which the owner runs later; the `v0.3.0` tag waits for it (extended report section 14) |
 | F1 | **built and tested** on branch `stage2-f1` (ADR-0033); device-verified: scans, PDFs, embeddings. Still open in F1: the K3s reboot check (owner), JPEG scans and scanned PDFs (moved to W3) |
 | F2 | **built and device-verified** on branch `stage2-f1` (ADR-0034): TensorRT-LLM, the common text operation, measured selection, four tools. Measured: not faster than vLLM on the same model except first token and memory |
-| W1–R1 | not started |
+| W1 | **built and tested** on branch `stage2-f1` (ADR-0035): services 9, browser 6, unit 13; the tailnet path waits for the owner |
+| W2–R1 | not started |

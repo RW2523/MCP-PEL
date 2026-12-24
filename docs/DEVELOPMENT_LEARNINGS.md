@@ -324,3 +324,16 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   outbound-HTTP inventory in `tests/security/test_test_only_code_paths.py`.
 - Compare engines on the same weights: Qwen4 on Ollama was 3x faster than Qwen3-8B on
   TensorRT-LLM because of the model (3B active parameters), not the engine.
+
+## W1 (2026-12-24)
+
+- A new browser app on the gateway: a Keycloak client in `tools/keycloak_setup.py` `WEB_APPS`
+  (web origins come from the URL, not a path strip), a registry row in `pelctl seed-dev-registry`,
+  a `build_*` like `build_viewer`, a mount in `gateway/app.py`, a `tailscale serve` path (owner).
+- Give a web app the `external_safe` recipient profile when it should see what MCP hosts see; the
+  `managed_viewer` profile only where raw content is shown to a person.
+- Tailwind v4 with `@import "tailwindcss" source("./")` scans only that folder; other pages'
+  CSS is untouched by `@tailwindcss/vite`. Dark mode by class: `@custom-variant dark (...)`.
+- The CSP allows no inline styles: no `style={...}` in the workspace (a unit test checks).
+- Session listings use a separate random handle; never show or accept the cookie value.
+- Starlette routes with the same path and different methods work (partial match falls through).

@@ -3,6 +3,24 @@
 Last updated 2026-12-23 (final stabilization). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## W1 workspace foundation (2026-12-24, ADR-0035)
+
+Built on branch `stage2-f1` after F2. Owner approved Tailwind (`tailwindcss`, `@tailwindcss/vite`
+4.3.5) and chose MCP-PEL's own PWA code. Keycloak clients `pel-workspace` and
+`pel-workspace-test` created and registered (`tools/keycloak_setup.py`, `pelctl
+seed-dev-registry`); migration 0028 applied.
+
+| What | Evidence | Label |
+|---|---|---|
+| Workspace at `/workspace` (`PEL_ENABLE_WORKSPACE`), own sign-in, sessions, CSRF, rate limit | `tests/services/test_w1_workspace.py` 9 | tested off-device (services) |
+| Same tools as the person's MCP host, for each data role; operator and other tenant refused; device revocation at once | the same | tested off-device (services) |
+| Preferences (migration 0028), sessions list and sign-out by handle | unit `tests/unit/test_w1_workspace.py` 13, services | tested off-device (services) |
+| React + Tailwind page, light and dark, phone layout, own service worker and manifest | `console/tests/workspace.spec.ts` 6 (real Keycloak sign-in, headless Chromium) | tested off-device (browser) |
+| Offline start-up; no API answer cached | browser test | tested off-device (browser) |
+| Over the tailnet name | `tailscale serve` has no `/workspace` path yet | **not yet: needs the owner's approval** |
+
+Whole suites after W1: `make check` 1569 passed; `make test-services` 419 passed; `make test-browser` 24 passed.
+
 ## F2 TensorRT-LLM and measured backend selection (2026-12-24, ADR-0034)
 
 Built on branch `stage2-f1` after F1. Owner approved the image (19.5 GB) and model (9.5 GB)
