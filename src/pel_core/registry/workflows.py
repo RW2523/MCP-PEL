@@ -54,9 +54,78 @@ def workflow_result_schema(templates: Mapping[str, WorkflowTemplate]) -> dict[st
     )
 
 
+VALIDATION_PROBLEMS = [
+    "unknown_workflow", "missing_input", "unexpected_input", "input_not_allowed",
+    "input_length", "step_not_permitted", "step_unavailable",
+]  # fmt: skip
+"""What ``validate_workflow`` may report, as codes only (F1, ADR-0033)."""
+APPROVAL_STATES = ["not_needed", "needed", "pending", "approved", "denied"]
+
+
+def validate_workflow_capability(
+    templates: Mapping[str, WorkflowTemplate], inputs: dict[str, Any]
+) -> CapabilityDefinition:
+    node = {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,48}$"}
+    return CapabilityDefinition(
+        name="validate_workflow",
+        version="0.1.0",
+        description=(
+            "Check a workflow before running it: its inputs, whether you may use every step now, "
+            "whether its models can run, and whether it needs an approval. Runs nothing."
+        ),
+        input_schema=_closed(
+            {
+                "workflow": {"type": "string", "enum": sorted(templates)},
+                "inputs": {"type": "object", "additionalProperties": False, "properties": inputs},
+            },
+            ["workflow", "inputs"],
+        ),
+        output_schema=_closed(
+            {
+                "workflow": {"type": "string", "enum": sorted(templates)},
+                "valid": {"type": "boolean"},
+                "problems": {
+                    "type": "array",
+                    "maxItems": 32,
+                    "items": _closed(
+                        {
+                            "code": {"type": "string", "enum": VALIDATION_PROBLEMS},
+                            "node": {"type": ["string", "null"], "maxLength": 49},
+                            "input": {"type": ["string", "null"], "maxLength": 49},
+                        },
+                        ["code", "node", "input"],
+                    ),
+                },
+                "steps": {
+                    "type": "array",
+                    "maxItems": 32,
+                    "items": _closed(
+                        {
+                            "node": node,
+                            "tool": node,
+                            "permitted": {"type": ["boolean", "null"]},
+                            "application": {
+                                "type": "string",
+                                "enum": ["none", "ready", "cold", "unavailable", "unknown"],
+                            },
+                            "fallback": {"type": ["string", "null"], "maxLength": 49},
+                            "needs_approval": {"type": "boolean"},
+                        },
+                        ["node", "tool", "permitted", "application", "fallback", "needs_approval"],
+                    ),
+                },
+                "approval": {"type": "string", "enum": APPROVAL_STATES},
+            },
+            ["workflow", "valid", "problems", "steps", "approval"],
+        ),
+        side_effect=SideEffectClass.NONE,
+        release_formats=frozenset({ReleaseFormat.SUMMARY}),
+    )
+
+
 def workflow_capabilities(
     templates: Mapping[str, WorkflowTemplate],
-) -> tuple[CapabilityDefinition, CapabilityDefinition]:
+) -> tuple[CapabilityDefinition, CapabilityDefinition, CapabilityDefinition]:
     inputs: dict[str, Any] = {}
     for template in templates.values():
         for name, spec in template.inputs.items():
@@ -122,4 +191,4 @@ def workflow_capabilities(
         side_effect=SideEffectClass.NONE,
         release_formats=frozenset({ReleaseFormat.SUMMARY}),
     )
-    return run, listing
+    return run, listing, validate_workflow_capability(templates, inputs)

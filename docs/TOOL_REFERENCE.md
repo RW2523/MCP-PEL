@@ -368,6 +368,16 @@ The state of this server as far as your tools go: overall state, whether an emer
 - Input: none.
 - Output: `state` (one of ok, degraded, stopped); `emergency_stop` (boolean); `gpu_hot` (boolean/null); `tools` (array).
 
+### `preview_execution` (0.1.0)
+
+Before calling a tool: whether you may, what it would change, whether it needs an approval, whether your arguments fit, and what to expect. Runs nothing, grants nothing.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: self_service_v1 (allow_execution).
+- Input: `tool` (string); `arguments_json`? (string).
+- Output: `tool` (string); `permitted` (boolean); `side_effect` (one of none, private_write, external_effect); `destructive` (boolean/null); `reaches_outside` (boolean/null); `arguments_valid` (boolean/null); `runs_as_job` (boolean/null); `approval` (one of not_needed, needed, needed_unless_standing); `release_formats` (array); `advice` (one of run_now, expect_wait, expect_cold_start, try_later, unavailable).
+
 ## Egress: news, notifications, calendar
 
 Enabled by: `PEL_ENABLE_EGRESS`; the chat and calendar from the owner egress file (ADR-0027).
@@ -425,6 +435,16 @@ List the reviewed workflows you can run, with their inputs.
 - Permitted by: private_workflows_v1 (allow_execution).
 - Input: none.
 - Output: `workflows` (array).
+
+### `validate_workflow` (0.1.0)
+
+Check a workflow before running it: its inputs, whether you may use every step now, whether its models can run, and whether it needs an approval. Runs nothing.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: private_workflows_v1 (allow_execution).
+- Input: `workflow` (one of department_brief_reviewed_v1, department_brief_v1, meeting_proposals_v1, news_digest_v1, review_presentation_v1); `inputs` (object).
+- Output: `workflow` (one of department_brief_reviewed_v1, department_brief_v1, meeting_proposals_v1, news_digest_v1, review_presentation_v1); `valid` (boolean); `problems` (array); `steps` (array); `approval` (one of not_needed, needed, pending, approved, denied).
 
 ## Agents
 

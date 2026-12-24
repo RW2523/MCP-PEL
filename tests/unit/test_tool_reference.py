@@ -18,7 +18,7 @@ EVERY_TOOL = {
     "send_agent_notification", "propose_meeting_times",
     # F1 (ADR-0033)
     "get_my_permissions", "get_disclosure_status", "verify_receipt", "list_models",
-    "get_model_status", "get_system_status",
+    "get_model_status", "get_system_status", "preview_execution", "validate_workflow",
 }  # fmt: skip
 
 

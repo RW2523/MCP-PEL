@@ -31,6 +31,7 @@ from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.forecast_tools import ForecastTools
 from pel_core.gateway.job_tools import JobTools
+from pel_core.gateway.preview_tools import PreviewTools
 from pel_core.gateway.schedule_tools import ScheduleTools
 from pel_core.gateway.self_service_tools import SelfServiceTools
 from pel_core.gateway.vision_tools import VisionTools
@@ -117,6 +118,7 @@ class GatewayService:
         presentation_tools: PresentationTools | None = None,
         forecast_tools: ForecastTools | None = None,
         self_service: SelfServiceTools | None = None,
+        preview_tools: PreviewTools | None = None,
         extra_tools: Mapping[str, Callable[[TrustedContext, Any], Payload]] | None = None,
         incidents: Incidents | None = None,
     ) -> None:
@@ -136,7 +138,8 @@ class GatewayService:
             COMPARE_PRIVATELY.name: self._compare_privately,
         }
         if workflow_tools is not None:
-            for name in ("run_workflow", "list_workflows"):
+            workflow_tools.bind_permits(self.permits)  # validation asks the same checks (F1)
+            for name in ("run_workflow", "list_workflows", "validate_workflow"):
                 self._handlers[name] = _job_handler(getattr(workflow_tools, name))
         if agent_tools is not None:
             for name in ("run_agent", "list_agents", "apply_code_change"):
@@ -158,6 +161,9 @@ class GatewayService:
                 "get_system_status",
             ):
                 self._handlers[name] = _job_handler(getattr(self_service, name))
+        if preview_tools is not None:  # F1: the same checks as a call, and nothing runs
+            preview_tools.bind(self._registry.get, self.permits)
+            self._handlers["preview_execution"] = _job_handler(preview_tools.preview_execution)
         if presentation_tools is not None:
             self._handlers["extract_presentation"] = _job_handler(
                 presentation_tools.extract_presentation

@@ -44,6 +44,7 @@ from pel_core.registry.jobs import (
 )
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
+from pel_core.registry.preview import PREVIEW_EXECUTION
 from pel_core.registry.schedules import schedule_capabilities
 from pel_core.registry.self_service import SELF_SERVICE_CAPABILITIES
 from pel_core.registry.workflows import workflow_capabilities
@@ -71,6 +72,7 @@ REVIEWED = {
     ("run_workflow", "audience"): "review_presentation_v1's input: who the deck is for (free "
     "text in a prompt), not a token audience",
     ("schedule_task", "audience"): "the same workflow input, inside a scheduled run_workflow",
+    ("validate_workflow", "audience"): "the same workflow input, checked without running (F1)",
 }  # fmt: skip
 
 
@@ -85,6 +87,7 @@ def _base_definitions() -> tuple[CapabilityDefinition, ...]:
         *IMAGE_GENERATION_CAPABILITIES, *DOCUMENT_CAPABILITIES, *LIVE_VISION_CAPABILITIES,
         apply_code_change_capability(), EXTRACT_PRESENTATION, news_capability(feeds),
         SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES, *SELF_SERVICE_CAPABILITIES,
+        PREVIEW_EXECUTION,
     )  # fmt: skip
 
 

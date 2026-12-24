@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import timedelta
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import Field, JsonValue
 
@@ -14,6 +14,9 @@ from pel_core.gateway.job_tools import JobTools
 from pel_core.guard import parse_arguments
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 from pel_core.workflows import WorkflowTemplate
+
+if TYPE_CHECKING:
+    from pel_core.forecast import Forecast
 
 Payload = dict[str, JsonValue]
 
@@ -28,16 +31,29 @@ class NoArguments(Contract):
     pass
 
 
+class ValidateRequest(Contract):
+    workflow: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,48}$")]
+    inputs: dict[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,48}$")],
+                 Annotated[str, Field(max_length=2000)]]  # fmt: skip
+
+
 class WorkflowTools:
     def __init__(
         self,
         jobs: JobTools,
         templates: Mapping[str, WorkflowTemplate],
         approvals: ApprovalStore | None = None,
+        forecast: Forecast | None = None,
     ) -> None:
         self._jobs = jobs
         self._templates = templates
         self._approvals = approvals
+        self._forecast = forecast
+        self._permits: Callable[[TrustedContext, str], bool | None] = lambda ctx, name: False
+
+    def bind_permits(self, permits: Callable[[TrustedContext, str], bool | None]) -> None:
+        """The gateway's own per-tool check (``GatewayService.permits``), for validation."""
+        self._permits = permits
 
     def run_workflow(self, ctx: TrustedContext, arguments: Any) -> Payload:
         request = parse_arguments(RunRequest, arguments, max_bytes=8_000)
@@ -98,3 +114,67 @@ class WorkflowTools:
                 }
             )
         return {"workflows": listed}
+
+    def validate_workflow(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """Check a run without starting it (F1, ADR-0033): inputs, every step's permission now,
+        whether its models can run, and the approval it needs. Writes nothing; a later run is
+        authorized again from the start."""
+        from pel_core.forecast import CAPABILITY_APPS, TOOL_JOBS
+
+        request = parse_arguments(ValidateRequest, arguments, max_bytes=8_000)
+        template = self._templates.get(request.workflow)
+        problems: list[JsonValue] = []
+
+        def problem(code: str, *, node: str | None = None, name: str | None = None) -> None:
+            problems.append({"code": code, "node": node, "input": name})
+
+        if template is None:
+            problem("unknown_workflow")
+            return {"workflow": request.workflow, "valid": False, "problems": problems,
+                    "steps": [], "approval": "not_needed"}  # fmt: skip
+        for name in sorted(set(template.inputs) - set(request.inputs)):
+            problem("missing_input", name=name)
+        for name in sorted(set(request.inputs) - set(template.inputs)):
+            problem("unexpected_input", name=name)
+        for name, spec in template.inputs.items():
+            value = request.inputs.get(name)
+            if value is None:
+                continue
+            if spec.type == "enum" and value not in spec.values:
+                problem("input_not_allowed", name=name)
+            elif not 0 < len(value) <= spec.max_length:
+                problem("input_length", name=name)
+        steps: list[JsonValue] = []
+        for node in template.nodes:
+            permitted = self._permits(ctx, node.capability)
+            job = TOOL_JOBS.get(node.capability, node.capability)
+            if job not in CAPABILITY_APPS:
+                application = "none"
+            elif self._forecast is None:
+                application = "unknown"
+            else:
+                application = self._forecast.app_outlook(job)[0]
+            if permitted is False:
+                problem("step_not_permitted", node=node.id)
+            if application == "unavailable" and node.fallback is None:
+                problem("step_unavailable", node=node.id)
+            steps.append({
+                "node": node.id, "tool": node.capability, "permitted": permitted,
+                "application": application, "fallback": node.fallback,
+                "needs_approval": node.requires_approval,
+            })  # fmt: skip
+        approval = "not_needed"
+        if template.gated:
+            approval = "needed"
+            inputs_ok = not any(
+                p["code"] in {"missing_input", "unexpected_input", "input_not_allowed",
+                              "input_length"}
+                for p in problems if isinstance(p, dict)
+            )  # fmt: skip
+            if inputs_ok and self._approvals is not None:
+                digest = plan_digest(template.key, template.digest, request.inputs, ctx)
+                state = self._approvals.state(ctx, digest)  # a read: nothing is requested
+                approval = ("approved" if state.usable else "pending" if state.pending
+                            else "denied" if state.denied else "needed")  # fmt: skip
+        return {"workflow": request.workflow, "valid": not problems, "problems": problems,
+                "steps": steps, "approval": approval}  # fmt: skip

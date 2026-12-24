@@ -40,7 +40,7 @@ def test_the_analyst_sees_their_grant_limits_and_receipts(
 
     def aggregate_limits() -> dict[str, Any]:
         releases = tool(live_real, token, "get_disclosure_status")["releases"]
-        return next(r for r in releases if r["tool"] == "compute_privately")
+        return dict(next(r for r in releases if r["tool"] == "compute_privately"))
 
     before = aggregate_limits()
     assert (before["minimum_group_size"], before["releases_per_grant"]) == (10, 50)

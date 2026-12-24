@@ -71,6 +71,7 @@ from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.forecast_tools import ForecastTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
+from pel_core.gateway.preview_tools import PreviewTools
 from pel_core.gateway.schedule_tools import ScheduleTools
 from pel_core.gateway.self_service_tools import PostgresSources, SelfServiceTools
 from pel_core.gateway.service import GatewayService
@@ -147,6 +148,7 @@ from pel_core.registry.jobs import (
 )
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES, VISION_SESSION_RESULT
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
+from pel_core.registry.preview import PREVIEW_EXECUTION
 from pel_core.registry.schedules import schedule_capabilities
 from pel_core.registry.self_service import SELF_SERVICE_CAPABILITIES
 from pel_core.registry.workflows import workflow_capabilities, workflow_result_schema
@@ -957,6 +959,10 @@ def build_real_gateway(
             extra_tools[PROPOSE_MEETING_TIMES.name] = MeetingTools(
                 egress, extractor, owner.calendar_user, clock
             ).propose_meeting_times
+    # E7 (ADR-0026): what to expect before starting a job tool, measured and rounded.
+    forecast = Forecast(
+        app_engine, clock, lifecycle=lifecycle, pools=pools, gpu_temperature=_gpu_temperature()
+    )
     try:
         templates = load_templates(
             settings.workflow_dir, {c.name: c for c in capabilities}, skip_unavailable=True
@@ -970,7 +976,9 @@ def build_real_gateway(
     workflow_tools = None
     if templates:
         capabilities = (*capabilities, *workflow_capabilities(templates))
-        workflow_tools = WorkflowTools(job_tools, templates, ApprovalStore(app_engine, clock))
+        workflow_tools = WorkflowTools(
+            job_tools, templates, ApprovalStore(app_engine, clock), forecast=forecast
+        )
     profiles: dict[str, AgentProfile] = {}
     repositories: dict[str, CodeRepository] = {}
     agent_tools = None
@@ -1036,17 +1044,13 @@ def build_real_gateway(
         else c
         for c in capabilities
     )  # fmt: skip
-    # E7 (ADR-0026): what to expect before starting a job tool, measured and rounded.
-    forecast = Forecast(
-        app_engine, clock, lifecycle=lifecycle, pools=pools, gpu_temperature=_gpu_temperature()
-    )
     job_tools_offered = [c.name for c in capabilities if c.name in FORECAST_TOOLS]
     forecast_tools = None
     if job_tools_offered:
         capabilities = (*capabilities, estimate_capability(job_tools_offered))
         forecast_tools = ForecastTools(forecast, engine, job_tools_offered)
     # F1 (ADR-0033): what the caller may do, receive and use; answers about the caller only.
-    capabilities = (*capabilities, *SELF_SERVICE_CAPABILITIES)
+    capabilities = (*capabilities, *SELF_SERVICE_CAPABILITIES, PREVIEW_EXECUTION)
     self_service = SelfServiceTools(
         engine, PostgresSources(app_engine), {signer.key_id: signer.public_key},
         lifecycle=lifecycle, forecast=forecast,
@@ -1082,6 +1086,7 @@ def build_real_gateway(
         presentation_tools=presentation_tools,
         forecast_tools=forecast_tools,
         self_service=self_service,
+        preview_tools=PreviewTools(templates, forecast),
         extra_tools=extra_tools,
         document_tools=(
             DocumentTools(job_tools, documents, vectors)
