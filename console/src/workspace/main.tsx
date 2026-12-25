@@ -23,14 +23,16 @@ import {
   type Tool,
 } from "./api";
 import { Chat } from "./chat";
+import { Automation } from "./automation";
 import { Knowledge } from "./knowledge";
 import "./workspace.css";
 
-type Section = "home" | "chat" | "knowledge" | "tools" | "models" | "settings" | "sessions";
+type Section = "home" | "chat" | "knowledge" | "automation" | "tools" | "models" | "settings" | "sessions";
 const TITLES: Record<Section, string> = {
   home: "Home",
   chat: "Chat",
   knowledge: "Knowledge",
+  automation: "Automation",
   tools: "Tools",
   models: "Models",
   settings: "Settings",
@@ -416,6 +418,7 @@ function App() {
   const [toolsError, setToolsError] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<Preferences>(DEFAULTS);
   const [section, setSection] = useState<Section>("home");
+  const toolNames = useMemo(() => new Set((tools ?? []).map((t) => t.name)), [tools]);
 
   const start = useCallback(() => {
     api.get<Session>("session").then(
@@ -522,7 +525,8 @@ function App() {
           {section === "tools" && <Tools tools={tools} error={toolsError} />}
           {section === "models" && <Models />}
           {section === "chat" && <Chat preference={preferences.text_preference} />}
-          {section === "knowledge" && <Knowledge tools={new Set((tools ?? []).map((t) => t.name))} />}
+          {section === "knowledge" && <Knowledge tools={toolNames} />}
+          {section === "automation" && tools !== null && <Automation tools={toolNames} />}
           {section === "settings" && (
             <>
               <Settings preferences={preferences} onSaved={setPreferences} memoryAllowed={session.memory_allowed} />

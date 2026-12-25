@@ -330,6 +330,8 @@ def test_real_mode_end_to_end(
         "list_models",
         "get_model_status",
         "get_system_status",
+        "list_my_jobs",  # W4 (ADR-0039): the caller's own history and approvals
+        "list_my_approvals",
         "preview_execution",
         "request_access",
         "get_access_status",

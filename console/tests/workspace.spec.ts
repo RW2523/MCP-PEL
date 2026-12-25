@@ -254,3 +254,28 @@ test("a person uploads a file, builds its knowledge graph, explores it and gets 
   await file.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: shortId(artifact) })).toHaveCount(0);
 });
+
+// --- W4 automation (ADR-0039) -------------------------------------------------------------------
+
+test("a person previews a reviewed workflow, sees it wait for approval, and follows it", async ({ page }) => {
+  await signIn(page, "analyst-a");
+  await page.getByRole("link", { name: "Automation" }).click();
+  await expect(page.getByRole("heading", { name: "Workflows" })).toBeVisible();
+  await page.getByLabel("Workflow").selectOption("department_brief_reviewed_v1");
+  await page.getByLabel("department").fill("sales");
+  await page.getByLabel("topic").fill("Synthetic W4 browser topic");
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Nothing has run" })).toBeVisible();
+  const asked = page.waitForResponse((r) => r.url().endsWith("/tools/run_workflow"));
+  await page.getByRole("button", { name: "Run workflow" }).click();
+  const answer = (await (await asked).json()) as { error: string; review_id: string };
+  expect(answer.error).toBe("approval_required");
+  await expect(page.getByRole("status").filter({ hasText: "owner's approval" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Approvals and access" })).toBeVisible();
+  // the screen refreshes the approval list at once; this run's request is pending
+  const request = page.getByRole("listitem").filter({ hasText: "workflow: department brief reviewed v1" }).filter({ hasText: "pending" });
+  await expect(request.first()).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole("heading", { name: "Job history" })).toBeVisible();
+  const refused = await page.evaluate(async () => (await fetch("api/v1/tools/list_my_jobs", { method: "POST" })).status);
+  expect(refused).toBe(403); // the relay needs the CSRF token, even for a listing
+});
