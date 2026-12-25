@@ -150,7 +150,7 @@ class GenerateVideoRequest(Contract):
     prompt: Annotated[str, Field(min_length=1, max_length=500)]
     negative_prompt: Annotated[str, Field(max_length=300)] | None = None
     aspect_ratio: Literal["16:9", "9:16", "1:1"] = "16:9"
-    resolution: Literal["480p", "720p"] = "720p"
+    resolution: Literal["480p", "720p"] = "480p"
     duration_seconds: Annotated[int, Field(ge=1, le=5)] = 3
     fps: Literal[16, 24] = 24
     steps: Annotated[int, Field(ge=4, le=40)] = 20
@@ -526,6 +526,12 @@ class JobTools:
         self._monotonic = monotonic
         self._poll = poll_seconds
         self._permits: Permits | None = None
+        self.video_resolutions: tuple[str, ...] = ("480p",)
+        """Set by the gateway from ``PEL_VIDEO_ALLOW_720P`` (W3, ADR-0038)."""
+
+    def _video_allowed(self, resolution: str) -> None:
+        if resolution not in self.video_resolutions:
+            raise PelError(ErrorCode.INCOMPATIBLE, ReasonCode.INVALID_INPUT)
 
     def bind_permits(self, permits: Permits) -> None:
         """Set by GatewayService, which owns the policy: until then no stored result is
@@ -637,12 +643,14 @@ class JobTools:
     def generate_video(self, ctx: TrustedContext, arguments: Any) -> Payload:
         """Queue a text-to-video job (W3): typed choices into the reviewed Wan 2.2 template."""
         request = parse_arguments(GenerateVideoRequest, arguments, max_bytes=6_000)
+        self._video_allowed(request.resolution)
         parameters = request.model_dump(exclude={"wait_seconds"}, exclude_none=True)
         return self._submit_and_wait(ctx, "generate_video", parameters, None, request.wait_seconds)
 
     def generate_video_from_image(self, ctx: TrustedContext, arguments: Any) -> Payload:
         """Queue an image-to-video job (W3) from one of the caller's own stored PNG images."""
         request = parse_arguments(GenerateVideoFromImageRequest, arguments, max_bytes=6_000)
+        self._video_allowed(request.resolution)
         if self._artifacts is not None:
             record = self._artifacts.describe(ctx, request.artifact_id)
             if record is None or record.media_type != "image/png":
@@ -656,7 +664,7 @@ class JobTools:
         parse_arguments(_NoArguments, arguments)
         from pel_core.registry.video import video_listing
 
-        listing: Payload = video_listing()
+        listing: Payload = video_listing(self.video_resolutions)
         return listing
 
     def analyze_image(self, ctx: TrustedContext, arguments: Any) -> Payload:

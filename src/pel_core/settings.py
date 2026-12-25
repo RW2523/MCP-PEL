@@ -83,6 +83,10 @@ class Settings(BaseSettings):
     people on the gateway's one authorization path. Needs the pel-workspace client secret from
     the Keycloak setup."""
 
+    video_allow_720p: bool = False
+    """W3 video (ADR-0038): 720p clips. Off until this Spark has run them without freezing (two
+    freezes during Wan generation on 2026-12-24); 480p is always offered."""
+
     workspace_retention_days: int = Field(default=180, ge=1, le=3650)
     """Workspace conversations untouched for this many days are deleted (W2, ADR-0036)."""
 

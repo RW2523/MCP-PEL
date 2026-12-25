@@ -486,6 +486,7 @@ function Videos({ tools }: { tools: Set<string> }) {
   const [images, setImages] = useState<Artifact[]>([]);
   const [aspect, setAspect] = useState("16:9");
   const [resolution, setResolution] = useState("480p");
+  const [offered, setOffered] = useState<string[]>(["480p"]);
   const [seconds, setSeconds] = useState(3);
   const [fps, setFps] = useState(24);
   const [job, setJob] = useState<string | null>(null);
@@ -494,6 +495,10 @@ function Videos({ tools }: { tools: Set<string> }) {
   const [now, setNow] = useState(Date.now());
   const [made, setMade] = useState<VideoMade | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!tools.has("list_video_workflows")) return;
+    tool<{ resolutions: string[] }>("list_video_workflows").then((r) => setOffered(r.resolutions), () => setOffered(["480p"]));
+  }, [tools]);
   useEffect(() => {
     if (!tools.has("generate_video_from_image")) return;
     tool<{ artifacts: Artifact[] }>("list_artifacts").then(
@@ -531,7 +536,7 @@ function Videos({ tools }: { tools: Set<string> }) {
           <option value="16:9">Landscape 16:9</option><option value="9:16">Portrait 9:16</option><option value="1:1">Square 1:1</option>
         </select>
         <select aria-label="Resolution" value={resolution} onChange={(e) => setResolution(e.target.value)} className={field}>
-          <option value="480p">480p (faster)</option><option value="720p">720p</option>
+          {offered.map((r) => <option key={r} value={r}>{r === "480p" ? "480p" : r}</option>)}
         </select>
         <select aria-label="Duration" value={seconds} onChange={(e) => setSeconds(Number(e.target.value))} className={field}>
           {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} second{n > 1 ? "s" : ""}</option>)}
@@ -556,7 +561,7 @@ function Videos({ tools }: { tools: Set<string> }) {
           <a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">Watch or download it in the managed viewer</a>.
         </p>
       )}
-      <p className="mt-2 text-xs text-slate-500">Wan 2.2 (5B, Apache-2.0) on this Spark with a reviewed workflow. A video takes a few minutes; 720p takes longer.</p>
+      <p className="mt-2 text-xs text-slate-500">Wan 2.2 (5B, Apache-2.0) on this Spark with a reviewed workflow. A 3-second video takes about a minute and a half. 720p is off on this Spark for now.</p>
     </Card>
   );
 }

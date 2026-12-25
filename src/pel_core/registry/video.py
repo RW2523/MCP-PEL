@@ -114,7 +114,9 @@ VIDEO_CAPABILITIES = (GENERATE_VIDEO, GENERATE_VIDEO_FROM_IMAGE, LIST_VIDEO_WORK
 VIDEO_JOBS = ("generate_video", "generate_video_from_image")
 
 
-def video_listing() -> dict[str, Any]:
+def video_listing(resolutions: tuple[str, ...] = ("480p",)) -> dict[str, Any]:
+    """The reviewed workflows and the choices offered on this Spark now (720p only when
+    ``PEL_VIDEO_ALLOW_720P`` is on)."""
     return {
         "model": "Wan 2.2 TI2V 5B (fp16)",
         "licence": "Apache-2.0",
@@ -127,7 +129,7 @@ def video_listing() -> dict[str, Any]:
             },
         ],
         "aspect_ratios": ASPECTS,
-        "resolutions": RESOLUTIONS,
+        "resolutions": [r for r in RESOLUTIONS if r in resolutions],
         "max_duration_seconds": 5,
         "frame_rates": [16, 24],
     }

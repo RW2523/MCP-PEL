@@ -35,8 +35,8 @@ WORKFLOWS = {GENERATE_VIDEO: "txt2video-wan22-5b-v1",
 
 
 def video_parameters(request: Mapping[str, Any]) -> dict[str, Any]:
-    """The adapter's typed parameters from a job's choices (defaults: 720p 16:9, 3 s, 24 fps)."""
-    width, height = SIZES[(str(request.get("resolution", "720p")),
+    """The adapter's typed parameters from a job's choices (defaults: 480p 16:9, 3 s, 24 fps)."""
+    width, height = SIZES[(str(request.get("resolution", "480p")),
                            str(request.get("aspect_ratio", "16:9")))]  # fmt: skip
     fps = int(request.get("fps", 24))
     parameters: dict[str, Any] = {

@@ -94,10 +94,10 @@ def test_frame_counts_are_four_k_plus_one_and_close_to_the_duration(seconds: int
     assert abs(frames - seconds * fps) <= 4
 
 
-def test_every_size_is_a_multiple_of_32_and_the_defaults_are_720p_landscape() -> None:
+def test_every_size_is_a_multiple_of_32_and_the_defaults_are_480p_landscape() -> None:
     assert all(w % 32 == 0 and h % 32 == 0 for w, h in SIZES.values())
     chosen = video_parameters({"prompt": "a synthetic boat"})
-    assert (chosen["width"], chosen["height"], chosen["fps"]) == (1280, 704, 24)
+    assert (chosen["width"], chosen["height"], chosen["fps"]) == (832, 480, 24)
     assert chosen["length"] == frames_for(3, 24)
     assert "image_png_base64" not in chosen
     assert Txt2Video.model_validate(chosen, strict=False).length == chosen["length"]
@@ -306,3 +306,26 @@ def test_fill_refuses_a_missing_or_an_extra_value() -> None:
     with pytest.raises(AdapterRefused):
         fill(load_template(path, digest), {**values, "unet_name": "other.safetensors"})
     assert Img2Video.model_fields.keys() - Txt2Video.model_fields.keys() == {"image_png_base64"}
+
+
+# --- 720p stays off until the owner turns it on (two freezes on 2026-12-24) ------------------
+
+
+def test_720p_is_refused_and_not_listed_unless_turned_on() -> None:
+    from pel_core.errors import PelError
+    from pel_core.gateway.job_tools import JobTools
+    from pel_core.registry.video import video_listing
+    from pel_core.schemas import ErrorCode
+
+    tools = JobTools(store=object())  # type: ignore[arg-type]  # refused before the store is used
+    assert tools.video_resolutions == ("480p",)
+    for name in ("generate_video", "generate_video_from_image"):
+        arguments: dict[str, Any] = {"prompt": "a synthetic boat", "resolution": "720p"}
+        if name == "generate_video_from_image":
+            arguments["artifact_id"] = "art-" + "0" * 32
+        with pytest.raises(PelError) as refused:
+            getattr(tools, name)(None, arguments)
+        assert refused.value.code is ErrorCode.INCOMPATIBLE
+    assert video_listing()["resolutions"] == ["480p"]
+    assert video_listing(("480p", "720p"))["resolutions"] == ["480p", "720p"]
+    assert video_parameters({"prompt": "x"})["height"] == 480  # the default is 480p now

@@ -1006,6 +1006,8 @@ def build_real_gateway(
             graphs = GraphStore(app_engine, clock)
             capabilities = (*capabilities, *DOCUMENT_CAPABILITIES, *KNOWLEDGE_CAPABILITIES)
     job_tools = JobTools(job_store, artifacts=artifact_store)
+    # W3 video (ADR-0038): 480p always; 720p only when the owner turns it on (two freezes).
+    job_tools.video_resolutions = ("480p", "720p") if settings.video_allow_720p else ("480p",)
     capabilities = (*capabilities, *ANALYSIS_CAPABILITIES)  # confined readers (F1, ADR-0033)
     # E5b (ADR-0027): the egress gateway, off unless switched on.
     extra_tools: dict[str, Any] = {}

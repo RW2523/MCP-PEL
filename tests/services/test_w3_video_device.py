@@ -1,6 +1,6 @@
 """W3 video on this DGX Spark (ADR-0038): Wan 2.2 TI2V 5B in MCP-PEL's ComfyUI, through the
-gateway, the job worker and the confined step, from the reviewed templates. Text-to-video at
-480p and 720p, image-to-video from a stored synthetic PNG, each checked as an MP4 and fetched
+gateway, the job worker and the confined step, from the reviewed templates. Text-to-video and
+image-to-video (from a stored synthetic PNG) at 480p only: 720p stays off after two freezes, each checked as an MP4 and fetched
 back through the managed viewer. Records time and memory. Opt-in: ``make spark-smoke``."""
 
 from __future__ import annotations
@@ -74,9 +74,6 @@ def test_videos_from_the_real_model(
             ("generate_video", {"prompt": "A synthetic red paper boat drifting on calm blue water, "
                                 "soft daylight", "resolution": "480p", "duration_seconds": 3,
                                 "fps": 24, "seed": 11}),
-            ("generate_video", {"prompt": "A synthetic lighthouse on a cliff at sunset, waves "
-                                "rolling in, slow camera pan", "resolution": "720p",
-                                "duration_seconds": 5, "fps": 24, "seed": 12}),
         ]  # fmt: skip
         start = store(live, token, split(256, 256, (200, 40, 40), (40, 40, 200)))
         runs.append(("generate_video_from_image", {
