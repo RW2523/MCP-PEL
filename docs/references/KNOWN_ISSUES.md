@@ -376,6 +376,20 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   caller sees through MCP-PEL. Selection uses `tools/measure_backends.py`'s bare-server numbers.
 - **Docker only.** No K3s profile for TensorRT-LLM (the owner would import a 35.6 GB image).
 
+## The Spark overheats under sustained GPU load (2026-12-24/25) — owner action needed
+
+- **Three freezes** (2026-12-24 15:12 and 17:29, 2026-12-25 02:09), each during a Wan video
+  job; the system log simply stops (no panic, no out-of-memory, no GPU fault).
+- **Measured cause** (`tools/hardware_watch.py`, one fsynced line a second): in the 30 seconds
+  before the third freeze, a 480p video drew 70–89 W on the GPU at 96 % use; the GPU reached
+  83–88 °C, ACPI thermal zones 95–98 °C and climbing, and the GPU reported thermal slowdown
+  (clock-event bits 0x20, 0x04, 0x48, 0x68). Memory was fine (98 GB available).
+- **The Spark started warm**: at idle 61 °C GPU and 64 °C ACPI on 2026-12-25, against 45 °C
+  and 44–48 °C on 2026-12-24. Cooling (airflow, vents, placement, room temperature, fans) needs a
+  physical check by the owner; MCP-PEL cannot fix that.
+- An EchoMind `llama-server` (host process, not ours) also holds the GPU; left untouched.
+- Meanwhile: 720p video is off (`PEL_VIDEO_ALLOW_720P`, default off).
+
 ## W4 (2026-12-24)
 
 - **Updates appear only while the Automation screen is open** (checked every 15 seconds); there

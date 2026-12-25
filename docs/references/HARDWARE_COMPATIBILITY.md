@@ -57,3 +57,17 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | Prometheus v3.13.7 (official ARM64 image, pinned) | monitoring (ADR-0030) | on the no-egress network, loopback 9090; scrapes the console's `/metrics` | **verified 2026-12-22** |
 | Grafana 13.3.4 (official ARM64 image, pinned) | monitoring dashboards | on the no-egress network, loopback 3000; outbound features off; `database: ok` | **verified 2026-12-22** |
 | Confined adapter steps (Landlock ABI 7 net rules, seccomp, systemd user scopes: cpu, memory, pids delegated; no io controller) | model, document and image steps (ADR-0029) | one model port only; memory cap, CPU quota and process cap enforced | **verified 2026-12-22** |
+
+
+## Thermal behaviour under sustained GPU load (measured 2026-12-25)
+
+| Reading | Idle (2026-12-24) | Idle (2026-12-25) | Wan 480p video, last 30 s before a freeze |
+|---|---|---|---|
+| GPU temperature | 43–45 °C | 61–62 °C | 83–88 °C |
+| ACPI thermal zones (hottest) | 48 °C | 64–65 °C | 95–98 °C, climbing |
+| GPU power | ~10 W | ~13 W | 70–89 W, 96 % use |
+| Clock-event reasons | none | none | thermal slowdown (0x20, 0x04, 0x48, 0x68) |
+| MemAvailable | ~116 GiB | ~117 GiB | ~98 GiB |
+
+The system froze three times under this load; see `KNOWN_ISSUES.md`.
+\n
