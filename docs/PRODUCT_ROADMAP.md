@@ -103,11 +103,11 @@ records, live vision). Neither is a general application API.
 | W1 Keycloak sign-in, secure browser sessions, tailnet access | implemented (W1) | own client `pel-workspace` with `HostSignIn`; `/workspace` on `tailscale serve` (owner approved 2026-12-24), checked from the Spark through the tailnet name; device enrolment stays in scripts (owner decision) |
 | W1 navigation, connection status, capability and model discovery, preferences, roles, device and session management | implemented (W1) | `/workspace` (ADR-0035): sections by the person's tools, status polling, tools by catalog group, models and backends, preferences, own sessions |
 | W2 conversations, history, projects, context, memory, renderers, progress, receipts, previews | implemented (W2) | ADR-0036: each message is one gateway call (`ask` or `generate_text`) under the person's context; answers are job references fetched again through the gateway; bounded context; opt-in notes (`workspace_memory`); own Markdown renderer; cancel, retry, preview, receipt check. Auto mode is single-turn |
-| W3 uploads, binary documents, OCR, collections, cited answers, comparisons, graphs, images, video, retention, downloads | partial | artifact store, Qdrant search and cited answers, image analysis and generation; no binary documents, OCR, graphs or video |
+| W3 uploads, binary documents, OCR, collections, cited answers, comparisons, graphs, images, video, retention, downloads | implemented (W3, ADR-0037, ADR-0038) | Knowledge screen: uploads, labels, indexing, analysis, cited answers from documents or graphs, graph view, images, video (480p on this Spark); downloads in the managed viewer. Document comparison is not a separate tool |
 | W4 agents, workflows, schedules, job history, approval and notification centres, coder diff and tests, commits | implemented (W4, ADR-0039), except NOCA | the workspace Automation screen over the existing tools; `list_my_jobs` and `list_my_approvals`; approvals stay the owner's; diffs open in the managed viewer; updates while the page is open. NOCA waits for owner decisions |
 | W5 mobile, PWA, camera and microphone, live vision, mobile approvals | partial | live vision in the viewer from the Mac's camera; no PWA, microphone or mobile approvals |
-| W6 validation across devices, users, sessions, failures | missing | browser tests per role exist for console and viewer |
-| Workspace backend (conversation, context, intent and model routers, sessions, events, projects, approvals, notifications, preferences) | missing | must sit on the gateway's one authorization path; no second platform |
+| W6 validation across devices, users, sessions, failures | missing | browser tests per role exist for the console, viewer and workspace (28); no phone, multi-device or failure campaign yet |
+| Workspace backend (conversation, context, intent and model routers, sessions, events, projects, approvals, notifications, preferences) | implemented (W1–W4) | conversation, context, project and memory managers (W2); sessions and preferences (W1); the tool relay (W3); job history, approvals and page-side updates (W4); all on the gateway's one call path |
 | Private application API (section 13) | missing | MCP, console and viewer APIs only |
 
 ### Knowledge graph and GraphRAG (section 7)
@@ -115,8 +115,8 @@ records, live vision). Neither is a general application API.
 | Requirement | Class | Gap |
 |---|---|---|
 | Triples, entities, normalisation, graph store, provenance, labels, traversal, QA, hybrid retrieval, invalidation, contradictions, viewer, export | implemented (W3, ADR-0037), except contradictions and export | PostgreSQL tables (owner decision); triples by Qwen4 kept only when grounded in their chunk; provenance per relation; the document's ACL and label; one- and two-hop traversal; GraphRAG combines graph facts with Qdrant excerpts and withholds untraceable answers; a rebuild or deletion invalidates; SVG view in the workspace. Contradiction detection and export are not built |
-| Graph database choice (Neo4j vs ArangoDB) | missing | licence and ARM64 evaluation, then an owner-approved image |
-| GraphRAG retrieval selection and PEL-Bench evaluation | missing | PEL-Bench exists |
+| Graph database choice (Neo4j vs ArangoDB) | decided (owner, 2026-12-24) | PostgreSQL tables, no graph database (ADR-0037) |
+| GraphRAG retrieval selection and PEL-Bench evaluation | partial | `answer_from_graph` combines graph facts and Qdrant excerpts, device-verified; no PEL-Bench scoring of graph answers yet |
 
 ### NOCA computer automation (section 9)
 
@@ -129,7 +129,7 @@ records, live vision). Neither is a general application API.
 | Requirement | Class | Gap |
 |---|---|---|
 | transcribe_audio, generate_audio, voice sessions | missing | no audio models; the `audio` pool name exists |
-| analyze_video, generate_video, generate_video_from_image, list_video_workflows, estimate_video_resources, process_video | missing | ComfyUI images verified; video workflows and models need evaluation and owner-approved downloads |
+| analyze_video, generate_video, generate_video_from_image, list_video_workflows, estimate_video_resources, process_video | partial | `generate_video`, `generate_video_from_image`, `list_video_workflows` built and device-verified at 480p (ADR-0038; estimates through `estimate_job_resources`); `analyze_video` and `process_video` not built; 720p off until the Spark's cooling is fixed |
 | generate_structured_output | partial | the planner uses closed structured output internally; no tool |
 | invoke_private_api | missing | needs the egress allowlist or a registered internal API, reviewed |
 | evaluate_model, benchmark_model | partial | PEL-Bench and baselines (operator tools) |
