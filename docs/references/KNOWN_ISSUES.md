@@ -376,6 +376,17 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   caller sees through MCP-PEL. Selection uses `tools/measure_backends.py`'s bare-server numbers.
 - **Docker only.** No K3s profile for TensorRT-LLM (the owner would import a 35.6 GB image).
 
+## W4 (2026-12-24)
+
+- **Updates appear only while the Automation screen is open** (checked every 15 seconds); there
+  is no notification while it is closed.
+- **The coder's repository is typed by name**: no tool lists the repositories the owner
+  registered for a person.
+- **Workflow inputs are plain text fields** named after the template's inputs; the template's
+  own checks (and the preview) say what fits.
+- **NOCA is not built**: owner decisions on its install, its target and a local model route are
+  pending (`APPLICATION_INTEGRATION_GUIDE.md`).
+
 ## W3 (2026-12-24)
 
 - **Graph quality depends on Qwen4.** The grounding check drops facts whose names are not in the

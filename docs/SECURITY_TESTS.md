@@ -221,6 +221,15 @@ Each test fails on the code before the fix.
 | Labels and models | an L3 file gives counts only; an L3 scan is never shown to a model; embeddings only of the caller's own text | `tests/services/test_f1_documents.py` |
 | Prompt injection in scans | an instruction in a scanned page is transcribed as text and calls nothing (device) | `tests/services/test_f1_documents_device.py` |
 
+## Added in W4 (2026-12-24, ADR-0039)
+
+| Family | Control | Test |
+|---|---|---|
+| Caller only | job history and approvals list only the caller's rows (tenant, user, agent); someone else's are absent | `tests/unit/test_f1_self_service.py`, `tests/services/test_w4_automation.py` |
+| Minimal disclosure | never a job request or result, never approval inputs or message text; unsafe error codes and odd subjects are not passed on | the same |
+| Approvals stay the owner's | the workspace only shows requests; a gated workflow answers `approval_required` with the person's own id; nothing in the workspace decides | `tests/services/test_w4_automation.py`, `console/tests/workspace.spec.ts` |
+| One call path | every Automation action is an allowlisted relay call through `GatewayService.call`, with CSRF | the same |
+
 ## Added in W3 video (2026-12-24, ADR-0038)
 
 | Family | Control | Test |

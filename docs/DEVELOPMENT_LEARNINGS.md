@@ -380,4 +380,8 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - Every artifact-shaped output schema lists media types: adding one to the store means adding it
   to `list_artifacts` too, or the gateway's output check refuses the whole list.
 - Hashing 18 GB on this Spark's NVMe takes about 9 s.
+- Never run another test suite while a device test runs: any gateway that takes control (the
+  services tests, some unit tests) ends this user's leftover confined steps
+  (`pel_core.sandbox.cleanup.end_leftover_steps`), which kills the device test's step; it then
+  fails as `adapter_step_bad_output` (found 2026-12-24 during the video run).
 

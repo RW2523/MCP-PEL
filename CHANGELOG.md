@@ -3,6 +3,17 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: W4 automation in the workspace (2026-12-24, ADR-0039)
+
+- `list_my_jobs` and `list_my_approvals`: a person's own job history and approval requests,
+  never a request, result, input or message text.
+- The workspace's Automation screen: agents and the coder (a proposed change opens in the
+  managed viewer; applying it still needs the owner's approval and makes only a local branch),
+  reviewed workflows with previews and daily schedules, schedules, job history with results and
+  stop, approvals and access requests, and updates while the page is open.
+- When an action needs approval, the workspace relay returns the person's own approval id.
+- NOCA is not built: it needs the owner's decisions (install, target machine, local model).
+
 ## Unreleased, branch `stage2-f1`: W3 video generation (2026-12-24, ADR-0038)
 
 - Wan 2.2 TI2V 5B on MCP-PEL's own ComfyUI (owner approved the 18 GB download; Apache-2.0;

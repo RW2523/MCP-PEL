@@ -275,3 +275,10 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   in their chunk; graph answers are withheld unless citations and numbers trace. The workspace
   reaches tools only through the allowlisted relay `WORKSPACE_TOOLS` (one gateway call each).
   Video generation waits for the owner's model choice (a download).
+- W3 video as built (2026-12-24, ADR-0038; owner approved the Wan 2.2 TI2V 5B download): two
+  reviewed ComfyUI templates, pinned model files (a changed one fails closed before ComfyUI
+  starts), image-to-video only from the caller's own PNG at L2 or below, MP4 checked before it
+  is stored, viewed and downloaded only in the managed viewer.
+- W4 as built (2026-12-24, ADR-0039): the workspace Automation screen over existing tools through
+  the relay; `list_my_jobs` and `list_my_approvals` answer about the caller only, never content;
+  approvals are only shown in the workspace, never decided there. NOCA waits for the owner.
