@@ -3,6 +3,16 @@
 Last updated 2026-12-24 (Stage 2 W2). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## Heat guard (2026-12-26)
+
+| What | Command and result | Label |
+|---|---|---|
+| Guard logic, thresholds, settings, pool flags | `uv run pytest -q tests/unit/test_heat_guard.py`: 9 passed | mock-tested |
+| A running job stops as `overheated`; a hot pool claims nothing until cool | `uv run pytest -q -m services tests/services/test_heat_guard_jobs.py`: 2 passed (with the E2, E6 and recovery suites: 28 passed) | tested against PostgreSQL, fake readings |
+| Real sensors | `read_gpu_celsius()` 59.0, `read_zone_celsius()` 62.7 on the Spark, idle | read on the device |
+| Full offline suite | `make test`: 1680 passed; `make docs`: current | — |
+| Under real GPU load | not run: waiting for the owner's cooling check | **not device-verified** |
+
 ## W3 video generation (2026-12-24, ADR-0038)
 
 Owner approved the Wan 2.2 TI2V 5B download (18.15 GB, Apache-2.0, three files from

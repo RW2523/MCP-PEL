@@ -389,6 +389,18 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   physical check by the owner; MCP-PEL cannot fix that.
 - An EchoMind `llama-server` (host process, not ours) also holds the GPU; left untouched.
 - Meanwhile: 720p video is off (`PEL_VIDEO_ALLOW_720P`, default off).
+- **None of the three was a clean shutdown** (`last -x` shows no shutdown record). The
+  "insufficient power on the PCIe slot (27W)" lines from the ConnectX ports appear at every boot,
+  including the 25 healthy days from 2026-11-29, so they are not the cause.
+- **Board heating rate** in the last recording: 64 °C to 74 °C in 5 s and to 94 °C in 10 s of
+  load at about 90 W, then 95–97 °C until the power cut about 45 s later. A light chat answer
+  lasts a few seconds; a video holds 96 % for minutes, so only video has frozen it.
+- **Heat guard (2026-12-26)**: GPU pools (`uses_gpu` in `pools/worker_pools_v1.toml`) claim
+  nothing at 80 °C or more until every reading is below 75 °C, and a running GPU job stops at
+  90 °C and fails as `overheated` (never re-run on its own). Hottest of the GPU and every thermal
+  zone; settings `PEL_HEAT_*`. It only reads; it never changes fans, clocks or power. With
+  today's cooling a video will be stopped within about ten seconds: that is intended until the
+  owner's cooling check is done.
 
 ## W4 (2026-12-24)
 

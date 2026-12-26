@@ -58,6 +58,8 @@ The bind address is always 127.0.0.1 and is not a setting.
 | `PEL_ORCHESTRATOR` | `standalone` | Where applications run (E6, ADR-0028): `standalone` (Docker) or `k3s` (the owner-installed, locked-down K3s; an app without a reviewed K3s profile keeps Docker). In `k3s` the gateway refuses to start unless K3s is ready and its credential owner-only; no fallback |
 | `PEL_K3S_APPS_KUBECONFIG`, `PEL_K3S_OBSERVER_KUBECONFIG` | `~/.config/mcp-pel/k3s/apps.kubeconfig`, `…/observer.kubeconfig` | The gateway's narrow K3s identity and the console's read-only one, written by `deploy/k3s/install.sh` (mode 600) |
 | `PEL_POOL_FILE` | `pools/worker_pools_v1.toml` | Reviewed worker pools and job priorities (E2, ADR-0021); an invalid file refuses to start. Replaces `PEL_WORKER_COUNT`, which is now refused |
+| `PEL_HEAT_GUARD` | on | GPU pools wait while the Spark is hot and stop before it overheats (`pel_core.system.heat`) |
+| `PEL_HEAT_HOLD_C`, `PEL_HEAT_COOL_C`, `PEL_HEAT_STOP_C` | 80, 75, 90 | No new GPU job at `HOLD` or more until below `COOL`; running GPU jobs fail as `overheated` at `STOP` (hottest of GPU and thermal zones) |
 | `PEL_JOB_PAYLOAD_RETENTION_HOURS` | 24 | Job requests and results are erased after this |
 | `PEL_ENABLE_TEST_IDENTITY`, `PEL_ENABLE_MOCK_ADAPTERS`, `PEL_DEV_TOKEN_FILE` | off | Test mode only |
 

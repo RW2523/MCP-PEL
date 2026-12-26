@@ -3,6 +3,14 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: heat guard (2026-12-26)
+
+- GPU pools (`uses_gpu` in the pool file: llm, embeddings, vision, agent) wait while the Spark is
+  hot (80 °C, until below 75 °C) and stop a running job at 90 °C as `overheated`. Hottest of the
+  GPU and every thermal zone, read only; settings `PEL_HEAT_*`. Mock-tested and tested against
+  PostgreSQL with fake readings; the real sensors are read on the Spark, but no GPU load has
+  been run with it yet (waiting for the owner's cooling check).
+
 ## Unreleased, branch `stage2-f1`: W4 automation in the workspace (2026-12-24, ADR-0039)
 
 - `list_my_jobs` and `list_my_approvals`: a person's own job history and approval requests,

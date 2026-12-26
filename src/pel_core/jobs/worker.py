@@ -140,6 +140,9 @@ class Worker:
     """Asked before each claim; False while the pool's memory floor is not met (E2)."""
     incidents: Incidents | None = None
     """Severe violations (final stabilization): recorded, and the job is quarantined."""
+    overheated: Callable[[], bool] | None = None
+    """For a GPU pool: asked with every heartbeat; True stops the running job, which fails as
+    ``overheated`` (heat guard, ``pel_core.system.heat``)."""
 
     def run_once(self) -> Job | None:
         if self.can_claim is not None and not self.can_claim():
@@ -190,6 +193,7 @@ class Worker:
         stop = threading.Event()
         revoked = threading.Event()
         shutdown = threading.Event()
+        hot = threading.Event()
         last_check = [time.monotonic()]
 
         def still_authorized() -> bool:
@@ -216,6 +220,9 @@ class Worker:
                         cancel.set()
                     if not still_authorized():
                         revoked.set()
+                        cancel.set()
+                    if self.overheated is not None and self.overheated():
+                        hot.set()
                         cancel.set()
                     if self.store.heartbeat(job, self.worker_id, self.lease):
                         cancel.set()
@@ -290,6 +297,10 @@ class Worker:
             # Authorization ended while it ran: whatever it produced is discarded.
             deferred = None
             outcome, payload, error = JobState.FAILED, None, "not_authorized"
+        elif hot.is_set() and outcome is not JobState.SUCCEEDED:
+            # Stopped before the Spark overheated: never re-run on its own (it would heat again).
+            deferred = None
+            outcome, payload, error = JobState.FAILED, None, "overheated"
         elif shutdown.is_set() and outcome is not JobState.SUCCEEDED:
             # The gateway is closing (R5): safe work waits for the next gateway; work that may
             # already have released, stored or sent something is not repeated.

@@ -56,6 +56,9 @@ class PoolSpec(_Strict):
     max_queued: Annotated[int, Field(ge=1, le=10_000)] = 256
     min_free_mib: Annotated[int, Field(ge=0, le=262_144)] = 0
     """Workers in this pool do not claim while MemAvailable minus headroom is below this."""
+    uses_gpu: bool = False
+    """Its jobs run on the GPU: they wait while the Spark is hot and stop before it overheats
+    (heat guard, ``pel_core.system.heat``)."""
 
 
 class CapabilitySpec(_Strict):

@@ -6,24 +6,28 @@ indexing last; a waiting job rises one step every five minutes, so nothing starv
 aging_seconds = 300
 
 [pools.llm]
+uses_gpu = true
 workers = 1
 max_running = 1
 max_queued = 64
 min_free_mib = 4096
 
 [pools.embeddings]
+uses_gpu = true
 workers = 1
 max_running = 1
 max_queued = 128
 min_free_mib = 2048
 
 [pools.vision]
+uses_gpu = true
 workers = 1
 max_running = 1
 max_queued = 32
 min_free_mib = 4096
 
 [pools.agent]
+uses_gpu = true
 workers = 1
 max_running = 1
 max_queued = 16

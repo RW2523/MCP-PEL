@@ -282,3 +282,7 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - W4 as built (2026-12-24, ADR-0039): the workspace Automation screen over existing tools through
   the relay; `list_my_jobs` and `list_my_approvals` answer about the caller only, never content;
   approvals are only shown in the workspace, never decided there. NOCA waits for the owner.
+- Heat guard (2026-12-26, after three freezes from overheating): GPU pools (`uses_gpu = true` in
+  `pools/worker_pools_v1.toml`) claim nothing at 80 °C until below 75 °C, and a running GPU job
+  fails as `overheated` at 90 °C (`pel_core.system.heat`, read only). A new GPU pool must set
+  `uses_gpu`. No GPU load runs until the owner's cooling check.

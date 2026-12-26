@@ -210,6 +210,7 @@ from pel_core.settings import PelMode, Settings, require_test_mode
 from pel_core.synthetic import generate
 from pel_core.system import SystemProbe
 from pel_core.system.commands import CommandRunner
+from pel_core.system.heat import HeatGuard
 from pel_core.vector import QdrantStore
 from pel_core.viewer.app import Viewer
 from pel_core.viewer.server import build_viewer, tailnet_origin
@@ -408,6 +409,8 @@ class RealGateway:
     """The private workspace (W1, ADR-0035), at /workspace when ``PEL_ENABLE_WORKSPACE`` is on."""
     emergency: EmergencyState | None = None
     """The owner's emergency stop (F1, ADR-0033); the command runner sets it."""
+    heat: HeatGuard | None = None
+    """GPU pools wait while the Spark is hot and stop before it overheats (``PEL_HEAT_GUARD``)."""
     housekeeping_seconds: float = 30.0
     job_retention: timedelta = timedelta(hours=24)
     worker_count: int = 2
@@ -555,10 +558,10 @@ class RealGateway:
                 coding=coding,
             )
 
-        def worker(name: str, pool: str | None = None, min_free_mib: int = 0) -> Worker:
-            def memory_floor_met() -> bool:
-                return meminfo_mib("MemAvailable") - DEFAULT_HEADROOM_MIB >= min_free_mib
-
+        def worker(
+            name: str, pool: str | None = None, min_free_mib: int = 0, uses_gpu: bool = False
+        ) -> Worker:
+            heat = self.heat if uses_gpu else None
             return Worker(
                 self.jobs,
                 name,
@@ -570,8 +573,9 @@ class RealGateway:
                 sandbox=SandboxRunner(self.work_dir, memory_mib=1024, cpu_seconds=60),
                 granted_handlers=handlers,
                 pool=pool,
-                can_claim=memory_floor_met if min_free_mib else None,
+                can_claim=claim_rule(min_free_mib, heat),
                 incidents=self.incidents,
+                overheated=heat.must_stop if heat is not None else None,
                 stopping=self._worker_stop,
             )
 
@@ -585,8 +589,9 @@ class RealGateway:
                 for index in range(1, spec.workers + 1):
                     control.add(f"{name}-{index}", name, index)
                     make = functools.partial(
-                        worker, f"{worker_id}-{name}-{index}", name, spec.min_free_mib
-                    )
+                        worker, f"{worker_id}-{name}-{index}", name, spec.min_free_mib,
+                        spec.uses_gpu,
+                    )  # fmt: skip
                     makers.append((f"{name}-{index}", make))
             poll_seconds = max(poll_seconds, POOL_POLL_SECONDS)
         else:
@@ -739,6 +744,28 @@ def _egress_record(
     body (ADR-0027)."""
     _egress_log.info("egress %s %s status=%s sent=%d received=%d %.2fs", destination, outcome,
                      status, sent, received, seconds)  # fmt: skip
+
+
+def claim_rule(min_free_mib: int, heat: HeatGuard | None) -> Callable[[], bool] | None:
+    """What a pool's worker asks before each claim (E2 memory floor, heat guard); None: always."""
+    if not min_free_mib and heat is None:
+        return None
+
+    def may_claim() -> bool:
+        if min_free_mib and meminfo_mib("MemAvailable") - DEFAULT_HEADROOM_MIB < min_free_mib:
+            return False
+        return heat is None or heat.admits()
+
+    return may_claim
+
+
+def _heat_guard(settings: Settings) -> HeatGuard | None:
+    """The heat guard for the GPU pools; None when ``PEL_HEAT_GUARD`` is off."""
+    if not settings.heat_guard:
+        return None
+    return HeatGuard(
+        hold=settings.heat_hold_c, cool=settings.heat_cool_c, stop=settings.heat_stop_c
+    )
 
 
 def _gpu_temperature() -> Callable[[], float | None]:
@@ -1285,6 +1312,7 @@ def build_real_gateway(
         viewer=viewer,
         workspace=workspace,
         emergency=emergency,
+        heat=_heat_guard(settings),
         documents=documents,
         graphs=graphs,
         vectors=vectors if documents is not None else None,

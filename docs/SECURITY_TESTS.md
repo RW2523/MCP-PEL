@@ -221,6 +221,12 @@ Each test fails on the code before the fix.
 | Labels and models | an L3 file gives counts only; an L3 scan is never shown to a model; embeddings only of the caller's own text | `tests/services/test_f1_documents.py` |
 | Prompt injection in scans | an instruction in a scanned page is transcribed as text and calls nothing (device) | `tests/services/test_f1_documents_device.py` |
 
+## Added for the heat guard (2026-12-26)
+
+| Family | Control | Test |
+|---|---|---|
+| Runtime budgets (invariant 8) | GPU pools claim nothing from 80 °C until below 75 °C; a running GPU job stops at 90 °C and fails as `overheated`, never re-run; CPU pools are not held; no reading is unavailable, not invented | `tests/unit/test_heat_guard.py`, `tests/services/test_heat_guard_jobs.py` |
+
 ## Added in W4 (2026-12-24, ADR-0039)
 
 | Family | Control | Test |

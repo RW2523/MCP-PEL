@@ -69,5 +69,8 @@ Consequence: schedule from operating-system available memory and measured peaks,
 | Clock-event reasons | none | none | thermal slowdown (0x20, 0x04, 0x48, 0x68) |
 | MemAvailable | ~116 GiB | ~117 GiB | ~98 GiB |
 
-The system froze three times under this load; see `KNOWN_ISSUES.md`.
+The system froze three times under this load; see `KNOWN_ISSUES.md`. The board went from 64 °C
+to 94 °C within 10 s of load (about 90 W). Since 2026-12-26 the gateway's heat guard holds GPU
+work at 80 °C and stops it at 90 °C (`pel_core.system.heat`). Idle on 2026-12-26 01:50: GPU
+57 °C, zones 56–60 °C, 12 W.
 \n

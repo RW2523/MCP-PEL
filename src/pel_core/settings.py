@@ -87,6 +87,16 @@ class Settings(BaseSettings):
     """W3 video (ADR-0038): 720p clips. Off until this Spark has run them without freezing (two
     freezes during Wan generation on 2026-12-24); 480p is always offered."""
 
+    heat_guard: bool = True
+    """GPU jobs wait while the Spark is hot and stop before it overheats (three freezes from
+    overheating, 2026-12-24/25). On by default; thresholds below, hottest of GPU and board."""
+    heat_hold_c: float = Field(default=80.0, ge=50, le=100)
+    """No new GPU job starts at this temperature or above..."""
+    heat_cool_c: float = Field(default=75.0, ge=40, le=95)
+    """...until every reading is below this one."""
+    heat_stop_c: float = Field(default=90.0, ge=60, le=105)
+    """Running GPU jobs stop at this temperature and fail as ``overheated``."""
+
     workspace_retention_days: int = Field(default=180, ge=1, le=3650)
     """Workspace conversations untouched for this many days are deleted (W2, ADR-0036)."""
 

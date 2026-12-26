@@ -384,4 +384,7 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   services tests, some unit tests) ends this user's leftover confined steps
   (`pel_core.sandbox.cleanup.end_leftover_steps`), which kills the device test's step; it then
   fails as `adapter_step_bad_output` (found 2026-12-24 during the video run).
-
+- After a power cut, the journal ends up to a minute early (it flushes every few minutes): the
+  last journal line of the 2026-12-25 freeze was 02:08:44, the fsynced recorder ran to 02:09:30.
+  Use `tools/hardware_watch.py` for the last moments, never the journal's last line.
+- A new GPU pool must say `uses_gpu = true` in the pool file, or the heat guard does not hold it.
