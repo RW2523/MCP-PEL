@@ -124,9 +124,16 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         "bench/vision.py",
         "identity/jwks.py",
         "inference/openai_compat.py",
+        "sdk/kit.py",
         "vector/qdrant.py",
         "web/session.py",
     ]
+    # sdk/kit (D1, ADR-0040): the SDK's client for a new adapter, bound to one loopback port,
+    # never following redirects.
+    kit = (SRC / "sdk" / "kit.py").read_text()
+    assert r"^http://127\.0\.0\.1:(\d{4,5})$" in kit
+    assert "follow_redirects=False" in kit
+    assert "base_url=loopback_url(base_url)" in kit
     # web/session: the OIDC token endpoint of MCP-PEL's own Keycloak (code exchange, refresh).
     web = (SRC / "web" / "session.py").read_text()
     assert "follow_redirects=False" in web

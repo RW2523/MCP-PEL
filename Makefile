@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: console-install console-build console-run test-browser openshell-verify k3s-verify openshell-start openshell-stop help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
+.PHONY: console-install console-build console-run test-browser openshell-verify k3s-verify certify openshell-start openshell-stop help bootstrap lint format typecheck test test-contracts test-security test-acceptance run-dev \
         stack-secrets stack-up stack-stop stack-status test-services check-all bench-check spark-smoke \
         docs release-check measure \
         secrets-scan check spark-preflight fixtures-summary
@@ -47,9 +47,13 @@ check-all: check test-services  ## Everything, including the service-backed test
 spark-smoke:  ## Device tests on this DGX Spark (needs make stack-up; starts and stops MCP-PEL's own Ollama, vLLM and ComfyUI, uses OpenShell, restarts its own PostgreSQL and Keycloak in drills)
 	$(UV) run pytest -m spark tests/spark tests/services -v -s
 
-docs:  ## Generated documents match the code: tool reference, SBOM and licence report
+docs:  ## Generated documents match the code: tool reference, SBOM, licence report, adapter certification
 	$(UV) run python tools/tool_reference.py --check
 	$(UV) run python tools/sbom.py --check
+	$(UV) run python tools/certify_adapter.py
+
+certify:  ## Certify every adapter manifest (D1, ADR-0040); a draft: make certify MANIFEST=<path>
+	$(UV) run python tools/certify_adapter.py $(MANIFEST)
 
 release-check: docs  ## Release evidence on this Spark: docs, OpenShell install, encrypted backup and restore drill
 	$(UV) run python tools/openshell_setup.py verify

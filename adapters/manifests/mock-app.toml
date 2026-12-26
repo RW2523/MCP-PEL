@@ -39,3 +39,10 @@ approved_workflows_only = true
 memory_gib = 0.0
 peak_memory_gib = 0.0
 measured = false
+
+# What it may receive and how its results may leave (ADR-0040). Nothing above L2 ever reaches
+# an application; results carry the highest label of their inputs.
+[data]
+max_input_label = "L0"
+release = ["summary"]
+outputs = "inherit"

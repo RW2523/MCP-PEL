@@ -90,3 +90,10 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 - **cedarpy's licence is not stated in its metadata.** Verify it upstream before a release.
 - ~~`get_job_result` declares only some result shapes~~: fixed in stabilization (R20); every
   result is now also validated against its declared schema before it leaves (R06).
+
+## D1 adapter SDK (2026-12-26, ADR-0040)
+
+- A manifest's `max_input_label` is declared and certified; the jobs enforce L2 and below
+  themselves, but the confined step does not yet see the label of what it is sent.
+- Adapters are still reviewed modules in this repository: there is no plug-in loading, by design.
+- Dynamic certification of a device adapter runs only on the Spark; offline only the mock runs it.

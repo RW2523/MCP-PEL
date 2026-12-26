@@ -46,3 +46,4 @@ the implementer.
 | [0037](0037-w3-knowledge-graph.md) | W3 knowledge graph and GraphRAG | Accepted (owner: PostgreSQL tables, 2026-12-24) |
 | [0038](0038-w3-video-generation.md) | W3 video generation with Wan 2.2 TI2V 5B | Accepted (owner: Wan 2.2 5B download, 2026-12-24) |
 | [0039](0039-w4-automation-workspace.md) | W4 agents, coding and automation in the workspace | Accepted (NOCA undecided, 2026-12-24) |
+| [0040](0040-d1-adapter-sdk.md) | D1 application adapter SDK and certification | Accepted (2026-12-26) |

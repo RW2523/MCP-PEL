@@ -3,6 +3,16 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: D1 adapter SDK (2026-12-26, ADR-0040)
+
+- `pel_core.sdk`: the adapter contract, helpers (grant, strict parameters, cancellation,
+  loopback-only HTTP, bounded JSON) and certification in one public package.
+- Manifests declare data handling (`[data]`: at most L2, release formats, results inherit
+  their inputs' label), and settings and secrets by name only. All six manifests updated.
+- `tools/new_adapter.py` writes a draft adapter (manifest, skeleton, test) to
+  `adapters/drafts/`, which the gateway never reads; `make certify` names every gap, and
+  `make docs` certifies every reviewed manifest. Developer guide: `docs/ADAPTER_SDK.md`.
+
 ## Unreleased, branch `stage2-f1`: heat guard (2026-12-26)
 
 - GPU pools (`uses_gpu` in the pool file: llm, embeddings, vision, agent) wait while the Spark is

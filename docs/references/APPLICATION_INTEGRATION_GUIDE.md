@@ -54,6 +54,10 @@ presets, deployment profile, tests, README, source and licence, compatibility ar
 adapter passes the shared contract and security suites on a mock, then a designated test on this
 Spark, before it is labelled `device-verified`.
 
+Since D1 (ADR-0040) this contract is packaged as `pel_core.sdk`, with data and secret
+declarations in the manifest, a scaffold (`tools/new_adapter.py`) and certification
+(`make certify`); the developer guide is `docs/ADAPTER_SDK.md`.
+
 Interaction preference: documented native API → official SDK or library → CLI with a fixed argument
 list → NOCA (computer-use agent) only where no programmatic path exists. OpenShell is the candidate
 runtime for isolated agent workers (P7).

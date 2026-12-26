@@ -14,6 +14,7 @@ from pydantic import Field, HttpUrl, model_validator
 
 from pel_core.schemas import Contract
 from pel_core.schemas.capability import CapabilityName
+from pel_core.schemas.release import ReleaseFormat
 
 AppId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{1,63}$")]
 ProfileId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_.-]{1,63}$")]
@@ -76,6 +77,46 @@ class Resources(Contract):
         return self
 
 
+DataLabel = Literal["L0", "L1", "L2", "L3", "L4"]
+_LABEL_ORDER = ("L0", "L1", "L2", "L3", "L4")
+MAX_APPLICATION_LABEL = "L2"
+"""No model or media application receives content above L2 (ADR-0040): the jobs enforce it,
+and a manifest may not claim more."""
+
+
+class DataHandling(Contract):
+    """What an application may receive and how its results may leave (ADR-0040)."""
+
+    model_config = Contract.model_config | {"strict": False}  # TOML gives a list, not a set
+
+    max_input_label: DataLabel
+    release: Annotated[frozenset[ReleaseFormat], Field(min_length=1)]
+    """The release formats its tools may use; covers every bound tool's ``release_formats``."""
+    outputs: Literal["inherit"] = "inherit"
+    """Results carry the highest label of their inputs."""
+
+    @model_validator(mode="after")
+    def _ceiling(self) -> Self:
+        if _LABEL_ORDER.index(self.max_input_label) > _LABEL_ORDER.index(MAX_APPLICATION_LABEL):
+            raise ValueError("an application may not receive data above L2")
+        return self
+
+
+class SettingRef(Contract):
+    """A non-secret setting, by environment variable name only."""
+
+    name: Annotated[str, Field(pattern=r"^PEL_[A-Z0-9_]{2,62}$")]
+    purpose: Annotated[str, Field(min_length=3, max_length=160)]
+
+
+class SecretRef(Contract):
+    """A secret, by file name only: read through ``pel_core.secrets`` from an owner-only
+    directory. Never a value, a path or a URL."""
+
+    name: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{2,62}$")]
+    purpose: Annotated[str, Field(min_length=3, max_length=160)]
+
+
 class SupportLabel(StrEnum):
     PROPOSED = "proposed"
     MOCK_TESTED = "mock-tested"
@@ -101,6 +142,9 @@ class AdapterManifest(Contract):
     capabilities: Annotated[tuple[CapabilityBinding, ...], Field(min_length=1, max_length=32)]
     security: Security
     resources: Resources
+    data: DataHandling
+    settings: Annotated[tuple[SettingRef, ...], Field(max_length=32)] = ()
+    secrets: Annotated[tuple[SecretRef, ...], Field(max_length=8)] = ()
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

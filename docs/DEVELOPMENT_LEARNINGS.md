@@ -388,3 +388,7 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   last journal line of the 2026-12-25 freeze was 02:08:44, the fsynced recorder ran to 02:09:30.
   Use `tools/hardware_watch.py` for the last moments, never the journal's last line.
 - A new GPU pool must say `uses_gpu = true` in the pool file, or the heat guard does not hold it.
+- Regenerate `docs/schemas/adapter-manifest.schema.json` with `json.dumps(schema, indent=2,
+  sort_keys=True)`: unsorted output rewrites the whole file.
+- A nested manifest model that holds a set must be `strict = False` (TOML gives lists).
+- `make certify` names a new adapter's missing registration places; run it before the suites.

@@ -3,6 +3,15 @@
 Last updated 2026-12-24 (Stage 2 W2). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## D1 adapter SDK (2026-12-26, ADR-0040)
+
+| What | Command and result | Label |
+|---|---|---|
+| Certification of the six reviewed manifests | `uv run python tools/certify_adapter.py`: 6 certified | static, offline |
+| SDK declarations, certification, scaffold, helpers | `uv run pytest -q tests/unit/test_d1_sdk.py`: 23 passed | mock-tested |
+| A generated draft | `tools/new_adapter.py demo-app --tool generate_text` in the scratchpad: certification names licence, source, image digest, step limits and step permissions | offline |
+| Dynamic certification of a device adapter | not run (needs the Spark's GPU; waiting for the cooling check) | **not device-verified** |
+
 ## Heat guard (2026-12-26)
 
 | What | Command and result | Label |

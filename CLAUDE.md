@@ -286,3 +286,16 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   `pools/worker_pools_v1.toml`) claim nothing at 80 °C until below 75 °C, and a running GPU job
   fails as `overheated` at 90 °C (`pel_core.system.heat`, read only). A new GPU pool must set
   `uses_gpu`. No GPU load runs until the owner's cooling check.
+- D1 SDK (2026-12-26, ADR-0040): `pel_core.sdk` is the adapter surface; every manifest has a
+  `[data]` table (at most L2) and names settings and secrets only; new adapters start with
+  `tools/new_adapter.py` (drafts in `adapters/drafts/`, never read by the gateway) and must pass
+  `make certify` (part of `make docs`).
+- D1 decisions (owner, 2026-12-26): the disclosure preview is policy only (release format,
+  fields, labels, destination, whether policy allows it), never looks at data, costs nothing in
+  the ledger; the execution cache reuses a result only for the same tenant, person and grant
+  with the same data, model and policy versions, and every hit still passes authorization, the
+  release guard and the ledger; the OpenAPI importer makes drafts only for apps MCP-PEL runs on
+  127.0.0.1, from a spec file (JSON, or YAML with the installed PyYAML), every endpoint disabled
+  until reviewed, no network; the MCP bridge is built and tested with a synthetic server written
+  here, and each real server is added later as a reviewed file (tools allowlisted, confined, no
+  network) after the owner approves its download.

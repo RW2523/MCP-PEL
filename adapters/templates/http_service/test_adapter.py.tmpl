@@ -1,0 +1,15 @@
+"""DRAFT tests for the $app_id adapter (ADR-0040). Offline: a fake transport stands in for the
+application. Move to tests/unit/ on activation and extend."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pel_core.sdk import certify_manifest
+
+DRAFT = Path(__file__).resolve().parent / "$app_id.toml"
+
+
+def test_the_draft_manifest_is_valid_and_names_its_gaps() -> None:
+    report = certify_manifest(DRAFT)
+    assert "manifest" in report.checked, report.lines()

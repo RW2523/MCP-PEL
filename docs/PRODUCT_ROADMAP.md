@@ -138,13 +138,13 @@ records, live vision). Neither is a general application API.
 
 | Requirement | Class | Gap |
 |---|---|---|
-| Adapter SDK (manifest, schemas, lifecycle, health, resources, permissions, labels, secrets, cancel, templates, docs) | partial | the adapter contract, manifests and the shared contract suite exist; not packaged or documented as an SDK |
+| Adapter SDK (manifest, schemas, lifecycle, health, resources, permissions, labels, secrets, cancel, templates, docs) | implemented (D1, ADR-0040) | `pel_core.sdk`; manifests declare data handling, settings and secrets; scaffold `tools/new_adapter.py`; `docs/ADAPTER_SDK.md` |
 | OpenAPI importer | missing | drafts only, review before activation |
 | MCP server bridge | missing | downstream servers behind the same gates; no token forwarding |
 | Policy simulator | implemented | console policy playground |
 | Privacy disclosure preview | missing | ledger and release guard dry run |
 | Policy-scoped execution cache | missing | keys must include tenant, identity, permissions, data and model versions, labels |
-| Adapter certification tests | partial | the shared contract suite on real adapters |
+| Adapter certification tests | implemented (D1, ADR-0040) | `make certify`: static checks on every manifest (in `make docs`); dynamic lifecycle, refusal and cancellation checks |
 | Reproducible PEL-Bench | implemented | `pel_core.bench`, scenario files, reports |
 
 ### Deferred by the owner (section 19)
