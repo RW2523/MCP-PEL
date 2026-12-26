@@ -8,14 +8,44 @@ from pel_core.registry.jobs import _closed
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 
 APPROVALS = ["not_needed", "needed", "needed_unless_standing"]
+DESTINATIONS = ["caller", "managed_viewer", "outside_spark"]
+OUTPUT_LABELS = ["L0", "L1", "L2", "inherits_inputs"]
 _BOOL_OR_NULL: dict[str, Any] = {"type": ["boolean", "null"]}
+_NAMES: dict[str, Any] = {
+    "type": "array",
+    "maxItems": 64,
+    "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+}
+DISCLOSURE_SCHEMA: dict[str, Any] = {
+    "oneOf": [
+        {"type": "null"},
+        _closed(
+            {
+                "fields": _NAMES,
+                "result_fields": _NAMES,
+                "output_label": {"type": "string", "enum": OUTPUT_LABELS},
+                "destinations": {
+                    "type": "array",
+                    "maxItems": 3,
+                    "items": {"type": "string", "enum": DESTINATIONS},
+                },
+                "ledger_recorded": {"type": "boolean"},
+            },
+            ["fields", "result_fields", "output_label", "destinations", "ledger_recorded"],
+        ),
+    ]
+}
+"""What could leave, from the tool's declarations only (D1, owner decision 2026-12-26): never
+from the data, so a preview cannot be used to probe it, and it costs nothing in the ledger."""
 
 PREVIEW_EXECUTION = CapabilityDefinition(
     name="preview_execution",
-    version="0.1.0",
+    version="0.2.0",
     description=(
         "Before calling a tool: whether you may, what it would change, whether it needs an "
-        "approval, whether your arguments fit, and what to expect. Runs nothing, grants nothing."
+        "approval, whether your arguments fit, what to expect, and what could leave (its result "
+        "fields, label and destinations, from the tool's declaration; your data is never read). "
+        "Runs nothing, grants nothing, costs nothing."
     ),
     input_schema=_closed(
         {
@@ -42,6 +72,7 @@ PREVIEW_EXECUTION = CapabilityDefinition(
                 "maxItems": 8,
                 "items": {"type": "string", "enum": [f.value for f in ReleaseFormat]},
             },
+            "disclosure": DISCLOSURE_SCHEMA,
             "advice": {
                 "type": ["string", "null"],
                 "enum": [
@@ -64,6 +95,7 @@ PREVIEW_EXECUTION = CapabilityDefinition(
             "runs_as_job",
             "approval",
             "release_formats",
+            "disclosure",
             "advice",
         ],
     ),

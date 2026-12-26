@@ -3,6 +3,13 @@
 Last updated 2026-12-24 (Stage 2 W2). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## D1 disclosure preview (2026-12-26)
+
+| What | Command and result | Label |
+|---|---|---|
+| Declaration-only disclosure for every tool | `uv run pytest -q tests/unit/test_d1_disclosure_preview.py`: 4 passed | offline |
+| Through the gateway | `uv run pytest -q -m services tests/services/test_f1_previews.py tests/services/test_p2_services.py`: 38 passed (3 of 4 runs; the first run had 3 failures that did not recur) | tested against PostgreSQL |
+
 ## D1 adapter SDK (2026-12-26, ADR-0040)
 
 | What | Command and result | Label |

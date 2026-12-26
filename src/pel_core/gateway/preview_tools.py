@@ -30,6 +30,46 @@ APPROVAL_TOOLS = {
     "apply_code_change": "needed",
 }
 """Tools that never run without a person's approval of the exact content (ADR-0023, ADR-0027)."""
+LEDGER_TOOLS = frozenset({"compute_privately", "compare_privately"})
+"""Tools whose releases the cumulative release ledger records (the service's two commits)."""
+
+
+def _names(schema: Mapping[str, Any]) -> list[JsonValue]:
+    properties = schema.get("properties")
+    return sorted(properties)[:64] if isinstance(properties, dict) else []
+
+
+def _mentions(schema: Any, field: str) -> bool:
+    if isinstance(schema, dict):
+        properties = schema.get("properties")
+        if isinstance(properties, dict) and field in properties:
+            return True
+        return any(_mentions(v, field) for v in schema.values())
+    if isinstance(schema, list):
+        return any(_mentions(v, field) for v in schema)
+    return False
+
+
+def disclosure(definition: CapabilityDefinition) -> Payload:
+    """What could leave, from the tool's declarations alone (D1, owner decision 2026-12-26):
+    the data is never read, so a preview cannot probe it and costs nothing in the ledger."""
+    from pel_core.workflows.templates import OUTPUT_LABELS
+
+    output: dict[str, Any] = dict(definition.output_schema)
+    properties = output.get("properties")
+    result = properties.get("result") if isinstance(properties, dict) else None
+    destinations: list[JsonValue] = ["caller"]
+    if _mentions(output, "artifact_id"):
+        destinations.append("managed_viewer")  # stored files open only in the managed viewer
+    if definition.open_world:
+        destinations.append("outside_spark")  # through the egress gateway only (ADR-0027)
+    return {
+        "fields": _names(output),
+        "result_fields": _names(result) if isinstance(result, dict) else [],
+        "output_label": OUTPUT_LABELS.get(definition.name, "inherits_inputs"),
+        "destinations": destinations,
+        "ledger_recorded": definition.name in LEDGER_TOOLS,
+    }
 
 
 class PreviewRequest(Contract):
@@ -63,7 +103,8 @@ class PreviewTools:
             return {
                 "tool": request.tool, "permitted": False, "side_effect": None,
                 "destructive": None, "reaches_outside": None, "arguments_valid": None,
-                "runs_as_job": None, "approval": None, "release_formats": [], "advice": None,
+                "runs_as_job": None, "approval": None, "release_formats": [],
+                "disclosure": None, "advice": None,
             }  # fmt: skip
         parsed: Any = None
         valid: bool | None = None
@@ -97,5 +138,6 @@ class PreviewTools:
             "release_formats": cast(
                 "list[JsonValue]", sorted(f.value for f in definition.release_formats)
             ),
+            "disclosure": disclosure(definition),
             "advice": advice,
         }

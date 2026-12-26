@@ -524,15 +524,15 @@ Your own approval requests, newest first (at most 50): what kind, what for, and 
 - Input: none.
 - Output: `approvals` (array).
 
-### `preview_execution` (0.1.0)
+### `preview_execution` (0.2.0)
 
-Before calling a tool: whether you may, what it would change, whether it needs an approval, whether your arguments fit, and what to expect. Runs nothing, grants nothing.
+Before calling a tool: whether you may, what it would change, whether it needs an approval, whether your arguments fit, what to expect, and what could leave (its result fields, label and destinations, from the tool's declaration; your data is never read). Runs nothing, grants nothing, costs nothing.
 
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
 - Release formats: summary.
 - Permitted by: self_service_v1 (allow_execution).
 - Input: `tool` (string); `arguments_json`? (string).
-- Output: `tool` (string); `permitted` (boolean); `side_effect` (one of none, private_write, external_effect); `destructive` (boolean/null); `reaches_outside` (boolean/null); `arguments_valid` (boolean/null); `runs_as_job` (boolean/null); `approval` (one of not_needed, needed, needed_unless_standing); `release_formats` (array); `advice` (one of run_now, expect_wait, expect_cold_start, try_later, unavailable).
+- Output: `tool` (string); `permitted` (boolean); `side_effect` (one of none, private_write, external_effect); `destructive` (boolean/null); `reaches_outside` (boolean/null); `arguments_valid` (boolean/null); `runs_as_job` (boolean/null); `approval` (one of not_needed, needed, needed_unless_standing); `release_formats` (array); `disclosure` (object); `advice` (one of run_now, expect_wait, expect_cold_start, try_later, unavailable).
 
 ## Access requests
 

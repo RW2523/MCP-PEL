@@ -142,7 +142,7 @@ records, live vision). Neither is a general application API.
 | OpenAPI importer | missing | drafts only, review before activation |
 | MCP server bridge | missing | downstream servers behind the same gates; no token forwarding |
 | Policy simulator | implemented | console policy playground |
-| Privacy disclosure preview | missing | ledger and release guard dry run |
+| Privacy disclosure preview | implemented (D1, owner decision 2026-12-26) | `preview_execution` 0.2.0 adds `disclosure`: result fields, output label, destinations and whether the ledger records it, from the tool's declaration only (never the data, no ledger cost) |
 | Policy-scoped execution cache | missing | keys must include tenant, identity, permissions, data and model versions, labels |
 | Adapter certification tests | implemented (D1, ADR-0040) | `make certify`: static checks on every manifest (in `make docs`); dynamic lifecycle, refusal and cancellation checks |
 | Reproducible PEL-Bench | implemented | `pel_core.bench`, scenario files, reports |

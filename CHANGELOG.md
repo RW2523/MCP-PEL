@@ -3,6 +3,12 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: D1 disclosure preview (2026-12-26)
+
+- `preview_execution` 0.2.0 also says what could leave: the result's fields, its label, its
+  destinations (caller, managed viewer, outside the Spark) and whether the release ledger
+  records it. Declarations only: the data is never read and nothing is spent.
+
 ## Unreleased, branch `stage2-f1`: D1 adapter SDK (2026-12-26, ADR-0040)
 
 - `pel_core.sdk`: the adapter contract, helpers (grant, strict parameters, cancellation,

@@ -221,6 +221,14 @@ Each test fails on the code before the fix.
 | Labels and models | an L3 file gives counts only; an L3 scan is never shown to a model; embeddings only of the caller's own text | `tests/services/test_f1_documents.py` |
 | Prompt injection in scans | an instruction in a scanned page is transcribed as text and calls nothing (device) | `tests/services/test_f1_documents_device.py` |
 
+## Added in D1: disclosure preview (2026-12-26)
+
+| Family | Control | Test |
+|---|---|---|
+| No probing | the preview's disclosure section is computed from the tool definition alone (no context, store, ledger or arguments), so it reveals nothing about data and costs no budget | `tests/unit/test_d1_disclosure_preview.py` |
+| Ledger truth | `ledger_recorded` names exactly the tools whose handlers commit to the release ledger | the same |
+| Same gate | a tool the caller may not use still previews like one that does not exist (no disclosure) | `tests/services/test_f1_previews.py` |
+
 ## Added in D1: adapter SDK (2026-12-26, ADR-0040)
 
 | Family | Control | Test |
