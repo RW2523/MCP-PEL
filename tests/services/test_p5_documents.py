@@ -30,6 +30,15 @@ from pel_core.vector import QdrantStore
 from tests.services.conftest import LiveReal, Tokens, serve
 
 pytestmark = pytest.mark.services
+
+
+def _uncached(settings: Settings) -> Settings:
+    """These tests change the fake model's answers between tests without changing any model
+    file, so the execution cache (ADR-0041) would hand one test another test's answer. Off
+    here; the cache has its own tests (tests/services/test_d1_execution_cache.py)."""
+    return settings.model_copy(update={"execution_cache": False})
+
+
 LOCK = {
     "qwen4:35b-a3b": {"manifest_sha256": "a" * 64, "layers": {"model": "x"}},
     "nomic-embed-text:latest": {"manifest_sha256": "b" * 64, "layers": {"model": "z"}},
@@ -105,7 +114,9 @@ def live_docs(
         profile=Path("/bin/true"),
         manifest=manifest.model_copy(update={"resources": small}),
     )
-    gateway = build_real_gateway(real_settings, adapters={"ollama": adapter}, vectors=vectors)
+    gateway = build_real_gateway(
+        _uncached(real_settings), adapters={"ollama": adapter}, vectors=vectors
+    )
     yield from serve(gateway, real_settings)
 
 

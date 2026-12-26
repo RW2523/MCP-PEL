@@ -101,6 +101,7 @@ from pel_core.jobs.ask import ASK, FALLBACK_APP, PLANNER_APP, Ask
 from pel_core.jobs.backends import BENCHMARK_MODEL as BENCHMARK_JOB
 from pel_core.jobs.backends import EVALUATE_MODEL as EVALUATE_JOB
 from pel_core.jobs.backends import SuiteJob
+from pel_core.jobs.cache import ExecutionCache, model_epoch
 from pel_core.jobs.documents import (
     ANSWER_FROM_DOCUMENTS,
     INDEX_DOCUMENT,
@@ -876,6 +877,7 @@ def build_real_gateway(
         JobLimits(per_user=settings.job_limit_per_user, per_tenant=settings.job_limit_per_tenant),
         pools,
         disk=disk,
+        cache=ExecutionCache(model_epoch()) if settings.execution_cache else None,
     )
     lifecycle = None
     app_state = None

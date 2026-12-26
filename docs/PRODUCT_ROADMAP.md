@@ -139,11 +139,11 @@ records, live vision). Neither is a general application API.
 | Requirement | Class | Gap |
 |---|---|---|
 | Adapter SDK (manifest, schemas, lifecycle, health, resources, permissions, labels, secrets, cancel, templates, docs) | implemented (D1, ADR-0040) | `pel_core.sdk`; manifests declare data handling, settings and secrets; scaffold `tools/new_adapter.py`; `docs/ADAPTER_SDK.md` |
-| OpenAPI importer | missing | drafts only, review before activation |
+| OpenAPI importer | implemented (D1, ADR-0042) | `tools/import_openapi.py`: local apps on 127.0.0.1 only, from a file, closed schemas, every operation disabled; loose operations kept with a reason |
 | MCP server bridge | missing | downstream servers behind the same gates; no token forwarding |
 | Policy simulator | implemented | console policy playground |
-| Privacy disclosure preview | implemented (D1, owner decision 2026-12-26) | `preview_execution` 0.2.0 adds `disclosure`: result fields, output label, destinations and whether the ledger records it, from the tool's declaration only (never the data, no ledger cost) |
-| Policy-scoped execution cache | missing | keys must include tenant, identity, permissions, data and model versions, labels |
+| Privacy disclosure preview | implemented (D1, ADR-0041) | `preview_execution` 0.2.0 adds `disclosure`: result fields, output label, destinations and whether the ledger records it, from the tool's declaration only (never the data, no ledger cost) |
+| Policy-scoped execution cache | implemented (D1, ADR-0041) | same person, grant, roles, purpose, policy, models and tenant data; reviewed `reuse_seconds` per capability; every reused result still leaves only through `get_job_result` |
 | Adapter certification tests | implemented (D1, ADR-0040) | `make certify`: static checks on every manifest (in `make docs`); dynamic lifecycle, refusal and cancellation checks |
 | Reproducible PEL-Bench | implemented | `pel_core.bench`, scenario files, reports |
 

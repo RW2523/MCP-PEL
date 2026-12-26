@@ -299,3 +299,7 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   until reviewed, no network; the MCP bridge is built and tested with a synthetic server written
   here, and each real server is added later as a reviewed file (tools allowlisted, confined, no
   network) after the owner approves its download.
+- D1 as built (2026-12-26, ADR-0041): `preview_execution` 0.2.0 adds a declaration-only
+  `disclosure`; the execution cache lives in the job store, keyed on person, grant, roles,
+  purpose, policy, models and tenant data, per-capability `reuse_seconds` in the pool file (only
+  replayable work); a reused job is written finished and still leaves only via `get_job_result`.

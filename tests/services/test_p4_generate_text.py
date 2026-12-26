@@ -23,6 +23,15 @@ from pel_core.settings import Settings
 from tests.services.conftest import LiveReal, Tokens, serve
 
 pytestmark = pytest.mark.services
+
+
+def _uncached(settings: Settings) -> Settings:
+    """These tests change the fake model's answers between tests without changing any model
+    file, so the execution cache (ADR-0041) would hand one test another test's answer. Off
+    here; the cache has its own tests (tests/services/test_d1_execution_cache.py)."""
+    return settings.model_copy(update={"execution_cache": False})
+
+
 PROMPT = "Synthetic prompt QZX-PLUM: what is 12 times 17?"
 LOCK = {
     "qwen4:35b-a3b": {"manifest_sha256": "a" * 64, "layers": {"model": "sha256:1"}},
@@ -68,7 +77,9 @@ def live_inference(real_settings: Settings, fake: FakeOllama) -> Iterator[LiveRe
         profile=Path("/bin/true"),
         manifest=manifest.model_copy(update={"resources": small}),
     )
-    yield from serve(build_real_gateway(real_settings, adapters={"ollama": adapter}), real_settings)
+    yield from serve(
+        build_real_gateway(_uncached(real_settings), adapters={"ollama": adapter}), real_settings
+    )
 
 
 def names(live: LiveReal, token: str) -> list[str]:
@@ -193,7 +204,7 @@ def test_one_start_reserved_memory_released_on_close_and_prompt_kept_out_of_audi
         profile=Path("/bin/true"),
         manifest=manifest.model_copy(update={"resources": small}),
     )
-    gateway = build_real_gateway(real_settings, adapters={"ollama": adapter})
+    gateway = build_real_gateway(_uncached(real_settings), adapters={"ollama": adapter})
     server = serve(gateway, real_settings)
     live = next(server)
     try:

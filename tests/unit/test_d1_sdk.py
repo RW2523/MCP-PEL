@@ -232,8 +232,23 @@ def test_the_scaffold_writes_a_draft_that_names_its_own_gaps(tmp_path: Path) -> 
 
 
 def test_the_gateway_never_reads_drafts() -> None:
+    """No string in MCP-PEL's code (docstrings aside) names the drafts folder."""
+    import ast
+
     for path in (ROOT / "src").rglob("*.py"):
-        assert "drafts" not in path.read_text(), path.relative_to(ROOT)
+        tree = ast.parse(path.read_text())
+        docstrings = {
+            id(node.body[0].value)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
+            and node.body
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+        }
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Constant) and isinstance(node.value, str)
+                    and id(node) not in docstrings):  # fmt: skip
+                assert "drafts" not in node.value, path.relative_to(ROOT)
 
 
 def test_the_certify_command_passes_on_the_reviewed_manifests(

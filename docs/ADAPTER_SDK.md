@@ -77,6 +77,19 @@ The schema is `docs/schemas/adapter-manifest.schema.json` (a test fails if it dr
 
 Downloads, images, packages and model starts still need the owner's approval first.
 
+## From an OpenAPI document (ADR-0042)
+
+For an application MCP-PEL runs itself on 127.0.0.1:
+
+```bash
+uv run python tools/import_openapi.py spec.json --app <id> --base-url http://127.0.0.1:<port>
+```
+
+It writes the same draft as step 2 plus `operations.toml`: every operation with its method,
+path, side effect and closed schemas, all `enabled = false`. Operations it cannot type closely
+are listed with `importable = false` and a reason. Review each one you want, then continue at
+step 3. Nothing is fetched; a `$ref` outside the document refuses it.
+
 ## Certification
 
 | Part | Checks | Where |

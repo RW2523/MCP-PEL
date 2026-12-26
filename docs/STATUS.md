@@ -3,6 +3,23 @@
 Last updated 2026-12-24 (Stage 2 W2). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## D1 OpenAPI importer (2026-12-26, ADR-0042)
+
+| What | Command and result | Label |
+|---|---|---|
+| Import, typing, refusals, safe YAML, no network code | `uv run pytest -q tests/unit/test_d1_openapi_importer.py`: 11 passed | offline |
+| A real application's own OpenAPI document | not run yet (no local app's spec imported) | **not verified on a real spec** |
+
+## D1 execution cache (2026-12-26, ADR-0041)
+
+| What | Command and result | Label |
+|---|---|---|
+| Migration 0032 | `uv run alembic upgrade head`, `downgrade 0031`, `upgrade head` | applied, rolled back, re-applied |
+| Reuse rules against PostgreSQL | `uv run pytest -q -m services tests/services/test_d1_execution_cache.py`: 14 passed | tested against PostgreSQL |
+| Full services suite with the cache on | `uv run pytest -q -m services tests/services`: 457 passed (two older suites that swap the fake model's answers between tests now build their gateways with the cache off) | tested against PostgreSQL |
+| Reviewed windows, model epoch | `uv run pytest -q tests/unit/test_d1_execution_cache.py`: 3 passed | offline |
+| A real model answer reused through the gateway | not run (needs the GPU) | **not device-verified** |
+
 ## D1 disclosure preview (2026-12-26)
 
 | What | Command and result | Label |

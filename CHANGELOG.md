@@ -3,6 +3,19 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: D1 OpenAPI importer (2026-12-26, ADR-0042)
+
+- `tools/import_openapi.py` turns a local application's OpenAPI 3 document (a file, JSON or
+  YAML) into a draft adapter with `operations.toml`: closed, bounded schemas, side effects,
+  and every operation disabled. Only `http://127.0.0.1:<port>` applications; nothing fetched.
+
+## Unreleased, branch `stage2-f1`: D1 execution cache (2026-12-26, ADR-0041)
+
+- An identical request by the same person, under the same grant, roles, purpose, policy,
+  models and tenant data, within a reviewed window (an hour for seven read-only tools), gets a
+  finished job with the earlier result instead of running again. Migration 0032 (`cache_key`,
+  `reused_from`). `PEL_EXECUTION_CACHE` turns it off.
+
 ## Unreleased, branch `stage2-f1`: D1 disclosure preview (2026-12-26)
 
 - `preview_execution` 0.2.0 also says what could leave: the result's fields, its label, its

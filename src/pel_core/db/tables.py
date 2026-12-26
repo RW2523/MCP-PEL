@@ -51,6 +51,8 @@ jobs = Table(
     Column("pool", Text, nullable=False),
     Column("priority", SmallInteger, nullable=False),
     Column("checkpoint", JSONB),
+    Column("cache_key", String(64)),
+    Column("reused_from", Text),
 )
 
 job_events = Table(

@@ -15,7 +15,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import secrets
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -39,6 +39,7 @@ from pel_core.budgets import DiskGuard
 from pel_core.clock import Clock
 from pel_core.db.tables import job_events, jobs
 from pel_core.emergency import NOT_STOPPED
+from pel_core.jobs.cache import ExecutionCache
 from pel_core.jobs.pools import (
     DEFAULT_DEADLINE_SECONDS,
     DEFAULT_POOL,
@@ -152,6 +153,7 @@ class PostgresJobStore:
         limits: JobLimits | None = None,
         pools: PoolConfig | None = None,
         disk: DiskGuard | None = None,
+        cache: ExecutionCache | None = None,
     ) -> None:
         self._engine = engine
         self._clock = clock
@@ -159,6 +161,8 @@ class PostgresJobStore:
         self.pools = pools
         self.disk = disk
         """Admission on free disk space (final stabilization): below the floor, no new job."""
+        self.cache = cache
+        """D1 execution cache (ADR-0041); None never reuses a result."""
 
     def replayable(self, capability: str) -> bool:
         """May a job whose worker was lost run again? From the pool file (R3); without one
@@ -248,9 +252,15 @@ class PostgresJobStore:
             seconds = (self.pools.deadline_for(capability) if self.pools
                        else DEFAULT_DEADLINE_SECONDS)  # fmt: skip
             timeout = timedelta(seconds=seconds)
-        statement = (
-            pg_insert(jobs)
-            .values(
+
+        def new_row(cache_key: str | None, reused: Mapping[str, Any] | None = None) -> Any:
+            """The new job; a reused one (D1) is written finished, with the earlier result."""
+            finished = {} if reused is None else {
+                "state": JobState.SUCCEEDED.value, "result": dict(reused["result"]),
+                "reused_from": reused["id"],
+            }  # fmt: skip
+            row = pg_insert(jobs).values(
+                cache_key=cache_key,
                 id=job_id,
                 tenant_id=ctx.tenant_id,
                 user_id=ctx.user_id,
@@ -272,9 +282,12 @@ class PostgresJobStore:
                 pool=pool,
                 priority=priority,
             )
-            .on_conflict_do_nothing(constraint="jobs_owner_idempotency_key_key")
-            .returning(*_SELECTED)
-        )
+            if finished:
+                row = row.values(**finished)
+            return row.on_conflict_do_nothing(
+                constraint="jobs_owner_idempotency_key_key"
+            ).returning(*_SELECTED)
+
         if self.disk is not None and not self.disk.ok():
             raise JobRefused("disk_low")  # admission: a nearly full data disk takes no new job
         with self._engine.begin() as db:
@@ -293,10 +306,17 @@ class PostgresJobStore:
                 db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(scope, 5))))
             # Admission only for a genuinely new job: a repeat (same key, or an identical
             # unfinished request) creates nothing and is never refused.
-            if not (idempotency_key is not None and self._key_exists(db, ctx, key)):
+            repeat = idempotency_key is not None and self._key_exists(db, ctx, key)
+            cache_key = None
+            if not repeat:
+                cache_key = self._cache_key(db, ctx, capability, digest, side_effect)
+                if cache_key is not None:
+                    reused = self._reuse(db, ctx, capability, cache_key, new_row)
+                    if reused is not None:
+                        return reused
                 self._admit(db, ctx)  # per person and tenant, when limits are set
                 self._admit_pool(db, pool)  # per pool, when a pool file is set (E2)
-            row = db.execute(statement).mappings().first()
+            row = db.execute(new_row(cache_key)).mappings().first()
             if row is not None:
                 self._event(db, job_id, None, JobState.QUEUED, "submitted")
                 return _job(row)
@@ -315,6 +335,55 @@ class PostgresJobStore:
         if existing["request_digest"] != digest:
             raise JobConflict(key)
         return _job(existing)
+
+    def _cache_key(self, db: Connection, ctx: TrustedContext, capability: str, digest: str,
+                   side_effect: str) -> str | None:  # fmt: skip
+        """D1 (ADR-0041): only for capabilities the pool file lets reuse, without side effects."""
+        if self.cache is None or self.pools is None or side_effect != "none":
+            return None
+        if not self.pools.reuse_seconds(capability):
+            return None
+        return self.cache.key(db, ctx, capability, digest)
+
+    def _reuse(self, db: Connection, ctx: TrustedContext, capability: str, cache_key: str,
+               new_row: Callable[[str, Mapping[str, Any]], Any]) -> Job | None:  # fmt: skip
+        """A new job for the caller, already finished with an earlier identical job's result:
+        same key (person, grant, roles, purpose, policy, models, data), succeeded within the
+        reuse window, result not yet erased, and no emergency stop in force."""
+        if self.pools is None:
+            return None
+        since = self._clock() - timedelta(seconds=self.pools.reuse_seconds(capability))
+        source = (
+            db.execute(
+                select(jobs.c.id, jobs.c.result)
+                .where(
+                    jobs.c.tenant_id == ctx.tenant_id,
+                    jobs.c.user_id == ctx.user_id,
+                    jobs.c.agent_id.is_not_distinct_from(ctx.agent_id),
+                    jobs.c.grant_id == ctx.grant_id,
+                    jobs.c.capability == capability,
+                    jobs.c.cache_key == cache_key,
+                    jobs.c.state == JobState.SUCCEEDED.value,
+                    jobs.c.updated_at >= since,
+                    jobs.c.result.is_not(None),
+                    jobs.c.purged_at.is_(None),
+                    literal_column(NOT_STOPPED, Boolean),
+                )
+                .order_by(jobs.c.updated_at.desc())
+                .limit(1)
+            )
+            .mappings()
+            .first()
+        )
+        if source is None:
+            return None
+        row = db.execute(new_row(cache_key, dict(source))).mappings().first()
+        if row is None:
+            return None  # a concurrent identical key won; the normal path returns it
+        job = _job(row)
+        self._event(db, job.id, None, JobState.SUCCEEDED, "reused")
+        self._record_lineage(db, job, job.result)
+        return job
 
     def _key_exists(self, db: Connection, ctx: TrustedContext, key: str) -> bool:
         return (

@@ -392,3 +392,6 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   sort_keys=True)`: unsorted output rewrites the whole file.
 - A nested manifest model that holds a set must be `strict = False` (TOML gives lists).
 - `make certify` names a new adapter's missing registration places; run it before the suites.
+- The job state machine has no queued -> succeeded edge: a reused job (D1 cache) is inserted
+  already finished with one `reused` event instead of moving through states.
+- A capability may get `reuse_seconds` only if it is replayable; the pool file refuses otherwise.

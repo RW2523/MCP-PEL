@@ -87,6 +87,11 @@ class Settings(BaseSettings):
     """W3 video (ADR-0038): 720p clips. Off until this Spark has run them without freezing (two
     freezes during Wan generation on 2026-12-24); 480p is always offered."""
 
+    execution_cache: bool = True
+    """D1 (ADR-0041): an identical request by the same person under the same grant, roles,
+    purpose, policy, models and data reuses a recent result (per capability, ``reuse_seconds``
+    in the pool file). Every reused result still leaves only through ``get_job_result``."""
+
     heat_guard: bool = True
     """GPU jobs wait while the Spark is hot and stop before it overheats (three freezes from
     overheating, 2026-12-24/25). On by default; thresholds below, hottest of GPU and board."""

@@ -221,6 +221,24 @@ Each test fails on the code before the fix.
 | Labels and models | an L3 file gives counts only; an L3 scan is never shown to a model; embeddings only of the caller's own text | `tests/services/test_f1_documents.py` |
 | Prompt injection in scans | an instruction in a scanned page is transcribed as text and calls nothing (device) | `tests/services/test_f1_documents_device.py` |
 
+## Added in D1: OpenAPI importer (2026-12-26, ADR-0042)
+
+| Family | Control | Test |
+|---|---|---|
+| Nothing enabled | every imported operation is `enabled = false`; loose ones are `importable = false` with a reason | `tests/unit/test_d1_openapi_importer.py` |
+| No network, local only | no network module in the importer; a `$ref` outside the document refuses it; only a `http://127.0.0.1:<port>` base URL | the same |
+| Closed and bounded | schemas closed (`additionalProperties: false`), strings and arrays bounded; free-form objects, `oneOf`, binary bodies refused | the same |
+| Safe parsing | YAML through `safe_load` (a Python tag is refused); at most 2 MiB; OpenAPI 3 only | the same |
+
+## Added in D1: execution cache (2026-12-26, ADR-0041)
+
+| Family | Control | Test |
+|---|---|---|
+| No crossing | a different grant, roles, purpose, policy, person, agent, or no grant at all never reuses | `tests/services/test_d1_execution_cache.py` |
+| Fresh data and models | a change to the tenant's documents, graphs or files, or to the model files, invalidates the key | the same, `tests/unit/test_d1_execution_cache.py` |
+| Bounded | only reviewed replayable capabilities, within their window; erased results and an emergency stop never reuse | the same |
+| Same release path | a reused job carries the caller's grant and leaves only through `get_job_result` (live grant, permissions, output schema) | the same |
+
 ## Added in D1: disclosure preview (2026-12-26)
 
 | Family | Control | Test |

@@ -16,9 +16,9 @@ from __future__ import annotations
 import tomllib
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 PoolName = Literal[
     "llm", "embeddings", "ocr", "vision", "audio", "video", "analytics", "training", "agent",
@@ -71,6 +71,16 @@ class CapabilitySpec(_Strict):
     """Whether a job whose worker was lost may run again (R3). Only for work with no durable
     effect: an earlier attempt of anything else may already have released values, stored files
     or sent a message, so its outcome is uncertain and it fails as ``worker_lost`` instead."""
+    reuse_seconds: Annotated[int, Field(ge=0, le=86_400)] = 0
+    """D1 execution cache (ADR-0041): for how long an identical request by the same person,
+    under the same grant, roles, purpose, policy, models and data, reuses this capability's
+    result. 0 (the default) never reuses."""
+
+    @model_validator(mode="after")
+    def _reuse_only_safe_work(self) -> Self:
+        if self.reuse_seconds and not self.replay_after_worker_loss:
+            raise ValueError("only replayable work (no durable effect) may be reused")
+        return self
 
 
 class PoolConfig(_Strict):
@@ -97,6 +107,10 @@ class PoolConfig(_Strict):
     def replayable(self, capability: str) -> bool:
         spec = self.capabilities.get(capability)
         return spec.replay_after_worker_loss if spec is not None else False
+
+    def reuse_seconds(self, capability: str) -> int:
+        spec = self.capabilities.get(capability)
+        return spec.reuse_seconds if spec is not None else 0
 
     def capabilities_in(self, pool: str) -> list[str]:
         return sorted(c for c, spec in self.capabilities.items() if spec.pool == pool)
