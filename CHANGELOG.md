@@ -3,6 +3,14 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: D1 MCP server bridge (2026-12-26, ADR-0043)
+
+- Reviewed downstream MCP servers (`bridge/servers/<id>.toml`, `PEL_ENABLE_BRIDGE`, off by
+  default): allowlisted tools under MCP-PEL's own names, descriptions and closed schemas, each
+  definition pinned by digest. Every call runs the server in a confined step with no network and
+  goes through Cedar, the output check and the audit; a changed definition or a breaking result
+  is refused and recorded as an incident (migration 0033). Tested with a synthetic server only.
+
 ## Unreleased, branch `stage2-f1`: D1 OpenAPI importer (2026-12-26, ADR-0042)
 
 - `tools/import_openapi.py` turns a local application's OpenAPI 3 document (a file, JSON or

@@ -221,6 +221,17 @@ Each test fails on the code before the fix.
 | Labels and models | an L3 file gives counts only; an L3 scan is never shown to a model; embeddings only of the caller's own text | `tests/services/test_f1_documents.py` |
 | Prompt injection in scans | an instruction in a scanned page is transcribed as text and calls nothing (device) | `tests/services/test_f1_documents_device.py` |
 
+## Added in D1: MCP server bridge (2026-12-26, ADR-0043)
+
+| Family | Control | Test |
+|---|---|---|
+| Default deny | a bridged tool without a Cedar permit is not listed and is refused; an unlisted downstream tool is never exposed | `tests/services/test_d1_bridge_gateway.py` |
+| Tool poisoning | the downstream description is never shown (MCP-PEL's own is); names carry `bridge_` and never shadow a built-in | the same, `tests/unit/test_d1_mcp_bridge.py` |
+| Rug pull | a downstream definition that no longer matches its reviewed digest is refused and recorded as `bridge_tool_changed` | `tests/unit/test_d1_mcp_bridge.py` |
+| No network | the server runs in a confined step without network; a connect attempt is refused by the sandbox itself (EPERM) | the same; the confined-module allowlist in `tests/security` |
+| Output validation | arguments and results are checked against MCP-PEL's closed schemas; a breaking result is refused and recorded as `output_schema_violation` | both |
+| Audit | every call is audited by the gateway; the arguments never appear in the audit | `tests/services/test_d1_bridge_gateway.py` |
+
 ## Added in D1: OpenAPI importer (2026-12-26, ADR-0042)
 
 | Family | Control | Test |

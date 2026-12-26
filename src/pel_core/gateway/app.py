@@ -58,6 +58,7 @@ from pel_core.approvals import ApprovalStore
 from pel_core.artifacts import ArtifactStore
 from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
+from pel_core.bridge.config import load_servers
 from pel_core.budgets import DiskGuard
 from pel_core.clock import Clock, utc_now
 from pel_core.coding.apply import APPLY_CODE_CHANGE, ApplyCodeChange
@@ -73,6 +74,7 @@ from pel_core.gateway.access_tools import AccessTools
 from pel_core.gateway.agent_tools import AgentTools, CodeAccess
 from pel_core.gateway.artifact_tools import ArtifactTools
 from pel_core.gateway.backend_tools import BackendTools
+from pel_core.gateway.bridge_tools import BridgeTools
 from pel_core.gateway.document_tools import DocumentTools
 from pel_core.gateway.forecast_tools import ForecastTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
@@ -997,7 +999,7 @@ def build_real_gateway(
         # Under control, no step of this gateway runs yet: whatever is left belonged to one that
         # crashed (remediation R5).
         work = Path.home() / ".local/share/mcp-pel/work"
-        roots = [work, work / "steps", work / "compute", work / "extract"]
+        roots = [work, work / "steps", work / "compute", work / "extract", work / "bridge"]
         cleaned = after_crash(app_engine, clock, roots)
         if cleaned.anything:
             _logger.warning(
@@ -1193,6 +1195,18 @@ def build_real_gateway(
         access = AccessTools(AccessRequests(app_engine, clock, dict(purposes)))
         extra_tools["request_access"] = access.request_access
         extra_tools["get_access_status"] = access.get_access_status
+    if settings.enable_bridge:  # D1 (ADR-0043): reviewed downstream MCP servers, confined
+        bridge = BridgeTools(
+            load_servers(settings.bridge_dir),
+            Path.home() / ".local/share/mcp-pel/work/bridge",
+            record_incident=lambda kind, reason, capability: incidents.record(
+                kind,
+                reason,
+                capability=capability,
+            ),
+        )
+        capabilities = (*capabilities, *bridge.capabilities())
+        extra_tools.update(bridge.handlers())
     emergency = EmergencyState(app_engine, clock)
     self_service = SelfServiceTools(
         engine, PostgresSources(app_engine), {signer.key_id: signer.public_key},

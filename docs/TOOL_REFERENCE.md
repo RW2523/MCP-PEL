@@ -592,6 +592,10 @@ Propose up to 10 free meeting slots from your own calendar (read-only, its priva
 - Input: `duration_minutes`? (one of 15, 30, 45, 60, 90, 120); `days_ahead`? (integer); `day_start`? (string); `day_end`? (string); `timezone`? (string); `weekdays_only`? (boolean).
 - Output: `result` (object).
 
+## Bridged MCP servers
+
+Enabled by: `PEL_ENABLE_BRIDGE`, a reviewed file in `bridge/servers/` and a Cedar permit per tool (ADR-0043).
+
 ## Workflows
 
 Enabled by: templates in `workflows/` that need only enabled tools.

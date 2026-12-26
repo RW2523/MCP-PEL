@@ -5,6 +5,7 @@ id so the approval centre can follow it. Ollama is the scripted fake of the work
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -75,9 +76,12 @@ def test_a_reviewed_workflow_waits_for_approval_and_the_person_can_follow_it(
 ) -> None:
     new_grant(migrator, "user-analyst-a")
     person = Person(live, identities, "analyst-a")
+    # A fresh topic each run: an identical pending request is reused, and after many runs an old
+    # one falls outside the newest 50 that list_my_approvals returns.
+    topic = f"Synthetic topic W4-APPROVAL {secrets.token_hex(4)}"
     asked = relay(person, "run_workflow", {
         "workflow": "department_brief_reviewed_v1",
-        "inputs": {"department": "sales", "topic": "Synthetic topic W4-APPROVAL"}})  # fmt: skip
+        "inputs": {"department": "sales", "topic": topic}})  # fmt: skip
     assert asked.status_code == 403
     body = asked.json()
     assert body["error"] == "approval_required"

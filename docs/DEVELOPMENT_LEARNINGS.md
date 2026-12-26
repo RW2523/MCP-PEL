@@ -395,3 +395,11 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - The job state machine has no queued -> succeeded edge: a reused job (D1 cache) is inserted
   already finished with one `reused` event instead of moving through states.
 - A capability may get `reuse_seconds` only if it is replayable; the pool file refuses otherwise.
+- The pinned MCP SDK is 2.x: `FastMCP` is now `mcp.server.mcpserver.MCPServer`; tool results
+  carry `structured_content`.
+- The confined steps' seccomp denies `socket()` but not `socketpair()`, so an asyncio event loop
+  and stdio child processes work inside a step with no network.
+- A child started inside a confined step inherits Landlock, seccomp and rlimits; give the step an
+  `executables` rule for the resolved interpreter and the loader only.
+- A test that requests an approval must use inputs unique to the run: an identical pending
+  request is reused, and after many runs it falls outside `list_my_approvals`' newest 50.

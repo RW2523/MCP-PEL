@@ -3,6 +3,16 @@
 Last updated 2026-12-24 (Stage 2 W2). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## D1 MCP server bridge (2026-12-26, ADR-0043)
+
+| What | Command and result | Label |
+|---|---|---|
+| Migration 0033 | `uv run alembic upgrade head`, `downgrade 0032`, `upgrade head` | applied, rolled back, re-applied |
+| Bridge files, real confined calls with the synthetic server (network refused by the sandbox, changed definition, breaking result) | `uv run pytest -q tests/unit/test_d1_mcp_bridge.py`: 15 passed | on this Spark (confined steps, no GPU) |
+| Through the real gateway: discovery, permits, audit, incidents | `uv run pytest -q -m services tests/services/test_d1_bridge_gateway.py`: 4 passed | tested against PostgreSQL and Keycloak |
+| Full services suite with the bridge in place | `uv run pytest -q -m services tests/services`: 460 passed, 1 failed (`test_w4_automation`: an old pending approval reused by identical inputs, outside the newest 50; the test now uses a fresh topic and passes) | tested against PostgreSQL |
+| A third-party MCP server | not run: none approved | **not verified** |
+
 ## D1 OpenAPI importer (2026-12-26, ADR-0042)
 
 | What | Command and result | Label |

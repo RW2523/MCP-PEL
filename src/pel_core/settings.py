@@ -170,6 +170,10 @@ class Settings(BaseSettings):
     """Live artifact bytes the whole store may hold (E1.3, ADR-0020)."""
 
     policy_dir: Path = Path("policies")
+    enable_bridge: bool = False
+    """D1 (ADR-0043): expose the tools of the reviewed downstream MCP servers in ``bridge_dir``
+    (each confined, no network, authorized and audited like any tool)."""
+    bridge_dir: Path = Path("bridge/servers")
     """Directory of versioned policy files. Loaded and validated at start-up; any error refuses
     to start."""
 

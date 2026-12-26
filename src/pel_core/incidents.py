@@ -35,7 +35,7 @@ from pel_core.clock import Clock
 _logger = logging.getLogger("pel.incidents")
 
 Kind = Literal["forged_or_expired_grant", "confinement_failed", "output_schema_violation",
-               "egress_refused"]  # fmt: skip
+               "egress_refused", "bridge_tool_changed"]  # fmt: skip
 SEVERE_EGRESS = frozenset({"unknown_destination", "address_refused", "redirect_refused"})
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _JOB = re.compile(r"^job-[0-9a-f]{32}$")

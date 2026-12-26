@@ -105,6 +105,12 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
             probe = source[source.index("def _probe(") : source.index("\ndef main(")]
             source = source.replace(probe, "")
             assert "--probe" in source
+        if name == "bridge/servers/synthetic.py":
+            # D1 (ADR-0043): the synthetic test server tries the network on purpose, to prove the
+            # bridge step refuses it. It runs only inside that step; only its one tool may.
+            assert source.count("socket.create_connection(") == 1
+            assert "def try_network(" in source
+            source = source.replace("import socket\n", "", 1)
         if name == "egress/client.py":
             # E5b (ADR-0027): the one module that connects beyond loopback. It may import socket
             # only to resolve and to connect to the address it checked; asserted below.
@@ -249,7 +255,15 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     from pel_core.sandbox.runner import CONFINED_MODULES
 
     assert CONFINED_MODULES == ("pel_core.sandbox.executor", "pel_core.sandbox.adapter_executor",
-                                "pel_core.sandbox.document_extract")  # fmt: skip
+                                "pel_core.sandbox.document_extract",
+                                "pel_core.sandbox.bridge_step")  # fmt: skip
+    # D1 (ADR-0043): the bridge step has no network (no connect ports) and may run only the
+    # Python interpreter and its loader, for MCP-PEL's own server modules only.
+    bridge = (SRC / "sandbox" / "bridge_step.py").read_text()
+    assert "connect_ports" not in bridge
+    assert "executables=[Path(sys.executable).resolve(), LOADER]" in bridge
+    assert r'MODULE = re.compile(r"^pel_core\.bridge\.servers\.' in bridge
+    assert "env={}" in bridge
     assert "module[0] not in CONFINED_MODULES" in runner
     assert 'sys.executable, "-I", "-m", module[0]' in runner
     assert "shell=True" not in runner

@@ -1,0 +1,48 @@
+# The synthetic test server's reviewed bridge file (ADR-0043). Tests only: it is not in
+# bridge/servers/, so no gateway bridges it unless pointed here. `shout` is deliberately not
+# listed: an unlisted downstream tool is never exposed.
+id = "synthetic"
+display_name = "Synthetic test server"
+source = "src/pel_core/bridge/servers/synthetic.py (written here)"
+license = "Apache-2.0"
+runtime = "python_module"
+module = "pel_core.bridge.servers.synthetic"
+network = "none"
+timeout_seconds = 30
+memory_mib = 512
+
+[[tools]]
+remote = "word_count"
+name = "bridge_synthetic_word_count"
+description = "Count the words and characters of a short synthetic text (bridged test server)."
+input_schema = '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 4000}}}'
+output_schema = '{"type": "object", "additionalProperties": false, "required": ["words", "characters"], "properties": {"words": {"type": "integer", "minimum": 0}, "characters": {"type": "integer", "minimum": 0}}}'
+output_label = "L2"
+remote_digest = "3f275102f1368f5a530f9307a03d2f09e6da93185b7d56c9aead0bbf11f9ec6c"  # pragma: allowlist secret (a SHA-256 pin, not a secret)
+
+[[tools]]
+remote = "bad_shape"
+name = "bridge_synthetic_bad_shape"
+description = "Count words (test: the server answers with the wrong type, which must be refused)."
+input_schema = '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 4000}}}'
+output_schema = '{"type": "object", "additionalProperties": false, "required": ["words"], "properties": {"words": {"type": "integer", "minimum": 0}}}'
+output_label = "L2"
+remote_digest = "67076d88d8695a680dc333dbc3c0e227eead156924e5d921dcb377f64221848b"  # pragma: allowlist secret (a SHA-256 pin, not a secret)
+
+[[tools]]
+remote = "try_network"
+name = "bridge_synthetic_try_network"
+description = "Say whether the bridged server could reach a host (test: it never can)."
+input_schema = '{"type": "object", "additionalProperties": false, "required": ["host"], "properties": {"host": {"type": "string", "maxLength": 64}}}'
+output_schema = '{"type": "object", "additionalProperties": false, "required": ["reached", "refused_by_sandbox"], "properties": {"reached": {"type": "boolean"}, "refused_by_sandbox": {"type": "boolean"}}}'
+output_label = "L0"
+remote_digest = "3939364c287db755a3d8637411a2b9f04473ca8b7c3ee7f1549ce82bf6ae4501"  # pragma: allowlist secret (a SHA-256 pin, not a secret)
+
+[[tools]]
+remote = "injected"
+name = "bridge_synthetic_injected"
+description = "Return a short text (test: the downstream description tries to instruct a model)."
+input_schema = '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 200}}}'
+output_schema = '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 200}}}'
+output_label = "L2"
+remote_digest = "3fffc51b77fd2a9bb7df6cabad4085754b05ed1e114eaff179b8a5b4585155d2"  # pragma: allowlist secret (a SHA-256 pin, not a secret)

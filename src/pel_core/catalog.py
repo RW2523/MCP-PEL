@@ -16,6 +16,7 @@ from typing import Any
 
 from pel_core.access_requests import requestable_purposes
 from pel_core.agents.profiles import load_profiles
+from pel_core.bridge.config import load_servers
 from pel_core.egress import load_destinations
 from pel_core.policy import load_policy_set
 from pel_core.registry.access import access_capabilities
@@ -122,6 +123,10 @@ def base_groups(root: Path = REPO) -> list[Group]:
         ("Egress: news, notifications, calendar",
          "`PEL_ENABLE_EGRESS`; the chat and calendar from the owner egress file (ADR-0027)",
          (news_capability(feeds), SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES)),
+        ("Bridged MCP servers", "`PEL_ENABLE_BRIDGE`, a reviewed file in `bridge/servers/` and a "
+         "Cedar permit per tool (ADR-0043)",
+         tuple(t.capability() for server in load_servers(root / "bridge" / "servers").values()
+               for t in server.tools)),
     ]  # fmt: skip
 
 

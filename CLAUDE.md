@@ -303,3 +303,8 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   `disclosure`; the execution cache lives in the job store, keyed on person, grant, roles,
   purpose, policy, models and tenant data, per-capability `reuse_seconds` in the pool file (only
   replayable work); a reused job is written finished and still leaves only via `get_job_result`.
+- D1 bridge as built (2026-12-26, ADR-0043): reviewed `bridge/servers/<id>.toml` (empty by
+  default, `PEL_ENABLE_BRIDGE` off); tools named `bridge_*` with our descriptions and closed
+  schemas, downstream definitions pinned by digest; each call one confined step
+  (`pel_core.sandbox.bridge_step`, no network); only `pel_core.bridge.servers.*` modules run
+  until a downloaded server's runtime is reviewed and its download approved.

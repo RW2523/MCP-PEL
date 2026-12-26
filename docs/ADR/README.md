@@ -49,3 +49,4 @@ the implementer.
 | [0040](0040-d1-adapter-sdk.md) | D1 application adapter SDK and certification | Accepted (2026-12-26) |
 | [0041](0041-d1-disclosure-preview-and-execution-cache.md) | D1 disclosure preview and policy-scoped execution cache | Accepted (owner, 2026-12-26) |
 | [0042](0042-d1-openapi-importer.md) | D1 OpenAPI importer: drafts for local applications only | Accepted (owner, 2026-12-26) |
+| [0043](0043-d1-mcp-bridge.md) | D1 MCP server bridge | Accepted (owner, 2026-12-26) |

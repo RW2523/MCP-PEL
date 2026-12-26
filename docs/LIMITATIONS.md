@@ -97,3 +97,13 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   themselves, but the confined step does not yet see the label of what it is sent.
 - Adapters are still reviewed modules in this repository: there is no plug-in loading, by design.
 - Dynamic certification of a device adapter runs only on the Spark; offline only the mock runs it.
+
+## D1 MCP server bridge (2026-12-26, ADR-0043)
+
+- Only MCP-PEL's own server modules can run; no third-party server is bridged yet (each needs
+  a reviewed runtime and the owner's approval of its download).
+- A bridged result is the downstream server's text inside a closed, bounded schema: text fields
+  can still carry instructions aimed at a host's model. Prefer numeric and enumerated outputs
+  when reviewing a tool.
+- Bridged calls are synchronous (at most the file's timeout) and have no side effects; a tool
+  with effects would need its own design.
