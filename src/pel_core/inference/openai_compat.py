@@ -16,6 +16,7 @@ from typing import Any
 
 import httpx2
 
+from pel_core import loopback
 from pel_core.inference.contracts import (
     InferenceError,
     StructuredRequest,
@@ -82,8 +83,8 @@ class OpenAICompatibleBackend:
         }
         started = time.monotonic()
         try:
-            with httpx2.Client(
-                transport=self._transport, timeout=request.timeout_seconds, follow_redirects=False
+            with loopback.client(
+                transport=self._transport, timeout=request.timeout_seconds
             ) as http:
                 response = http.post(f"{self._base_url}/chat/completions", json=body)
         except httpx2.TimeoutException:
@@ -137,11 +138,7 @@ class OpenAICompatibleBackend:
         events = 0
         try:
             with (
-                httpx2.Client(
-                    transport=self._transport,
-                    timeout=request.timeout_seconds,
-                    follow_redirects=False,
-                ) as http,
+                loopback.client(transport=self._transport, timeout=request.timeout_seconds) as http,
                 http.stream("POST", f"{self._base_url}/chat/completions", json=body) as response,
             ):
                 if response.status_code != 200:

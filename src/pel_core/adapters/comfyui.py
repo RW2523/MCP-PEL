@@ -31,6 +31,7 @@ from typing import Annotated, Any, Literal
 import httpx2
 from pydantic import Field, ValidationError
 
+from pel_core import loopback
 from pel_core.adapters.base import AdapterCanceled, AdapterRefused
 from pel_core.adapters.contracts import (
     AdapterManifest,
@@ -239,7 +240,7 @@ class ComfyUIAdapter:
         return True
 
     def _http(self) -> httpx2.Client:
-        return httpx2.Client(transport=self._transport, timeout=30.0, follow_redirects=False)
+        return loopback.client(transport=self._transport, timeout=30.0)
 
     def _get_json(self, path: str, **params: str) -> Any:
         with self._http() as http:

@@ -433,3 +433,7 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   changes twice in one second. Keep the signatures already returned at the newest time.
 - AP3: an audit record's `capability` must be an identifier; record a scope refusal under the
   action it guards (`workspace_conversations`), not under the scope name, or the audit write fails.
+- A client for MCP-PEL's own applications is made with `pel_core.loopback.client` only: the library's
+  default reads `/etc/ssl` and proxy settings, and a confined step may read neither.
+- A confined step started without a systemd scope counts all of this user's processes. Never judge such a
+  failure while another suite is running: repeat it on a quiet machine first.

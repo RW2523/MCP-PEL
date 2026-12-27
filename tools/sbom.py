@@ -43,7 +43,13 @@ IMAGE_LICENCES = {
 """Licences of the images' main software, as their projects publish them (reviewed when pinned)."""
 
 
+REVIEWED_LICENCES = {"cedarpy": "Apache-2.0"}
+"""Packages whose metadata names no licence: read from the licence file they install."""
+
+
 def python_licence(name: str) -> str:
+    if name in REVIEWED_LICENCES:
+        return REVIEWED_LICENCES[name]
     try:
         meta = metadata.metadata(name)
     except metadata.PackageNotFoundError:
@@ -210,7 +216,8 @@ def build() -> tuple[str, str]:
         "- certifi, pathspec (MPL-2.0): file-level copyleft; used unmodified.",
         "- lightningcss (MPL-2.0): a build-time CSS tool for the console; not shipped in the",
         "  built pages. Only the linux-arm64-gnu binary is installed on this Spark.",
-        "- cedarpy: its package metadata states no licence. Verify upstream before a release.",
+        "- cedarpy: its metadata states no licence; the licence file it installs is Apache-2.0",
+        "  (read 2026-12-27).",
         "- grafana/grafana (AGPL-3.0-only, final stabilization): the optional monitoring UI,",
         "  run unmodified as its own container on loopback; MCP-PEL neither links nor",
         "  redistributes it. Offering it to others over a network brings the AGPL's obligations.",

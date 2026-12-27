@@ -3,6 +3,11 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: one client for local applications (2026-12-27)
+
+- Fixed: a confined model step failed on machines whose Python keeps web certificates in `/etc/ssl`.
+- Fixed: a proxy setting in the environment no longer applies to calls to MCP-PEL's own applications.
+
 ## Unreleased, branch `stage2-f1`: graph evidence, contradictions, export; structured output (2026-12-27, ADR-0046, ADR-0047)
 
 - A graph relation is kept only with a sentence that states it, and that sentence is shown (migration

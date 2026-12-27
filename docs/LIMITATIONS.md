@@ -90,7 +90,6 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 - **The Qwen3.6 fallback is device-verified with its hardened profile** (2026-12-21) and is
   wired in as the planner's reviewed fallback (`FALLBACK_APP`, used only where its weights and
   hashes are present); Qwen4 stays the planner.
-- **cedarpy's licence is not stated in its metadata.** Verify it upstream before a release.
 - ~~`get_job_result` declares only some result shapes~~: fixed in stabilization (R20); every
   result is now also validated against its declared schema before it leaves (R06).
 

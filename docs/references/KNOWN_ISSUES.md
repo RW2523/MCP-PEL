@@ -468,3 +468,18 @@ Fixed by ADR-0046: `query_knowledge_graph` and `answer_from_graph` report `trunc
 ADR-0046 drops relations no single sentence states, and the extraction prompt now asks for the text's
 own words. The effect on real documents needs `tests/services/test_w3_knowledge_device.py` on the GB10
 (waits for the cooling check).
+
+## A confined model step could not make its HTTP client where certificates live in /etc/ssl (found and fixed 2026-12-27)
+
+Found by the first GitHub run on ARM64 with the image-step test. The HTTP library loads the web
+certificates whenever a client is made, also for plain http. A confined step may not read `/etc/ssl`, so
+the step ended with `PermissionError` before it sent anything. This Spark was not affected: its Python
+keeps its certificates in its own folder, which a step may read. A Python installed by `uv` keeps them
+in `/etc/ssl`. Fixed by `pel_core.loopback.client`, the one client for MCP-PEL's own applications. It
+loads no certificates and also ignores proxy settings in the environment; before, a proxy setting could
+have been given a prompt or the Qdrant key. The confinement was not loosened.
+
+## The bridge tests failed on x86 (2026-12-27)
+
+Confinement exists for Linux ARM64 only and refuses elsewhere, by design. The bridge tests now skip there
+like the other confinement tests. They run on GitHub's ARM64 machine and on the Spark.

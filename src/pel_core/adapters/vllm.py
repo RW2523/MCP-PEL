@@ -23,6 +23,7 @@ from typing import Any
 import httpx2
 from pydantic import ValidationError
 
+from pel_core import loopback
 from pel_core.adapters.base import AdapterCanceled, AdapterRefused
 from pel_core.adapters.contracts import (
     AdapterManifest,
@@ -105,7 +106,7 @@ class VllmAdapter:
         raise ValueError(f"no reviewed vLLM profile for {app}")
 
     def _get(self, path: str) -> httpx2.Response:
-        with httpx2.Client(transport=self._transport, timeout=5.0, follow_redirects=False) as http:
+        with loopback.client(transport=self._transport, timeout=5.0) as http:
             return http.get(self._base + path)
 
     # --- the adapter contract -----------------------------------------------------------

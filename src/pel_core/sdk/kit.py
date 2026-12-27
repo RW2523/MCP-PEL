@@ -14,6 +14,7 @@ from typing import Any
 import httpx2
 from pydantic import BaseModel, ValidationError
 
+from pel_core import loopback
 from pel_core.adapters.base import AdapterCanceled, AdapterRefused
 from pel_core.jobs.grants import SignedGrant
 
@@ -54,8 +55,7 @@ def loopback_client(
     base_url: str, timeout: float, transport: httpx2.BaseTransport | None = None
 ) -> httpx2.Client:
     """An HTTP client bound to one loopback application; redirects are never followed."""
-    return httpx2.Client(base_url=loopback_url(base_url), timeout=timeout,
-                         follow_redirects=False, transport=transport)  # fmt: skip
+    return loopback.client(base_url=loopback_url(base_url), timeout=timeout, transport=transport)
 
 
 def bounded_json(response: httpx2.Response) -> dict[str, Any]:

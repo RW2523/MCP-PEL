@@ -25,6 +25,7 @@ from typing import Annotated, Any, Literal
 import httpx2
 from pydantic import Field, ValidationError
 
+from pel_core import loopback
 from pel_core.adapters.base import AdapterCanceled, AdapterRefused
 from pel_core.adapters.contracts import (
     AdapterManifest,
@@ -99,7 +100,7 @@ class OllamaAdapter:
     # --- helpers --------------------------------------------------------------------
 
     def _client(self, timeout: float) -> httpx2.Client:
-        return httpx2.Client(transport=self._transport, timeout=timeout, follow_redirects=False)
+        return loopback.client(transport=self._transport, timeout=timeout)
 
     def _get(self, path: str, timeout: float = 5.0) -> dict[str, Any]:
         with self._client(timeout) as http:

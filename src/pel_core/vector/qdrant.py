@@ -15,6 +15,8 @@ from typing import Any
 
 import httpx2
 
+from pel_core import loopback
+
 _LOOPBACK = re.compile(r"^http://127\.0\.0\.1:(\d{4,5})$")
 _POINT_NAMESPACE = uuid.UUID("2f1c6a9e-5d0b-4c3e-9a7e-6b1d2c3f4a5b")
 COLLECTION = "pel_documents"
@@ -58,9 +60,7 @@ class QdrantStore:
 
     def _request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         try:
-            with httpx2.Client(
-                transport=self._transport, timeout=30.0, follow_redirects=False
-            ) as http:
+            with loopback.client(transport=self._transport, timeout=30.0) as http:
                 response = http.request(
                     method, self._base + path, json=body, headers={"api-key": self._key}
                 )

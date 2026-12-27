@@ -9,6 +9,7 @@ definition is refused and recorded, and a result that breaks the reviewed schema
 from __future__ import annotations
 
 import json
+import platform
 import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -25,12 +26,16 @@ from pel_core.bridge.config import (
 )
 from pel_core.errors import PelError
 from pel_core.gateway.bridge_tools import BridgeTools
+from pel_core.sandbox.confine import landlock_abi
 from pel_core.sandbox.scope import user_scopes_available
 from pel_core.schemas import ErrorCode, RecipientProfile, TrustedContext
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests/fixtures/bridge/synthetic.toml"
-confined = pytest.mark.skipif(not user_scopes_available(), reason="needs systemd user scopes")
+confined = pytest.mark.skipif(
+    platform.machine() != "aarch64" or landlock_abi() < 6 or not user_scopes_available(),
+    reason="confinement is implemented for Linux aarch64 with Landlock ABI >= 6 and user scopes",
+)
 
 
 def _bridge(tmp_path: Path, server: BridgeServer | None = None,

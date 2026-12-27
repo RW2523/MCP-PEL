@@ -13,7 +13,7 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | anyio | 4.16.0 | MIT |  |
 | ast-serialize | 0.13.1 | MIT |  |
 | attrs | 26.1.0 | MIT |  |
-| cedarpy | 4.12.2 | unknown | unknown: review |
+| cedarpy | 4.12.2 | Apache-2.0 |  |
 | certifi | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) | copyleft: review use |
 | cffi | 2.1.1 | MIT-0 |  |
 | charset-normalizer | 3.5.3 | MIT |  |
@@ -233,7 +233,8 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 - certifi, pathspec (MPL-2.0): file-level copyleft; used unmodified.
 - lightningcss (MPL-2.0): a build-time CSS tool for the console; not shipped in the
   built pages. Only the linux-arm64-gnu binary is installed on this Spark.
-- cedarpy: its package metadata states no licence. Verify upstream before a release.
+- cedarpy: its metadata states no licence; the licence file it installs is Apache-2.0
+  (read 2026-12-27).
 - grafana/grafana (AGPL-3.0-only, final stabilization): the optional monitoring UI,
   run unmodified as its own container on loopback; MCP-PEL neither links nor
   redistributes it. Offering it to others over a network brings the AGPL's obligations.

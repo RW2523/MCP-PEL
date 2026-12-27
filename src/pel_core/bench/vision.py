@@ -32,6 +32,7 @@ from urllib.parse import urlsplit
 import httpx2
 from pydantic import ValidationError
 
+from pel_core import loopback
 from pel_core.adapters.ollama import OllamaAdapter, load_lock
 from pel_core.bench.runner import MemorySampler
 from pel_core.jobs.inference import TEXT_MODEL
@@ -171,7 +172,7 @@ def run(base_url: str, model: str = TEXT_MODEL, repeats: int = 3,
     report = VisionReport(
         model_id=model, started_at=datetime.now(UTC).isoformat(timespec="seconds")
     )
-    with MemorySampler() as memory, httpx2.Client(timeout=600, follow_redirects=False) as http:
+    with MemorySampler() as memory, loopback.client(timeout=600) as http:
         for _ in range(repeats):
             for task in tasks:
                 report.trials.append(run_task(http, base, task, model))

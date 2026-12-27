@@ -89,7 +89,7 @@
     {
       "licenses": [
         {
-          "expression": "unknown"
+          "expression": "Apache-2.0"
         }
       ],
       "name": "cedarpy",

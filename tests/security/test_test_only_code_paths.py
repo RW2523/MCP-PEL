@@ -130,15 +130,22 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         "bench/vision.py",
         "identity/jwks.py",
         "inference/openai_compat.py",
+        "loopback.py",  # makes the client the loopback adapters share; sends nothing itself
         "sdk/kit.py",
         "vector/qdrant.py",
         "web/session.py",
     ]
+    # loopback: the one client those modules use. No redirect, no proxy or other setting from the
+    # environment, no certificate authority (tests/unit/test_loopback_client.py checks each).
+    shared = (SRC / "loopback.py").read_text()
+    assert "follow_redirects=False" in shared
+    assert "trust_env=False" in shared
     # sdk/kit (D1, ADR-0040): the SDK's client for a new adapter, bound to one loopback port,
     # never following redirects.
     kit = (SRC / "sdk" / "kit.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{4,5})$" in kit
-    assert "follow_redirects=False" in kit
+    assert "loopback.client(" in kit
+    assert "httpx2.Client(" not in kit
     assert "base_url=loopback_url(base_url)" in kit
     # web/session: the OIDC token endpoint of MCP-PEL's own Keycloak (code exchange, refresh).
     web = (SRC / "web" / "session.py").read_text()
@@ -150,23 +157,29 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     assert "self._get(" in trtllm
     comfy = (SRC / "adapters" / "comfyui.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{4,5})$" in comfy
-    assert "follow_redirects=False" in comfy
+    assert "loopback.client(" in comfy
+    assert "httpx2.Client(" not in comfy
     qdrant = (SRC / "vector" / "qdrant.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{4,5})$" in qdrant
-    assert "follow_redirects=False" in qdrant
+    assert "loopback.client(" in qdrant
+    assert "httpx2.Client(" not in qdrant
     vllm = (SRC / "adapters" / "vllm.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{4,5})$" in vllm
-    assert "follow_redirects=False" in vllm
+    assert "loopback.client(" in vllm
+    assert "httpx2.Client(" not in vllm
     ollama = (SRC / "adapters" / "ollama.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{4,5})$" in ollama
-    assert "follow_redirects=False" in ollama
+    assert "loopback.client(" in ollama
+    assert "httpx2.Client(" not in ollama
     # bench/vision: an operator CLI that talks only to MCP-PEL's Ollama on 127.0.0.1.
     vision = (SRC / "bench" / "vision.py").read_text()
     assert 'parts.hostname != "127.0.0.1"' in vision
-    assert "follow_redirects=False" in vision
+    assert "loopback.client(" in vision
+    assert "httpx2.Client(" not in vision
     model_client = (SRC / "inference" / "openai_compat.py").read_text()
     assert r"^http://127\.0\.0\.1:(\d{2,5})/v1$" in model_client
-    assert "follow_redirects=False" in model_client
+    assert "loopback.client(" in model_client
+    assert "httpx2.Client(" not in model_client
     # preflight: read-only inventory commands. sandbox/runner: starts our own executor module with
     # a fixed argument list, an empty environment and a new session.
     # adapters/ollama: runs its reviewed profile script with a fixed [profile, start|stop] argv.
@@ -189,6 +202,11 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         if other != "egress/client.py":
             text = path.read_text()
             assert "import http.client" not in text, other
+            if other == "loopback.py":
+                # An empty context: no certificate authority, so https can only fail. Nothing else.
+                assert text.count("ssl.") == 2  # both in the next line
+                assert "verify=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)" in text
+                continue
             assert "import ssl" not in text, other
     # coding/git (E3, ADR-0023): /usr/bin/git plumbing with fixed argument lists, no hooks, an
     # empty global and system configuration, and never a command that reaches a remote.
