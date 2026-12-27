@@ -30,6 +30,7 @@ from pel_core.registry.jobs import (
     ASK_STEP_RESULTS,
 )
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
+from pel_core.structured import MAX_SCHEMA_CHARS, SchemaRefused, read_schema
 
 MOCK_CAPABILITY = "mock_long_task"
 TEXT_CAPABILITY = "generate_text"
@@ -52,6 +53,7 @@ JOB_POLICY_NAMES = {
     "answer_from_graph": "answer_from_graph",
     MOCK_CAPABILITY: "submit_mock_task",
     TEXT_CAPABILITY: "generate_text",
+    "generate_structured_output": "generate_structured_output",  # ADR-0047
     ASK_CAPABILITY: "ask",
     "analyze_document": "analyze_document",  # F1 (ADR-0033)
     "generate_embeddings": "generate_embeddings",
@@ -92,6 +94,14 @@ class GenerateTextRequest(Contract):
     prompt: Annotated[str, Field(min_length=1, max_length=16_000)]
     max_tokens: Annotated[int, Field(ge=1, le=2048)] = 512
     preference: Literal["quality", "speed"] = "quality"
+    wait_seconds: Annotated[int, Field(ge=0, le=20)] = 15
+    idempotency_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")] | None = None
+
+
+class StructuredRequest(Contract):
+    prompt: Annotated[str, Field(min_length=1, max_length=16_000)]
+    json_schema: Annotated[str, Field(min_length=2, max_length=MAX_SCHEMA_CHARS)]
+    max_tokens: Annotated[int, Field(ge=16, le=4096)] = 1024
     wait_seconds: Annotated[int, Field(ge=0, le=20)] = 15
     idempotency_key: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")] | None = None
 
@@ -244,6 +254,48 @@ def _public_result(job: Job) -> Payload:
     return _shape(job.capability, job.result or {})
 
 
+def _statement(s: dict[str, Any]) -> dict[str, JsonValue]:
+    """One side of a possible contradiction in a graph answer (ADR-0046)."""
+    return {"subject": str(s["subject"])[:120], "predicate": str(s["predicate"])[:60],
+            "object": str(s["object"])[:120], "denied": bool(s["denied"]),
+            "document_id": str(s["document_id"]), "chunk": int(s["chunk"]),
+            "evidence": str(s["evidence"])[:300]}  # fmt: skip
+
+
+def _graph_answer(result: dict[str, Any]) -> Payload:
+    """``answer_from_graph``. Results stored before ADR-0046 have no evidence, contradictions or
+    cut-off flags: those fields are left out, never made up."""
+    said = result.get("answer")
+    shown: Payload = {
+        "answer": None if said is None else str(said)[:800],
+        "grounded": bool(result.get("grounded", False)),
+        "citations": list[JsonValue](int(n) for n in result.get("citations", [])[:10]),
+        "facts": list[JsonValue](
+            {"n": int(f["n"]), "subject": str(f["subject"])[:120],
+             "predicate": str(f["predicate"])[:60], "object": str(f["object"])[:120],
+             "document_id": str(f["document_id"]), "chunk": int(f["chunk"]),
+             **({"evidence": str(f["evidence"])[:300]} if f.get("evidence") else {})}
+            for f in result.get("facts", [])[:20]
+        ),
+        "sources": list[JsonValue](
+            {"n": int(c["n"]), "document_id": str(c["document_id"]), "chunk": int(c["chunk"]),
+             "excerpt": str(c["excerpt"])[:400]}
+            for c in result.get("sources", [])[:5]
+        ),
+    }  # fmt: skip
+    cut = result.get("truncated")
+    if isinstance(cut, dict):
+        shown["disputed"] = bool(result["disputed"])
+        shown["contradictions"] = list[JsonValue](
+            {"kind": str(c["kind"]), "first": _statement(c["first"]),
+             "second": _statement(c["second"])}
+            for c in result["contradictions"][:5]
+        )  # fmt: skip
+        shown["truncated"] = {"facts": bool(cut["facts"]), "documents": int(cut["documents"]),
+                              "contradictions": bool(cut["contradictions"])}  # fmt: skip
+    return shown
+
+
 def _shape(capability: str, result: dict[str, Any]) -> Payload:
     """One capability's result in its declared public shape (also used for an ask's planned
     steps, final stabilization)."""
@@ -256,6 +308,15 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
         if result.get("backend"):  # F2: absent from results stored before it
             generated["backend"] = str(result["backend"])
         return generated
+    if capability == "generate_structured_output":  # ADR-0047: validated by the job
+        output = result.get("output_json")
+        return {
+            "valid": bool(result["valid"]) and output is not None,
+            "output_json": None if output is None else str(output),
+            "problems": [str(p)[:200] for p in result["problems"][:10]],
+            "attempts": int(result["attempts"]),
+            "model": str(result["model"]),
+        }
     if capability in ("benchmark_model", "evaluate_model"):  # F2: numbers only
         return {
             "backend": str(result["backend"]),
@@ -359,25 +420,9 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
     if capability == "build_knowledge_graph":
         return {key: (str(result[key]) if key == "document_id" else int(result[key]))
                 for key in ("document_id", "chunks_read", "chunks_total", "entities",
-                            "relations")}  # fmt: skip
+                            "relations", "denied", "dropped") if key in result}  # fmt: skip
     if capability == "answer_from_graph":
-        said = result.get("answer")
-        return {
-            "answer": None if said is None else str(said)[:800],
-            "grounded": bool(result.get("grounded", False)),
-            "citations": list[JsonValue](int(n) for n in result.get("citations", [])[:10]),
-            "facts": list[JsonValue](
-                {"n": int(f["n"]), "subject": str(f["subject"])[:120],
-                 "predicate": str(f["predicate"])[:60], "object": str(f["object"])[:120],
-                 "document_id": str(f["document_id"]), "chunk": int(f["chunk"])}
-                for f in result.get("facts", [])[:20]
-            ),
-            "sources": list[JsonValue](
-                {"n": int(c["n"]), "document_id": str(c["document_id"]), "chunk": int(c["chunk"]),
-                 "excerpt": str(c["excerpt"])[:400]}
-                for c in result.get("sources", [])[:5]
-            ),
-        }  # fmt: skip
+        return _graph_answer(result)
     if capability == "answer_from_documents":
         answer = result.get("answer")
 
@@ -568,6 +613,22 @@ class JobTools:
             request.idempotency_key,
             request.wait_seconds,
         )
+
+    def generate_structured_output(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """Queue a structured answer (ADR-0047). A schema outside the subset is refused here."""
+        request = parse_arguments(
+            StructuredRequest, arguments, max_bytes=GENERATE_TEXT_ARGUMENT_BYTES + 48_000
+        )
+        try:
+            read_schema(request.json_schema)
+        except SchemaRefused:
+            raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT) from None
+        return self._submit_and_wait(
+            ctx, "generate_structured_output",
+            {"prompt": request.prompt, "json_schema": request.json_schema,
+             "max_tokens": request.max_tokens},
+            request.idempotency_key, request.wait_seconds,
+        )  # fmt: skip
 
     def submit_job(
         self,

@@ -199,6 +199,7 @@ class GatewayService:
                 "build_knowledge_graph",  # W3 (ADR-0037)
                 "query_knowledge_graph",
                 "answer_from_graph",
+                "export_knowledge_graph",  # ADR-0046
             ):
                 self._handlers[name] = _job_handler(getattr(document_tools, name))
         if artifact_tools is not None:
@@ -209,6 +210,7 @@ class GatewayService:
             for name in (
                 "submit_mock_task",
                 "generate_text",
+                "generate_structured_output",  # ADR-0047
                 "ask",
                 "analyze_image",
                 "generate_image",

@@ -11,10 +11,15 @@ import { Markdown } from "./markdown";
 
 type Artifact = { artifact_id: string; media_type: string; size_bytes: number; label: string; expires_at: string };
 type Document = { document_id: string; label: string; owned: boolean; chunks: number; shared_roles: string[] };
-type GraphInfo = { document_id: string; entities: number; relations: number; chunks_read: number; chunks_total: number };
+type GraphInfo = { document_id: string; entities: number; relations: number; chunks_read: number; chunks_total: number; outdated: boolean };
 type Entity = { name: string; kind: string; mentions: number; documents: string[] };
-type Relation = { subject: string; predicate: string; object: string; document_id: string; chunk: number };
-type Graph = { graphs: GraphInfo[]; entities: Entity[]; relations: Relation[] };
+type Relation = { subject: string; predicate: string; object: string; document_id: string; chunk: number; evidence: string };
+type Statement = Relation & { denied: boolean };
+type Contradiction = { kind: "denied" | "opposite" | "different_value"; first: Statement; second: Statement };
+type Graph = {
+  graphs: GraphInfo[]; entities: Entity[]; relations: Relation[]; contradictions: Contradiction[];
+  truncated: { graphs: boolean; entities: boolean; relations: boolean; contradictions: boolean };
+};
 type Job = { job_id: string; state: string; attempts: number; result?: unknown; error_code?: string };
 
 const FINISHED = new Set(["succeeded", "failed", "canceled", "timed_out"]);
@@ -72,7 +77,7 @@ function base64(file: File): Promise<string> {
 
 // --- files --------------------------------------------------------------------------------
 
-function Files({ onIndexed }: { onIndexed: () => void }) {
+function Files({ version, onIndexed }: { version: number; onIndexed: () => void }) {
   const [files, setFiles] = useState<Artifact[] | null>(null);
   const [label, setLabel] = useState("L2");
   const [busy, setBusy] = useState<Record<string, string>>({});
@@ -81,7 +86,7 @@ function Files({ onIndexed }: { onIndexed: () => void }) {
   const load = useCallback(() => {
     tool<{ artifacts: Artifact[] }>("list_artifacts").then((r) => setFiles(r.artifacts), (e: unknown) => setMessage(describe(e)));
   }, []);
-  useEffect(load, [load]);
+  useEffect(load, [load, version]);
   const mark = (id: string, state: string | null) => setBusy((b) => {
     const next = { ...b };
     if (state === null) delete next[id];
@@ -181,6 +186,27 @@ function Files({ onIndexed }: { onIndexed: () => void }) {
   );
 }
 
+/** Statements that cannot both hold as written (ADR-0046), each with its own sentence. */
+function Contradictions({ found, more }: { found: Contradiction[]; more: boolean }) {
+  if (found.length === 0) return null;
+  const why = { denied: "One text states it, another denies it", opposite: "Opposite statements", different_value: "Two different values" };
+  return (
+    <div role="group" aria-label="Possible contradictions" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs dark:border-amber-700 dark:bg-amber-950">
+      <p className="font-semibold">Possible contradictions. Check the sentences: times and contexts can differ.</p>
+      <ul className="mt-1 space-y-2">
+        {found.map((c, i) => (
+          <li key={i}>{why[c.kind]}:
+            {[c.first, c.second].map((s, j) => (
+              <p key={j}>“{s.evidence}” <span className="text-slate-500">({short(s.document_id)}, part {s.chunk + 1})</span></p>
+            ))}
+          </li>
+        ))}
+      </ul>
+      {more && <p className="mt-1">There may be more than shown here.</p>}
+    </div>
+  );
+}
+
 // --- documents and graphs ------------------------------------------------------------------
 
 function Documents({ version, onGraph }: { version: number; onGraph: () => void }) {
@@ -195,12 +221,18 @@ function Documents({ version, onGraph }: { version: number; onGraph: () => void 
   useEffect(load, [load, version]);
   const build = (d: Document) => {
     setBusy((b) => ({ ...b, [d.document_id]: "queued" }));
-    runJob<{ entities: number; relations: number; chunks_read: number; chunks_total: number }>(
+    runJob<{ entities: number; relations: number; chunks_read: number; chunks_total: number; dropped?: number }>(
       "build_knowledge_graph", { document_id: d.document_id }, (s) => setBusy((b) => ({ ...b, [d.document_id]: s })),
     ).then(
-      (r) => { setMessage(`Graph built: ${r.entities} entities, ${r.relations} relations (${r.chunks_read} of ${r.chunks_total} parts read).`); load(); onGraph(); },
+      (r) => { setMessage(`Graph built: ${r.entities} entities, ${r.relations} relations (${r.chunks_read} of ${r.chunks_total} parts read${r.dropped ? `; ${r.dropped} proposed without a sentence that states them, dropped` : ""}).`); load(); onGraph(); },
       (e: unknown) => setMessage(describe(e)),
     ).finally(() => setBusy((b) => { const n = { ...b }; delete n[d.document_id]; return n; }));
+  };
+  const save = (d: Document) => {
+    tool<{ relations: number }>("export_knowledge_graph", { document_id: d.document_id }).then(
+      (r) => { setMessage(`Graph saved with ${r.relations} relations as a private JSON file. Open it under Your files, in the managed viewer.`); onGraph(); },
+      (e: unknown) => setMessage(describe(e)),
+    );
   };
   const remove = (d: Document) => {
     if (!window.confirm("Remove this document from search? Its knowledge graph goes too; the file is kept.")) return;
@@ -220,13 +252,14 @@ function Documents({ version, onGraph }: { version: number; onGraph: () => void 
                 <div>
                   <code>{short(d.document_id)}</code>{" "}
                   <span className="text-slate-500">{d.chunks} parts · {d.label}{d.owned ? "" : " · shared with you"}{d.shared_roles.length ? ` · shared with ${d.shared_roles.join(", ")}` : ""}</span>
-                  {g && <span className="ml-2 text-xs text-emerald-800 dark:text-emerald-300">graph: {g.entities} entities, {g.relations} relations</span>}
+                  {g && <span className="ml-2 text-xs text-emerald-800 dark:text-emerald-300">graph: {g.entities} entities, {g.relations} relations{g.outdated ? " (outdated: rebuild to use it)" : ""}</span>}
                 </div>
                 {d.owned && (
                   <div className="flex gap-2">
                     {busy[d.document_id] ? <span role="status">{busy[d.document_id]}…</span> : (
                       <>
                         <button type="button" className={button} onClick={() => build(d)}>{g ? "Rebuild graph" : "Build graph"}</button>
+                        {g && !g.outdated && <button type="button" className={button} onClick={() => save(d)}>Save graph as file</button>}
                         <button type="button" className={`${button} text-rose-800 dark:text-rose-200`} onClick={() => remove(d)}>Remove</button>
                       </>
                     )}
@@ -334,6 +367,10 @@ function GraphExplorer({ version }: { version: number }) {
       {graph && (
         <div className="mt-3 space-y-3">
           <GraphView relations={graph.relations} />
+          {(graph.truncated.entities || graph.truncated.relations || graph.truncated.graphs) && (
+            <p role="note" className="text-xs text-amber-800 dark:text-amber-200">Cut off: there is more than shown here. Look up one entity to narrow it down.</p>
+          )}
+          <Contradictions found={graph.contradictions} more={graph.truncated.contradictions} />
           {graph.entities.length > 0 && (
             <p className="flex flex-wrap gap-1">
               {graph.entities.slice(0, 30).map((e) => (
@@ -345,10 +382,10 @@ function GraphExplorer({ version }: { version: number }) {
           {graph.relations.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead><tr><th className="py-1 pr-2">Subject</th><th className="pr-2">Relation</th><th className="pr-2">Object</th><th>Source</th></tr></thead>
+                <thead><tr><th className="py-1 pr-2">Subject</th><th className="pr-2">Relation</th><th className="pr-2">Object</th><th className="pr-2">Stated by</th><th>Source</th></tr></thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {graph.relations.map((r, i) => (
-                    <tr key={i}><td className="py-1 pr-2">{r.subject}</td><td className="pr-2">{r.predicate}</td><td className="pr-2">{r.object}</td><td><code>{short(r.document_id)}</code> part {r.chunk + 1}</td></tr>
+                    <tr key={i}><td className="py-1 pr-2">{r.subject}</td><td className="pr-2">{r.predicate}</td><td className="pr-2">{r.object}</td><td className="pr-2">“{r.evidence}”</td><td><code>{short(r.document_id)}</code> part {r.chunk + 1}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -364,8 +401,11 @@ function GraphExplorer({ version }: { version: number }) {
 // --- questions ----------------------------------------------------------------------------
 
 type Excerpt = { n: number; document_id: string; chunk: number; excerpt: string | null };
-type Fact = { n: number; subject: string; predicate: string; object: string; document_id: string; chunk: number };
-type Answered = { answer: string | null; grounded: boolean; citations: (Excerpt | number)[]; sources: Excerpt[]; facts?: Fact[] };
+type Fact = { n: number; subject: string; predicate: string; object: string; document_id: string; chunk: number; evidence?: string };
+type Answered = {
+  answer: string | null; grounded: boolean; citations: (Excerpt | number)[]; sources: Excerpt[]; facts?: Fact[];
+  disputed?: boolean; contradictions?: Contradiction[]; truncated?: { facts: boolean; contradictions: boolean; documents: number };
+};
 type Hits = { results: (Excerpt & { score: number; label: string })[] };
 
 type How = "graph" | "documents" | "search";
@@ -417,6 +457,14 @@ function Ask({ tools }: { tools: Set<string> }) {
           ) : (
             <p className="text-sm">No answer could be traced to your documents, so none is shown. The material found is below.</p>
           )}
+          {answer.disputed && <p role="note" className="text-sm font-semibold text-amber-800 dark:text-amber-200">Disputed: your documents also say something that contradicts this answer.</p>}
+          {answer.truncated && (answer.truncated.facts || answer.truncated.documents > 0) && (
+            <p role="note" className="text-xs text-amber-800 dark:text-amber-200">
+              {answer.truncated.facts && "Not every matching fact was used. "}
+              {answer.truncated.documents > 0 && `${answer.truncated.documents} long document(s) were only partly read into the graph.`}
+            </p>
+          )}
+          <Contradictions found={answer.contradictions ?? []} more={answer.truncated?.contradictions ?? false} />
           <ol className="space-y-1 text-xs">
             {(answer.facts ?? []).map((f) => (
               <li key={`f${f.n}`} className={cited.has(f.n) ? "font-semibold" : ""}>[{f.n}] {f.subject} — {f.predicate} — {f.object} <span className="text-slate-500">({short(f.document_id)}, part {f.chunk + 1})</span></li>
@@ -571,7 +619,7 @@ export function Knowledge({ tools }: { tools: Set<string> }) {
   const bump = () => setVersion((v) => v + 1);
   return (
     <div className="space-y-4">
-      {tools.has("list_artifacts") && <Files onIndexed={bump} />}
+      {tools.has("list_artifacts") && <Files version={version} onIndexed={bump} />}
       {tools.has("list_documents") && <Documents version={version} onGraph={bump} />}
       {(tools.has("answer_from_graph") || tools.has("answer_from_documents")) && <Ask tools={tools} />}
       {tools.has("query_knowledge_graph") && <GraphExplorer version={version} />}

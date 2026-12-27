@@ -113,6 +113,51 @@ GENERATE_TEXT = CapabilityDefinition(
 )
 """Registered only when local inference is enabled (P4.2)."""
 
+STRUCTURED_RESULT = _closed(
+    {
+        "valid": {"type": "boolean"},
+        "output_json": {"type": ["string", "null"], "maxLength": 16000},
+        "problems": {"type": "array", "maxItems": 10, "items": {"type": "string",
+                                                                "maxLength": 200}},
+        "attempts": {"type": "integer", "minimum": 1, "maximum": 2},
+        "model": {"type": "string", "enum": ["qwen4-35b-a3b"]},
+    },
+    ["valid", "output_json", "problems", "attempts", "model"],
+)  # fmt: skip
+GENERATE_STRUCTURED_OUTPUT = CapabilityDefinition(
+    name="generate_structured_output",
+    version="0.1.0",
+    description=(
+        "Turn text you supply into one JSON object in the shape of your own JSON Schema, with the "
+        "local Qwen4 model. The answer is validated; output_json is null if it does not fit. "
+        "Subset: closed objects, arrays, scalars, enum, bounds; no $ref or pattern. Then poll "
+        "get_job_result."
+    ),
+    input_schema=_closed(
+        {
+            "prompt": {"type": "string", "minLength": 1, "maxLength": 16000},
+            "json_schema": {"type": "string", "minLength": 2, "maxLength": 8000},
+            "max_tokens": {"type": "integer", "minimum": 16, "maximum": 4096},
+            "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 20},
+            "idempotency_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$"},
+        },
+        ["prompt", "json_schema"],
+    ),
+    output_schema=_closed(
+        {
+            "job_id": JOB_ID_SCHEMA,
+            "state": STATE_SCHEMA,
+            "attempts": {"type": "integer"},
+            "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
+            "result": STRUCTURED_RESULT,
+        },
+        ["job_id", "state", "attempts"],
+    ),
+    side_effect=SideEffectClass.PRIVATE_WRITE,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
+"""ADR-0047. Registered with local inference."""
+
 IMAGE_RESULT = _closed(
     {
         "artifact_id": {"type": "string", "pattern": "^art-[0-9a-f]{32}$"},
@@ -415,6 +460,7 @@ def job_result_capability(
                     "oneOf": [
                         _MOCK_RESULT,
                         TEXT_RESULT,
+                        STRUCTURED_RESULT,
                         ask or ASK_RESULT,
                         IMAGE_RESULT,
                         GENERATED_IMAGE_RESULT,
@@ -439,6 +485,6 @@ JOB_CAPABILITIES = (SUBMIT_MOCK_TASK, GET_JOB_STATUS, CANCEL_JOB, GET_JOB_RESULT
 TEST_ONLY_CAPABILITIES = frozenset({SUBMIT_MOCK_TASK.name})
 """Registered only when ``PEL_ENABLE_MOCK_JOBS`` is on (service tests and drills), never by a
 production gateway (final stabilization)."""
-INFERENCE_CAPABILITIES = (GENERATE_TEXT,)
+INFERENCE_CAPABILITIES = (GENERATE_TEXT, GENERATE_STRUCTURED_OUTPUT)
 VISION_CAPABILITIES = (ANALYZE_IMAGE,)
 PLANNER_CAPABILITIES = (ASK,)

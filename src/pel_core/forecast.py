@@ -34,6 +34,7 @@ from pel_core.jobs.inference import TEXT_APP
 from pel_core.jobs.pools import PoolConfig
 
 CAPABILITY_APPS: dict[str, str | None] = {
+    "generate_structured_output": TEXT_APP,  # ADR-0047
     "generate_text": TEXT_APP, "analyze_image": TEXT_APP, "index_document": TEXT_APP,
     "search_documents": TEXT_APP, "answer_from_documents": TEXT_APP, "vision_session": TEXT_APP,
     "build_knowledge_graph": TEXT_APP, "answer_from_graph": TEXT_APP,  # W3 (ADR-0037)

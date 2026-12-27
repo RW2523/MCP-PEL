@@ -268,6 +268,15 @@ Each test fails on the code before the fix.
 | Drafts inert | the gateway never reads `adapters/drafts/`; a draft's placeholders never certify | the same |
 | Adapter behaviour | refusal without a grant, of an unknown operation and while stopped; cancellation honoured | the same, `tests/contract` |
 
+## Added with ADR-0046 and ADR-0047 (2026-12-27)
+
+| Family | Control | Test |
+|---|---|---|
+| No unstated relation | names alone, someone else's relation, the wrong direction, questions, conditions and possibilities are not evidence; a denial is never a fact | `tests/unit/test_relation_evidence.py`, `tests/services/test_w3_knowledge_graph.py` |
+| Honest answers | contradicted facts mark the answer `disputed`; cut-off results say so; graphs without evidence are not used | `tests/unit/test_graph_contradictions.py`, `tests/services/test_w3_knowledge_graph.py`, `console/tests/workspace.spec.ts` |
+| Authorized export | only the document's owner; a handle and counts, never content; the document's label | `tests/services/test_w3_knowledge_graph.py` |
+| Untrusted schemas | references, patterns, combinators, open objects and oversize schemas are refused before a job; the model's answer is judged by code and withheld if it does not fit | `tests/unit/test_structured_output.py`, `tests/services/test_structured_output.py` |
+
 ## Added in AP4 (2026-12-27, ADR-0045)
 
 | Family | Control | Test |

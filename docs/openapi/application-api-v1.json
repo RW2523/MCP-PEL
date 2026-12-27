@@ -893,6 +893,11 @@
           "chunk": {
            "type": "integer",
            "minimum": 0
+          },
+          "evidence": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
           }
          }
         }
@@ -926,6 +931,145 @@
            "type": "string",
            "maxLength": 400
           }
+         }
+        }
+       },
+       "disputed": {
+        "type": "boolean"
+       },
+       "contradictions": {
+        "type": "array",
+        "maxItems": 5,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "kind",
+          "first",
+          "second"
+         ],
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "denied",
+            "opposite",
+            "different_value"
+           ]
+          },
+          "first": {
+           "type": "object",
+           "additionalProperties": false,
+           "required": [
+            "subject",
+            "predicate",
+            "object",
+            "document_id",
+            "chunk",
+            "evidence",
+            "denied"
+           ],
+           "properties": {
+            "subject": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 120
+            },
+            "predicate": {
+             "type": "string",
+             "pattern": "^[a-z][a-z0-9]*( [a-z0-9]+){0,3}$",
+             "maxLength": 60
+            },
+            "object": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 120
+            },
+            "document_id": {
+             "type": "string",
+             "pattern": "^doc-[0-9a-f]{32}$"
+            },
+            "chunk": {
+             "type": "integer",
+             "minimum": 0
+            },
+            "evidence": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            },
+            "denied": {
+             "type": "boolean"
+            }
+           }
+          },
+          "second": {
+           "type": "object",
+           "additionalProperties": false,
+           "required": [
+            "subject",
+            "predicate",
+            "object",
+            "document_id",
+            "chunk",
+            "evidence",
+            "denied"
+           ],
+           "properties": {
+            "subject": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 120
+            },
+            "predicate": {
+             "type": "string",
+             "pattern": "^[a-z][a-z0-9]*( [a-z0-9]+){0,3}$",
+             "maxLength": 60
+            },
+            "object": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 120
+            },
+            "document_id": {
+             "type": "string",
+             "pattern": "^doc-[0-9a-f]{32}$"
+            },
+            "chunk": {
+             "type": "integer",
+             "minimum": 0
+            },
+            "evidence": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            },
+            "denied": {
+             "type": "boolean"
+            }
+           }
+          }
+         }
+        }
+       },
+       "truncated": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "facts",
+         "contradictions",
+         "documents"
+        ],
+        "properties": {
+         "facts": {
+          "type": "boolean"
+         },
+         "contradictions": {
+          "type": "boolean"
+         },
+         "documents": {
+          "type": "integer",
+          "minimum": 0
          }
         }
        }
@@ -1014,6 +1158,14 @@
        "relations": {
         "type": "integer",
         "minimum": 0
+       },
+       "denied": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "dropped": {
+        "type": "integer",
+        "minimum": 0
        }
       }
      }
@@ -1067,6 +1219,82 @@
       "enum": [
        true
       ]
+     }
+    }
+   },
+   "export_knowledge_graph_input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "document_id"
+    ],
+    "properties": {
+     "document_id": {
+      "type": "string",
+      "pattern": "^doc-[0-9a-f]{32}$"
+     },
+     "ttl_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 30
+     }
+    }
+   },
+   "export_knowledge_graph_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "artifact_id",
+     "document_id",
+     "entities",
+     "relations",
+     "denied",
+     "contradictions",
+     "size_bytes",
+     "label",
+     "expires_at"
+    ],
+    "properties": {
+     "artifact_id": {
+      "type": "string",
+      "pattern": "^art-[0-9a-f]{32}$"
+     },
+     "document_id": {
+      "type": "string",
+      "pattern": "^doc-[0-9a-f]{32}$"
+     },
+     "entities": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "relations": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "denied": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "contradictions": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "size_bytes": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "label": {
+      "type": "string",
+      "enum": [
+       "L0",
+       "L1",
+       "L2"
+      ]
+     },
+     "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 40
      }
     }
    },
@@ -1514,6 +1742,48 @@
           "enum": [
            "ollama-qwen4",
            "trtllm-qwen3-8b"
+          ]
+         }
+        }
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "valid",
+         "output_json",
+         "problems",
+         "attempts",
+         "model"
+        ],
+        "properties": {
+         "valid": {
+          "type": "boolean"
+         },
+         "output_json": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "maxLength": 16000
+         },
+         "problems": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+           "type": "string",
+           "maxLength": 200
+          }
+         },
+         "attempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+         },
+         "model": {
+          "type": "string",
+          "enum": [
+           "qwen4-35b-a3b"
           ]
          }
         }
@@ -2805,7 +3075,9 @@
     "required": [
      "graphs",
      "entities",
-     "relations"
+     "relations",
+     "contradictions",
+     "truncated"
     ],
     "properties": {
      "graphs": {
@@ -2819,7 +3091,8 @@
         "entities",
         "relations",
         "chunks_read",
-        "chunks_total"
+        "chunks_total",
+        "outdated"
        ],
        "properties": {
         "document_id": {
@@ -2837,6 +3110,9 @@
         },
         "chunks_total": {
          "type": "integer"
+        },
+        "outdated": {
+         "type": "boolean"
         }
        }
       }
@@ -2899,7 +3175,8 @@
         "predicate",
         "object",
         "document_id",
-        "chunk"
+        "chunk",
+        "evidence"
        ],
        "properties": {
         "subject": {
@@ -2924,7 +3201,151 @@
         "chunk": {
          "type": "integer",
          "minimum": 0
+        },
+        "evidence": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 300
         }
+       }
+      }
+     },
+     "contradictions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "kind",
+        "first",
+        "second"
+       ],
+       "properties": {
+        "kind": {
+         "type": "string",
+         "enum": [
+          "denied",
+          "opposite",
+          "different_value"
+         ]
+        },
+        "first": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "subject",
+          "predicate",
+          "object",
+          "document_id",
+          "chunk",
+          "evidence",
+          "denied"
+         ],
+         "properties": {
+          "subject": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 120
+          },
+          "predicate": {
+           "type": "string",
+           "pattern": "^[a-z][a-z0-9]*( [a-z0-9]+){0,3}$",
+           "maxLength": 60
+          },
+          "object": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 120
+          },
+          "document_id": {
+           "type": "string",
+           "pattern": "^doc-[0-9a-f]{32}$"
+          },
+          "chunk": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "evidence": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          "denied": {
+           "type": "boolean"
+          }
+         }
+        },
+        "second": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "subject",
+          "predicate",
+          "object",
+          "document_id",
+          "chunk",
+          "evidence",
+          "denied"
+         ],
+         "properties": {
+          "subject": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 120
+          },
+          "predicate": {
+           "type": "string",
+           "pattern": "^[a-z][a-z0-9]*( [a-z0-9]+){0,3}$",
+           "maxLength": 60
+          },
+          "object": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 120
+          },
+          "document_id": {
+           "type": "string",
+           "pattern": "^doc-[0-9a-f]{32}$"
+          },
+          "chunk": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "evidence": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          "denied": {
+           "type": "boolean"
+          }
+         }
+        }
+       }
+      }
+     },
+     "truncated": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "graphs",
+       "entities",
+       "relations",
+       "contradictions"
+      ],
+      "properties": {
+       "graphs": {
+        "type": "boolean"
+       },
+       "entities": {
+        "type": "boolean"
+       },
+       "relations": {
+        "type": "boolean"
+       },
+       "contradictions": {
+        "type": "boolean"
        }
       }
      }
@@ -4931,7 +5352,7 @@
     "tags": [
      "Knowledge"
     ],
-    "summary": "Build the knowledge graph of one of your indexed documents: a local model reads it chunk by chunk and keeps only facts whose names occur in the text. Replaces an earlier graph of that document. Then poll get_job_status and get_job_result.",
+    "summary": "Build the knowledge graph of one of your indexed documents: a local model reads it chunk by chunk, and only relations that a sentence of the text states are kept, with that sentence. Replaces the document's earlier graph. Then poll get_job_status and get_job_result.",
     "x-pel-scope": "knowledge_graph:write",
     "parameters": [],
     "requestBody": {
@@ -5044,7 +5465,7 @@
     "tags": [
      "Knowledge"
     ],
-    "summary": "Answer a question from the knowledge graphs and documents you may see (GraphRAG), citing numbered facts and excerpts. The answer is withheld if a citation or a number cannot be traced to what it cites.",
+    "summary": "Answer a question from the knowledge graphs and documents you may see (GraphRAG), citing numbered facts and excerpts. Withheld if a citation or number cannot be traced; marked disputed if a cited fact is contradicted elsewhere. Says when facts were cut off.",
     "x-pel-scope": "knowledge_graph:write",
     "parameters": [],
     "requestBody": {
@@ -5151,13 +5572,126 @@
     }
    }
   },
+  "/graphs/export": {
+   "post": {
+    "operationId": "export_knowledge_graph",
+    "tags": [
+     "Knowledge"
+    ],
+    "summary": "Save the whole knowledge graph of one of your own documents as a private JSON file, with source sentences and possible contradictions. The file keeps the document's label, opens in the managed viewer only, and stays when the document is deleted.",
+    "x-pel-scope": "knowledge_graph:write",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/export_knowledge_graph_input"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/export_knowledge_graph_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "`too_large`: refused before it was read.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/graphs/query": {
    "post": {
     "operationId": "query_knowledge_graph",
     "tags": [
      "Knowledge"
     ],
-    "summary": "Look up the knowledge graphs of the documents you may see: an entity by name and the relations around it (depth 1 or 2), or the most-mentioned entities. Each relation names its document and chunk.",
+    "summary": "Look up the knowledge graphs of the documents you may see: an entity and the relations around it (depth 1 or 2), or the most-mentioned entities. Each relation comes with its source sentence. Also lists possible contradictions and says if anything was cut off.",
     "x-pel-scope": "knowledge_graph:read",
     "parameters": [],
     "requestBody": {

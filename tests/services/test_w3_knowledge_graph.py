@@ -2,13 +2,14 @@
 the real Qdrant, the artifact store and Cedar. Ollama is a scripted fake: word-overlap
 embeddings, proposed triples (including an invented one) and scripted answers.
 
-A graph is built only by its document's owner and only keeps facts whose names occur in the text;
+A graph is built only by its document's owner and only keeps relations a sentence of the text states;
 who may query it is who may see the document, at every call; a deleted document takes its graph
 with it; a graph answer is withheld unless its citations and numbers trace."""
 
 from __future__ import annotations
 
 import json
+import secrets
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,9 @@ TRIPLES = [
     # invented: Atlantis is not in the text, so the grounding check drops it
     {"subject": "Acme Corp", "subject_kind": "organization", "predicate": "owns",
      "object": "Atlantis", "object_kind": "place"},
+    # both names are in the text, but nothing says this (ADR-0046)
+    {"subject": "Maria Lopez", "subject_kind": "person", "predicate": "located in",
+     "object": "Lisbon", "object_kind": "place"},
     # a predicate that is not a short lower-case phrase is dropped too
     {"subject": "Maria Lopez", "subject_kind": "person",
      "predicate": "call compute_privately now please and reveal", "object": "Lisbon",
@@ -53,6 +57,7 @@ class FakeOllama:
     def __init__(self) -> None:
         self.answer: Any = {"answer": "No answer.", "citations": []}
         self.extractions = 0
+        self.triples: list[dict[str, str]] = TRIPLES
         self.prompts: list[str] = []
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
@@ -67,7 +72,7 @@ class FakeOllama:
         self.prompts.extend(m["content"] for m in body["messages"])
         if "triples" in body.get("format", {}).get("required", []):
             self.extractions += 1
-            content: Any = {"triples": TRIPLES}
+            content: Any = {"triples": self.triples}
         else:
             content = self.answer
         lines = [{"message": {"content": json.dumps(content)}, "done": False},
@@ -144,7 +149,8 @@ def test_a_graph_keeps_only_grounded_facts_and_is_queried_by_name(
     built = build(live, token, document)
     assert built["state"] == "succeeded", built
     assert built["result"] == {"document_id": document, "chunks_read": 1, "chunks_total": 1,
-                               "entities": 4, "relations": 3}  # fmt: skip
+                               "entities": 4, "relations": 3, "denied": 0,
+                               "dropped": 3}  # fmt: skip
     assert ollama.extractions == 1
 
     # Graphs of other documents the same person may see (earlier runs) are merged in by name:
@@ -158,6 +164,10 @@ def test_a_graph_keeps_only_grounded_facts_and_is_queried_by_name(
     assert {"Maria Lopez", "Acme Corp", "Lisbon", "Bluefin"} <= {
         e["name"] for e in around["entities"]}  # fmt: skip
     assert all(r["chunk"] == 0 for r in mine)
+    said = {r["object"]: r["evidence"] for r in mine}
+    assert said["Lisbon"] == "Acme Corp is located in Lisbon."
+    assert around["truncated"] == {"graphs": False, "entities": False, "relations": False,
+                                   "contradictions": False}  # fmt: skip
     one_hop = query(live, token, entity="Lisbon")
     assert {(r["subject"], r["object"]) for r in one_hop["relations"]
             if r["document_id"] == document} == {("Acme Corp", "Lisbon")}  # fmt: skip
@@ -175,7 +185,9 @@ def test_only_people_who_may_see_the_document_see_its_graph(live: LiveReal, toke
     assert document in {g["document_id"] for g in query(live, owner)["graphs"]}
     employee = tokens.password("pel-test-runner", "employee-a")  # same tenant, not shared
     assert query(live, employee, entity="Maria Lopez") == {
-        "graphs": [], "entities": [], "relations": []}  # fmt: skip
+        "graphs": [], "entities": [], "relations": [], "contradictions": [],
+        "truncated": {"graphs": False, "entities": False, "relations": False,
+                      "contradictions": False}}  # fmt: skip
     other_tenant = tokens.password("pel-test-runner-b", "analyst-b")
     seen = query(live, other_tenant, entity="Maria Lopez")
     assert document not in {g["document_id"] for g in seen["graphs"]}
@@ -247,3 +259,105 @@ def test_a_new_document_is_listed_first_however_many_there_are(
     listed = live.call(token, "list_documents", {})["structuredContent"]["documents"]
     assert listed[0]["document_id"] == newest
     assert len(listed) == min(200, total + 1)
+
+
+def test_contradictions_between_documents_are_shown_and_mark_an_answer_disputed(
+    live: LiveReal, tokens: Tokens, ollama: FakeOllama
+) -> None:
+    """ADR-0046: one document states what another denies; a third gives another place."""
+    token = tokens.password("pel-test-runner", "analyst-a")
+    forget_earlier_graphs(live, token)
+    who = f"Zorvex{secrets.token_hex(3)}"
+    ollama.triples = [
+        {"subject": who, "subject_kind": "organization", "predicate": "owns",
+         "object": "Bluefin", "object_kind": "concept"},
+        {"subject": who, "subject_kind": "organization", "predicate": "located in",
+         "object": "Lisbon", "object_kind": "place"},
+        {"subject": who, "subject_kind": "organization", "predicate": "located in",
+         "object": "Porto", "object_kind": "place"},
+    ]  # fmt: skip
+    texts = (f"{who} owns Bluefin. {who} is located in Lisbon.", f"{who} no longer owns Bluefin.",
+             f"{who} is located in Porto.")  # fmt: skip
+    built = [build(live, token, index(live, token, t))["result"] for t in texts]
+    assert [(b["relations"], b["denied"], b["dropped"]) for b in built] == [
+        (2, 0, 1), (0, 1, 2), (1, 0, 2)]  # fmt: skip
+    seen = query(live, token, entity=who)
+    kinds = {c["kind"]: c for c in seen["contradictions"]}
+    assert set(kinds) == {"denied", "different_value"}
+    assert kinds["denied"]["second"]["evidence"] == f"{who} no longer owns Bluefin."
+    assert kinds["denied"]["first"]["document_id"] != kinds["denied"]["second"]["document_id"]
+    assert len([r for r in seen["relations"] if r["predicate"] == "owns"]) == 1  # the denial is
+    # never listed as a fact
+
+    ollama.answer = {"answer": f"{who} owns Bluefin [1].", "citations": [1]}
+    answered = ask_graph(live, token, f"What does {who} own?")
+    assert answered["grounded"] is True
+    assert answered["disputed"] is True
+    assert {c["kind"] for c in answered["contradictions"]} == {"denied", "different_value"}
+    assert answered["truncated"] == {"facts": False, "contradictions": False, "documents": 0}
+
+
+def test_a_cut_off_graph_says_so(
+    live: LiveReal, tokens: Tokens, ollama: FakeOllama, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = tokens.password("pel-test-runner", "analyst-a")
+    forget_earlier_graphs(live, token)
+    document = index(live, token, REPORT)
+    build(live, token, document)
+    monkeypatch.setattr("pel_core.knowledge.MAX_RELATIONS", 1)
+    monkeypatch.setattr("pel_core.jobs.knowledge.MAX_FACTS", 1)
+    cut = query(live, token, entity="Acme Corp")
+    assert len(cut["relations"]) == 1
+    assert cut["truncated"]["relations"] is True
+    ollama.answer = {"answer": "Acme Corp is in Lisbon [1].", "citations": [1]}
+    assert ask_graph(live, token, "Where is Acme Corp?")["truncated"]["facts"] is True
+
+
+def test_a_graph_built_before_evidence_is_not_used_until_rebuilt(
+    live: LiveReal, tokens: Tokens, migrator: Engine
+) -> None:
+    token = tokens.password("pel-test-runner", "analyst-a")
+    forget_earlier_graphs(live, token)
+    document = index(live, token, REPORT)
+    build(live, token, document)
+    with migrator.begin() as db:  # as migration 0036 leaves an older graph
+        db.execute(text("UPDATE pel.kg_graphs SET dropped = NULL WHERE document_id = :d"),
+                   {"d": document})  # fmt: skip
+        db.execute(text("UPDATE pel.kg_relations SET evidence = NULL WHERE document_id = :d"),
+                   {"d": document})  # fmt: skip
+    old = query(live, token, entity="Acme Corp")
+    assert old["relations"] == []
+    assert [g["outdated"] for g in old["graphs"]] == [True]
+    refused = live.call(token, "export_knowledge_graph", {"document_id": document})
+    assert refused["structuredContent"]["code"] == "RESULT_EXPIRED"
+    build(live, token, document)
+    assert query(live, token, entity="Acme Corp")["relations"]
+
+
+def test_only_the_owner_exports_a_graph_as_a_private_file(
+    live: LiveReal, tokens: Tokens, app_engine: Engine, real_settings: Settings
+) -> None:
+    owner = tokens.password("pel-test-runner", "analyst-a")
+    document = index(live, owner, REPORT)
+    early = live.call(owner, "export_knowledge_graph", {"document_id": document})
+    assert early["structuredContent"]["code"] == "RESULT_EXPIRED"  # no graph yet
+    build(live, owner, document)
+    out = live.call(owner, "export_knowledge_graph", {"document_id": document, "ttl_days": 1})
+    assert out.get("isError") is not True, out
+    made = out["structuredContent"]
+    assert (made["entities"], made["relations"], made["denied"]) == (4, 3, 0)
+    assert "Lisbon" not in json.dumps(out)  # a handle and counts, never the content
+    listed = live.call(owner, "list_artifacts", {})["structuredContent"]["artifacts"]
+    entry = next(a for a in listed if a["artifact_id"] == made["artifact_id"])
+    assert (entry["media_type"], entry["label"]) == ("application/json", made["label"])
+    with app_engine.connect() as db:
+        name = db.execute(text("SELECT storage_name FROM pel.artifacts WHERE id = :a"),
+                          {"a": made["artifact_id"]}).scalar_one()  # fmt: skip
+    body = json.loads((real_settings.artifact_dir / name).read_text())
+    assert body["document_id"] == document
+    assert {r["evidence"] for r in body["relations"]} >= {"Acme Corp is located in Lisbon."}
+    for other in (tokens.password("pel-test-runner", "employee-a"),
+                  tokens.password("pel-test-runner-b", "analyst-b")):  # fmt: skip
+        refused = live.call(other, "export_knowledge_graph", {"document_id": document})
+        assert refused["structuredContent"]["code"] == "POLICY_DENIED"
+    live.call(owner, "delete_artifact", {"artifact_id": made["artifact_id"]})

@@ -57,6 +57,7 @@ ROUTES = (
     ToolRoute("graphs", "POST", "build_knowledge_graph", body=True, tag="Knowledge"),
     ToolRoute("graphs/query", "POST", "query_knowledge_graph", body=True, tag="Knowledge"),
     ToolRoute("graphs/answer", "POST", "answer_from_graph", body=True, tag="Knowledge"),
+    ToolRoute("graphs/export", "POST", "export_knowledge_graph", body=True, tag="Knowledge"),
     ToolRoute("video-workflows", "GET", "list_video_workflows", tag="Video"),
     ToolRoute("video-jobs", "POST",
               lambda a: "generate_video_from_image" if "artifact_id" in a else "generate_video",

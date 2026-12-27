@@ -81,7 +81,7 @@ refused, or whether the tool exists.
 | `jobs:write` | `cancel_job`, `submit_mock_task` |
 | `private_files:read` | `list_artifacts` |
 | `private_files:write` | `delete_artifact`, `store_artifact` |
-| `local_inference:write` | `analyze_image`, `generate_embeddings`, `generate_text` |
+| `local_inference:write` | `analyze_image`, `generate_embeddings`, `generate_structured_output`, `generate_text` |
 | `document_analysis:write` | `analyze_document` |
 | `planner:write` | `ask` |
 | `inference_backends:read` | `compare_inference_backends`, `list_inference_backends` |
@@ -92,7 +92,7 @@ refused, or whether the tool exists.
 | `video_generation:read` | `list_video_workflows` |
 | `video_generation:write` | `generate_video_from_image`, `generate_video` |
 | `knowledge_graph:read` | `query_knowledge_graph` |
-| `knowledge_graph:write` | `answer_from_graph`, `build_knowledge_graph` |
+| `knowledge_graph:write` | `answer_from_graph`, `build_knowledge_graph`, `export_knowledge_graph` |
 | `live_vision:read` | `get_vision_observations` |
 | `live_vision:write` | `start_vision_session`, `stop_vision_session`, `update_vision_session` |
 | `coder_changes:write` | `apply_code_change` |
@@ -177,9 +177,10 @@ All paths are under `/api/v1`.
 | Method and path | What it does | Scope |
 |---|---|---|
 | `GET documents` | List the searchable documents you may see: ids, labels and sharing only | `document_search:read` |
-| `POST graphs` | Build the knowledge graph of one of your indexed documents: a local model reads it chunk by chunk and keeps only facts whose names occur in the text | `knowledge_graph:write` |
+| `POST graphs` | Build the knowledge graph of one of your indexed documents: a local model reads it chunk by chunk, and only relations that a sentence of the text states are kept, with that sentence | `knowledge_graph:write` |
 | `POST graphs/answer` | Answer a question from the knowledge graphs and documents you may see (GraphRAG), citing numbered facts and excerpts | `knowledge_graph:write` |
-| `POST graphs/query` | Look up the knowledge graphs of the documents you may see: an entity by name and the relations around it (depth 1 or 2), or the most-mentioned entities | `knowledge_graph:read` |
+| `POST graphs/export` | Save the whole knowledge graph of one of your own documents as a private JSON file, with source sentences and possible contradictions | `knowledge_graph:write` |
+| `POST graphs/query` | Look up the knowledge graphs of the documents you may see: an entity and the relations around it (depth 1 or 2), or the most-mentioned entities | `knowledge_graph:read` |
 
 ### Models
 

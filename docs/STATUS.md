@@ -1,7 +1,19 @@
 # Status
 
-Last updated 2026-12-27 (Stage 2 AP4). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-27 (Stage 2, ADR-0046 and ADR-0047). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## Graph evidence and structured output (2026-12-27, ADR-0046, ADR-0047)
+
+| What | Command and result | Label |
+|---|---|---|
+| Migration 0036 | upgraded, downgraded to 0035, upgraded | applied to this Spark's database |
+| Evidence rule, contradictions, schema subset, output check | `test_relation_evidence.py` 32, `test_graph_contradictions.py` 18, `test_structured_output.py` 40 passed | offline |
+| Graph tools (evidence, denial, disputed, cut-off, outdated, export) and structured output | `tests/services/test_w3_knowledge_graph.py` 9 and `test_structured_output.py` 2 passed | service-tested, **scripted model** |
+| Workspace: evidence, contradiction, disputed answer, export | `console/tests/workspace.spec.ts` | browser-tested, scripted model |
+| Full suites | offline 1878; services 500 (one test extended after the run and re-run); browser 35 passed | |
+
+Not run: the changed extraction prompt and structured output on the real Qwen4 (cooling hold).
 
 ## AP4 API reference and sample application (2026-12-27, ADR-0045)
 

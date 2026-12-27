@@ -83,7 +83,14 @@ def test_real_answers_match_the_published_document(
     call("POST", f"jobs/{job}/cancel", at="/jobs/{job_id}/cancel")
     call("GET", f"jobs/{job}/result", at="/jobs/{job_id}/result")
 
-    for path in ("graphs", "graphs/query", "graphs/answer", "video-jobs", "access-requests"):
+    for path in (
+        "graphs",
+        "graphs/query",
+        "graphs/answer",
+        "graphs/export",
+        "video-jobs",
+        "access-requests",
+    ):
         call("POST", path, {"unexpected": 1})
     call("POST", "graphs/query", {"depth": 1})
 

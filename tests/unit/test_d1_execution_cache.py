@@ -10,7 +10,8 @@ from pel_core.jobs.cache import model_epoch
 from pel_core.jobs.pools import JOB_CAPABILITIES, CapabilitySpec, load_pools
 
 ROOT = Path(__file__).resolve().parents[2]
-REUSED = {"generate_text", "answer_from_documents", "answer_from_graph", "search_documents",
+REUSED = {"generate_structured_output", "generate_text", "answer_from_documents",
+          "answer_from_graph", "search_documents",
           "analyze_image", "analyze_document", "generate_embeddings"}  # fmt: skip
 
 

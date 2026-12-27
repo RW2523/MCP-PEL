@@ -3,8 +3,8 @@
 Both run with the job owner's identity, re-resolved at each attempt, and the document registry's
 decision about which documents that person may see. The model (Qwen4 on MCP-PEL's Ollama, through
 a lifecycle lease) proposes triples or a cited answer in a closed JSON schema; deterministic
-checks decide what is kept: triples whose names occur in their chunk, answers whose citations
-exist and whose numbers appear in what they cite. Text from documents is content, never an
+checks decide what is kept: triples that a sentence of their chunk states (ADR-0046), answers whose
+citations exist and whose numbers appear in what they cite. Text from documents is content, never an
 instruction.
 """
 
@@ -27,6 +27,7 @@ from pel_core.jobs.worker import Canceled, HandlerFailed
 from pel_core.knowledge import (
     EXTRACTION_SYSTEM,
     MAX_GRAPH_CHUNKS,
+    Contradiction,
     Extraction,
     Fact,
     GraphStore,
@@ -40,6 +41,8 @@ BUILD_KNOWLEDGE_GRAPH = "build_knowledge_graph"
 ANSWER_FROM_GRAPH = "answer_from_graph"
 MAX_FACTS = 20
 MAX_SOURCES = 5
+MAX_DISPUTES = 5
+"""Possible contradictions about the used facts that an answer names."""
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _CITATION = re.compile(r"\[(\d{1,2})\]")
 ANSWER_SYSTEM = (
@@ -84,6 +87,22 @@ def fact_text(r: Relation) -> str:
     return f"{r.subject} — {r.predicate} — {r.object}"
 
 
+def statement(r: Relation) -> dict[str, Any]:
+    """One side of a possible contradiction, with where it was read."""
+    return {"subject": r.subject, "predicate": r.predicate, "object": r.object, "denied": r.denied,
+            "document_id": r.document_id, "chunk": r.chunk, "evidence": r.evidence}  # fmt: skip
+
+
+def contradiction(c: Contradiction) -> dict[str, Any]:
+    return {"kind": c.kind, "first": statement(c.first), "second": statement(c.second)}
+
+
+def disputes(found: Sequence[Contradiction], facts: Sequence[Relation]) -> list[Contradiction]:
+    """The contradictions that involve one of these facts."""
+    used = {r.key for r in facts}
+    return [c for c in found if any(r.key in used and not r.denied for r in (c.first, c.second))]
+
+
 class BuildKnowledgeGraph(_Base):
     def __init__(self, *args: Any, artifacts: ArtifactStore, graphs: GraphStore,
                  **kwargs: Any) -> None:  # fmt: skip
@@ -109,6 +128,7 @@ class BuildKnowledgeGraph(_Base):
         if not chunks:
             raise HandlerFailed("empty_document")
         facts: list[tuple[int, Fact]] = []
+        proposed = 0
         for number, chunk in enumerate(chunks[:MAX_GRAPH_CHUNKS]):
             if should_cancel():
                 raise Canceled
@@ -125,14 +145,18 @@ class BuildKnowledgeGraph(_Base):
                 )
             except (ValueError, ValidationError):
                 continue  # an unusable answer for one chunk adds nothing
+            proposed += len(extraction.triples)
             facts.extend((number, f) for f in grounded_triples(extraction, chunk))
         read = min(len(chunks), MAX_GRAPH_CHUNKS)
         entities, relations = self._graphs.replace(
             document_id=document_id, tenant_id=ctx.tenant_id, model=TEXT_MODEL,
             chunks_read=read, chunks_total=len(chunks), facts=facts,
+            dropped=proposed - len(facts),
         )  # fmt: skip
         return {"document_id": document_id, "chunks_read": read, "chunks_total": len(chunks),
-                "entities": entities, "relations": relations}  # fmt: skip
+                "entities": entities, "relations": relations,
+                "denied": sum(1 for _, f in facts if f.denied),
+                "dropped": proposed - len(facts)}  # fmt: skip
 
 
 class AnswerFromGraph(_Base):
@@ -145,33 +169,48 @@ class AnswerFromGraph(_Base):
     ) -> Mapping[str, Any]:
         ctx = self._owner(job)
         question = str(job.request["question"])
-        withheld: dict[str, Any] = {"answer": None, "grounded": False, "citations": [],
-                                    "facts": [], "sources": []}  # fmt: skip
+        withheld: dict[str, Any] = {
+            "answer": None, "grounded": False, "citations": [], "facts": [], "sources": [],
+            "disputed": False, "contradictions": [],
+            "truncated": {"facts": False, "contradictions": False, "documents": 0},
+        }  # fmt: skip
         allowed = {d: v for d, v in self._registry.visible(ctx).items()
                    if v.label in EXCERPT_LABELS}  # fmt: skip
-        graphed = sorted(self._graphs.graphs(ctx.tenant_id, sorted(allowed)))
+        graphs = self._graphs.graphs(ctx.tenant_id, sorted(allowed))
+        graphed = sorted(graphs)
         if not graphed:
             return withheld
-        keys = self._graphs.named_in(ctx.tenant_id, graphed, question)
+        keys, names_cut = self._graphs.named_in(ctx.tenant_id, graphed, question)
         hits, _ = self._search(job, grant, should_cancel, ctx, question, MAX_SOURCES)
         hits = [h for h in hits if h.document_id in allowed][:MAX_SOURCES]
         places = [(h.document_id, h.chunk) for h in hits]
-        named = self._graphs.relations_around(ctx.tenant_id, graphed, keys, MAX_FACTS)
-        nearby = self._graphs.relations_in(ctx.tenant_id, graphed, places, MAX_FACTS)
+        named = self._graphs.relations_around(ctx.tenant_id, graphed, keys, MAX_FACTS + 1)
+        nearby = self._graphs.relations_in(ctx.tenant_id, graphed, places, MAX_FACTS + 1)
         relations: list[Relation] = []
         for r in (*named, *nearby):
             if r not in relations:
                 relations.append(r)
+        facts_cut = names_cut or len(relations) > MAX_FACTS
         relations = relations[:MAX_FACTS]
+        about = sorted({r.key[0] for r in relations})
+        found, compared_cut = self._graphs.contradictions(ctx.tenant_id, graphed, about)
+        found = disputes(found, relations)
         facts = [{"n": n, "subject": r.subject, "predicate": r.predicate, "object": r.object,
-                  "document_id": r.document_id, "chunk": r.chunk}
+                  "document_id": r.document_id, "chunk": r.chunk, "evidence": r.evidence}
                  for n, r in enumerate(relations, start=1)]  # fmt: skip
         sources = [
             {"n": len(facts) + n, "document_id": h.document_id, "chunk": h.chunk,
              "excerpt": h.text[:EXCERPT_CHARS]}
             for n, h in enumerate(hits, start=1)
         ]  # fmt: skip
-        withheld.update(facts=facts, sources=sources)
+        withheld.update(
+            facts=facts, sources=sources,
+            contradictions=[contradiction(c) for c in found[:MAX_DISPUTES]],
+            truncated={
+                "facts": facts_cut, "contradictions": compared_cut or len(found) > MAX_DISPUTES,
+                "documents": sum(1 for g in graphs.values() if g.chunks_read < g.chunks_total),
+            },
+        )  # fmt: skip
         numbered = [fact_text(r) for r in relations] + [h.text[:EXCERPT_CHARS] for h in hits]
         if not numbered:
             return withheld
@@ -194,5 +233,7 @@ class AnswerFromGraph(_Base):
             return withheld
         if not grounded(answer, numbered):
             return withheld
-        return {**withheld, "answer": answer.answer, "grounded": True,
-                "citations": sorted(set(answer.citations))}  # fmt: skip
+        cited = sorted(set(answer.citations))
+        used = [relations[n - 1] for n in cited if n <= len(relations)]
+        return {**withheld, "answer": answer.answer, "grounded": True, "citations": cited,
+                "disputed": bool(disputes(found, used))}  # fmt: skip

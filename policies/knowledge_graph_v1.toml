@@ -1,10 +1,11 @@
 id = "knowledge_graph_v1"
-version = 1
+version = 2
 effect = "permit"
-description = """People may build the knowledge graph of their own indexed documents, query the \
-graphs of documents they may see and get cited answers from them (W3, ADR-0037). Who may see a \
-graph is who may see its document, decided by the registry at every call."""
+description = """People may build and export (as a private file) the knowledge graph of their own \
+documents, query the graphs of documents they may see and get cited answers from them (W3, ADR-0037, \
+ADR-0046). Who sees a graph is who sees its document, decided at every call."""
 checks = ["allow_execution"]
 roles = ["financial_analyst", "employee", "hr_admin"]
-capabilities = ["build_knowledge_graph", "query_knowledge_graph", "answer_from_graph"]
+capabilities = ["build_knowledge_graph", "query_knowledge_graph", "answer_from_graph",
+  "export_knowledge_graph"]
 recipient_profiles = ["external_safe"]

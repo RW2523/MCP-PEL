@@ -299,6 +299,7 @@ test("a person uploads a file, builds its knowledge graph, explores it and gets 
   const row = page.getByRole("listitem").filter({ hasText: shortId(document) });
   await row.getByRole("button", { name: "Build graph" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Graph built: 3 entities, 2 relations" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("2 proposed without a sentence that states them")).toBeVisible();
   await expect(row.getByText("graph: 3 entities, 2 relations")).toBeVisible();
 
   await page.getByLabel("Entity").fill("Acme Corp");
@@ -307,12 +308,53 @@ test("a person uploads a file, builds its knowledge graph, explores it and gets 
   await expect(drawing.getByText("Lisbon", { exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name: "works for" }).first()).toBeVisible();
   expect(await page.getByText("Atlantis").count()).toBe(0); // invented by the model, dropped
+  await expect(page.getByRole("cell", { name: "“Acme Corp is located in Lisbon.”" }).first()).toBeVisible();
+
+  // ADR-0046: a second document denies the first; the graph and the answer both say so.
+  const second = await page.evaluate(async () => {
+    const { csrf } = (await (await fetch("api/v1/session")).json()) as { csrf: string };
+    const call = async (name: string, body: unknown): Promise<Record<string, unknown>> => {
+      const r = await fetch(`api/v1/tools/${name}`, { method: "POST", body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json", "X-PEL-CSRF": csrf } });
+      return (await r.json()) as Record<string, unknown>;
+    };
+    const finish = async (job: Record<string, unknown>): Promise<Record<string, unknown>> => {
+      for (let i = 0; i < 60; i += 1) {
+        const now = await call("get_job_status", { job_id: job.job_id });
+        if (now.state === "succeeded") return (await call("get_job_result", { job_id: job.job_id })).result as Record<string, unknown>;
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      throw new Error("the job did not finish");
+    };
+    const file = await call("store_artifact", { media_type: "text/plain", content_base64: btoa("Maria Lopez no longer works for Acme Corp.") });
+    const made = await finish(await call("index_document", { artifact_id: file.artifact_id, wait_seconds: 0 }));
+    const built = await finish(await call("build_knowledge_graph", { document_id: made.document_id, wait_seconds: 0 }));
+    return { file: file.artifact_id as string, document: made.document_id as string, denied: built.denied as number };
+  });
+  expect(second.denied).toBe(1);
+  await page.getByLabel("Entity").fill("Maria Lopez");
+  await page.getByRole("button", { name: "Look up" }).click();
+  const conflicts = page.getByRole("group", { name: "Possible contradictions" });
+  await expect(conflicts.first().getByText("“Maria Lopez no longer works for Acme Corp.”").first()).toBeVisible();
 
   await page.getByLabel("Question").fill("Who does Maria Lopez work for?");
   await page.getByRole("button", { name: "Ask" }).click();
   const cited = page.getByLabel("Cited answer");
   await expect(cited.getByText("Maria Lopez works for Acme Corp [1].")).toBeVisible({ timeout: 30_000 });
   await expect(cited.getByText("Every citation and number traced")).toBeVisible();
+  await expect(cited.getByText("Disputed: your documents also say something that contradicts this answer.")).toBeVisible();
+
+  const exported = page.waitForResponse((r) => r.url().endsWith("/tools/export_knowledge_graph"));
+  await row.getByRole("button", { name: "Save graph as file" }).click();
+  const saved = ((await (await exported).json()) as { artifact_id: string }).artifact_id;
+  await expect(page.getByRole("status").filter({ hasText: "Graph saved with 2 relations" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: shortId(saved) })).toBeVisible();
+  await page.evaluate(async ({ files, document }) => {
+    const { csrf } = (await (await fetch("api/v1/session")).json()) as { csrf: string };
+    const headers = { "Content-Type": "application/json", "X-PEL-CSRF": csrf };
+    for (const artifact_id of files) await fetch("api/v1/tools/delete_artifact", { method: "POST", headers, body: JSON.stringify({ artifact_id }) });
+    await fetch("api/v1/tools/delete_document", { method: "POST", headers, body: JSON.stringify({ document_id: document }) });
+  }, { files: [saved, second.file], document: second.document });
 
   const unlisted = await page.evaluate(async () => (await fetch("api/v1/tools/compute_privately", { method: "POST" })).status);
   expect(unlisted).toBe(403); // no CSRF token: refused before the allowlist is even consulted

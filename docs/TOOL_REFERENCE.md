@@ -140,6 +140,16 @@ Generate text with a local model from text you supply; reads no stored data. pre
 - Input: `prompt` (string); `max_tokens`? (integer); `preference`? (one of quality, speed); `wait_seconds`? (integer); `idempotency_key`? (string).
 - Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
 
+### `generate_structured_output` (0.1.0)
+
+Turn text you supply into one JSON object in the shape of your own JSON Schema, with the local Qwen4 model. The answer is validated; output_json is null if it does not fit. Subset: closed objects, arrays, scalars, enum, bounds; no $ref or pattern. Then poll get_job_result.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: local_inference_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `prompt` (string); `json_schema` (string); `max_tokens`? (integer); `wait_seconds`? (integer); `idempotency_key`? (string).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+
 ### `analyze_image` (0.1.0)
 
 Describe one of your stored PNG images with the local vision model (Qwen4). Returns a short caption and object list; images labelled L3 or above are refused.
@@ -338,9 +348,9 @@ The reviewed video workflows and the choices each accepts. Runs nothing.
 
 Enabled by: `PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_DOCUMENTS` (ADR-0037).
 
-### `build_knowledge_graph` (0.1.0)
+### `build_knowledge_graph` (0.2.0)
 
-Build the knowledge graph of one of your indexed documents: a local model reads it chunk by chunk and keeps only facts whose names occur in the text. Replaces an earlier graph of that document. Then poll get_job_status and get_job_result.
+Build the knowledge graph of one of your indexed documents: a local model reads it chunk by chunk, and only relations that a sentence of the text states are kept, with that sentence. Replaces the document's earlier graph. Then poll get_job_status and get_job_result.
 
 - Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
 - Release formats: summary.
@@ -348,25 +358,35 @@ Build the knowledge graph of one of your indexed documents: a local model reads 
 - Input: `document_id` (string); `wait_seconds`? (integer).
 - Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
 
-### `query_knowledge_graph` (0.1.0)
+### `query_knowledge_graph` (0.2.0)
 
-Look up the knowledge graphs of the documents you may see: an entity by name and the relations around it (depth 1 or 2), or the most-mentioned entities. Each relation names its document and chunk.
+Look up the knowledge graphs of the documents you may see: an entity and the relations around it (depth 1 or 2), or the most-mentioned entities. Each relation comes with its source sentence. Also lists possible contradictions and says if anything was cut off.
 
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
 - Release formats: summary.
 - Permitted by: knowledge_graph_v1 (allow_execution).
 - Input: `entity`? (string); `depth`? (integer).
-- Output: `graphs` (array); `entities` (array); `relations` (array).
+- Output: `graphs` (array); `entities` (array); `relations` (array); `contradictions` (array); `truncated` (object).
 
-### `answer_from_graph` (0.1.0)
+### `answer_from_graph` (0.2.0)
 
-Answer a question from the knowledge graphs and documents you may see (GraphRAG), citing numbered facts and excerpts. The answer is withheld if a citation or a number cannot be traced to what it cites.
+Answer a question from the knowledge graphs and documents you may see (GraphRAG), citing numbered facts and excerpts. Withheld if a citation or number cannot be traced; marked disputed if a cited fact is contradicted elsewhere. Says when facts were cut off.
 
 - Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
 - Release formats: summary.
 - Permitted by: knowledge_graph_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `question` (string); `wait_seconds`? (integer).
 - Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+
+### `export_knowledge_graph` (0.1.0)
+
+Save the whole knowledge graph of one of your own documents as a private JSON file, with source sentences and possible contradictions. The file keeps the document's label, opens in the managed viewer only, and stays when the document is deleted.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: knowledge_graph_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `document_id` (string); `ttl_days`? (integer).
+- Output: `artifact_id` (string); `document_id` (string); `entities` (integer); `relations` (integer); `denied` (integer); `contradictions` (integer); `size_bytes` (integer); `label` (one of L0, L1, L2); `expires_at` (string).
 
 ## Live vision
 

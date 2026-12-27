@@ -3,6 +3,16 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: graph evidence, contradictions, export; structured output (2026-12-27, ADR-0046, ADR-0047)
+
+- A graph relation is kept only with a sentence that states it, and that sentence is shown (migration
+  0036). Denials are kept apart; possible contradictions between documents are listed and mark an
+  answer `disputed`; every reached limit is reported. Graphs built earlier are `outdated`: rebuild them.
+- `export_knowledge_graph`: the owner's private JSON copy of one graph (managed viewer only).
+- `generate_structured_output`: text into one JSON object in the caller's own (bounded) JSON Schema,
+  validated by code; an answer that does not fit is withheld.
+- Tools: 62 (was 60). Not run on the GPU: the new extraction prompt and structured output.
+
 ## Unreleased, branch `stage2-f1`: AP4 API reference and sample application (2026-12-27, ADR-0045)
 
 - `docs/APPLICATION_API.md` and an OpenAPI 3.1 document, generated from the routes and schemas the

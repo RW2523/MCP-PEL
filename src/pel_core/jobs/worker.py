@@ -27,6 +27,7 @@ from pel_core.sandbox.runner import SandboxFailed, SandboxRunner
 _logger = logging.getLogger("pel.jobs")
 
 JOB_MEMORY_MIB = {
+    "generate_structured_output": 64,
     "mock_long_task": 64, "generate_text": 64, "ask": 64, "analyze_image": 128,
     "index_document": 128, "search_documents": 64, "answer_from_documents": 64,
     "build_knowledge_graph": 256, "answer_from_graph": 64,  # W3: chunks and facts in memory

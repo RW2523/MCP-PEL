@@ -417,7 +417,7 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 
 - **Graph quality depends on Qwen4.** The grounding check drops facts whose names are not in the
   text, not a wrong relation between two real names. Answers list their facts so a person can
-  check them. Contradiction detection and graph export are not built.
+  check them. Contradiction detection and export came with ADR-0046.
 - **A build reads at most 64 chunks** (about 50,000 characters) with one model call each; a
   longer document is graphed up to there and the result says how many were read.
 - **Entities are merged by exact normalised name and kind** across the documents a person may
@@ -459,12 +459,12 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   the native ARM64 binary; it is build-time only and never reaches the browser.
 - **The new npm packages were not vulnerability-scanned** (no OSV query was run for them).
 
-## A graph query that hits its cap does not say so (found 2026-12-27)
+## A graph query that hits its cap does not say so (found and fixed 2026-12-27)
 
-`query_knowledge_graph` returns at most 120 relations (60 entities). Relations come in
-document-id order and are merged across all of a person's visible graphs by name, so a person
-with many graphs that share names can get a cut-off answer without being told. Found when test
-runs piled up graphs; the services test now deletes its own earlier graphs first. A proper fix
-(a `truncated` flag, or newest documents first) is a small change to the tool's output and is
-left for the owner to schedule; it is not part of W5.
+Fixed by ADR-0046: `query_knowledge_graph` and `answer_from_graph` report `truncated`.
 
+## Graph extraction recall with the evidence rule is unmeasured (2026-12-27)
+
+ADR-0046 drops relations no single sentence states, and the extraction prompt now asks for the text's
+own words. The effect on real documents needs `tests/services/test_w3_knowledge_device.py` on the GB10
+(waits for the cooling check).

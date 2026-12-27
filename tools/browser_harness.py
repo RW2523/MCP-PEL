@@ -70,7 +70,9 @@ GRAPH_TRIPLES = [
     {"subject": "Acme Corp", "subject_kind": "organization", "predicate": "located in",
      "object": "Lisbon", "object_kind": "place"},
     {"subject": "Acme Corp", "subject_kind": "organization", "predicate": "owns",
-     "object": "Atlantis", "object_kind": "place"},  # invented: the grounding check drops it
+     "object": "Atlantis", "object_kind": "place"},  # invented: the evidence check drops it
+    {"subject": "Maria Lopez", "subject_kind": "person", "predicate": "located in",
+     "object": "Lisbon", "object_kind": "place"},  # both named, nowhere stated: dropped (ADR-0046)
 ]  # fmt: skip
 """W3: the triples the stand-in proposes for a chunk naming Maria Lopez."""
 
@@ -210,6 +212,10 @@ def main() -> int:
     mcp = f"http://127.0.0.1:{settings.port}/mcp"
     for left in _mcp(mcp, employee, "list_artifacts", {})["artifacts"]:
         _mcp(mcp, employee, "delete_artifact", {"artifact_id": left["artifact_id"]})
+
+    # Graphs of earlier test runs share the synthetic names and would come first in an answer.
+    for old in _mcp(mcp, token, "query_knowledge_graph", {})["graphs"]:
+        _mcp(mcp, token, "delete_document", {"document_id": old["document_id"]})
 
     # A harness stopped by the previous run may have left its live session unfinished (running
     # until its lease runs out, holding the vision pool's one slot): settle the synthetic

@@ -1,10 +1,10 @@
 id = "local_inference_v1"
-version = 1
+version = 2
 effect = "permit"
-description = """People may generate text with the local model from text they supply. It reads no \
+description = """People may generate text or structured output with the local model from text they supply. It reads no \
 stored data and the model is fixed by the server. Ownership of the resulting job is checked \
 separately on every call."""
 checks = ["allow_execution"]
 roles = ["financial_analyst", "employee", "hr_admin"]
-capabilities = ["generate_text"]
+capabilities = ["generate_text", "generate_structured_output"]
 recipient_profiles = ["external_safe"]

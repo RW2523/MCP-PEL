@@ -124,6 +124,7 @@ from pel_core.jobs.knowledge import (
 from pel_core.jobs.pools import JOB_CAPABILITIES as POOLED_CAPABILITIES
 from pel_core.jobs.pools import PoolError, load_pools
 from pel_core.jobs.store import JobLimits
+from pel_core.jobs.structured import GENERATE_STRUCTURED, GenerateStructured
 from pel_core.jobs.video import GENERATE_VIDEO, GENERATE_VIDEO_FROM_IMAGE, GenerateVideo
 from pel_core.jobs.vision import ANALYZE_IMAGE, AnalyzeImage
 from pel_core.jobs.worker import JOB_MEMORY_MIB
@@ -458,6 +459,7 @@ class RealGateway:
             handlers[EVALUATE_JOB] = SuiteJob(self.lifecycle, "evaluate")
         if self.lifecycle.has(TEXT_APP):
             handlers[GENERATE_TEXT] = GenerateText(self.lifecycle)
+            handlers[GENERATE_STRUCTURED] = GenerateStructured(self.lifecycle)
             if self.frames is not None:
                 handlers[VISION_SESSION] = VisionSession(self.lifecycle, self.owners, self.frames)
             if self.artifacts is not None:
@@ -1252,7 +1254,7 @@ def build_real_gateway(
         preview_tools=PreviewTools(templates, forecast),
         extra_tools=extra_tools,
         document_tools=(
-            DocumentTools(job_tools, documents, vectors, graphs)
+            DocumentTools(job_tools, documents, vectors, graphs, artifact_store)
             if documents is not None and vectors is not None
             else None
         ),

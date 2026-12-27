@@ -88,6 +88,7 @@ WORKSPACE_TOOLS = frozenset({
     "store_artifact", "list_artifacts", "delete_artifact", "analyze_document",
     "index_document", "list_documents", "delete_document", "search_documents",
     "answer_from_documents", "build_knowledge_graph", "query_knowledge_graph", "answer_from_graph",
+    "export_knowledge_graph",
     "analyze_image", "generate_image", "get_job_status", "get_job_result", "cancel_job",
     "generate_video", "generate_video_from_image", "list_video_workflows",  # ADR-0038
     # W4 (ADR-0039): agents, the coder, workflows, schedules, history, approvals, access

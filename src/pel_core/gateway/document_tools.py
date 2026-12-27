@@ -5,15 +5,19 @@ are direct. Ownership and sharing come from the registry, at every call."""
 from __future__ import annotations
 
 import contextlib
-from typing import Annotated, Any, Literal
+import json
+from datetime import timedelta
+from typing import Annotated, Any, Literal, cast
 
 from pydantic import Field, JsonValue
 
+from pel_core.artifacts import ArtifactRefused, ArtifactStore, Label, QuotaExceeded
 from pel_core.documents import EXCERPT_LABELS, DocumentRegistry
 from pel_core.errors import PelError
 from pel_core.gateway.job_tools import JobTools, _not_yours
 from pel_core.guard import parse_arguments
-from pel_core.knowledge import GraphStore
+from pel_core.jobs.knowledge import contradiction, statement
+from pel_core.knowledge import GraphStore, contradictions
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 from pel_core.vector import QdrantError, QdrantStore
 
@@ -56,6 +60,11 @@ class GraphQuery(Contract):
     depth: Annotated[int, Field(ge=1, le=2)] = 1
 
 
+class ExportGraphRequest(Contract):
+    document_id: Annotated[str, Field(pattern=r"^doc-[0-9a-f]{32}$")]
+    ttl_days: Annotated[int, Field(ge=1, le=30)] = 7
+
+
 class GraphQuestion(Contract):
     question: Annotated[str, Field(min_length=1, max_length=500)]
     wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
@@ -64,12 +73,13 @@ class GraphQuestion(Contract):
 class DocumentTools:
     def __init__(
         self, jobs: JobTools, registry: DocumentRegistry, vectors: QdrantStore,
-        graphs: GraphStore | None = None,
+        graphs: GraphStore | None = None, artifacts: ArtifactStore | None = None,
     ) -> None:  # fmt: skip
         self._jobs = jobs
         self._registry = registry
         self._vectors = vectors
         self._graphs = graphs
+        self._artifacts = artifacts
 
     def index_document(self, ctx: TrustedContext, arguments: Any) -> Payload:
         request = parse_arguments(IndexRequest, arguments)
@@ -156,10 +166,13 @@ class DocumentTools:
         graphs = self._graphs.graphs(ctx.tenant_id, visible)
         found = self._graphs.neighbourhood(ctx.tenant_id, sorted(graphs), request.entity,
                                            request.depth)  # fmt: skip
+        disputed, disputed_cut = self._graphs.contradictions(ctx.tenant_id, sorted(graphs),
+                                                             found.keys)  # fmt: skip
         return {
             "graphs": [
                 {"document_id": g.document_id, "entities": g.entities, "relations": g.relations,
-                 "chunks_read": g.chunks_read, "chunks_total": g.chunks_total}
+                 "chunks_read": g.chunks_read, "chunks_total": g.chunks_total,
+                 "outdated": g.outdated}
                 for g in sorted(graphs.values(), key=lambda g: g.document_id)[:200]
             ],
             "entities": [
@@ -169,7 +182,55 @@ class DocumentTools:
             ],
             "relations": [
                 {"subject": r.subject, "predicate": r.predicate, "object": r.object,
-                 "document_id": r.document_id, "chunk": r.chunk}
+                 "document_id": r.document_id, "chunk": r.chunk, "evidence": r.evidence}
                 for r in found.relations
             ],
+            "contradictions": [contradiction(c) for c in disputed],
+            "truncated": {"graphs": len(graphs) > 200, "entities": found.entities_cut,
+                          "relations": found.relations_cut, "contradictions": disputed_cut},
+        }  # fmt: skip
+
+    def export_knowledge_graph(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """The owner's copy of one graph, as a private file (ADR-0046). Only the document's owner:
+        a copy would outlive the sharing that let someone else read it."""
+        request = parse_arguments(ExportGraphRequest, arguments)
+        if self._graphs is None or self._artifacts is None:
+            raise PelError(ErrorCode.NOT_INSTALLED, ReasonCode.NO_MATCHING_POLICY)
+        document = self._registry.visible(ctx).get(request.document_id)
+        if document is None or not document.owned or document.label not in EXCERPT_LABELS:
+            raise _not_yours()
+        graph = self._graphs.graphs(ctx.tenant_id, [document.id]).get(document.id)
+        if graph is None or graph.outdated:  # none yet, or built before relations had evidence
+            raise PelError(ErrorCode.RESULT_EXPIRED, ReasonCode.RESULT_UNAVAILABLE)
+        entities, relations = self._graphs.whole(ctx.tenant_id, document.id)
+        found = contradictions(relations)
+        body = {
+            "format": "mcp-pel-knowledge-graph", "version": 1, "document_id": document.id,
+            "label": document.label, "built_at": graph.built_at.isoformat(),
+            "model": graph.model, "chunks_read": graph.chunks_read,
+            "chunks_total": graph.chunks_total, "dropped": graph.dropped,
+            "entities": [{"name": e.name, "kind": e.kind, "mentions": e.mentions}
+                         for e in entities],
+            "relations": [statement(r) for r in relations],
+            "possible_contradictions": [contradiction(c) for c in found],
+        }  # fmt: skip
+        data = json.dumps(body, ensure_ascii=False, indent=1).encode()
+        try:
+            record = self._artifacts.put(
+                ctx,
+                data,
+                media_type="application/json",
+                label=cast("Label", document.label),
+                ttl=timedelta(days=request.ttl_days),
+            )
+        except QuotaExceeded:
+            raise PelError(ErrorCode.QUOTA_EXCEEDED, ReasonCode.QUOTA_EXCEEDED) from None
+        except ArtifactRefused:
+            raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT) from None
+        denied = sum(1 for r in relations if r.denied)
+        return {
+            "artifact_id": record.id, "document_id": document.id, "entities": len(entities),
+            "relations": len(relations) - denied, "denied": denied, "contradictions": len(found),
+            "size_bytes": record.size_bytes, "label": record.label,
+            "expires_at": record.expires_at.isoformat().replace("+00:00", "Z"),
         }  # fmt: skip

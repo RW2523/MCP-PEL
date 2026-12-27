@@ -55,6 +55,7 @@ REPO = Path(__file__).resolve().parents[2]
 ALWAYS = "always (real mode)"
 FORECAST_TOOLS = frozenset({
     "submit_mock_task", "generate_text", "ask", "analyze_image", "generate_image",
+    "generate_structured_output",
     "index_document", "search_documents", "answer_from_documents", "run_workflow", "run_agent",
     "start_vision_session", "analyze_document", "generate_embeddings",
     "build_knowledge_graph", "answer_from_graph", "generate_video", "generate_video_from_image",

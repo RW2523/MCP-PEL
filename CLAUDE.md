@@ -337,3 +337,8 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - **Pushing (owner, 2026-12-27):** push the branch `stage2-f1` to GitHub as each part is finished and
   tested, after `make secrets-scan`. Updating `main`, adding a tag and publishing a release still need
   the owner's OK each time.
+- ADR-0046 (2026-12-27): a graph relation needs a sentence that states it (`pel_core.evidence`); denied
+  relations are never facts; anything that reaches a limit reports `truncated`. ADR-0047: caller
+  schemas go through `pel_core.structured.read_schema` only. Both need a GB10 run after the cooling check.
+- Running the offline suite in parallel: `tests/unit/test_remediation_cleanup.py` must run alone (it ends
+  every confined step of this user).

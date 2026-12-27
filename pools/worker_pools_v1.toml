@@ -51,6 +51,8 @@ max_queued = 256
 # no durable effect (replayable). Absent: never reused.
 ask = { pool = "llm", priority = 7, deadline_seconds = 1200 }
 generate_text = { pool = "llm", priority = 6, deadline_seconds = 1200, replay_after_worker_loss = true, reuse_seconds = 3600 }
+# ADR-0047: one or two bounded model calls on the caller's own text; nothing is stored or sent.
+generate_structured_output = { pool = "llm", priority = 6, deadline_seconds = 1200, replay_after_worker_loss = true, reuse_seconds = 3600 }
 answer_from_documents = { pool = "llm", priority = 6, deadline_seconds = 1200, replay_after_worker_loss = true, reuse_seconds = 3600 }
 # W3 (ADR-0037): a build reads up to 64 chunks, one model call each; it writes only at the end,
 # in one transaction, so a re-run after a lost worker replaces nothing half-written.
