@@ -3,6 +3,13 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: AP4 API reference and sample application (2026-12-27, ADR-0045)
+
+- `docs/APPLICATION_API.md` and an OpenAPI 3.1 document, generated from the routes and schemas the
+  server uses and checked by `make docs`; a sample application (`examples/application_client`) with a
+  real PKCE sign-in, run end to end in a browser test.
+- `Idempotency-Key` now names a message; routes refuse a key or query parameter they do not take.
+
 ## Unreleased, branch `stage2-f1`: AP3 conversations, events and devices (2026-12-27, ADR-0045)
 
 - Applications reach the person's own conversations, messages and projects (the same rows as the

@@ -331,3 +331,9 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - AP3 as built (2026-12-27, ADR-0045): app conversations are the workspace's `ChatApi` on the same
   rows behind `conversations:read|write`; `AppChat` never uses the person's notes; events and
   notifications are content-free, read through the person's own list tools.
+- AP4 as built (2026-12-27, ADR-0045): API routes live in `pel_core.api.routes` only; after changing a
+  route or a tool schema run `tools/api_reference.py` (`make docs` checks it). Sample application:
+  `examples/application_client`.
+- **Pushing (owner, 2026-12-27):** push the branch `stage2-f1` to GitHub as each part is finished and
+  tested, after `make secrets-scan`. Updating `main`, adding a tag and publishing a release still need
+  the owner's OK each time.

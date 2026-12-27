@@ -18,6 +18,7 @@ import math
 import re
 import secrets
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -31,6 +32,7 @@ from sqlalchemy import text
 
 from pel_core.adapters.manifests import load_manifest
 from pel_core.adapters.ollama import MANIFEST, OllamaAdapter
+from pel_core.applications import register_app, revoke_app, set_app_scopes
 from pel_core.cli import issue_grant, revoke_grant
 from pel_core.clock import utc_now
 from pel_core.console.server import build_console
@@ -142,6 +144,31 @@ def _mcp(url: str, token: str, name: str, arguments: dict[str, Any]) -> dict[str
     return dict(result["structuredContent"])
 
 
+SAMPLE_APP = "pel-app-sample"
+SAMPLE_REDIRECT = "http://127.0.0.1:8912/callback"
+SAMPLE_SCOPES = (
+    "conversations:read", "conversations:write", "document_search:read", "document_search:write",
+    "jobs:read", "jobs:write", "local_inference:write", "private_files:read",
+    "private_files:write", "self_service:read",
+)  # fmt: skip
+
+
+def _register_sample_app(migrator: Any) -> None:
+    """The sample application (examples/application_client), registered as its README says and
+    live again if an earlier run revoked it; only ``pel_migrator`` can undo a revocation."""
+    with migrator.begin() as db:
+        known = db.execute(text(
+            "UPDATE pel.clients SET revoked_at = NULL WHERE client_id = :c RETURNING 1"
+        ), {"c": SAMPLE_APP}).first()  # fmt: skip
+    if known is None:
+        register_app(migrator, SAMPLE_APP, "tenant-synth-a", SAMPLE_SCOPES)
+    set_app_scopes(migrator, SAMPLE_APP, SAMPLE_SCOPES)
+    setup = [sys.executable, str(ROOT / "tools" / "keycloak_setup.py"), "app", SAMPLE_APP]
+    subprocess.run(  # noqa: S603 - this repository's own tool with fixed arguments
+        [*setup, "--redirect", SAMPLE_REDIRECT], check=True, stdout=subprocess.DEVNULL, timeout=60
+    )
+
+
 def main() -> int:
     fixture_path = Path(sys.argv[1])
     fixture_path.parent.mkdir(parents=True, exist_ok=True)
@@ -151,6 +178,8 @@ def main() -> int:
             "enable_live_vision": True,
             "enable_workspace": True,
             "enable_documents": True,  # W3: the Knowledge screen
+            "enable_app_api": True,  # AP4: the sample application signs in and calls it
+            "enable_mock_jobs": True,  # its job steps use the test job, never a model
             "policy_dir": ROOT / "policies",
         }
     )
@@ -158,7 +187,7 @@ def main() -> int:
     gateway = build_real_gateway(settings, adapters={"ollama": _vision_adapter()})
     gateway.start_worker(poll_seconds=0.2)  # runs the live vision session job
     console = build_console(settings)
-    servers = [_serve(gateway.app, settings.port), _serve(console.app, settings.console_port)]
+    servers = [_serve(gateway.app, settings.port)]
 
     token = httpx2.post(identities["token_endpoint"], data={
         "grant_type": "password", "client_id": "pel-test-runner",
@@ -214,6 +243,7 @@ def main() -> int:
     with migrator.begin() as db:  # what an earlier harness that was killed did not revoke
         db.execute(text("UPDATE pel.grants SET revoked_at = now() WHERE revoked_at IS NULL "
                         "AND approved_by = 'pelctl:browser-harness'"))  # fmt: skip
+    _register_sample_app(migrator)
     hr_grant = issue_grant(migrator, "user-hr-admin-a", "hr_case", 30, "browser-harness")
 
     fixture_path.write_text(json.dumps({
@@ -223,7 +253,10 @@ def main() -> int:
         "image": image["artifact_id"], "hostile_text": hostile["artifact_id"],
         "approval": approvals["plain"], "hostile_approval": approvals["hostile"],
         "hostile": HOSTILE, "vision_session": vision["session_id"],
+        "issuer": str(settings.issuer_url).rstrip("/"),
     }))  # fmt: skip
+    # The browser tests start when the console answers: only now is everything above ready.
+    servers.append(_serve(console.app, settings.console_port))
     print("READY", flush=True)
 
     stopped = threading.Event()
@@ -236,6 +269,7 @@ def main() -> int:
     gateway.close()
     console.close()
     revoke_grant(migrator, hr_grant)
+    revoke_app(migrator, SAMPLE_APP)  # registered but unusable between runs
     migrator.dispose()
     return 0
 

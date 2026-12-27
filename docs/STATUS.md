@@ -1,7 +1,16 @@
 # Status
 
-Last updated 2026-12-27 (Stage 2 AP3). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-27 (Stage 2 AP4). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## AP4 API reference and sample application (2026-12-27, ADR-0045)
+
+| What | Command and result | Label |
+|---|---|---|
+| Document equals the served routes, valid schemas, resolved references; client token safety | `uv run pytest -q tests/unit/test_ap4_openapi.py tests/unit/test_ap4_client.py`: 17 passed | offline |
+| All 36 documented operations answered and validated against the published schemas | `uv run pytest -q -m services tests/services/test_ap4_contract.py`: 2 passed | service-tested, scripted models |
+| Sample application: PKCE sign-in, tour, revocation | `console/tests/sample-client.spec.ts`: 1 passed | browser-tested (Chromium), stand-in model |
+| Full suites | offline 1782, services 494 (7 min 4 s), browser 35 passed; types, lint, `make docs`, `make secrets-scan` clean | |
 
 ## AP3 conversations, events and devices (2026-12-27, ADR-0045)
 

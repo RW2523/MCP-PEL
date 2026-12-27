@@ -3,7 +3,7 @@ declares, so a route can never invent a capability or an argument."""
 
 from __future__ import annotations
 
-from pel_core.api.app import ROUTES
+from pel_core.api.routes import ROUTES
 from pel_core.catalog import all_groups
 
 

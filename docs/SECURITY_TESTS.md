@@ -268,6 +268,15 @@ Each test fails on the code before the fix.
 | Drafts inert | the gateway never reads `adapters/drafts/`; a draft's placeholders never certify | the same |
 | Adapter behaviour | refusal without a grant, of an unknown operation and while stopped; cancellation honoured | the same, `tests/contract` |
 
+## Added in AP4 (2026-12-27, ADR-0045)
+
+| Family | Control | Test |
+|---|---|---|
+| Contract | every served route is documented and nothing else; real answers match the published closed schemas | `tests/unit/test_ap4_openapi.py`, `tests/services/test_ap4_contract.py` |
+| Nothing ignored | a route refuses an idempotency key or query parameter it does not take | `tests/services/test_ap4_contract.py` |
+| Client token safety (sample) | PKCE, foreign `state` and `nonce` refused, one renewal, no redirect or proxy with a token, no token in output | `tests/unit/test_ap4_client.py`, `console/tests/sample-client.spec.ts` |
+| Revocation end to end | a signed-in application's next request fails after `pelctl revoke-app` | `console/tests/sample-client.spec.ts` |
+
 ## Added in AP3 (2026-12-27, ADR-0045)
 
 | Family | Control | Test |

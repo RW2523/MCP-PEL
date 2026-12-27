@@ -1,7 +1,6 @@
 # ADR-0045: Private application API
 
-Status: Decisions accepted by the owner on 2026-12-27. AP1–AP3 built and tested (2026-12-27); AP4
-planned.
+Status: Decisions accepted by the owner on 2026-12-27. AP1–AP4 built and tested (2026-12-27).
 
 ## Context
 
@@ -179,3 +178,22 @@ Later, each an owner decision: `/api` on the tailnet; headless automation apps.
 - `GET devices` (needs `self_service:read`): this application (client, device, scopes) and the
   person's workspace browser sessions (labels and ages, never a cookie value).
 - Tests: `tests/unit/test_ap3_events.py` (2), `tests/services/test_ap3_api.py` (5).
+
+## As built: AP4 (2026-12-27)
+
+- `pel_core.api.routes` is the one route table; the server and the documentation both read it.
+  `pel_core.api.openapi` builds an OpenAPI 3.1 document from it, the tools' own closed schemas and
+  the conversation request models. `tools/api_reference.py` writes
+  `docs/openapi/application-api-v1.json` and the generated tables of `docs/APPLICATION_API.md`;
+  `make docs` fails when either is out of date.
+- `Idempotency-Key` on a message is its `client_key` (as decided above, but missing until now), and a
+  conversation, event or device route now refuses a key or query parameter it does not take instead
+  of ignoring it.
+- `examples/application_client`: a standard-library client and a guided tour. Tokens stay in memory;
+  no redirect, no proxy, https or loopback only; `state`, `nonce` and PKCE S256; one renewal, then
+  sign in again.
+- Tests: `tests/unit/test_ap4_openapi.py`, `tests/unit/test_ap4_client.py`,
+  `tests/services/test_ap4_contract.py` (all 36 documented operations answered by the running API and
+  validated against the published schemas) and `console/tests/sample-client.spec.ts` (the tour with a
+  real Keycloak sign-in in Chromium and a real revocation). No OpenAPI validator is installed, so the
+  document is checked against JSON Schema 2020-12 and the served routes, not the OpenAPI metaschema.

@@ -130,6 +130,10 @@ class ChatApi:
     def _preference(self, ctx: TrustedContext, chosen: str | None) -> str:
         return chosen or self.preferences.get(ctx.tenant_id, ctx.user_id).text_preference
 
+    def client_key(self, request: Request, given: str | None) -> str | None:
+        """The key that names one send, so a repeat after a lost reply starts nothing new."""
+        return given
+
     def _run(self, fn: Callable[[], Response]) -> Awaitable[Response]:
         return anyio.to_thread.run_sync(fn)
 
@@ -230,7 +234,8 @@ class ChatApi:
                 sent = self.manager.send(
                     ctx, request.path_params["cid"], parsed.body, parsed.mode,
                     self._preference(ctx, parsed.preference),
-                    self._memory_on(ctx) if parsed.mode == "text" else [], parsed.client_key,
+                    self._memory_on(ctx) if parsed.mode == "text" else [],
+                    self.client_key(request, parsed.client_key),
                 )  # fmt: skip
             except Refused as e:
                 return _refused(e)

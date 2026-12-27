@@ -47,8 +47,9 @@ check-all: check test-services  ## Everything, including the service-backed test
 spark-smoke:  ## Device tests on this DGX Spark (needs make stack-up; starts and stops MCP-PEL's own Ollama, vLLM and ComfyUI, uses OpenShell, restarts its own PostgreSQL and Keycloak in drills)
 	$(UV) run pytest -m spark tests/spark tests/services -v -s
 
-docs:  ## Generated documents match the code: tool reference, SBOM, licence report, adapter certification
+docs:  ## Generated documents match the code: tool reference, application API, SBOM, licence report, adapter certification
 	$(UV) run python tools/tool_reference.py --check
+	$(UV) run python tools/api_reference.py --check
 	$(UV) run python tools/sbom.py --check
 	$(UV) run python tools/certify_adapter.py
 

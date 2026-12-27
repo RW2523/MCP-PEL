@@ -21,7 +21,7 @@ import httpx2
 import pytest
 from sqlalchemy import Engine, text
 
-from pel_core.api.app import ROUTES
+from pel_core.api.routes import ROUTES
 from pel_core.applications import revoke_app, set_app_scopes
 from pel_core.catalog import SCOPE_GROUPS
 from pel_core.cli import TEST_APP_SCOPES

@@ -33,6 +33,14 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
+from pel_core.api.routes import (
+    CHAT_ROUTES,
+    OWN_ROUTES,
+    ROUTES,
+    ChatRoute,
+    OwnRoute,
+    ToolRoute,
+)
 from pel_core.audit.log import AuditEvent, AuditSink, new_event_id
 from pel_core.clock import Clock, utc_now
 from pel_core.errors import PelError
@@ -49,6 +57,7 @@ from pel_core.web.failclosed import FailClosed
 from pel_core.web.signin import SECURITY_HEADERS
 from pel_core.workspace.app import RateLimit
 from pel_core.workspace.chat import CONVERSATIONS_ACTION, ChatApi
+from pel_core.workspace.manager import Refused
 
 API_VERSION = "1"
 BODY_BYTES = 6_200_000
@@ -111,6 +120,16 @@ class AppChat(ChatApi):
     def memory_allowed(self, ctx: TrustedContext) -> bool:
         return False
 
+    def client_key(self, request: Request, given: str | None) -> str | None:
+        """An application may name a send with ``Idempotency-Key`` or ``client_key``, not with
+        two different values."""
+        header = request.headers.get("idempotency-key")
+        if header is None:
+            return given
+        if not IDEMPOTENCY_KEY.fullmatch(header) or given not in (None, header):
+            raise Refused("invalid", 422)
+        return header
+
 
 def _signature(event: dict[str, Any]) -> str:
     return f"{event['kind']}|{event['id']}|{event['state']}"
@@ -132,45 +151,6 @@ def _parse_cursor(token: str) -> tuple[datetime, frozenset[str]] | None:
         return datetime.fromisoformat(at), frozenset(str(s) for s in seen)
     except (ValueError, TypeError, json.JSONDecodeError):
         return None
-
-
-@dataclass(frozen=True)
-class ToolRoute:
-    """One resource route onto one tool: which path parameters and query parameters become
-    which arguments, and whether the body is taken."""
-
-    path: str
-    method: str
-    tool: str | Callable[[dict[str, Any]], str]
-    path_args: Mapping[str, str] = field(default_factory=dict)
-    query_args: tuple[str, ...] = ()
-    body: bool = False
-
-
-ROUTES = (
-    ToolRoute("models", "GET", "list_models"),
-    ToolRoute("inference-backends", "GET", "list_inference_backends"),
-    ToolRoute("artifacts", "GET", "list_artifacts"),
-    ToolRoute("artifacts", "POST", "store_artifact", body=True),
-    ToolRoute("artifacts/{artifact_id:str}", "DELETE", "delete_artifact",
-              {"artifact_id": "artifact_id"}),
-    ToolRoute("documents", "GET", "list_documents"),
-    ToolRoute("jobs", "GET", "list_my_jobs", query_args=("state",)),
-    ToolRoute("jobs/{job_id:str}", "GET", "get_job_status", {"job_id": "job_id"}),
-    ToolRoute("jobs/{job_id:str}/result", "GET", "get_job_result", {"job_id": "job_id"}),
-    ToolRoute("jobs/{job_id:str}/cancel", "POST", "cancel_job", {"job_id": "job_id"}),
-    ToolRoute("graphs", "POST", "build_knowledge_graph", body=True),
-    ToolRoute("graphs/query", "POST", "query_knowledge_graph", body=True),
-    ToolRoute("graphs/answer", "POST", "answer_from_graph", body=True),
-    ToolRoute("video-workflows", "GET", "list_video_workflows"),
-    ToolRoute("video-jobs", "POST",
-              lambda a: "generate_video_from_image" if "artifact_id" in a else "generate_video",
-              body=True),
-    ToolRoute("approvals", "GET", "list_my_approvals"),
-    ToolRoute("access-requests", "GET", "get_access_status"),
-    ToolRoute("access-requests", "POST", "request_access", body=True),
-)  # fmt: skip
-"""The resource routes of v1 (ADR-0045); ``POST tools/{name}`` reaches any other tool."""
 
 
 @dataclass
@@ -318,16 +298,23 @@ class ApplicationApi:
 
     # --- conversations, events, notifications, devices (AP3) ---------------------------------
 
-    def _scoped(self, scope: str, handler: Callable[..., Any]) -> Handler:
-        """A conversation handler of the workspace, behind the app's ``conversations`` scope."""
+    def _conversation(self, route: ChatRoute, chat: ChatApi) -> Handler:
+        """A conversation handler of the workspace, behind the app's ``conversations`` scope.
+        What the route does not take (a query parameter, an idempotency key) is refused, never
+        silently ignored."""
+        handler: Callable[..., Any] = getattr(chat, route.handler)
 
         async def scoped(request: Request, ctx: TrustedContext) -> Response:
-            if ctx.client_scopes is None or scope not in ctx.client_scopes:
+            if ctx.client_scopes is None or route.scope not in ctx.client_scopes:
                 await anyio.to_thread.run_sync(
                     self.record, ctx, CONVERSATIONS_ACTION, "denied",
                     ReasonCode.OUTSIDE_CLIENT_SCOPE,
                 )  # fmt: skip
                 return refused("policy_denied", 403)
+            if set(request.query_params) - set(route.query_args):
+                return refused("invalid", 422)
+            if "idempotency-key" in request.headers and not route.idempotent_key:
+                return refused("idempotency_not_supported", 422)
             if inspect.iscoroutinefunction(handler):
                 response: Response = await handler(request, ctx)
             else:
@@ -359,10 +346,9 @@ class ApplicationApi:
 
     def _since(self, request: Request, ctx: TrustedContext,
                keep: Callable[[dict[str, Any]], bool]) -> Response:  # fmt: skip
-        extra = set(request.query_params) - {"after"}
         given = request.query_params.get("after")
         after = _parse_cursor(given) if given else None
-        if extra or (given and after is None):
+        if given and after is None:
             return refused("invalid", 422)
         chosen = []
         for at, event in self._items(ctx):
@@ -413,43 +399,30 @@ class ApplicationApi:
 
         return run
 
-    def _chat_routes(self, v1: str) -> list[BaseRoute]:
-        if self.chat is None:
-            return []
-        chat, read, write = self.chat, "conversations:read", "conversations:write"
-        table: list[tuple[str, str, str, Callable[..., Any]]] = [
-            ("conversations", "GET", read, chat.list_conversations),
-            ("conversations", "POST", write, chat.create_conversation),
-            ("conversations/{cid:str}", "GET", read, chat.show_conversation),
-            ("conversations/{cid:str}", "PATCH", write, chat.change_conversation),
-            ("conversations/{cid:str}", "DELETE", write, chat.delete_conversation),
-            ("conversations/{cid:str}/messages", "POST", write, chat.send),
-            ("answers/{mid:str}", "GET", read, chat.answer),
-            ("answers/{mid:str}/cancel", "POST", write, chat.cancel),
-            ("messages/{mid:str}/retry", "POST", write, chat.retry),
-            ("projects", "GET", read, chat.list_projects),
-            ("projects", "POST", write, chat.create_project),
-            ("projects/{pid:str}", "PATCH", write, chat.rename_project),
-            ("projects/{pid:str}", "DELETE", write, chat.delete_project),
-        ]
-        return [Route(f"{v1}/{path}", self._guarded(self._scoped(scope, handler)),
-                      methods=[method]) for path, method, scope, handler in table]  # fmt: skip
+    def _own(self, route: OwnRoute) -> Handler:
+        handler: Callable[..., Any] = getattr(self, route.handler)
+        run = handler if inspect.iscoroutinefunction(handler) else self._async(handler)
+
+        async def own(request: Request, ctx: TrustedContext) -> Response:
+            if set(request.query_params) - set(route.query_args):
+                return refused("invalid", 422)
+            if "idempotency-key" in request.headers and route.handler != "any_tool":
+                return refused("idempotency_not_supported", 422)
+            response: Response = await run(request, ctx)
+            return response
+
+        return own
 
     def app(self, allowed_hosts: list[str]) -> Starlette:
-        v1 = "/v1"
+        served: list[tuple[str, str, Handler]] = [
+            *((r.path, r.method, self._own(r)) for r in OWN_ROUTES),
+            *((r.path, r.method, self._resource(r)) for r in ROUTES),
+        ]
+        if self.chat is not None:
+            served += [(r.path, r.method, self._conversation(r, self.chat)) for r in CHAT_ROUTES]
         routes: list[BaseRoute] = [
-            Route(f"{v1}/capabilities", self._guarded(self.capabilities)),
-            Route(f"{v1}/tools/{{name:str}}", self._guarded(self.any_tool), methods=["POST"]),
-        ]
-        routes += [
-            Route(f"{v1}/{r.path}", self._guarded(self._resource(r)), methods=[r.method])
-            for r in ROUTES
-        ]
-        routes += [
-            Route(f"{v1}/events", self._guarded(self._async(self.events))),
-            Route(f"{v1}/notifications", self._guarded(self._async(self.notifications))),
-            Route(f"{v1}/devices", self._guarded(self._async(self.devices))),
-            *self._chat_routes(v1),
+            Route(f"/v1/{path}", self._guarded(handler), methods=[method])
+            for path, method, handler in served
         ]
         return Starlette(routes=routes, middleware=[
             Middleware(FailClosed),
