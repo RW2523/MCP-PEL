@@ -1,8 +1,9 @@
 # Connecting an MCP host to MCP-PEL
 
-Status: tested with the official MCP Python SDK client (`mcp==2.4.0`, protocol versions
-2026-07-28 and 2025-11-25) over loopback HTTP. **No desktop MCP host has been tested yet**: the
-Mac test (A12) waits on the Tailscale steps in [MAC_CONNECT_TAILSCALE.md](MAC_CONNECT_TAILSCALE.md).
+Status: tested with the official MCP Python SDK client (`mcp==2.4.0`, protocol versions 2026-07-28 and
+2025-11-25) over loopback HTTP, and with **Claude Code on a real Mac** over Tailscale (2026-12-21 and
+2026-12-23; the repeat after the later security changes is still open). Step by step:
+[CONNECTING.md](CONNECTING.md).
 
 ## The endpoint
 
@@ -12,8 +13,8 @@ Mac test (A12) waits on the Tailscale steps in [MAC_CONNECT_TAILSCALE.md](MAC_CO
 | Protected-resource metadata | `/.well-known/oauth-protected-resource/mcp` | same path on the tailnet name |
 | Transport | Streamable HTTP, stateless, whole JSON responses | same, over Tailscale's TLS |
 
-The gateway listens on 127.0.0.1 only. Tailscale `serve` forwards `/mcp`, the metadata path and
-Keycloak's sign-in paths, nothing else, and never uses `funnel`.
+The gateway listens on 127.0.0.1 only. Tailscale `serve` forwards `/mcp`, the metadata path, `/viewer`,
+`/workspace` and Keycloak's sign-in paths, nothing else, and never uses `funnel`.
 
 ## Signing in
 
@@ -36,7 +37,8 @@ Only synthetic users exist (for example `analyst-a`). Their passwords are in the
   The full list, with what each tool returns and which policy permits it, is in
   [TOOL_REFERENCE.md](TOOL_REFERENCE.md).
 - **Annotations are honest.** Reads say `readOnlyHint`; deletes and `cancel_job` say
-  `destructiveHint`; nothing reaches outside the Spark (`openWorldHint: false`).
+  `destructiveHint`; only the egress tools and those that can run them say `openWorldHint: true` (egress is off
+  by default).
 - **Errors are fixed codes.** `POLICY_DENIED`, `RELEASE_DENIED`, `INVALID_SCHEMA`,
   `RESOURCE_QUEUED`, `RESULT_EXPIRED` and so on, each with a fixed message. They never carry
   data, paths or stack traces.
@@ -62,5 +64,5 @@ Anything an MCP host receives may be forwarded to the host's own model and its c
 
 ## Checking that it works (A12)
 
-Follow the table in [P1_MAC_TEST.md](P1_MAC_TEST.md) section 4 and record the host's name and
-version. Until that has been done, MCP-PEL's compatibility with desktop MCP hosts is unverified.
+Follow the table in [P1_MAC_TEST.md](P1_MAC_TEST.md) section 4 and record the host's name and version. Claude
+Code is the only desktop host checked so far.

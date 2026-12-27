@@ -24,10 +24,14 @@ reviewed and must not be used with real private data yet. See
 | `start_vision_session`, `update_vision_session`, `get_vision_observations`, `stop_vision_session` | Live vision: your camera, from your own signed-in viewer, to the local VLM; frames are never stored |
 | `schedule_task`, `extract_presentation`, `apply_code_change` | Schedules that run ordinary jobs under the grant they were made with; presentation review; a locked-down coder agent whose change applies only as a local branch after an approval of its exact diff |
 | `read_news_feeds`, `send_agent_notification`, `propose_meeting_times` | Off by default. The only outbound traffic: five approved news feeds, Telegram to the owner's own chat (public or fixed text only), and a read-only calendar link, all through one allowlisted, audited egress gateway |
+| `build_knowledge_graph`, `query_knowledge_graph`, `answer_from_graph`, `export_knowledge_graph` | Facts from your documents, each with the sentence that states it; contradictions pointed out; answers cited |
+| `generate_structured_output` | Text into one JSON object in your own schema, checked by code |
+| `generate_video` | Short local videos (Wan 2.2) at 832x480 |
 | `estimate_job_resources` | A measured, rounded forecast of whether a job can run now; it never admits anything |
 
-36 tools in all ([tool reference](docs/TOOL_REFERENCE.md)); one of them is a test tool that is
-off in production.
+62 tools in all: the [capability inventory](docs/CAPABILITY_INVENTORY.md) lists each with the evidence for it
+(mock, service, browser or hardware), and the [tool reference](docs/TOOL_REFERENCE.md) what it takes and returns.
+One is a test tool that is off in production.
 
 Around them:
 - an operator console (status, jobs, approvals, audit, policy playground, people and devices with
@@ -37,6 +41,8 @@ Around them:
   HR case grant sees HR records (never over MCP);
 - every model, document and image step in its own confined process with hard limits;
 - an optional K3s mode, locked down, beside the default Docker mode;
+- a private workspace for browsers and phones ([user guide](docs/WORKSPACE_USER_GUIDE.md)) and an application API
+  with a sample client ([guide](docs/APPLICATION_API.md)), both on the same call path;
 - encrypted backups with a restore drill;
 - an SBOM and a licence report.
 
@@ -48,7 +54,8 @@ over Tailscale) passed. It is **not ready for sensitive data**: disk encryption 
 security review are still required, and the data so far is synthetic. Every component is labelled
 by what was actually verified on this Spark:
 
-- [docs/EXTENDED_ACCEPTANCE_REPORT.md](docs/EXTENDED_ACCEPTANCE_REPORT.md): the final state;
+- [docs/STAGE2_ACCEPTANCE_REPORT.md](docs/STAGE2_ACCEPTANCE_REPORT.md): the current state;
+- [docs/EXTENDED_ACCEPTANCE_REPORT.md](docs/EXTENDED_ACCEPTANCE_REPORT.md): the state at `v0.2.0`;
 - [docs/MVP_ACCEPTANCE_REPORT.md](docs/MVP_ACCEPTANCE_REPORT.md): the MVP baseline;
 - [docs/STATUS.md](docs/STATUS.md): evidence and adapter labels;
 - [docs/SECURITY_TESTS.md](docs/SECURITY_TESTS.md): the security tests against the blueprint's
@@ -61,7 +68,8 @@ by what was actually verified on this Spark:
 [docs/INSTALL.md](docs/INSTALL.md) covers the Spark and the Mac.
 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) lists what has been run. Also:
 [architecture](docs/ARCHITECTURE.md), [configuration](docs/CONFIGURATION.md),
-[connecting an MCP host](docs/MCP_CLIENT_GUIDE.md), [tool reference](docs/TOOL_REFERENCE.md),
+[connecting a Mac or a phone](docs/CONNECTING.md), [MCP hosts](docs/MCP_CLIENT_GUIDE.md),
+[developers](docs/DEVELOPER_GUIDE.md), [tool reference](docs/TOOL_REFERENCE.md),
 [troubleshooting](docs/TROUBLESHOOTING.md), [backup and recovery](docs/BACKUP_AND_RECOVERY.md),
 [limitations](docs/LIMITATIONS.md), [threat model](THREAT_MODEL.md),
 [contributing](CONTRIBUTING.md), [changelog](CHANGELOG.md).

@@ -6,42 +6,24 @@ requirement against the code as it stands, orders the work and says what each ph
 the owner. It is the progress tracker for Stage 2: update it after every phase.
 
 **Gate.** Stage 1 (final remediation, ADR-0032) must pass its acceptance criteria and be tagged
-before any Stage 2 implementation starts (owner, 2026-12-24).
+before any Stage 2 implementation starts (owner, 2026-12-24). The owner then let Stage 2 begin on its own
+branch while the Mac check waits.
 
 **Classes.** *verified* = run on this Spark; *implemented* = built and tested off the device;
 *partial* = part built (the gap is named); *missing* = not built; *blocked* = cannot proceed (the
 evidence and a proposed resolution are named); *deferred* = deferred by the owner.
 
-## 1. Authoritative capability inventory (generated from the code)
+## 1. Authoritative capability inventory
 
-`pel_core.catalog.all_groups()` (the same list behind `docs/TOOL_REFERENCE.md`, the console
-Catalog and the annotation test) registers **36 MCP tools, all unique**. The "38" reported earlier
-in conversation was a counting mistake (also noted in `docs/REQUIREMENTS_TRACEABILITY.md`). Which
-of the 36 a person sees depends on role, grant and settings: an analyst with every feature on saw
-27 on the Mac (2026-12-23); `submit_mock_task` exists only with `PEL_ENABLE_MOCK_JOBS`.
+The one list is [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.md), generated from the code with the evidence for
+each tool: **62 MCP tools** on 2026-12-27. Earlier counts in dated reports were right for their day: 36 at
+`v0.2.0`, 60 before ADR-0046 and ADR-0047 added one each ("38", once said in conversation, was a mistake).
+`make docs` and `tests/unit/test_capability_inventory.py` fail if the list or its evidence drifts.
 
-| Group | Enabled by | Tools |
-|---|---|---|
-| Private data | always | list_capabilities, compute_privately, compare_privately |
-| Jobs | always (`submit_mock_task` tests only) | submit_mock_task, get_job_status, cancel_job, get_job_result |
-| Private files | always | store_artifact, list_artifacts, delete_artifact |
-| Local inference (Ollama) | `PEL_ENABLE_LOCAL_INFERENCE` | generate_text, analyze_image |
-| Planner (Qwen4 on vLLM) | `PEL_ENABLE_LOCAL_INFERENCE` | ask |
-| Image generation (ComfyUI) | plus `PEL_ENABLE_IMAGE_GENERATION` | generate_image |
-| Document search (Qdrant) | plus `PEL_ENABLE_DOCUMENTS` | index_document, search_documents, answer_from_documents, list_documents, delete_document |
-| Live vision | plus `PEL_ENABLE_VIEWER`, `PEL_ENABLE_LIVE_VISION` | start_vision_session, get_vision_observations, update_vision_session, stop_vision_session |
-| Coder changes | agents, a coder profile, a registered repository | apply_code_change |
-| Presentations | the confined sandbox | extract_presentation |
-| Egress | `PEL_ENABLE_EGRESS` and the owner egress file | read_news_feeds, send_agent_notification, propose_meeting_times |
-| Workflows | templates whose tools are enabled | run_workflow, list_workflows |
-| Agents | `PEL_ENABLE_AGENTS` and the planner | run_agent, list_agents |
-| Resource estimates | any job tool | estimate_job_resources |
-| Schedules | any schedulable tool | schedule_task, list_schedules, cancel_schedule |
+Which tools a person sees depends on role, grant, the application they use and the settings.
 
-Other interfaces today: the operator console API (`/api/v1/...`: status, system, alerts, jobs,
-approvals, audit, registry and revocation, policy simulation, catalog, incidents, operator
-commands, orchestration) and the managed viewer API (`/viewer/api/...`: session, artifacts, HR
-records, live vision). Neither is a general application API.
+Interfaces: MCP (`/mcp`), the workspace (`/workspace`), the managed viewer (`/viewer`), the application API
+(`/api/v1`, on the Spark only, off by default), and the operator console (admin authority, on the Spark only).
 
 ## 2. Classification
 
@@ -108,31 +90,31 @@ records, live vision). Neither is a general application API.
 | W5 mobile, PWA, camera and microphone, live vision, mobile approvals | done except the microphone (ADR-0044) | Live screen (start, change, stop) with time left and an indicator on every screen; camera only in the viewer, released when the page is hidden; phone layout (four sections and More); job monitoring across devices; content-free notifications on an open page; install button; responsive viewers. Approvals stay off the phone (owner, 2026-12-27). **Blocked:** the microphone (A1 speech models: a download and GPU, after the cooling check). Not verified on a real phone (R1) |
 | W6 validation across devices, users, sessions, failures | done on the Spark (2026-12-27), except real devices | `docs/W6_WORKSPACE_VALIDATION.md`: users, browsers, expiry, revocation, dropped connections, concurrent jobs, limits, malicious input, tool-by-tool parity with MCP; eight defects fixed with regression tests. Chromium only; real Mac and phone browsers are R1 |
 | Workspace backend (conversation, context, intent and model routers, sessions, events, projects, approvals, notifications, preferences) | implemented (W1–W4) | conversation, context, project and memory managers (W2); sessions and preferences (W1); the tool relay (W3); job history, approvals and page-side updates (W4); all on the gateway's one call path |
-| Private application API (section 13) | implemented (AP1–AP3, ADR-0045), except documentation (AP4), computer automation and voice | `/api/v1` on the gateway's one call path, off by default and loopback only |
+| Private application API (section 13) | implemented (AP1–AP4, ADR-0045), except computer automation and voice | `/api/v1` on the gateway's one call path, with a generated OpenAPI document and a sample application; off by default and on the Spark only |
 
 ### Knowledge graph and GraphRAG (section 7)
 
 | Requirement | Class | Gap |
 |---|---|---|
-| Triples, entities, normalisation, graph store, provenance, labels, traversal, QA, hybrid retrieval, invalidation, contradictions, viewer, export | implemented (W3, ADR-0037), except contradictions and export | PostgreSQL tables (owner decision); triples by Qwen4 kept only when grounded in their chunk; provenance per relation; the document's ACL and label; one- and two-hop traversal; GraphRAG combines graph facts with Qdrant excerpts and withholds untraceable answers; a rebuild or deletion invalidates; SVG view in the workspace. Contradiction detection and export are not built |
+| Triples, entities, normalisation, graph store, provenance, labels, traversal, QA, hybrid retrieval, invalidation, contradictions, viewer, export | implemented (ADR-0037, ADR-0046) | PostgreSQL tables (owner decision); a relation needs a sentence that states it, and shows it; the document's access and label; one- and two-hop traversal; GraphRAG with Qdrant excerpts, untraceable answers withheld; possible contradictions listed and answers marked disputed; cut-offs reported; the owner's export as a private file. The evidence rule has not run with the real model |
 | Graph database choice (Neo4j vs ArangoDB) | decided (owner, 2026-12-24) | PostgreSQL tables, no graph database (ADR-0037) |
-| GraphRAG retrieval selection and PEL-Bench evaluation | partial | `answer_from_graph` combines graph facts and Qdrant excerpts, device-verified; no PEL-Bench scoring of graph answers yet |
+| GraphRAG retrieval selection and PEL-Bench evaluation | partial | `answer_from_graph` combines graph facts and Qdrant excerpts; hardware-verified before ADR-0046. No PEL-Bench scoring of graph answers yet: needs the GPU |
 
 ### NOCA computer automation (section 9)
 
 | Requirement | Class | Gap |
 |---|---|---|
-| NOCA adapter behind OpenShell, isolated target environment, capabilities, approvals, screenshots policy, workspace view | missing | NOCA was read, not installed (E5a). Whether a target VM or desktop can run on the GB10 is unknown: first step is the compatibility check; if blocked, the owner is asked for a target architecture |
+| NOCA adapter behind OpenShell, isolated target environment, capabilities, approvals, screenshots policy, workspace view | missing (planned) | [NOCA_PLAN.md](NOCA_PLAN.md): read, not installed. On a Linux operator, NOCA's managed set-up cannot complete a Linux target; stand-alone ARM64 controllers can be used. Waits for the owner's choice of target and downloads, and for a local vision model with tool calls (GPU) |
 
 ### A1: speech, voice, video and advanced capabilities (sections 14, 15)
 
 | Requirement | Class | Gap |
 |---|---|---|
 | transcribe_audio, generate_audio, voice sessions | missing | no audio models; the `audio` pool name exists |
-| analyze_video, generate_video, generate_video_from_image, list_video_workflows, estimate_video_resources, process_video | partial | `generate_video`, `generate_video_from_image`, `list_video_workflows` built and device-verified at 480p (ADR-0038; estimates through `estimate_job_resources`); `analyze_video` and `process_video` not built; 720p off until the Spark's cooling is fixed |
-| generate_structured_output | partial | the planner uses closed structured output internally; no tool |
+| analyze_video, generate_video, generate_video_from_image, list_video_workflows, estimate_video_resources, process_video | partial | `generate_video` hardware-verified at 832x480 (ADR-0038). `generate_video_from_image` is service-tested only: its hardware run never finished (an earlier version of this row said otherwise). 720p is off until the cooling is fixed. Estimates through `estimate_job_resources`. `analyze_video` and `process_video` are not built |
+| generate_structured_output | implemented (ADR-0047) | the caller's bounded JSON Schema, answers judged by code; service-tested with a scripted model, not run on the GPU |
 | invoke_private_api | missing | needs the egress allowlist or a registered internal API, reviewed |
-| evaluate_model, benchmark_model | partial | PEL-Bench and baselines (operator tools) |
+| evaluate_model, benchmark_model | implemented (F2, ADR-0034) | MCP tools over the fixed synthetic suites, hardware-verified; PEL-Bench stays an operator tool |
 
 ### D1: developer ecosystem (section 16)
 
@@ -188,7 +170,7 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | W4 | **built and tested** except NOCA (ADR-0039); NOCA waits for owner decisions |
 | W5 | **built and tested** except the microphone (ADR-0044); the microphone waits for A1 |
 | W6 | **validated on the Spark** (2026-12-27, `docs/W6_WORKSPACE_VALIDATION.md`): eight defects fixed with regression tests; real Mac and phone browsers are R1 |
-| A1 | not started: speech models need downloads and the GPU (cooling check) |
+| A1 | started: `generate_structured_output` built (2026-12-27). Speech, voice and video analysis need model downloads and the GPU (cooling check); `invoke_private_api` needs the owner to name the APIs |
 | D1 | **built and tested** (ADR-0040 to ADR-0043) except third-party MCP servers (each needs the owner's approval) |
-| Private application API (section 13) | **AP1–AP3 built and tested** (ADR-0045, 2026-12-27): owner-registered apps with scopes, `pel-api` tokens, `/api/v1` for tools, files, jobs, models, graphs, video, approvals, access, conversations shared with the workspace, content-free events and notifications, devices; off by default, loopback only. AP4 (documentation, sample client) next; computer automation and voice wait for NOCA and A1 |
-| R1 | not started: needs the Mac and phone checks and push authorization |
+| Private application API (section 13) | **built and tested** (AP1–AP4, ADR-0045, 2026-12-27): service-tested against its published schemas, browser-tested with the sample application. Its computer-automation and voice routes wait for NOCA and A1; the tailnet is a separate owner decision |
+| R1 | prepared: guides, inventory, [acceptance report](STAGE2_ACCEPTANCE_REPORT.md) and [release readiness](RELEASE_READINESS.md) written. The Mac and phone checks, the GPU runs and the owner's decisions are open |

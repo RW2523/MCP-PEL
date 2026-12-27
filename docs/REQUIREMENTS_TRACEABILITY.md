@@ -1,4 +1,7 @@
-# Requirements traceability matrix (final acceptance)
+# Requirements traceability matrix (final acceptance of `v0.2.0`)
+
+> **A dated snapshot (2026-12-22).** Stage 2 changed many rows: for today's state use
+> [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.md) and [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md).
 
 Prepared 2026-12-22 for the owner's final acceptance report. Repository state: local branch
 `final-stabilization`, commit `18f7ca6` plus uncommitted edits (ADR-0028 K3s mode, ADR-0029

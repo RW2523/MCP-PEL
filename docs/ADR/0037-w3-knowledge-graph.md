@@ -1,6 +1,6 @@
 # ADR-0037: W3 knowledge graph and GraphRAG
 
-Status: Accepted (2026-12-24). Owner decision (2026-12-24): the graph lives in **PostgreSQL
+Status: Accepted (2026-12-24); the check in point 2 is replaced by [ADR-0046](0046-relation-evidence-contradictions-export.md). Owner decision (2026-12-24): the graph lives in **PostgreSQL
 tables** (no graph database image). Requirements: `docs/WORKSPACE_REQUIREMENTS.md` (W3),
 `docs/PRODUCT_COMPLETION_REQUIREMENTS.md` (knowledge graphs and GraphRAG, mandatory). Reference:
 NVIDIA's txt2kg playbook (`docs/references/APPLICATION_INTEGRATION_GUIDE.md`): its approach

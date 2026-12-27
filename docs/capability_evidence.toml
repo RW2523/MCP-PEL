@@ -1,0 +1,343 @@
+# Which evidence exists for each MCP tool (reviewed by hand; tools/capability_inventory.py renders it).
+#
+# offline   a test without services; models and applications are stand-ins
+# service   a test against the real PostgreSQL, Keycloak, Qdrant and Cedar on this Spark; models scripted
+# browser   a Chromium test of the real pages or the sample application; models scripted
+# hardware  a recorded run on this Spark with the real model, application or outside service
+# changed_since  what changed after that run: the hardware evidence is for the earlier version
+# gpu       the tool puts load on the GPU
+#
+# Never add `hardware` for a run that did not finish. The generator checks that each file exists and, except
+# for browser tests, names the tool.
+
+[list_capabilities]
+offline = "tests/unit/test_gateway_service.py"
+service = "tests/services/test_p2_services.py"
+
+[compute_privately]
+offline = "tests/unit/test_ap1_scopes.py"
+service = "tests/services/test_p2_services.py"
+hardware = "tests/services/test_p45_ask_device.py"
+hardware_on = "2026-12-24"
+note = "on hardware through the planner"
+
+[compare_privately]
+service = "tests/services/test_p63_predicates.py"
+hardware = "tests/services/test_p7_agents_device.py"
+hardware_on = "2026-12-24"
+note = "on hardware through an agent"
+
+[submit_mock_task]
+offline = "tests/unit/test_ap3_events.py"
+service = "tests/services/test_p3_job_tools.py"
+browser = "console/tests/sample-client.spec.ts"
+note = "test tool; off in production"
+
+[get_job_status]
+service = "tests/services/test_p3_job_tools.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_p5_documents_device.py"
+hardware_on = "2026-12-24"
+
+[cancel_job]
+service = "tests/services/test_p3_job_tools.py"
+browser = "console/tests/sample-client.spec.ts"
+
+[get_job_result]
+service = "tests/services/test_p3_job_tools.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_p5_documents_device.py"
+hardware_on = "2026-12-24"
+
+[store_artifact]
+service = "tests/services/test_p5_artifact_tools.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_p5_documents_device.py"
+hardware_on = "2026-12-24"
+
+[list_artifacts]
+service = "tests/services/test_p5_artifact_tools.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_p5_images_device.py"
+hardware_on = "2026-12-24"
+
+[delete_artifact]
+service = "tests/services/test_p5_artifact_tools.py"
+browser = "console/tests/workspace.spec.ts"
+
+[generate_text]
+offline = "tests/unit/test_f2_backends.py"
+service = "tests/services/test_p4_generate_text.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_f2_backends_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[generate_structured_output]
+offline = "tests/unit/test_structured_output.py"
+service = "tests/services/test_structured_output.py"
+note = "never run with the real model"
+gpu = true
+
+[analyze_image]
+service = "tests/services/test_p5_vision.py"
+hardware = "tests/services/test_p5_vision_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[generate_embeddings]
+service = "tests/services/test_f1_documents.py"
+hardware = "tests/services/test_f1_documents_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[analyze_document]
+service = "tests/services/test_f1_documents.py"
+hardware = "tests/services/test_f1_documents_device.py"
+hardware_on = "2026-12-24"
+note = "only a scanned page uses the model"
+gpu = true
+
+[ask]
+offline = "tests/unit/test_final_planner.py"
+service = "tests/services/test_p45_ask.py"
+hardware = "tests/services/test_p45_ask_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[list_inference_backends]
+service = "tests/services/test_f2_backends.py"
+hardware = "tests/services/test_f2_backends_device.py"
+hardware_on = "2026-12-24"
+
+[compare_inference_backends]
+service = "tests/services/test_f2_backends.py"
+
+[benchmark_model]
+service = "tests/services/test_f2_backends.py"
+hardware = "tests/services/test_f2_backends_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[evaluate_model]
+service = "tests/services/test_f2_backends.py"
+hardware = "tests/services/test_f2_backends_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[generate_image]
+service = "tests/services/test_p5_images.py"
+hardware = "tests/services/test_p5_images_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[index_document]
+service = "tests/services/test_p5_documents.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_p5_documents_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[search_documents]
+service = "tests/services/test_p5_documents.py"
+hardware = "tests/services/test_p5_documents_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[answer_from_documents]
+service = "tests/services/test_p5_documents.py"
+hardware = "tests/services/test_p5_documents_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[list_documents]
+service = "tests/services/test_p5_documents.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_final_planner_device.py"
+hardware_on = "2026-12-24"
+
+[delete_document]
+service = "tests/services/test_p5_documents.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_w3_knowledge_device.py"
+hardware_on = "2026-12-24"
+
+[generate_video]
+offline = "tests/unit/test_w3_video.py"
+service = "tests/services/test_w3_video.py"
+hardware = "tests/services/test_w3_video_device.py"
+hardware_on = "2026-12-24"
+note = "832x480 only; 720p never finished on this Spark and is switched off"
+gpu = true
+
+[generate_video_from_image]
+offline = "tests/unit/test_w3_video.py"
+service = "tests/services/test_w3_video.py"
+note = "its hardware run was cut off by a reboot and never finished"
+gpu = true
+
+[list_video_workflows]
+service = "tests/services/test_w3_video.py"
+
+[build_knowledge_graph]
+service = "tests/services/test_w3_knowledge_graph.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_w3_knowledge_device.py"
+hardware_on = "2026-12-24"
+changed_since = "ADR-0046: relations need evidence, and the extraction prompt changed"
+gpu = true
+
+[query_knowledge_graph]
+service = "tests/services/test_w3_knowledge_graph.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_w3_knowledge_device.py"
+hardware_on = "2026-12-24"
+changed_since = "ADR-0046: relations need evidence, and the extraction prompt changed"
+
+[answer_from_graph]
+service = "tests/services/test_w3_knowledge_graph.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_w3_knowledge_device.py"
+hardware_on = "2026-12-24"
+changed_since = "ADR-0046: relations need evidence, and the extraction prompt changed"
+gpu = true
+
+[export_knowledge_graph]
+service = "tests/services/test_w3_knowledge_graph.py"
+browser = "console/tests/workspace.spec.ts"
+
+[start_vision_session]
+service = "tests/services/test_e4_live_vision.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_e4_live_vision_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[get_vision_observations]
+offline = "tests/unit/test_w5_live.py"
+service = "tests/services/test_w5_live.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_e4_live_vision_device.py"
+hardware_on = "2026-12-24"
+changed_since = "W5: the time left was added"
+gpu = true
+
+[update_vision_session]
+service = "tests/services/test_w5_live.py"
+gpu = true
+
+[stop_vision_session]
+service = "tests/services/test_w5_live.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_e4_live_vision_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[apply_code_change]
+service = "tests/services/test_e3_coder.py"
+hardware = "tests/services/test_e3_coder_device.py"
+hardware_on = "2026-12-24"
+
+[extract_presentation]
+service = "tests/services/test_e5a_presentations.py"
+hardware = "tests/services/test_e5a_presentations_device.py"
+hardware_on = "2026-12-24"
+note = "on hardware through its workflow"
+
+[get_my_permissions]
+offline = "tests/unit/test_f1_self_service.py"
+service = "tests/services/test_f1_self_service.py"
+
+[get_disclosure_status]
+offline = "tests/unit/test_f1_self_service.py"
+service = "tests/services/test_f1_self_service.py"
+
+[verify_receipt]
+offline = "tests/unit/test_f1_self_service.py"
+service = "tests/services/test_f1_self_service.py"
+
+[list_models]
+offline = "tests/unit/test_f1_self_service.py"
+service = "tests/services/test_p2_services.py"
+browser = "console/tests/sample-client.spec.ts"
+
+[get_model_status]
+offline = "tests/unit/test_f1_self_service.py"
+service = "tests/services/test_p2_services.py"
+
+[get_system_status]
+offline = "tests/unit/test_f1_self_service.py"
+service = "tests/services/test_f1_self_service.py"
+
+[list_my_jobs]
+offline = "tests/unit/test_ap3_events.py"
+service = "tests/services/test_w4_automation.py"
+browser = "console/tests/workspace.spec.ts"
+
+[list_my_approvals]
+service = "tests/services/test_w4_automation.py"
+browser = "console/tests/workspace.spec.ts"
+
+[preview_execution]
+service = "tests/services/test_f1_previews.py"
+
+[request_access]
+service = "tests/services/test_f1_access_requests.py"
+
+[get_access_status]
+service = "tests/services/test_f1_access_requests.py"
+
+[read_news_feeds]
+service = "tests/services/test_e5b_egress.py"
+hardware = "tests/services/test_e5b_egress_device.py"
+hardware_on = "2026-12-22"
+note = "the five real feeds over the internet; off by default"
+
+[send_agent_notification]
+service = "tests/services/test_e5b_egress.py"
+hardware = "tests/services/test_e5b_egress_device.py"
+hardware_on = "2026-12-22"
+note = "one real Telegram message to the owner; approval path tested with stand-ins; off by default"
+
+[propose_meeting_times]
+service = "tests/services/test_e5b_egress.py"
+note = "never run with a real calendar (not configured)"
+
+[run_workflow]
+service = "tests/services/test_p6_workflows.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_p6_workflows_device.py"
+hardware_on = "2026-12-24"
+note = "most templates use a model"
+gpu = true
+
+[list_workflows]
+service = "tests/services/test_p6_workflows.py"
+browser = "console/tests/workspace.spec.ts"
+
+[validate_workflow]
+service = "tests/services/test_w4_automation.py"
+browser = "console/tests/workspace.spec.ts"
+
+[run_agent]
+service = "tests/services/test_p7_agents.py"
+hardware = "tests/services/test_p7_agents_device.py"
+hardware_on = "2026-12-24"
+gpu = true
+
+[list_agents]
+service = "tests/services/test_p7_agents.py"
+
+[estimate_job_resources]
+service = "tests/services/test_e7_forecast.py"
+hardware = "tests/services/test_e7_forecast_device.py"
+hardware_on = "2026-12-24"
+
+[schedule_task]
+service = "tests/services/test_e5a_schedules.py"
+
+[list_schedules]
+service = "tests/services/test_e5a_schedules.py"
+
+[cancel_schedule]
+service = "tests/services/test_e5a_schedules.py"

@@ -137,6 +137,17 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 
 ## Next unfinished task
 
+Updated 2026-12-27. What each tool is, and the evidence for it: [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.md).
+The whole picture: [STAGE2_ACCEPTANCE_REPORT.md](STAGE2_ACCEPTANCE_REPORT.md).
+
+| Can start | Task |
+|---|---|
+| Now, no GPU, nothing from the owner | NOCA step N1 (contract, reviewed targets, approvals, a synthetic controller): [NOCA_PLAN.md](NOCA_PLAN.md) |
+| After the cooling check | Re-run the graph, document and video device tests; first runs of `generate_structured_output`, `generate_video_from_image` and 720p; score graph answers in PEL-Bench; then A1 (speech and voice, video analysis; downloads to approve) |
+| With the owner | Stage 1 Mac check, then `v0.3.0`; phone checks; NOCA target and downloads; the application API on the tailnet; K3s reboot check; calendar link; image refreshes; disk encryption; independent review |
+
+### History, 2026-12-21
+
 (History, 2026-12-21: the Tailscale steps, the Mac test and the dependency scan below were done
 the same day; see the later sections.)
 
@@ -167,14 +178,26 @@ The Mac test (A12) passed on 2026-12-21 and the owner approved the baseline: tag
 | F1 foundation and essential capabilities (ADR-0033) | **built and tested** on branch `stage2-f1`: twelve self-service, preview, access, document and embedding tools; emergency stop; PDF, Word and Excel uploads read in a confined step (PDF via poppler's `pdftotext`); lineage and a console view (migrations 0024-0027). Device-verified: a scan read by Qwen4, a PDF, embeddings. Unit, real-kernel and services tests for each |
 | F2 TensorRT-LLM and backend selection (ADR-0034) | **built and device-verified** on branch `stage2-f1`: TensorRT-LLM 1.3.0rc13 serving Qwen3-8B FP8 in a hardened, telemetry-off container behind confined steps; one text operation (`llm.chat`) for vLLM and TensorRT-LLM; `generate_text` `preference` (quality keeps Qwen4, speed follows measurements); `list_inference_backends`, `compare_inference_backends`, `benchmark_model`, `evaluate_model`; measured against vLLM (same weights) and Ollama. Qwen4 and Qwen3.6 do not run on this TensorRT-LLM; Qwen3-8B is not a planner (PEL-Bench 0.545) |
 | W3 video generation (ADR-0038) | **built**; device-verified at 480p (text-to-video through the gateway and confined step); 720p and image-to-video still to run on the device: Wan 2.2 TI2V 5B (owner-approved download) on MCP-PEL's ComfyUI from two reviewed templates; MP4 artifacts (migration 0031); viewer playback with byte ranges and explicit download; workspace Video card |
-| W3 knowledge graph and Knowledge screen (ADR-0037) | **built and device-verified** on branch `stage2-f1`, except video generation: graphs in PostgreSQL (owner decision, migration 0030) built by Qwen4 with grounded triples, queried by entity, GraphRAG answers withheld unless they trace; the workspace Knowledge screen (files, documents, graphs, cited answers, SVG graph view, images) through one allowlisted tool relay. Video waits for the owner's model choice |
+| W3 knowledge graph and Knowledge screen (ADR-0037) | **built and device-verified** on branch `stage2-f1`, except video generation: graphs in PostgreSQL (owner decision, migration 0030) built by Qwen4 with grounded triples, queried by entity, GraphRAG answers withheld unless they trace; the workspace Knowledge screen (files, documents, graphs, cited answers, SVG graph view, images) through one allowlisted tool relay. Video followed in ADR-0038 |
 | W2 conversations (ADR-0036) | **built and device-verified** on branch `stage2-f1`: conversations, history, search, rename, delete, projects, cross-device; each message one gateway call (auto → `ask`, text → `generate_text` with bounded context); answers stored as job references only and fetched again (revocation withdraws them); stop, retry, preview, receipt check; safe Markdown, table and code renderer; opt-in notes (`workspace_memory`); migration 0029. Real planner and text model on the GB10 |
 | W1 workspace foundation (ADR-0035) | **built and tested** on branch `stage2-f1`: the private workspace at `/workspace` on the gateway (React, TypeScript, Tailwind; own PWA), its own Keycloak client, server-side sessions, CSRF, per-session rate limit; the person's tools, models and backends from `GatewayService` under the same policies as MCP; preferences (migration 0028); own sessions list and sign-out; offline start-up. On the tailnet since 2026-12-24 (owner approved) |
 
 Prometheus and Grafana were adopted in final stabilization (owner approval, ADR-0030); Node
 Exporter and a GPU exporter were not (the console's `/metrics` already carries those readings).
 
-Heat guard (2026-12-26): GPU pools wait at 80 °C and stop at 90 °C (`pel_core.system.heat`); no GPU work runs until the owner's cooling check. D1 adapter SDK done (ADR-0040; `pel_core.sdk`, `make certify`). D1 disclosure preview and execution cache done (ADR-0041). OpenAPI importer done (ADR-0042). MCP bridge done with a synthetic server (ADR-0043). D1 is complete except third-party servers (each needs the owner's approval). W5 done except the microphone (ADR-0044, 2026-12-27): Live screen, time left and indicators, camera release, phone layout, job monitoring, content-free notifications, install, responsive viewers; approvals stay off the phone (owner). W6 workspace validation done on the Spark (2026-12-27, `docs/W6_WORKSPACE_VALIDATION.md`; eight defects fixed; real Mac and phone browsers are R1). Next unfinished task (without the GPU): the private application API (requirements section 13, ADR-0045, owner decisions 2026-12-27), AP1 done (registry, `pelctl` app commands, Keycloak `pel-api` scope, scope ceiling enforced at discovery and call); AP2 done (`/api/v1` for the tool families, `PEL_ENABLE_APP_API`, loopback only); AP3 done (conversations shared with the workspace, content-free events and notifications, devices); next AP4 (OpenAPI document and `docs/APPLICATION_API.md`, checked by `make docs`, and a synthetic sample client); then, after the cooling check, the 720p and image-to-video device runs of W3 video (`tests/services/test_w3_video_device.py`), then W4 (agents, coding and automation in the workspace; ADR-0039): the job history and approval tools are built, the workspace Automation screen and NOCA are next (NOCA needs owner decisions: `APPLICATION_INTEGRATION_GUIDE.md`). Opening the workspace from the Mac or a phone is still to do. Still waiting: the Stage 1 Mac check (then `v0.3.0` on the Stage 1 commit of `final-stabilization`) and push authorization for `stage2-f1`. Owner steps: the calendar ICS link (ADR-0027; the calendar stays off until it is configured), the K3s reboot check, image pin refreshes (R58), disk encryption (R37) and an independent security review.
+Heat guard (2026-12-26): GPU pools wait at 80 °C and stop at 90 °C (`pel_core.system.heat`); no GPU work runs until
+the owner's cooling check.
+
+| Stage 2, 24 to 27 December | State |
+|---|---|
+| W4 Automation screen (ADR-0039) | built, browser-tested; NOCA planned |
+| D1 SDK, importer, bridge, preview, cache (ADR-0040 to ADR-0043) | built, tested with synthetic servers and files; third-party servers need approval |
+| W5 mobile and live (ADR-0044) | built, browser-tested with a fake camera; microphone waits for A1 |
+| W6 validation | done on the Spark; real devices open |
+| AP1–AP4 application API (ADR-0045) | built; service- and browser-tested; on the Spark only |
+| ADR-0046 graph evidence, contradictions, cut-offs, export | built; service- and browser-tested; not run with the real model |
+| ADR-0047 `generate_structured_output` | built; service-tested; not run with the real model |
+
 Waiting on the owner: whether agents should default to the confined backend. To use the coder on
 a real repository, the owner registers it in `~/.config/mcp-pel/coding_repositories.toml` (see
 `deploy/coding/repositories.example.toml`) and adds the role with `pelctl add-role`.

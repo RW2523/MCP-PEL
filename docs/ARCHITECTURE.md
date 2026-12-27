@@ -9,7 +9,7 @@ locked-down container. Everything listens on 127.0.0.1 of the DGX Spark. The spe
 
 | Process | Port | Authority | Database role |
 |---|---|---|---|
-| Gateway (`python -m pel_core.gateway`) | 8765 | Data authority: MCP tools, jobs, releases, the managed viewer at `/viewer`, the egress gateway (off by default) | `pel_app` (control plane), `pel_query` (aggregate function only), `pel_hr` (the two HR record functions, viewer only; ADR-0031) |
+| Gateway (`python -m pel_core.gateway`) | 8765 | Data authority: MCP tools, jobs, releases, the managed viewer at `/viewer`, the workspace at `/workspace`, the application API at `/api/v1` (off by default), the egress gateway (off by default) | `pel_app` (control plane), `pel_query` (aggregate function only), `pel_hr` (the two HR record functions, viewer only; ADR-0031) |
 | Operator console (`python -m pel_core.console`) | 8766 | Admin authority only: status, job metadata, approvals, audit, policy playground, system, orchestration, catalog, severe-violation alerts; `/metrics` on loopback | `pel_console` (no data, no payloads) |
 | `pelctl` (run by a person) | — | Operator commands: keys, registry seeding, revocation, approvals | `pel_migrator` |
 
@@ -37,9 +37,11 @@ non-root, read-only root filesystem, all capabilities dropped, process and memor
 
 1. **Transport**: Streamable HTTP on loopback; Host and Origin checked; the bearer token is
    verified (RS256, issuer, audience, scope, lifetime of at most 15 minutes).
+   An application token (`pel-api`) works on the application API only, and an MCP token never does there.
 2. **Identity**: the registry resolves the person, tenant, roles, device, grant, purpose and any
    agent delegation now. Caller-supplied identity is refused.
-3. **Discovery**: only tools whose execution (and, for writes, effect) policy allows.
+3. **Discovery**: only tools whose execution (and, for writes, effect) policy allows; for an application, only
+   within the scopes the owner gave it (ADR-0045).
 4. **Execution policy** (Cedar), then **effect policy** for writes (ADR-0019).
 5. **Input guard**: size limit, closed typed model, no coercion.
 6. **Read and release policy** before any computation: no work for an output that could never
@@ -93,4 +95,5 @@ Telegram chat and a read-only calendar link, through one allowlisted, audited ga
 (migrations), `console`, `viewer`, `web` (sign-in, sessions, fail-closed wrapper), `media`,
 `vector`, `bench` (PEL-Bench, baselines, the vision set), `runtime` (the aggregate), `synthetic`,
 `egress`, `orchestration` (Docker or K3s), `system` (telemetry, alerts, metrics), `forecast`,
-`incidents`, `catalog`, `hr`, `budgets`.
+`incidents`, `catalog`, `hr`, `budgets`, `workspace` (page API and conversations), `api` (application API),
+`knowledge` and `evidence` (graphs), `structured` (caller schemas), `sdk`, `bridge`, `vision`, `lineage`.

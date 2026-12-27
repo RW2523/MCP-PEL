@@ -1,5 +1,7 @@
 # MCP-PEL extended acceptance report
 
+> The state at `v0.2.0` and the final remediation. Stage 2: [STAGE2_ACCEPTANCE_REPORT.md](STAGE2_ACCEPTANCE_REPORT.md).
+
 Date: 2026-12-23. Reference machine: NVIDIA DGX Spark (aarch64, GB10, driver 580.159.03, CUDA
 13.0, Ubuntu 24.04.4 with kernel 6.17.0-1026-nvidia, 121 GiB unified memory). Synthetic data only.
 Every claim names its evidence: a test, a command run on this Spark, or a document. What was not

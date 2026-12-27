@@ -17,9 +17,7 @@ a host that speaks MCP may still not show structured results, progress or errors
 
 Server behaviour a host should expect: tools only (no resources, prompts or sampling); closed
 input and output schemas; long work returns a job id to poll with `get_job_status` and
-`get_job_result`; errors are fixed codes with fixed messages; a 401 needs a fresh token. Known gap:
-`get_job_result` declares only some result shapes (KNOWN_ISSUES), so a strict client may reject a
-workflow or document result.
+`get_job_result`; errors are fixed codes with fixed messages; a 401 needs a fresh token.
 
 ## This Spark
 
@@ -44,9 +42,12 @@ in `docs/STATUS.md` (adapter status) and `docs/references/HARDWARE_COMPATIBILITY
 | vLLM with Qwen3.6-35B-A3B-FP8 (fallback) | 0.19.2rc1 | Device-verified, hardened profile (2026-12-21, `tests/spark/test_qwen36_device.py`); PEL-Bench ran with the earlier profile on 2026-12-20 |
 | ComfyUI with DreamShaper 8 | 0.28.2 | device-verified |
 | NVIDIA OpenShell | 0.1.12 | device-verified; 0.1.13 unsupported (no Docker driver) |
-| Console and viewer UI | React 19.3, Vite 8.4, TypeScript 7.1 | built; browser-tested on Chromium 156 (ARM64) |
+| TensorRT-LLM with Qwen3-8B FP8 | 1.3.0rc13 | device-verified; cannot serve Qwen4 or Qwen3.6 |
+| ComfyUI with Wan 2.2 TI2V 5B (video) | 0.28.2 | device-verified for text to video at 832x480 only |
+| Console, viewer and workspace UI | React 19.3, Vite 8.4, TypeScript 7.1 | built; browser-tested on Chromium 156 (ARM64) |
 
 ## Browsers
 
-Tested: headless Chromium 156 (ARM64). Not tested: Safari and Firefox on a Mac. The pages use
+Tested: headless Chromium 156 (ARM64) at desktop, tablet and phone sizes. Not tested: Safari, Firefox, and
+any real Mac, iPhone or Android browser. The pages use
 standard DOM and fetch only, with no browser storage.

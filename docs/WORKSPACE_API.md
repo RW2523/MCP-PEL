@@ -2,7 +2,7 @@
 
 The private AI workspace's own API (W1, ADR-0035; conversations W2, ADR-0036), served by the gateway under
 `/workspace/api/v1/` when `PEL_ENABLE_WORKSPACE` is on. It exists for the workspace page in a
-person's browser; MCP hosts and other applications use MCP. Every tool answer it returns comes
+person's browser; MCP hosts use MCP and applications the [application API](APPLICATION_API.md). Every tool answer it returns comes
 from the gateway's one authorization path (`GatewayService`), under the same Cedar policies as an
 MCP host.
 

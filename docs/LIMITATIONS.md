@@ -1,4 +1,4 @@
-# Known limitations (updated after stabilization, 2026-12-21)
+# Known limitations (updated 2026-12-27)
 
 What MCP-PEL does not do, or does not yet prove. The threat model's own limits are in
 [THREAT_MODEL.md](../THREAT_MODEL.md); open test cases are in
@@ -11,9 +11,11 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11).
 - **No independent security review.** The blueprint requires one before any sensitive use.
 - **Synthetic data only.** Nothing has been run on real private data, by design.
-- **Not built yet:** NOCA (W4), workspace validation (W6), speech and voice (A1), including the
-  workspace microphone (W5). The workspace's knowledge, agents and mobile screens (W3-W5), the
-  knowledge graph and GraphRAG, video generation and D1 are built.
+- **Not built yet:** NOCA computer automation ([NOCA_PLAN.md](NOCA_PLAN.md)); speech and voice with the workspace
+  microphone; video analysis; `invoke_private_api`. All stay mandatory.
+- **Built, but never run with the real model:** `generate_structured_output`, `generate_video_from_image`, video at
+  720p, and the graph tools since relations need evidence (ADR-0046). GPU work is paused until the Spark's
+  cooling is fixed: it froze three times under load.
   Training, quantization pipelines, Isaac Sim and multi-Spark stay deferred by the owner. NVFP4
   model variants were not approved (step C).
 - **Documents (F1):** scans are PNG only; scanned PDFs without a text layer give no text; text
@@ -55,7 +57,7 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 - **Other local accounts on the Spark are trusted.** Model apps listen on 127.0.0.1 without their
   own authentication (Ollama, vLLM, ComfyUI), so a process run by another account on the Spark
   could call them directly and bypass MCP-PEL. Nothing reaches them from the network: they bind
-  to loopback, and Tailscale serves only `/mcp` and Keycloak's sign-in paths. Run MCP-PEL on a
+  to loopback, and Tailscale serves only `/mcp`, `/viewer`, `/workspace` and Keycloak's sign-in paths. Run MCP-PEL on a
   Spark whose local accounts you trust (R34).
 - **A failed application is retried once every 10 minutes**, and an incompatible one rechecked
   once a minute (R17); between retries it answers "failed" or "incompatible".
@@ -98,6 +100,24 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   themselves, but the confined step does not yet see the label of what it is sent.
 - Adapters are still reviewed modules in this repository: there is no plug-in loading, by design.
 - Dynamic certification of a device adapter runs only on the Spark; offline only the mock runs it.
+
+## Knowledge graph and structured output (2026-12-27, ADR-0046, ADR-0047)
+
+- **The graph misses facts** that no single sentence states: pronouns, facts spread over sentences, unusual word
+  order. How many is unmeasured until the cooling check.
+- **English only** for denials, conditions, opposites and single-valued relations. In other languages a denied
+  relation could be kept as a fact.
+- **Contradictions are possible ones**, found from words. Different dates or contexts can explain them, and
+  contradictions phrased another way are not found.
+- An exported graph is the owner's own copy: deleting the document does not delete it.
+- A structured output has a valid shape, not a proven content.
+
+## Application API (2026-12-27, ADR-0045)
+
+- On the Spark only, off by default; tested with one sample application on the same machine.
+- A person's signed-in application keeps working until its five-minute token ends or the owner revokes it;
+  revoking is immediate and final. There are no headless applications.
+- The OpenAPI document is checked against the running API and JSON Schema, not with an OpenAPI validator.
 
 ## W6 workspace validation (2026-12-27)
 

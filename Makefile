@@ -26,6 +26,9 @@ typecheck:  ## Strict static typing
 test:  ## All tests that need no services or hardware
 	$(UV) run pytest
 
+test-parallel:  ## The same tests in parallel parts (under a minute on the Spark)
+	tools/test_parallel.sh
+
 test-contracts:  ## Contract tests: shared schemas and the adapter contract suite
 	$(UV) run pytest tests/contract
 
@@ -50,6 +53,7 @@ spark-smoke:  ## Device tests on this DGX Spark (needs make stack-up; starts and
 docs:  ## Generated documents match the code: tool reference, application API, SBOM, licence report, adapter certification
 	$(UV) run python tools/tool_reference.py --check
 	$(UV) run python tools/api_reference.py --check
+	$(UV) run python tools/capability_inventory.py --check
 	$(UV) run python tools/sbom.py --check
 	$(UV) run python tools/certify_adapter.py
 

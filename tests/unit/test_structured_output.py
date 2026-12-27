@@ -1,5 +1,5 @@
-"""ADR-0047: a caller's JSON Schema is read into a bounded subset, and the model's answer is judged
-by code, never by the model's word."""
+"""ADR-0047, ``generate_structured_output``: a caller's JSON Schema is read into a bounded subset,
+and the model's answer is judged by code, never by the model's word."""
 
 from __future__ import annotations
 
