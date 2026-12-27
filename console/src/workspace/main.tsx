@@ -11,6 +11,7 @@ import { createRoot } from "react-dom/client";
 import {
   ApiError,
   FINISHED,
+  SIGNED_OUT,
   api,
   describe,
   tool,
@@ -561,6 +562,23 @@ function App() {
   const [jobs, refreshJobs] = useMyJobs(gate === "ready" && jobsAllowed);
   useFinishedNotice(jobs, preferences.notify_finished);
 
+  // W6: any request that finds the session ended closes the page at once and forgets what it
+  // showed; a first visit that is simply not signed in says nothing about an ended session.
+  const gateRef = useRef(gate);
+  gateRef.current = gate;
+  const [ended, setEnded] = useState(false);
+  useEffect(() => {
+    const signedOut = () => {
+      if (gateRef.current === "ready") setEnded(true);
+      setSession(null);
+      setTools(null);
+      setStatus(null);
+      setGate("signin");
+    };
+    window.addEventListener(SIGNED_OUT, signedOut);
+    return () => window.removeEventListener(SIGNED_OUT, signedOut);
+  }, []);
+
   const start = useCallback(() => {
     api.get<Session>("session").then(
       (s) => {
@@ -621,7 +639,7 @@ function App() {
   }, [session]);
 
   if (gate === "loading") return <p className="p-6">Loading…</p>;
-  if (gate === "signin") return <SignIn reason={null} />;
+  if (gate === "signin") return <SignIn reason={ended ? "Your session has ended. Sign in again." : null} />;
   if (gate === "offline") return <SignIn reason="The Spark cannot be reached. You are offline or the gateway is stopped." />;
   if (gate === "forbidden")
     return <SignIn reason="The workspace is not available for your account or this device." />;
@@ -692,7 +710,7 @@ function App() {
           )}
         </ul>
       </nav>
-      <div className="flex-1 pb-24 md:pb-0">
+      <div className="min-w-0 flex-1 pb-24 md:pb-0">
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 dark:border-slate-800">
           <h1 className="text-lg font-semibold">{TITLES[section]}</h1>
           <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">

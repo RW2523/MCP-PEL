@@ -35,6 +35,7 @@ from pel_core.media.pptx import PPTX
 from pel_core.policy import CedarPolicyEngine
 from pel_core.schemas import ErrorCode, ReasonCode, TrustedContext
 from pel_core.vision.live import MAX_FRAME_BYTES, LiveFrames, owner_of
+from pel_core.web.failclosed import FailClosed
 from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, SignIn, error, json_response
 
@@ -294,4 +295,5 @@ class Viewer:
         if self.static_dir is not None and (self.static_dir / "assets").is_dir():
             routes.append(Mount("/assets", StaticFiles(directory=self.static_dir / "assets")))
         hosts = Middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
-        return Starlette(routes=routes, middleware=[hosts])
+        # FailClosed inside the app: a mounted app's own error page would answer first (W6).
+        return Starlette(routes=routes, middleware=[Middleware(FailClosed), hosts])

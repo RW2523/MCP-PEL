@@ -3,6 +3,19 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: W6 workspace validation (2026-12-27)
+
+- Validated the workspace across people, browsers (devices), expired sessions, revoked
+  permissions, dropped connections, concurrent jobs, resource limits and invalid or malicious
+  requests, and against MCP tool by tool (`docs/W6_WORKSPACE_VALIDATION.md`).
+- Fixed what it found: request bodies in the workspace and console are bounded before they are
+  read (`pel_core.web.body`); deeply nested JSON is invalid (422), not a server error; NUL
+  characters are refused as `INVALID_SCHEMA` at the gateway for every channel and as invalid in
+  workspace text, ids and searches; client text compares safely when it is not ASCII; the mounted
+  workspace and viewer fail closed themselves (fixed 503, not a bare 500); the page closes at once
+  when the session has ended; a resent chat message keeps its key, so a lost reply never starts a
+  second job; the Automation section fits a tablet.
+
 ## Unreleased, branch `stage2-f1`: W5 mobile and live interaction (2026-12-27, ADR-0044)
 
 - The workspace's Live screen starts, changes and stops the person's own live vision sessions

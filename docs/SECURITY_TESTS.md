@@ -268,6 +268,18 @@ Each test fails on the code before the fix.
 | Drafts inert | the gateway never reads `adapters/drafts/`; a draft's placeholders never certify | the same |
 | Adapter behaviour | refusal without a grant, of an unknown operation and while stopped; cancellation honoured | the same, `tests/contract` |
 
+## Added in W6 (2026-12-27, workspace validation)
+
+| Family | Control | Test |
+|---|---|---|
+| Same policies on every channel | for three people and every relayed tool, the relay and MCP end in the same outcome code; shown tools equal `tools/list`; one job limit counts both channels, also under parallel submits | `tests/services/test_w6_validation.py` |
+| Bounded ingress | workspace and console bodies are refused before reading when the declared length is over the limit and cut off when a stream passes it | `tests/unit/test_w6_bodies.py`, `tests/services/test_w6_validation.py` |
+| Malformed input | deep JSON, non-objects, broken UTF-8, NUL characters (refused at the gateway as `INVALID_SCHEMA`, in workspace text, ids and searches), SQL-looking ids, traversal, forged cookies, foreign CSRF tokens, a foreign Host, non-ASCII handles, tokens and sign-in states: always a 4xx | `tests/unit/test_w6_bodies.py`, `tests/services/test_w6_validation.py` |
+| Fail closed | every `Starlette(...)` app lists `Middleware(FailClosed)`; a mounted app answers the fixed 503 itself | `tests/unit/test_w6_bodies.py` |
+| Session lifetime | idle, absolute and refresh-failed sessions end; a removed role or a deactivated person loses access at once on both channels; the page closes at the next request that finds its session ended | `tests/services/test_w6_validation.py`, `console/tests/workspace.spec.ts` |
+| Isolation under load | two people and two browsers of one person in parallel each see only their own work | `tests/services/test_w6_validation.py` |
+| Interrupted connections | a resent message after a lost reply returns the first answer, never a second job | `console/tests/workspace.spec.ts` |
+
 ## Added in W5 (2026-12-27, ADR-0044)
 
 | Family | Control | Test |

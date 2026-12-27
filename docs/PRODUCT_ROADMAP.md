@@ -106,7 +106,7 @@ records, live vision). Neither is a general application API.
 | W3 uploads, binary documents, OCR, collections, cited answers, comparisons, graphs, images, video, retention, downloads | implemented (W3, ADR-0037, ADR-0038) | Knowledge screen: uploads, labels, indexing, analysis, cited answers from documents or graphs, graph view, images, video (480p on this Spark); downloads in the managed viewer. Document comparison is not a separate tool |
 | W4 agents, workflows, schedules, job history, approval and notification centres, coder diff and tests, commits | implemented (W4, ADR-0039), except NOCA | the workspace Automation screen over the existing tools; `list_my_jobs` and `list_my_approvals`; approvals stay the owner's; diffs open in the managed viewer; updates while the page is open. NOCA waits for owner decisions |
 | W5 mobile, PWA, camera and microphone, live vision, mobile approvals | done except the microphone (ADR-0044) | Live screen (start, change, stop) with time left and an indicator on every screen; camera only in the viewer, released when the page is hidden; phone layout (four sections and More); job monitoring across devices; content-free notifications on an open page; install button; responsive viewers. Approvals stay off the phone (owner, 2026-12-27). **Blocked:** the microphone (A1 speech models: a download and GPU, after the cooling check). Not verified on a real phone (R1) |
-| W6 validation across devices, users, sessions, failures | missing | browser tests per role exist for the console, viewer and workspace (28); no phone, multi-device or failure campaign yet |
+| W6 validation across devices, users, sessions, failures | done on the Spark (2026-12-27), except real devices | `docs/W6_WORKSPACE_VALIDATION.md`: users, browsers, expiry, revocation, dropped connections, concurrent jobs, limits, malicious input, tool-by-tool parity with MCP; eight defects fixed with regression tests. Chromium only; real Mac and phone browsers are R1 |
 | Workspace backend (conversation, context, intent and model routers, sessions, events, projects, approvals, notifications, preferences) | implemented (W1–W4) | conversation, context, project and memory managers (W2); sessions and preferences (W1); the tool relay (W3); job history, approvals and page-side updates (W4); all on the gateway's one call path |
 | Private application API (section 13) | missing | MCP, console and viewer APIs only |
 
@@ -166,7 +166,7 @@ closing (Stage 1). The new identifiers continue them; none restarts a completed 
 | **W3** knowledge and creative (done, ADR-0037, ADR-0038) | Qdrant, artifacts, ComfyUI | binary uploads, collections, cited answers, **knowledge graph and GraphRAG** (PostgreSQL, owner decision), **video generation** (Wan 2.2 TI2V 5B, owner decision) | — |
 | **W4** agents and NOCA | agents, coder, workflows, approvals | workspace screens for agents, workflows, schedules, approvals, notifications, coder diffs; **NOCA** adapter and an isolated target | NOCA components; the target environment (VM or separate machine) |
 | **W5** mobile and live (done except the microphone, ADR-0044) | live vision, viewer | PWA, microphone and camera sessions with lifetimes and indicators; approvals shown on the phone, decided only by the owner (owner, 2026-12-27) | a phone for testing; the microphone waits for A1 |
-| **W6** workspace validation | browser tests | devices, users, sessions, failures, same policies as MCP | — |
+| **W6** workspace validation (done on the Spark, 2026-12-27) | browser tests | devices, users, sessions, failures, same policies as MCP | real devices in R1 |
 | **A1** speech, voice, video | lifecycle, pools, ComfyUI | speech models (transcription, synthesis), voice sessions, **video generation** (one model chosen from measurements), video analysis, structured output | model downloads (each named with its size and licence) |
 | **D1** developer ecosystem | adapter contract | SDK packaging, OpenAPI importer, MCP bridge, disclosure preview, execution cache, certification | — |
 | **R1** final release validation | all | every suite on one revision in Docker and K3s, Mac and mobile, reports and deliverables | the Mac and phone checks; push authorization |
@@ -183,4 +183,12 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | F1 | **built and tested** on branch `stage2-f1` (ADR-0033); device-verified: scans, PDFs, embeddings. Still open in F1: the K3s reboot check (owner), JPEG scans and scanned PDFs (moved to W3) |
 | F2 | **built and device-verified** on branch `stage2-f1` (ADR-0034): TensorRT-LLM, the common text operation, measured selection, four tools. Measured: not faster than vLLM on the same model except first token and memory |
 | W1 | **built and tested** on branch `stage2-f1` (ADR-0035): services 9, browser 6, unit 13; the tailnet path waits for the owner |
-| W2–R1 | not started |
+| W2 | **built and tested** (ADR-0036) |
+| W3 | **built**; graph device-verified, video at 480p device-verified (ADR-0037, ADR-0038); 720p and image-to-video wait for the cooling check |
+| W4 | **built and tested** except NOCA (ADR-0039); NOCA waits for owner decisions |
+| W5 | **built and tested** except the microphone (ADR-0044); the microphone waits for A1 |
+| W6 | **validated on the Spark** (2026-12-27, `docs/W6_WORKSPACE_VALIDATION.md`): eight defects fixed with regression tests; real Mac and phone browsers are R1 |
+| A1 | not started: speech models need downloads and the GPU (cooling check) |
+| D1 | **built and tested** (ADR-0040 to ADR-0043) except third-party MCP servers (each needs the owner's approval) |
+| Private application API (section 13) | not started: needs a design decision on how applications authenticate |
+| R1 | not started: needs the Mac and phone checks and push authorization |

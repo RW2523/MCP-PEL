@@ -412,3 +412,18 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   90 s cold load does not eat the person's minutes; `seconds_left` is null until then.
 - Services tests share one database: a test that queries across a person's data (graphs merged by
   name, newest-50 lists) must clear its own earlier runs first or use names unique to the run.
+- W6: a Starlette app mounted inside another answers an unhandled error with its own bare 500
+  before the outer app's middleware sees it; put `Middleware(FailClosed)` inside every app.
+- W6: `await request.body()` reads everything a client sends; use `pel_core.web.body.read_limited`
+  (declared length checked first, stream cut off at the limit). `json.loads` raises
+  `RecursionError`, not `ValueError`, on deep nesting; use `load_json`.
+- W6: PostgreSQL text and JSONB cannot hold NUL; the gateway refuses it before any handler, and
+  workspace text uses the `Plain` validator. `hmac.compare_digest` raises on non-ASCII `str`;
+  compare client text with `pel_core.web.session.same`.
+- W6: browser tests sign in at the tailnet name, which the Spark does not resolve: run them with
+  `BROWSER_HOST_RULES` from `tools/host_rules.py` (as `make test-browser` does), or every test
+  times out waiting for the Keycloak form.
+- W6: services tests that loop over the relay hit the per-session budget (40, then 10 a second);
+  retry on 429 rather than treating it as a difference from MCP.
+- W6: a flex child with `flex-1` does not shrink below its widest content; give content columns
+  `min-w-0`, and use `minmax(0,1fr)` for grid tracks holding inputs.

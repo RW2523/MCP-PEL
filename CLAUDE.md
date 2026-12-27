@@ -313,3 +313,7 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   relay; frames still come only from the managed viewer, which releases the camera when hidden;
   notifications are raised by an open page only, with the fixed text in `FINISHED_NOTICE` (no
   web push). The microphone waits for A1.
+- W6 (2026-12-27, `docs/W6_WORKSPACE_VALIDATION.md`): request bodies in the browser apps are read
+  only through `pel_core.web.body.read_limited`; NUL in tool arguments is `INVALID_SCHEMA` at the
+  gateway for every channel; every `Starlette(...)` app lists `Middleware(FailClosed)` (static
+  check in `tests/unit/test_w6_bodies.py`). Browser tests need `BROWSER_HOST_RULES`.

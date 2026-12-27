@@ -99,6 +99,15 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 - Adapters are still reviewed modules in this repository: there is no plug-in loading, by design.
 - Dynamic certification of a device adapter runs only on the Spark; offline only the mock runs it.
 
+## W6 workspace validation (2026-12-27)
+
+- Validated with Chromium on the Spark only (desktop, tablet and phone sizes emulated). Real Mac,
+  iPhone and Android browsers are R1 and need the owner's devices; WebKit or Firefox engines here
+  would need a browser download.
+- Chat, documents and live vision were validated with scripted model stand-ins (cooling hold).
+- A device is an enrolled client; the browsers of one person on it are sessions. Per-browser
+  device enrolment is not built (owner decision, W1).
+
 ## W5 mobile and live (2026-12-27, ADR-0044)
 
 - Notifications appear only while a workspace page is open on that device; there is no web push

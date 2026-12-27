@@ -15,6 +15,10 @@ export class ApiError extends Error {
 
 let csrf: string | null = null;
 
+/** Raised on the window when the server says the session has ended (401) on any request, so the
+ * page closes at once instead of at its next status check (W6). */
+export const SIGNED_OUT = "pel:signed-out";
+
 export function setCsrf(token: string | null): void {
   csrf = token;
 }
@@ -36,6 +40,10 @@ async function call<T>(method: Method, path: string, body?: unknown): Promise<T>
     throw new ApiError(0, "unreachable");
   }
   const data: unknown = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    csrf = null;
+    window.dispatchEvent(new Event(SIGNED_OUT));
+  }
   if (!response.ok) {
     const code =
       typeof data === "object" && data !== null && "error" in data

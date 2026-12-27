@@ -11,7 +11,6 @@ need the session's CSRF token and an allowed Origin, and each session has a requ
 from __future__ import annotations
 
 import hashlib
-import json
 import threading
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -40,6 +39,8 @@ from pel_core.schemas import (
     SideEffectClass,
     TrustedContext,
 )
+from pel_core.web.body import INVALID, has_nul, load_json, read_limited
+from pel_core.web.failclosed import FailClosed
 from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, HostSignIn, SignIn, error, json_response
 from pel_core.workspace.chat import ChatApi
@@ -267,8 +268,8 @@ class Workspace:
         return json_response(self.preferences.get(ctx.tenant_id, ctx.user_id).model_dump())
 
     async def put_preferences(self, request: Request, ctx: TrustedContext) -> Response:
-        body = await request.body()
-        if len(body) > 1024:
+        body = await read_limited(request, 1024)
+        if body is None:
             return error("too_large", 413)
         try:
             chosen = Preferences.model_validate_json(body)
@@ -315,14 +316,11 @@ class Workspace:
         name = request.path_params["name"]
         if name not in WORKSPACE_TOOLS:
             return error("not_found", 404)
-        body = await request.body()
-        if len(body) > TOOL_BODY_BYTES:
+        body = await read_limited(request, TOOL_BODY_BYTES)
+        if body is None:
             return error("too_large", 413)
-        try:
-            arguments = json.loads(body or b"{}")
-        except ValueError:
-            return error("invalid", 422)
-        if not isinstance(arguments, dict):
+        arguments = load_json(body or b"{}")
+        if arguments is INVALID or not isinstance(arguments, dict):
             return error("invalid", 422)
 
         def call() -> Response:
@@ -371,6 +369,10 @@ class Workspace:
             key = hashlib.sha256(source.encode()).hexdigest()  # budget per session, never logged
             if not self.rate.allow(key):
                 return error("rate_limited", 429)
+            if has_nul(list(request.path_params.values())) or has_nul(
+                list(request.query_params.values())
+            ):  # an id or a search PostgreSQL could never hold (W6)
+                return error("invalid", 422)
             return await endpoint(request)
 
         return limited
@@ -405,4 +407,5 @@ class Workspace:
         if self.static_dir is not None and (self.static_dir / "assets").is_dir():
             routes.append(Mount("/assets", StaticFiles(directory=self.static_dir / "assets")))
         hosts = Middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
-        return Starlette(routes=routes, middleware=[hosts])
+        # FailClosed inside the app: a mounted app's own error page would answer first (W6).
+        return Starlette(routes=routes, middleware=[Middleware(FailClosed), hosts])

@@ -1,7 +1,20 @@
 # Status
 
-Last updated 2026-12-27 (Stage 2 W5). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-27 (Stage 2 W6). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## W6 workspace validation (2026-12-27, `docs/W6_WORKSPACE_VALIDATION.md`)
+
+| What | Command and result | Label |
+|---|---|---|
+| Body limits, JSON, NUL, safe compare, fail-closed apps | `uv run pytest -q tests/unit/test_w6_bodies.py`: 14 passed | offline |
+| Parity with MCP, people and browsers in parallel, expiry, revocation, deactivation, job limit across channels, malicious and oversized requests | `uv run pytest -q -m services tests/services/test_w6_validation.py`: 11 passed (each fix's test fails on the old code: checked by running it against the stashed source) | tested against PostgreSQL and Keycloak, scripted models |
+| Full offline suite | `make test`: 1757 passed | offline |
+| Full services suite | `uv run pytest -q -m services tests/services`: 474 passed in 6 min 44 s | PostgreSQL and Keycloak, scripted models |
+| Browser: four screen sizes on every section, an ended session, a dropped connection, a lost reply, plus every earlier console, viewer and workspace test | `cd console && BROWSER_HOST_RULES=… node_modules/.bin/playwright test`: 34 passed (the two new page tests fail on the old page code) | Chromium on the Spark, emulated sizes |
+| Type check, lint, generated docs, secret scan | `make typecheck`, `ruff check`, `ruff format --check`, `make docs`, `make secrets-scan`: clean | offline |
+
+Not run: real Mac, iPhone and Android browsers (R1); the real models (cooling hold). The GPU stayed idle.
 
 ## W5 mobile and live interaction (2026-12-27, ADR-0044)
 

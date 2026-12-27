@@ -55,6 +55,7 @@ from pel_core.schemas import (
     SideEffectClass,
     TrustedContext,
 )
+from pel_core.web.body import has_nul
 
 _logger = logging.getLogger("pel.gateway")
 
@@ -324,6 +325,8 @@ class GatewayService:
         handler = self._handlers.get(definition.name)
         if handler is None:
             raise PelError(ErrorCode.NOT_INSTALLED, ReasonCode.UNREGISTERED_CAPABILITY)
+        if has_nul(arguments):  # never storable in PostgreSQL: invalid, for every channel (W6)
+            raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT)
         payload = handler(ctx, arguments, trace)
         self._check_output(definition, payload, ctx)
         return payload

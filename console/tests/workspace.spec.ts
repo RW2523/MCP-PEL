@@ -351,3 +351,86 @@ test("a person previews a reviewed workflow, sees it wait for approval, and foll
   const refused = await page.evaluate(async () => (await fetch("api/v1/tools/list_my_jobs", { method: "POST" })).status);
   expect(refused).toBe(403); // the relay needs the CSRF token, even for a listing
 });
+
+// --- W6 workspace validation ----------------------------------------------------------------
+
+const SCREENS = [
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "tablet landscape", width: 1024, height: 768 },
+  { name: "tablet portrait", width: 768, height: 1024 },
+  { name: "small phone", width: 360, height: 640 },
+];
+
+test("every section fits desktop, tablet and small phone screens", async ({ browser }) => {
+  test.setTimeout(240_000);
+  for (const screen of SCREENS) {
+    const context = await browser.newContext({ viewport: { width: screen.width, height: screen.height } });
+    const page = await context.newPage();
+    await signIn(page, "employee-a");
+    const sections = await page.evaluate(async () => ((await (await fetch("api/v1/session")).json()) as { sections: string[] }).sections);
+    expect(sections.length).toBeGreaterThan(4);
+    const desktop = screen.width >= 768; // Tailwind's md breakpoint
+    for (const section of sections) {
+      await page.evaluate((s) => { window.location.hash = `#/${s}`; }, section);
+      await expect(page.locator("#main")).toBeVisible();
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(wide, `${screen.name} ${section}`).toBeLessThanOrEqual(0);
+      const nav = page.getByRole("navigation", { name: desktop ? "Workspace" : "Workspace on a phone", exact: true });
+      await expect(nav, `${screen.name} ${section}`).toBeVisible();
+    }
+    await context.close();
+  }
+});
+
+test("a session ended elsewhere closes the page at the next action, with nothing left on screen", async ({ page, browser }) => {
+  await signIn(page, "employee-a");
+  await expect(page.getByText("user-employee-a")).toBeVisible();
+  const other = await newPerson(browser, "employee-a");
+  await other.getByRole("link", { name: "Sessions" }).click();
+  await other.getByRole("button", { name: "Sign out all other sessions" }).click();
+  await expect(other.getByRole("status")).toContainText("Ended");
+  await other.context().close();
+  // The next request of any kind (here: opening Sessions) finds the session ended; the page does
+  // not wait for its 20-second status check.
+  await page.getByRole("link", { name: "Sessions" }).first().click();
+  await expect(page.getByText("Your session has ended. Sign in again.")).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByText("user-employee-a")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+});
+
+test("a dropped connection shows Offline and recovers when the network returns", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await page.context().setOffline(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  await expect(page.getByText("Offline: showing what was last loaded")).toBeVisible();
+  await expect(page.getByText("user-employee-a")).toBeVisible(); // what was loaded stays readable
+  await page.context().setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText("Offline: showing what was last loaded")).toHaveCount(0, { timeout: 10_000 });
+});
+
+test("a message whose reply was lost is sent again without starting a second job", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Chat" }).click();
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByLabel("Message").fill("Synthetic: summarise my fruit once");
+  // The request reaches the Spark and is answered, but the browser never sees the reply.
+  await page.route("**/messages", async (route) => {
+    await route.fetch();
+    await route.abort("connectionreset");
+  });
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("The Spark cannot be reached")).toBeVisible();
+  await expect(page.getByLabel("Message")).toHaveValue("Synthetic: summarise my fruit once"); // kept
+  await page.unroute("**/messages");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("article", { name: "Answer" })).toHaveCount(1, { timeout: 30_000 });
+  const conversation = /#\/chat\/([0-9a-f-]{36})$/.exec(page.url())?.[1] ?? "";
+  const roles = await page.evaluate(async (id) => {
+    const shown = (await (await fetch(`api/v1/conversations/${id}`)).json()) as { messages: { role: string }[] };
+    return shown.messages.map((m) => m.role);
+  }, conversation);
+  expect(roles).toEqual(["user", "assistant"]);
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete" }).click();
+});

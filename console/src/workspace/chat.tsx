@@ -279,15 +279,22 @@ function Conversation({ id, modes, preference, projects, onChanged, onDeleted }:
     return () => window.clearInterval(timer);
   }, [pendingKey]);
 
+  // W6: a send whose reply was lost (a dropped connection) is sent again with the same key, so
+  // the server answers with the message it already has instead of starting a second job.
+  const attempt = useRef<{ key: string; sent: string } | null>(null);
   const send = () => {
     const body = draft.trim();
     if (!body || sending) return;
     setSending(true);
     setPreview(null);
+    const preference = mode === "text" ? speed : undefined;
+    const what = JSON.stringify([id, body, mode, preference ?? null]);
+    if (attempt.current?.sent !== what) attempt.current = { key: newKey(), sent: what };
     api.post<{ message: ChatMessage; answer: ChatMessage }>(`conversations/${id}/messages`, {
-      body, mode, preference: mode === "text" ? speed : undefined, client_key: newKey(),
+      body, mode, preference, client_key: attempt.current.key,
     }).then(
       (sent) => {
+        attempt.current = null;
         setDraft("");
         setShown((s) => (s ? { ...s, messages: [...s.messages.filter((m) => m.id !== sent.message.id), sent.message, sent.answer] } : s));
         onChanged();

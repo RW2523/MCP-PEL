@@ -163,7 +163,7 @@ class SessionStore:
     def complete(self, state: str, bound_state: str | None, code: str) -> Session | None:
         """Finish a sign-in. ``bound_state`` is the state from the browser's own cookie: the
         callback must come back to the browser that started it."""
-        if not bound_state or not hmac.compare_digest(state, bound_state):
+        if not bound_state or not same(state, bound_state):
             return None
         with self._lock:
             pending = self._pending.pop(state, None)
@@ -193,7 +193,7 @@ class SessionStore:
         audiences = audience if isinstance(audience, list) else [audience]
         return (
             isinstance(claims.get("nonce"), str)
-            and hmac.compare_digest(claims["nonce"], nonce)
+            and same(claims["nonce"], nonce)
             and self.oidc.client_id in audiences
             and claims.get("sub") == subject
         )
@@ -242,7 +242,7 @@ class SessionStore:
         ends nothing and reads like an unknown one."""
         with self._lock:
             for key, session in list(self._sessions.items()):
-                if session.user_id == user_id and hmac.compare_digest(session.handle, handle):
+                if session.user_id == user_id and same(session.handle, handle):
                     del self._sessions[key]
                     return True
         return False
@@ -316,12 +316,19 @@ def device_label(user_agent: str | None) -> str:
     return f"{browser} on {system}" if system else browser
 
 
+def same(given: str, expected: str) -> bool:
+    """Constant-time equality for text a client sent. ``hmac.compare_digest`` refuses non-ASCII
+    strings with a TypeError, which a crafted handle, state or header would turn into a server
+    error; compared as UTF-8 bytes it is simply unequal (W6)."""
+    return hmac.compare_digest(given.encode(), expected.encode())
+
+
 def csrf_ok(session: Session, header: str | None, origin: str | None, allowed: set[str]) -> bool:
     """A state-changing request carries the session's CSRF token and comes from an allowed
     origin (SameSite=Strict already keeps the cookie off cross-site requests)."""
     return (
         header is not None
-        and hmac.compare_digest(header, session.csrf)
+        and same(header, session.csrf)
         and origin is not None
         and origin in allowed
     )

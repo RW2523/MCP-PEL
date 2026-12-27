@@ -56,6 +56,7 @@ from pel_core.system import SystemProbe, as_json
 from pel_core.system.alerts import as_dicts as alert_dicts
 from pel_core.system.alerts import evaluate
 from pel_core.system.metrics import OPERATIONS, operational_text, prometheus_text
+from pel_core.web.body import read_limited
 from pel_core.web.failclosed import FailClosed
 from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, Handler, SignIn, error, json_response
@@ -75,6 +76,8 @@ APP_ID = re.compile(r"[a-z][a-z0-9-]{0,63}")
 TARGETED_COMMANDS = ("unload_app", "drain_worker", "restart_worker")
 LINEAGE_NODE = re.compile(r"^(art|doc|rcpt|job)-[0-9a-f]{32}$")
 MAX_WORKERS = 64
+DECISION_BODY_BYTES = 4096
+"""An approval decision or a policy simulation: a few small fields (W6: bounded before reading)."""
 ORCHESTRATOR_VIEWS = ("status", "nodes", "workers", "containers", "workloads", "metrics")
 """A measured snapshot is reused this long (E1.2), so open pages do not re-measure."""
 
@@ -323,7 +326,9 @@ class Console:
         ]})  # fmt: skip
 
     async def decide(self, request: Request, ctx: TrustedContext) -> Response:
-        raw = await request.body()
+        raw = await read_limited(request, DECISION_BODY_BYTES)
+        if raw is None:
+            return _error("too_large", 413)
         return await anyio.to_thread.run_sync(self._decide, request, ctx, raw)
 
     def _decide(self, request: Request, ctx: TrustedContext, raw: bytes) -> Response:
@@ -394,8 +399,11 @@ class Console:
             return check
 
     async def simulate(self, request: Request, ctx: TrustedContext) -> Response:
+        raw = await read_limited(request, DECISION_BODY_BYTES)
+        if raw is None:
+            return _error("too_large", 413)
         try:
-            question = Simulation.model_validate_json(await request.body())
+            question = Simulation.model_validate_json(raw)
         except ValidationError:
             return _error("invalid_input", 400)
         if question.agent != bool(question.sponsor_roles):

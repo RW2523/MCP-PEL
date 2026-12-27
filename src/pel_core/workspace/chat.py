@@ -15,13 +15,14 @@ from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
 import anyio
-from pydantic import Field, StringConstraints, ValidationError
+from pydantic import AfterValidator, Field, StringConstraints, ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import BaseRoute, Route
 
 from pel_core.policy import CedarPolicyEngine
 from pel_core.schemas import Contract, ReasonCode, TrustedContext
+from pel_core.web.body import read_limited
 from pel_core.web.signin import error, json_response
 from pel_core.workspace.conversations import ConversationStore, Full, Mode
 from pel_core.workspace.manager import ConversationManager, Refused, message_view
@@ -34,8 +35,18 @@ SHOWN_MESSAGES = 60
 MAX_BODY = 12_000
 RECEIPT = re.compile(r"rcpt-[0-9a-f]{32}")
 
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
-Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+def _no_nul(value: str) -> str:
+    if "\x00" in value:  # PostgreSQL text can never hold it (W6)
+        raise ValueError("nul")
+    return value
+
+
+Plain = AfterValidator(_no_nul)
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80), Plain]
+Title = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120), Plain
+]
 Key = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{8,64}$")]
 
 
@@ -51,7 +62,7 @@ class ConversationChange(Contract):
 
 
 class NewMessage(Contract):
-    body: Annotated[str, StringConstraints(min_length=1, max_length=8000)]
+    body: Annotated[str, StringConstraints(min_length=1, max_length=8000), Plain]
     mode: Mode = "auto"
     preference: Literal["quality", "speed"] | None = None
     client_key: Key | None = None
@@ -62,7 +73,7 @@ class Retry(Contract):
 
 
 class PreviewRequest(Contract):
-    body: Annotated[str, StringConstraints(max_length=8000)] = ""
+    body: Annotated[str, StringConstraints(max_length=8000), Plain] = ""
     mode: Mode = "auto"
     preference: Literal["quality", "speed"] | None = None
 
@@ -72,7 +83,9 @@ class NewProject(Contract):
 
 
 class NewMemory(Contract):
-    body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    body: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300), Plain
+    ]
 
 
 Guard = Callable[[Callable[..., Any]], Callable[[Request], Awaitable[Response]]]
@@ -80,8 +93,8 @@ Record = Callable[[TrustedContext, str, Literal["allowed", "denied"], ReasonCode
 
 
 async def _body[C: Contract](request: Request, model: type[C]) -> C | Response:
-    raw = await request.body()
-    if len(raw) > MAX_BODY:
+    raw = await read_limited(request, MAX_BODY)
+    if raw is None:
         return error("too_large", 413)
     try:
         return model.model_validate_json(raw or b"{}")

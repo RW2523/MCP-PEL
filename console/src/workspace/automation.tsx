@@ -339,14 +339,14 @@ function Approvals({ approvals, access, tools, onChanged }: { approvals: Approva
         {approvals !== null && access !== null && approvals.length + access.length === 0 && <li className="py-2 text-sm text-slate-500">No request.</li>}
       </ul>
       {tools.has("request_access") && (
-        <div className="mt-3 grid gap-2 sm:grid-cols-[auto_auto_1fr_auto]">
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
           <select aria-label="Purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} className={field}>
             <option value="financial_reporting">Financial reporting</option><option value="hr_case">HR case</option>
           </select>
           <select aria-label="Minutes" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className={field}>
             {[30, 60, 240, 480].map((m) => <option key={m} value={m}>{m} minutes</option>)}
           </select>
-          <input aria-label="Reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="Why you need it" className={field} />
+          <input aria-label="Reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="Why you need it" className={`${field} min-w-0`} />
           <button type="button" className={button} onClick={ask}>Ask for access</button>
         </div>
       )}
