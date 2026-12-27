@@ -5,9 +5,10 @@ Do not use it with real confidential data.
 
 ## Reporting a vulnerability
 
-Please do not open a public issue for a security problem. A private reporting channel will be
-published here before the first public release. Until then the repository is private and reports
-go directly to the project owner.
+Please do not describe a security problem in a public issue. This repository is public and has no
+private reporting channel yet: GitHub's private vulnerability reporting is still switched off. Until
+it is on, open an issue that says only that you have a security report, without any detail, and the
+owner will arrange a private way to send it.
 
 ## What counts as a vulnerability here
 
