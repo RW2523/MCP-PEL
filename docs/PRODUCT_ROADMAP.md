@@ -108,7 +108,7 @@ records, live vision). Neither is a general application API.
 | W5 mobile, PWA, camera and microphone, live vision, mobile approvals | done except the microphone (ADR-0044) | Live screen (start, change, stop) with time left and an indicator on every screen; camera only in the viewer, released when the page is hidden; phone layout (four sections and More); job monitoring across devices; content-free notifications on an open page; install button; responsive viewers. Approvals stay off the phone (owner, 2026-12-27). **Blocked:** the microphone (A1 speech models: a download and GPU, after the cooling check). Not verified on a real phone (R1) |
 | W6 validation across devices, users, sessions, failures | done on the Spark (2026-12-27), except real devices | `docs/W6_WORKSPACE_VALIDATION.md`: users, browsers, expiry, revocation, dropped connections, concurrent jobs, limits, malicious input, tool-by-tool parity with MCP; eight defects fixed with regression tests. Chromium only; real Mac and phone browsers are R1 |
 | Workspace backend (conversation, context, intent and model routers, sessions, events, projects, approvals, notifications, preferences) | implemented (W1–W4) | conversation, context, project and memory managers (W2); sessions and preferences (W1); the tool relay (W3); job history, approvals and page-side updates (W4); all on the gateway's one call path |
-| Private application API (section 13) | missing | MCP, console and viewer APIs only |
+| Private application API (section 13) | planned (ADR-0045) | MCP, console and viewer APIs today; AP1–AP4 build `/api/v1` on the gateway's one call path |
 
 ### Knowledge graph and GraphRAG (section 7)
 
@@ -190,5 +190,5 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | W6 | **validated on the Spark** (2026-12-27, `docs/W6_WORKSPACE_VALIDATION.md`): eight defects fixed with regression tests; real Mac and phone browsers are R1 |
 | A1 | not started: speech models need downloads and the GPU (cooling check) |
 | D1 | **built and tested** (ADR-0040 to ADR-0043) except third-party MCP servers (each needs the owner's approval) |
-| Private application API (section 13) | not started: needs a design decision on how applications authenticate |
+| Private application API (section 13) | **planned** (ADR-0045, owner decisions 2026-12-27): a person signs in through each owner-registered app (OAuth with PKCE); Spark first; file details only; scopes per tool group. Steps AP1–AP4; computer automation and voice wait for NOCA and A1 |
 | R1 | not started: needs the Mac and phone checks and push authorization |

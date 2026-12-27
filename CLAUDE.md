@@ -317,3 +317,8 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   only through `pel_core.web.body.read_limited`; NUL in tool arguments is `INVALID_SCHEMA` at the
   gateway for every channel; every `Starlette(...)` app lists `Middleware(FailClosed)` (static
   check in `tests/unit/test_w6_bodies.py`). Browser tests need `BROWSER_HOST_RULES`.
+- Application API decisions (owner, 2026-12-27, ADR-0045): a person signs in through each app the
+  owner registers with `pelctl` (OAuth with PKCE, 5-minute audience-bound tokens; no API keys, no
+  headless apps yet); built on 127.0.0.1 first, `/api` on the tailnet is a later owner decision;
+  file details only, contents only in the managed viewer; scopes per catalog tool group
+  (`<group>:read|write`) from the registry, enforced in `GatewayService` at discovery and call.
