@@ -308,3 +308,8 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   schemas, downstream definitions pinned by digest; each call one confined step
   (`pel_core.sandbox.bridge_step`, no network); only `pel_core.bridge.servers.*` modules run
   until a downloaded server's runtime is reviewed and its download approved.
+- W5 (owner, 2026-12-27, ADR-0044): approvals stay off the phone (shown everywhere, decided only
+  with `pelctl` or the console). The workspace's Live screen drives live sessions through the
+  relay; frames still come only from the managed viewer, which releases the camera when hidden;
+  notifications are raised by an open page only, with the fixed text in `FINISHED_NOTICE` (no
+  web push). The microphone waits for A1.

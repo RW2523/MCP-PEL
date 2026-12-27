@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ApiError, api, describe } from "./api";
+import { ApiError, FINISHED, describe, tool, type MyJob } from "./api";
 import { Structured } from "./chat";
 
 type Agent = { profile: string; description: string; tools: string[]; max_turns: number; max_seconds: number; digest: string };
@@ -15,7 +15,6 @@ type Workflow = { workflow: string; description: string; inputs: string[]; diges
 type Problem = { code: string; node: string | null; input: string | null };
 type Validation = { workflow: string; valid: boolean; problems: Problem[]; steps: { node: string; capability: string }[]; approval: string };
 type Schedule = { schedule_id: string; capability: string; every_minutes: number | null; daily_at: string | null; timezone: string; max_runs: number; runs: number; status: string; ended_reason: string | null; next_run_at: string | null };
-type MyJob = { job_id: string; tool: string; state: string; created_at: string; updated_at: string; attempts: number; error_code: string | null };
 type Approval = { approval_id: string; kind: string; subject: string | null; state: string; requested_at: string; expires_at: string; decided_at: string | null; uses: number; max_uses: number };
 type Access = { request_id: string; purpose: string; minutes: number; status: string; requested_at: string; expires_at: string; decided_at: string | null; grant_id: string | null };
 type Job = { job_id: string; state: string; result?: unknown; error_code?: string };
@@ -25,14 +24,9 @@ type AgentResult = {
   change_status?: string | null; change?: Change | null; steps: { id: string; tool: string; outcome: string; label: string | null }[];
 };
 
-const FINISHED = new Set(["succeeded", "failed", "canceled", "timed_out"]);
 const button = "rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800";
 const primary = "rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50";
 const field = "rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
-
-function tool<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
-  return api.post<T>(`tools/${name}`, args);
-}
 
 async function follow<T>(name: string, args: Record<string, unknown>, onState: (s: string, job: string) => void): Promise<T> {
   let job = await tool<Job>(name, { ...args, wait_seconds: 0 });
@@ -382,34 +376,37 @@ function updatesBetween(before: Map<string, string> | null, jobs: MyJob[], appro
   return out;
 }
 
-export function Automation({ tools }: { tools: Set<string> }) {
-  const [jobs, setJobs] = useState<MyJob[] | null>(null);
+export function Automation({ tools, jobs, refreshJobs }: { tools: Set<string>; jobs: MyJob[] | null; refreshJobs: () => void }) {
   const [approvals, setApprovals] = useState<Approval[] | null>(null);
   const [access, setAccess] = useState<Access[] | null>(null);
   const seen = useRef<Map<string, string> | null>(null);
   const [updates, setUpdates] = useState<Update[]>([]);
   const [version, setVersion] = useState(0);
-  const refresh = useCallback(() => {
+  const asked = useCallback(() => {
     Promise.all([
-      tools.has("list_my_jobs") ? tool<{ jobs: MyJob[] }>("list_my_jobs").then((r) => r.jobs) : Promise.resolve([] as MyJob[]),
       tools.has("list_my_approvals") ? tool<{ approvals: Approval[] }>("list_my_approvals").then((r) => r.approvals) : Promise.resolve([] as Approval[]),
       tools.has("get_access_status") ? tool<{ requests: Access[] }>("get_access_status").then((r) => r.requests) : Promise.resolve([] as Access[]),
-    ]).then(([j, a, r]) => {
-      setJobs(j); setApprovals(a); setAccess(r);
-      const fresh = updatesBetween(seen.current, j, a, r);
-      if (fresh.length) setUpdates((u) => [...fresh, ...u].slice(0, 20));
-      seen.current = new Map<string, string>([
-        ...j.map((x) => [x.job_id, x.state] as [string, string]),
-        ...a.map((x) => [x.approval_id, x.state] as [string, string]),
-        ...r.map((x) => [x.request_id, x.status] as [string, string]),
-      ]);
-    }, () => undefined);
+    ]).then(([a, r]) => { setApprovals(a); setAccess(r); }, () => undefined);
   }, [tools]);
+  const refresh = useCallback(() => { asked(); refreshJobs(); }, [asked, refreshJobs]);
   useEffect(() => {
-    refresh();
-    const t = window.setInterval(refresh, 15_000);
-    return () => window.clearInterval(t);
-  }, [refresh]);
+    asked();
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") asked(); }, 15_000);
+    const back = () => { if (document.visibilityState === "visible") asked(); };
+    document.addEventListener("visibilitychange", back);
+    return () => { window.clearInterval(t); document.removeEventListener("visibilitychange", back); };
+  }, [asked]);
+  // What changed since this page last looked: the shell's job list plus the approvals asked here.
+  useEffect(() => {
+    if (jobs === null || approvals === null || access === null) return;
+    const fresh = updatesBetween(seen.current, jobs, approvals, access);
+    if (fresh.length) setUpdates((u) => [...fresh, ...u].slice(0, 20));
+    seen.current = new Map<string, string>([
+      ...jobs.map((x) => [x.job_id, x.state] as [string, string]),
+      ...approvals.map((x) => [x.approval_id, x.state] as [string, string]),
+      ...access.map((x) => [x.request_id, x.status] as [string, string]),
+    ]);
+  }, [jobs, approvals, access]);
   const waiting = (approvals ?? []).filter((a) => a.state === "pending").length + (access ?? []).filter((r) => r.status === "pending").length;
   return (
     <div className="space-y-4">
@@ -422,7 +419,7 @@ export function Automation({ tools }: { tools: Set<string> }) {
           <ul aria-label="Recent updates" className="mt-2 space-y-1 text-sm">
             {updates.map((u) => <li key={`${u.key}-${u.text}`}><Pill tone={u.tone}>{u.text}</Pill></li>)}
           </ul>
-        ) : <p className="mt-2 text-xs text-slate-500">Changes appear here while this page is open (checked every 15 seconds).</p>}
+        ) : <p className="mt-2 text-xs text-slate-500">Changes appear here while this page is open (checked every 15 seconds while it is visible).</p>}
       </Card>
       {tools.has("list_agents") && <Agents tools={tools} onApproval={refresh} />}
       {tools.has("list_workflows") && <Workflows tools={tools} onScheduled={() => setVersion((v) => v + 1)} onApproval={refresh} />}

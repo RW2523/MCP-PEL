@@ -3,6 +3,19 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: W5 mobile and live interaction (2026-12-27, ADR-0044)
+
+- The workspace's Live screen starts, changes and stops the person's own live vision sessions
+  through the relay; a red indicator with the time left shows on every screen while one runs.
+  `get_vision_observations` 0.2.0 reports `seconds_left`, counted from when the model is ready.
+  The camera still opens only in the managed viewer, which shows the same indicator and turns
+  the camera off when its page is hidden. Nothing asks for the microphone.
+- On a phone the bottom bar holds four sections plus More; Home shows the person's running
+  jobs; the job list is fetched once, every 15 seconds while visible. Optional notifications on
+  an open page say only "A job finished" (preference `notify_finished`, migration 0034; no web
+  push). Settings offers "Install as an app". The viewer fits a phone; text and code wrap or
+  scroll inside their view. Approvals stay off the phone (owner decision).
+
 ## Unreleased, branch `stage2-f1`: D1 MCP server bridge (2026-12-26, ADR-0043)
 
 - Reviewed downstream MCP servers (`bridge/servers/<id>.toml`, `PEL_ENABLE_BRIDGE`, off by

@@ -124,6 +124,14 @@ def names(live: LiveReal, token: str) -> set[str]:
     return {t["name"] for t in live.post(body, token).json()["result"]["tools"]}
 
 
+def forget_earlier_graphs(live: LiveReal, token: str) -> None:
+    """Delete the person's graph documents left by earlier runs (through the product's own tool).
+    They share this report's names, are merged in by name, and a query returns at most
+    ``MAX_RELATIONS`` relations: after enough runs this run's relations fell past the cap."""
+    for graph in query(live, token)["graphs"]:
+        live.call(token, "delete_document", {"document_id": graph["document_id"]})  # own only
+
+
 def test_a_graph_keeps_only_grounded_facts_and_is_queried_by_name(
     live: LiveReal, tokens: Tokens, ollama: FakeOllama
 ) -> None:
@@ -131,6 +139,7 @@ def test_a_graph_keeps_only_grounded_facts_and_is_queried_by_name(
     assert {"build_knowledge_graph", "query_knowledge_graph", "answer_from_graph"} <= names(
         live, token
     )
+    forget_earlier_graphs(live, token)
     document = index(live, token, REPORT)
     built = build(live, token, document)
     assert built["state"] == "succeeded", built

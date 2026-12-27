@@ -382,15 +382,15 @@ Start a live vision session: the person opens the managed viewer's camera page a
 - Input: `focus`? (string); `interval_seconds`? (number); `minutes`? (integer).
 - Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `viewer_path` (string).
 
-### `get_vision_observations` (0.1.0)
+### `get_vision_observations` (0.2.0)
 
-Read the latest observations (at most 20) of your live vision session, after an optional sequence number. Observations end with the session.
+Read the latest observations (at most 20) of your live vision session, after an optional sequence number, and the seconds it has left (null while the model loads). Observations end with the session.
 
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
 - Release formats: summary.
 - Permitted by: live_vision_v1 (allow_execution).
 - Input: `session_id` (string); `since`? (integer).
-- Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `focus`? (string); `interval_seconds`? (number); `frames_received`? (integer); `frames_processed`? (integer); `frames_skipped`? (integer); `observations` (array).
+- Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `focus`? (string); `interval_seconds`? (number); `seconds_left`? (integer/null); `frames_received`? (integer); `frames_processed`? (integer); `frames_skipped`? (integer); `observations` (array).
 
 ### `update_vision_session` (0.1.0)
 

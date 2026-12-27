@@ -65,7 +65,9 @@ def test_a_slot_takes_frames_only_from_its_owner_and_keeps_only_the_newest() -> 
     assert frames.take("s1") is None  # taken frames are gone
     assert frames.counts("s1") == {"frames_received": 2, "frames_processed": 0,
                                    "frames_skipped": 1}  # fmt: skip
-    assert frames.sessions(ME) == [{"session_id": "s1", "focus": "", "interval_seconds": 2.0}]
+    assert frames.sessions(ME) == [
+        {"session_id": "s1", "focus": "", "interval_seconds": 2.0, "seconds_left": None}
+    ]  # seconds_left since W5 (ADR-0044): None until the model is ready
     assert frames.sessions(OTHER) == []
 
 

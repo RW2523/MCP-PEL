@@ -135,6 +135,28 @@ test("a person sees their own image and text in the viewer, text as text", async
   expect(await page.locator("img[src='x']").count()).toBe(0);
 });
 
+test("the viewer fits a phone screen and long lines wrap or scroll inside the file view", async ({ browser }) => {
+  const f = fixture();
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await signIn(page, f.viewer, "analyst-a");
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  await page.getByRole("button", { name: new RegExp(f.hostile_text.slice(0, 16)) }).click();
+  const content = page.getByLabel("File content");
+  await expect(content).toHaveText(f.hostile);
+  expect(await overflow()).toBe(false);
+  await page.getByLabel("Wrap long lines").uncheck(); // code and diffs keep their lines
+  expect(await content.evaluate((e) => getComputedStyle(e).whiteSpace)).toBe("pre");
+  expect(await overflow()).toBe(false); // the file view scrolls, not the page
+  // One column on a phone: the session list sits above the camera pane.
+  await page.getByRole("button", { name: "Live camera" }).click();
+  const list = await page.getByRole("list", { name: "Live sessions" }).boundingBox();
+  const pane = await page.locator(".pane").boundingBox();
+  expect((pane?.y ?? 0)).toBeGreaterThan((list?.y ?? 0) + (list?.height ?? 0) - 1);
+  expect(await overflow()).toBe(false);
+  await context.close();
+});
+
 test("another person cannot see someone else's file, even by asking directly", async ({ page }) => {
   const f = fixture();
   await signIn(page, f.viewer, "employee-a");
@@ -265,6 +287,21 @@ test("a person feeds their camera to a live session and sees observations", asyn
   await expect(page.getByText(/^[1-9][0-9]* frames sent$/)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("A test pattern on the screen.").first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("No cup is visible.").first()).toBeVisible();
+  // W5 (ADR-0044): a visible indicator with the time left, and the camera goes off when the
+  // page is hidden (another app, a locked phone); the session keeps its time.
+  await expect(page.getByRole("status", { name: "Camera state" })).toHaveText(/^● Camera on · \d+:\d\d left$/);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.getByRole("status", { name: "Camera state" })).toHaveText(/^Camera off · \d+:\d\d left$/);
+  await expect(page.getByText(/turned off because you left this page/)).toBeVisible();
+  const live = await page.evaluate(() => (document.querySelector("video") as HTMLVideoElement).srcObject);
+  expect(live).toBeNull();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  });
+  await page.getByRole("button", { name: "Start camera" }).click();
   await noTokensInTheBrowser(page);
   // The server is the control: no CSRF token, someone else's session or no session are refused.
   const url = `${f.viewer}/api/vision/sessions/${f.vision_session}/frames`;

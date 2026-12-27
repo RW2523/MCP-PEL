@@ -4,19 +4,22 @@
 // decides who may do what. Nothing is stored in the browser except the app's own static files,
 // which the service worker keeps for offline start-up (never an API answer).
 
-import { StrictMode, useCallback, useEffect, useMemo, useState } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import {
   ApiError,
+  FINISHED,
   api,
   describe,
+  tool,
   setCsrf,
   type Backend,
   type BrowserSession,
   type MemoryItem,
   type Model,
+  type MyJob,
   type Preferences,
   type Session,
   type Status,
@@ -25,20 +28,27 @@ import {
 import { Chat } from "./chat";
 import { Automation } from "./automation";
 import { Knowledge } from "./knowledge";
+import { Live, clock, liveSessions, useCountdown, type LiveState } from "./live";
 import "./workspace.css";
 
-type Section = "home" | "chat" | "knowledge" | "automation" | "tools" | "models" | "settings" | "sessions";
+type Section = "home" | "chat" | "knowledge" | "automation" | "live" | "tools" | "models" | "settings" | "sessions";
 const TITLES: Record<Section, string> = {
   home: "Home",
   chat: "Chat",
   knowledge: "Knowledge",
   automation: "Automation",
+  live: "Live",
   tools: "Tools",
   models: "Models",
   settings: "Settings",
   sessions: "Sessions",
 };
-const DEFAULTS: Preferences = { theme: "system", text_preference: "quality", reduce_motion: false, memory_enabled: false };
+const DEFAULTS: Preferences = { theme: "system", text_preference: "quality", reduce_motion: false, memory_enabled: false, notify_finished: false };
+/** On a phone the bottom bar holds at most this many sections, in this order, plus "More". */
+const PHONE_FIRST: Section[] = ["home", "chat", "live", "automation"];
+const PHONE_SLOTS = 4;
+/** The only text a notification ever carries: phones show it on the lock screen (ADR-0044). */
+const FINISHED_NOTICE = "A job finished. Open the workspace to see it.";
 type Connection = "online" | "offline" | "checking";
 
 function sectionFromHash(allowed: string[]): Section {
@@ -110,8 +120,9 @@ function ConnectionPill({ connection, status }: { connection: Connection; status
 
 // --- screens ------------------------------------------------------------------------------
 
-function Home({ session, status, tools, connection }: { session: Session; status: Status | null; tools: Tool[] | null; connection: Connection }) {
+function Home({ session, status, tools, connection, jobs }: { session: Session; status: Status | null; tools: Tool[] | null; connection: Connection; jobs: MyJob[] | null }) {
   const writes = tools?.filter((t) => t.kind === "write").length ?? 0;
+  const running = (jobs ?? []).filter((j) => !FINISHED.has(j.state)).length;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Welcome">
@@ -130,6 +141,14 @@ function Home({ session, status, tools, connection }: { session: Session; status
         <dl className="grid grid-cols-2 gap-y-2 text-sm">
           <dt className="text-slate-500 dark:text-slate-400">Connection</dt>
           <dd><ConnectionPill connection={connection} status={status} /></dd>
+          {jobs !== null && (
+            <>
+              <dt className="text-slate-500 dark:text-slate-400">Your jobs</dt>
+              <dd>
+                {session.sections.includes("automation") ? <a href="#/automation" className="underline">{running === 1 ? "1 running or waiting" : `${running} running or waiting`}</a> : `${running} running or waiting`}
+              </dd>
+            </>
+          )}
           <dt className="text-slate-500 dark:text-slate-400">Tools you may use</dt>
           <dd>{tools === null ? "…" : `${tools.length} (${writes} that change something)`}</dd>
           <dt className="text-slate-500 dark:text-slate-400">Device</dt>
@@ -294,7 +313,12 @@ function Memory() {
   );
 }
 
-function Settings({ preferences, onSaved, memoryAllowed }: { preferences: Preferences; onSaved: (p: Preferences) => void; memoryAllowed: boolean }) {
+/** Whether this browser can show a notification now (permission is the browser's own). */
+function canNotify(): boolean {
+  return "Notification" in window && Notification.permission === "granted";
+}
+
+function Settings({ preferences, onSaved, memoryAllowed, jobsAllowed }: { preferences: Preferences; onSaved: (p: Preferences) => void; memoryAllowed: boolean; jobsAllowed: boolean }) {
   const [draft, setDraft] = useState(preferences);
   const [message, setMessage] = useState<string | null>(null);
   useEffect(() => {
@@ -324,6 +348,28 @@ function Settings({ preferences, onSaved, memoryAllowed }: { preferences: Prefer
           <input type="checkbox" checked={draft.reduce_motion} onChange={(e) => setDraft({ ...draft, reduce_motion: e.target.checked })} />
           Reduce motion
         </label>
+        {jobsAllowed && (
+          <div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={draft.notify_finished}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setDraft({ ...draft, notify_finished: on });
+                  // The browser asks only now, from this click; never on page load.
+                  if (on && "Notification" in window && Notification.permission === "default") void Notification.requestPermission();
+                }}
+              />
+              Tell me on this device when a job finishes
+            </label>
+            <p className="ml-6 mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Only while a workspace page is open. The message never says which job or what it found, because phones show it on the lock screen.
+              {"Notification" in window && Notification.permission === "denied" && " This browser blocks notifications for this site."}
+              {!("Notification" in window) && " This browser cannot show notifications."}
+            </p>
+          </div>
+        )}
         {memoryAllowed && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={draft.memory_enabled} onChange={(e) => setDraft({ ...draft, memory_enabled: e.target.checked })} />
@@ -337,6 +383,36 @@ function Settings({ preferences, onSaved, memoryAllowed }: { preferences: Prefer
           {message && <span role="status" className="text-sm">{message}</span>}
         </div>
       </div>
+    </Card>
+  );
+}
+
+type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+
+function Install() {
+  const [offer, setOffer] = useState<InstallPrompt | null>(null);
+  const [installed, setInstalled] = useState(() => window.matchMedia("(display-mode: standalone)").matches);
+  useEffect(() => {
+    const offered = (e: Event) => { e.preventDefault(); setOffer(e as InstallPrompt); };
+    const done = () => { setInstalled(true); setOffer(null); };
+    window.addEventListener("beforeinstallprompt", offered);
+    window.addEventListener("appinstalled", done);
+    return () => { window.removeEventListener("beforeinstallprompt", offered); window.removeEventListener("appinstalled", done); };
+  }, []);
+  return (
+    <Card title="Install as an app">
+      {installed ? (
+        <p className="text-sm">Installed: the workspace is running as an app on this device.</p>
+      ) : offer ? (
+        <button type="button" onClick={() => void offer.prompt().then(() => setOffer(null))} className="rounded-xl border border-slate-300 px-4 py-2 text-sm dark:border-slate-700">
+          Install the workspace
+        </button>
+      ) : (
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Use your browser's menu: on an iPhone or iPad, Share, then Add to Home Screen; elsewhere, Install app. The installed app keeps only
+          its own files and always asks this Spark for your data.
+        </p>
+      )}
     </Card>
   );
 }
@@ -396,6 +472,67 @@ function Sessions() {
 
 // --- the shell ----------------------------------------------------------------------------
 
+/** A red indicator on every screen while one of the person's live sessions runs (ADR-0044). */
+function LiveIndicator({ job, onChanged }: { job: MyJob; onChanged: () => void }) {
+  const [left, setLeft] = useState<number | null | undefined>(undefined);
+  useEffect(() => {
+    const read = () =>
+      tool<LiveState>("get_vision_observations", { session_id: job.job_id }).then(
+        (r) => { setLeft(r.seconds_left ?? null); if (FINISHED.has(r.state)) onChanged(); },
+        () => undefined,
+      );
+    void read();
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") void read(); }, 15_000);
+    return () => window.clearInterval(t);
+  }, [job.job_id, onChanged]);
+  const counted = useCountdown(left);
+  const stop = () => tool("stop_vision_session", { session_id: job.job_id }).then(onChanged, () => undefined);
+  return (
+    <span role="group" aria-label="Live camera session" className="inline-flex items-center gap-2 rounded-full bg-rose-600 py-0.5 pl-2 pr-1 text-xs font-semibold text-white">
+      <a href="#/live" className="whitespace-nowrap"><span aria-hidden="true">● </span>Live{counted !== null ? ` ${clock(counted)}` : ""}</a>
+      <button type="button" onClick={stop} className="rounded-full bg-white/20 px-2 py-0.5 hover:bg-white/30">Stop</button>
+    </span>
+  );
+}
+
+/** The person's own jobs, checked every 15 seconds while the page is visible (ADR-0044). */
+function useMyJobs(enabled: boolean): [MyJob[] | null, () => void] {
+  const [jobs, setJobs] = useState<MyJob[] | null>(null);
+  const refresh = useCallback(() => {
+    if (!enabled) return;
+    tool<{ jobs: MyJob[] }>("list_my_jobs").then((r) => setJobs(r.jobs), () => undefined);
+  }, [enabled]);
+  useEffect(() => {
+    if (!enabled) return;
+    refresh();
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 15_000);
+    const back = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", back);
+    return () => { window.clearInterval(t); document.removeEventListener("visibilitychange", back); };
+  }, [enabled, refresh]);
+  return [jobs, refresh];
+}
+
+/** A content-free notice when a job this page saw running has finished, if the person chose it. */
+function useFinishedNotice(jobs: MyJob[] | null, on: boolean): void {
+  const seen = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (jobs === null) return;
+    const before = seen.current;
+    seen.current = new Map(jobs.map((j) => [j.job_id, j.state]));
+    if (!on || before === null || !canNotify()) return;
+    const finished = jobs.some((j) => { const was = before.get(j.job_id); return was !== undefined && !FINISHED.has(was) && FINISHED.has(j.state); });
+    if (!finished) return;
+    const show = (r: ServiceWorkerRegistration | undefined): void => {
+      const options = { body: FINISHED_NOTICE, tag: "pel-job-finished" };
+      if (r) void r.showNotification("MCP-PEL", options).catch(() => undefined);
+      else new Notification("MCP-PEL", options); // eslint-disable-line no-new
+    };
+    if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then(show, () => show(undefined));
+    else show(undefined);
+  }, [jobs, on]);
+}
+
 function SignIn({ reason }: { reason: string | null }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6">
@@ -419,6 +556,10 @@ function App() {
   const [preferences, setPreferences] = useState<Preferences>(DEFAULTS);
   const [section, setSection] = useState<Section>("home");
   const toolNames = useMemo(() => new Set((tools ?? []).map((t) => t.name)), [tools]);
+  const [more, setMore] = useState(false);
+  const jobsAllowed = toolNames.has("list_my_jobs");
+  const [jobs, refreshJobs] = useMyJobs(gate === "ready" && jobsAllowed);
+  useFinishedNotice(jobs, preferences.notify_finished);
 
   const start = useCallback(() => {
     api.get<Session>("session").then(
@@ -474,7 +615,7 @@ function App() {
   }, [gate]);
 
   useEffect(() => {
-    const onHash = () => session && setSection(sectionFromHash(session.sections));
+    const onHash = () => { setMore(false); if (session) setSection(sectionFromHash(session.sections)); };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, [session]);
@@ -488,20 +629,23 @@ function App() {
 
   const signOut = () => api.signOut().finally(() => setGate("signin"));
   const nav = session.sections.filter((s): s is Section => s in TITLES);
+  const first = [...PHONE_FIRST.filter((s) => nav.includes(s)), ...nav.filter((s) => !PHONE_FIRST.includes(s))].slice(0, PHONE_SLOTS);
+  const rest = nav.filter((s) => !first.includes(s));
+  const running = toolNames.has("stop_vision_session") ? liveSessions(jobs) : [];
   return (
     <div className="min-h-screen md:flex">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 dark:focus:bg-slate-900">
         Skip to content
       </a>
-      <nav aria-label="Workspace" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur md:static md:w-56 md:border-r md:border-t-0 md:bg-transparent dark:border-slate-800 dark:bg-slate-950/95">
-        <p className="hidden px-5 pt-6 pb-4 text-lg font-semibold md:block">MCP-PEL</p>
-        <ul className="flex justify-around overflow-x-auto md:block md:space-y-1 md:overflow-visible md:px-3">
+      <nav aria-label="Workspace" className="hidden md:block md:w-56 md:border-r md:border-slate-200 dark:md:border-slate-800">
+        <p className="px-5 pt-6 pb-4 text-lg font-semibold">MCP-PEL</p>
+        <ul className="space-y-1 px-3">
           {nav.map((s) => (
             <li key={s}>
               <a
                 href={`#/${s}`}
                 aria-current={section === s ? "page" : undefined}
-                className={`block shrink-0 whitespace-nowrap rounded-xl px-2.5 py-3 text-center text-sm md:px-3 md:py-2 md:text-left ${section === s ? "bg-indigo-50 font-semibold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900"}`}
+                className={`block whitespace-nowrap rounded-xl px-3 py-2 text-sm ${section === s ? "bg-indigo-50 font-semibold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900"}`}
               >
                 {TITLES[s]}
               </a>
@@ -509,10 +653,50 @@ function App() {
           ))}
         </ul>
       </nav>
+      {/* On a phone: up to four sections at the bottom, the rest behind More (ADR-0044). */}
+      <nav aria-label="Workspace on a phone" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden dark:border-slate-800 dark:bg-slate-950/95">
+        {more && (
+          <ul aria-label="More sections" className="grid grid-cols-2 gap-1 border-b border-slate-200 p-2 dark:border-slate-800">
+            {rest.map((s) => (
+              <li key={s}>
+                <a href={`#/${s}`} aria-current={section === s ? "page" : undefined} className={`block rounded-xl px-3 py-3 text-sm ${section === s ? "bg-indigo-50 font-semibold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100" : "text-slate-700 dark:text-slate-200"}`}>
+                  {TITLES[s]}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <ul className="flex justify-around">
+          {first.map((s) => (
+            <li key={s} className="flex-1">
+              <a
+                href={`#/${s}`}
+                aria-current={section === s ? "page" : undefined}
+                className={`block whitespace-nowrap px-1 py-3 text-center text-sm ${section === s ? "font-semibold text-indigo-700 dark:text-indigo-300" : "text-slate-600 dark:text-slate-300"}`}
+              >
+                {TITLES[s]}
+              </a>
+            </li>
+          ))}
+          {rest.length > 0 && (
+            <li className="flex-1">
+              <button
+                type="button"
+                aria-expanded={more}
+                onClick={() => setMore((m) => !m)}
+                className={`block w-full px-1 py-3 text-center text-sm ${more || rest.includes(section) ? "font-semibold text-indigo-700 dark:text-indigo-300" : "text-slate-600 dark:text-slate-300"}`}
+              >
+                More
+              </button>
+            </li>
+          )}
+        </ul>
+      </nav>
       <div className="flex-1 pb-24 md:pb-0">
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 dark:border-slate-800">
           <h1 className="text-lg font-semibold">{TITLES[section]}</h1>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+            {running.map((j) => <LiveIndicator key={j.job_id} job={j} onChanged={refreshJobs} />)}
             <span aria-live="polite"><ConnectionPill connection={connection} status={status} /></span>
             <button type="button" onClick={signOut} className="rounded-lg border border-slate-300 px-3 py-1 text-sm dark:border-slate-700">
               Sign out
@@ -521,16 +705,18 @@ function App() {
         </header>
         <main id="main" className={`mx-auto space-y-4 p-4 sm:p-6 ${section === "chat" ? "max-w-6xl" : "max-w-5xl"}`}>
           {connection === "offline" && <Notice>Offline: showing what was last loaded. Changes need a connection.</Notice>}
-          {section === "home" && <Home session={session} status={status} tools={tools} connection={connection} />}
+          {section === "home" && <Home session={session} status={status} tools={tools} connection={connection} jobs={jobsAllowed ? jobs : null} />}
           {section === "tools" && <Tools tools={tools} error={toolsError} />}
           {section === "models" && <Models />}
           {section === "chat" && <Chat preference={preferences.text_preference} />}
           {section === "knowledge" && <Knowledge tools={toolNames} />}
-          {section === "automation" && tools !== null && <Automation tools={toolNames} />}
+          {section === "automation" && tools !== null && <Automation tools={toolNames} jobs={jobsAllowed ? jobs : []} refreshJobs={refreshJobs} />}
+          {section === "live" && <Live jobs={jobsAllowed ? jobs : []} refreshJobs={refreshJobs} />}
           {section === "settings" && (
             <>
-              <Settings preferences={preferences} onSaved={setPreferences} memoryAllowed={session.memory_allowed} />
+              <Settings preferences={preferences} onSaved={setPreferences} memoryAllowed={session.memory_allowed} jobsAllowed={jobsAllowed} />
               {session.memory_allowed && <Memory />}
+              <Install />
             </>
           )}
           {section === "sessions" && <Sessions />}

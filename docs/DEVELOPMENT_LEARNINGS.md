@@ -403,3 +403,12 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   `executables` rule for the resolved interpreter and the loader only.
 - A test that requests an approval must use inputs unique to the run: an identical pending
   request is reused, and after many runs it falls outside `list_my_approvals`' newest 50.
+- W5: a persistent indicator marked `role="status"` breaks every test that looks up the page's
+  one `getByRole("status")`; mark always-on badges as a labelled `group` and keep `status` for
+  messages.
+- W5: to test "asked only from a click", fake `Notification.permission` as `default` until the
+  fake `requestPermission` runs; starting at `granted` means the page rightly never asks.
+- W5: a live session's lifetime starts after the model load (`LiveFrames.start_clock`), so a
+  90 s cold load does not eat the person's minutes; `seconds_left` is null until then.
+- Services tests share one database: a test that queries across a person's data (graphs merged by
+  name, newest-50 lists) must clear its own earlier runs first or use names unique to the run.

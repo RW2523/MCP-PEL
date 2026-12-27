@@ -113,16 +113,88 @@ test("it installs as an app, starts offline and never caches an API answer", asy
   await page.context().setOffline(false);
 });
 
-test("on a phone-sized screen the navigation sits at the bottom", async ({ browser }) => {
+test("on a phone-sized screen the navigation sits at the bottom, four sections and More", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   await signIn(page, "employee-a");
-  const nav = page.getByRole("navigation", { name: "Workspace" });
+  await expect(page.getByRole("navigation", { name: "Workspace", exact: true })).toBeHidden();
+  const nav = page.getByRole("navigation", { name: "Workspace on a phone" });
   const box = await nav.boundingBox();
   expect(box).not.toBeNull();
   expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(800);
-  await page.getByRole("link", { name: "Sessions" }).click();
+  // W5 (ADR-0044): at most four sections at the bottom, Home first; the rest behind More.
+  const shown = await nav.getByRole("link").allTextContents();
+  expect(shown.length).toBeLessThanOrEqual(4);
+  expect(shown[0]).toBe("Home");
+  expect(shown).toContain("Live");
+  await nav.getByRole("button", { name: "More" }).click();
+  await nav.getByRole("list", { name: "More sections" }).getByRole("link", { name: "Sessions" }).click();
   await expect(page.getByText("this browser")).toBeVisible();
+  await expect(nav.getByRole("list", { name: "More sections" })).toHaveCount(0); // closed again
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(wide).toBe(false); // nothing widens the page past the phone's screen
+  await context.close();
+});
+
+// --- W5 mobile and live interaction (ADR-0044) ----------------------------------------------
+
+test("a person starts a live session on a phone, sees it on every screen and stops it", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    // Count permission prompts and record what a notification would say, without showing one.
+    const w = window as unknown as { asked: number; shown: string[] };
+    w.asked = 0;
+    w.shown = [];
+    let permission: NotificationPermission = "default";
+    Object.defineProperty(window.Notification, "permission", { get: () => permission });
+    window.Notification.requestPermission = async () => { w.asked += 1; permission = "granted"; return permission; };
+    ServiceWorkerRegistration.prototype.showNotification = async function (title: string, options?: NotificationOptions) {
+      w.shown.push(JSON.stringify({ title, body: options?.body }));
+    };
+  });
+  await signIn(page, "employee-a");
+  const asked = () => page.evaluate(() => (window as unknown as { asked: number }).asked);
+  // Notifications: off by default, asked for only from the person's click, content-free.
+  await page.goto(`${base()}/#/settings`);
+  const notify = page.getByLabel("Tell me on this device when a job finishes");
+  await expect(notify).not.toBeChecked();
+  expect(await asked()).toBe(0);
+  await notify.check();
+  expect(await asked()).toBe(1);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Install as an app" })).toBeVisible();
+
+  await page.goto(`${base()}/#/live`);
+  await page.getByLabel("Question", { exact: true }).fill("Is the window open?");
+  await page.getByLabel("Lifetime").selectOption("1");
+  await page.getByRole("button", { name: "Start session" }).click();
+  // The harness's own session holds the vision slot, so this one waits; either way it shows.
+  await expect(page.getByRole("heading", { name: "Live session" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("link", { name: "Open camera" })).toHaveAttribute("href", "/viewer/#vision");
+  const indicator = page.getByRole("group", { name: "Live camera session" });
+  await expect(indicator).toBeVisible();
+  await page.goto(`${base()}/#/home`);
+  await expect(indicator).toBeVisible(); // on every screen while it runs
+  await indicator.getByRole("button", { name: "Stop" }).click();
+  await expect(indicator).toHaveCount(0, { timeout: 15_000 });
+  await page.goto(`${base()}/#/live`);
+  await expect(page.getByRole("button", { name: "Start session" })).toBeVisible();
+  // The finished job raised one notice, with the fixed text only.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { shown: string[] }).shown), { timeout: 20_000 })
+    .toEqual([JSON.stringify({ title: "MCP-PEL", body: "A job finished. Open the workspace to see it." })]);
+  // The server is the control: someone else cannot read or stop the harness's session.
+  const theirs = await page.evaluate(async () => {
+    const s = await (await fetch("api/v1/session")).json() as { csrf: string };
+    const jobs = await (await fetch("api/v1/tools/list_my_jobs", { method: "POST", headers: { "Content-Type": "application/json", "X-PEL-CSRF": s.csrf }, body: "{}" })).json() as { jobs: { tool: string; state: string }[] };
+    return jobs.jobs.filter((j) => j.tool === "start_vision_session" && !["succeeded", "failed", "canceled", "timed_out"].includes(j.state)).length;
+  });
+  expect(theirs).toBe(0);
+  await page.goto(`${base()}/#/settings`);
+  await page.getByLabel("Tell me on this device when a job finishes").uncheck();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
   await context.close();
 });
 

@@ -29,3 +29,21 @@ input, select { font: inherit; padding: 0.3rem; border: 1px solid var(--line); b
 .pane { border: 1px solid var(--line); border-radius: 8px; padding: 1rem; min-height: 200px; overflow: auto; }
 img.artifact { max-width: 100%; image-rendering: pixelated; }
 pre.artifact { white-space: pre-wrap; word-break: break-word; margin: 0; }
+video.artifact { max-width: 100%; height: auto; display: block; }
+pre.artifact { overflow-x: auto; tab-size: 4; }
+.indicator { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-weight: 600; font-size: 0.9rem; border: 1px solid var(--line); }
+.indicator.on { background: #b3261e; border-color: #b3261e; color: #fff; }
+.table-wrap { overflow-x: auto; }
+
+/* Phones and narrow windows (W5, ADR-0044): one column, larger touch targets, wide tables and
+   long lines scroll sideways instead of widening the page. */
+@media (max-width: 700px) {
+  main { padding: 0.75rem; }
+  header { flex-wrap: wrap; gap: 0.5rem; }
+  .split { grid-template-columns: 1fr; }
+  .pane { padding: 0.75rem; min-height: 0; }
+  button, .button { padding: 0.55rem 0.9rem; }
+  table { display: block; overflow-x: auto; white-space: nowrap; }
+  .form { grid-template-columns: 1fr; }
+}
+pre.artifact.nowrap { white-space: pre; word-break: normal; }

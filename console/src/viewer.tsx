@@ -14,6 +14,7 @@ import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ApiError, describe, get, post, postFrame, setCsrf } from "./api";
+import { clock, useCountdown } from "./countdown";
 import "./styles.css";
 
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
@@ -39,6 +40,7 @@ function Content({ artifact }: { artifact: Artifact }) {
   const url = `api/artifacts/${encodeURIComponent(artifact.artifact_id)}/content`;
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [wrap, setWrap] = useState(true); // code and diffs: wrap, or keep lines and scroll sideways
   useEffect(() => {
     setText(null);
     setError(null);
@@ -70,13 +72,16 @@ function Content({ artifact }: { artifact: Artifact }) {
     );
   return text === null ? <p>Loading…</p> : (
     <>
-      <pre className="artifact">{text}</pre>
+      <p>
+        <label><input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> Wrap long lines</label>
+      </p>
+      <pre className={wrap ? "artifact" : "artifact nowrap"} aria-label="File content">{text}</pre>
       {save}
     </>
   );
 }
 
-type LiveSession = { session_id: string; focus: string; interval_seconds: number };
+type LiveSession = { session_id: string; focus: string; interval_seconds: number; seconds_left?: number | null };
 type Observation = {
   seq: number;
   at: string;
@@ -88,7 +93,7 @@ type Observation = {
 };
 const MAX_WIDTH = 640;
 
-function Camera({ session, onEnded }: { session: LiveSession; onEnded: (why: string) => void }) {
+function Camera({ session, secondsLeft, onEnded }: { session: LiveSession; secondsLeft: number | null | undefined; onEnded: (why: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const [on, setOn] = useState(false);
@@ -100,6 +105,7 @@ function Camera({ session, onEnded }: { session: LiveSession; onEnded: (why: str
   const stop = useCallback(() => {
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
+    if (video.current) video.current.srcObject = null;
     setOn(false);
   }, []);
 
@@ -118,6 +124,22 @@ function Camera({ session, onEnded }: { session: LiveSession; onEnded: (why: str
   };
 
   useEffect(() => stop, [stop]); // the camera is released when this panel goes away
+
+  // ...and whenever this page is hidden: another app, a locked phone, another tab (ADR-0044).
+  // The session keeps its time; the person can turn the camera on again.
+  useEffect(() => {
+    if (!on) return;
+    const hidden = () => {
+      if (document.visibilityState !== "hidden") return;
+      stop();
+      setError("The camera was turned off because you left this page. Start it again to continue.");
+    };
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("pagehide", stop);
+    return () => { document.removeEventListener("visibilitychange", hidden); window.removeEventListener("pagehide", stop); };
+  }, [on, stop]);
+
+  const left = useCountdown(secondsLeft);
 
   useEffect(() => {
     if (!on) return;
@@ -157,6 +179,10 @@ function Camera({ session, onEnded }: { session: LiveSession; onEnded: (why: str
 
   return (
     <section aria-label="Live camera">
+      <p role="status" aria-label="Camera state" className={on ? "indicator on" : "indicator"}>
+        {on ? "● Camera on" : "Camera off"}
+        {left !== null ? ` · ${clock(left)} left` : " · starting"}
+      </p>
       <p className="muted">
         Frames go only to this Spark, every {session.interval_seconds} s, and are never stored.
         {session.focus && <> Question: <q>{session.focus}</q></>}
@@ -202,7 +228,7 @@ function Vision() {
     <div className="split">
       <ul className="list" aria-label="Live sessions">
         {sessions.length === 0 && (
-          <li className="muted">No live session. Ask your assistant to start one (start_vision_session).</li>
+          <li className="muted">No live session. Start one in the workspace's Live screen or ask your assistant (start_vision_session).</li>
         )}
         {sessions.map((s) => (
           <li key={s.session_id}>
@@ -215,7 +241,10 @@ function Vision() {
       </ul>
       <div className="pane">
         {note && <p role="status">{note}</p>}
-        {chosen ? <Camera key={chosen.session_id} session={chosen} onEnded={ended} /> : <p className="muted">Choose a session.</p>}
+        {chosen ? (
+          <Camera key={chosen.session_id} session={chosen} onEnded={ended}
+            secondsLeft={sessions.find((s) => s.session_id === chosen.session_id)?.seconds_left ?? chosen.seconds_left} />
+        ) : <p className="muted">Choose a session.</p>}
       </div>
     </div>
   );

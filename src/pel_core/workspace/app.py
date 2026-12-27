@@ -93,6 +93,9 @@ WORKSPACE_TOOLS = frozenset({
     "list_agents", "run_agent", "apply_code_change", "list_workflows", "validate_workflow",
     "run_workflow", "schedule_task", "list_schedules", "cancel_schedule", "list_my_jobs",
     "list_my_approvals", "get_access_status", "request_access",
+    # W5 (ADR-0044): live sessions; frames still come only from the managed viewer
+    "start_vision_session", "get_vision_observations", "update_vision_session",
+    "stop_vision_session",
 })  # fmt: skip
 """Tools the Knowledge screen calls by name (W3, ADR-0037), each through ``GatewayService.call``
 under the person's context, exactly as an MCP host would: the gateway decides each call. Any other
@@ -215,6 +218,8 @@ class Workspace:
             sections.insert(1, "knowledge")
         if visible & {"list_my_jobs", "list_agents", "list_workflows"}:
             sections.insert(sections.index("tools"), "automation")  # W4 (ADR-0039)
+        if "start_vision_session" in visible:
+            sections.insert(sections.index("tools"), "live")  # W5 (ADR-0044)
         modes = self.chat.manager.modes(ctx) if self.chat is not None else []
         if modes:
             sections.insert(1, "chat")

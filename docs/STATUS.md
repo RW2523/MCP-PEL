@@ -1,7 +1,19 @@
 # Status
 
-Last updated 2026-12-24 (Stage 2 W2). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-27 (Stage 2 W5). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## W5 mobile and live interaction (2026-12-27, ADR-0044)
+
+| What | Command and result | Label |
+|---|---|---|
+| Migration 0034 | `uv run alembic upgrade head`, `downgrade 0033`, `upgrade head` | applied, rolled back, re-applied |
+| Time left, workspace relay, preference, camera and notification source checks | `uv run pytest -q tests/unit/test_w5_live.py tests/unit/test_e4_live_vision.py`: 18 passed | offline |
+| Live sessions through the workspace (start, time left, viewer frames, change, stranger refused, stop; a session outlives its browser) | `uv run pytest -q -m services tests/services/test_w5_live.py tests/services/test_e4_live_vision.py tests/services/test_w1_workspace.py`: 16 passed | tested against PostgreSQL and Keycloak, fake vision model |
+| Phone layout, Live screen, indicator, notifications, viewer camera release and phone layout | `console/node_modules/.bin/playwright test`: 30 passed (Chromium at 390×844, fake camera) | tested in a browser on this Spark |
+| Offline suite | `make test`: 1743 passed | offline |
+| Full services suite | `make test-services`: 462 passed, 1 failed (`test_w3_knowledge_graph`: fails on `aa44d52` too; earlier runs' graphs share its names and push its relations past the 120-relation cap; the test now deletes the person's earlier graph documents first and the file passes 5/5 twice) | tested against PostgreSQL and Keycloak |
+| A real phone; the real vision model behind the Live screen; the microphone | not run (R1; cooling check; A1) | **not verified** |
 
 ## D1 MCP server bridge (2026-12-26, ADR-0043)
 

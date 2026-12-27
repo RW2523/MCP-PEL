@@ -458,3 +458,13 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **The Tailwind build installs a WebAssembly fallback** (`@tailwindcss/oxide-wasm32-wasi`) beside
   the native ARM64 binary; it is build-time only and never reaches the browser.
 - **The new npm packages were not vulnerability-scanned** (no OSV query was run for them).
+
+## A graph query that hits its cap does not say so (found 2026-12-27)
+
+`query_knowledge_graph` returns at most 120 relations (60 entities). Relations come in
+document-id order and are merged across all of a person's visible graphs by name, so a person
+with many graphs that share names can get a cut-off answer without being told. Found when test
+runs piled up graphs; the services test now deletes its own earlier graphs first. A proper fix
+(a `truncated` flag, or newest documents first) is a small change to the tool's output and is
+left for the owner to schedule; it is not part of W5.
+

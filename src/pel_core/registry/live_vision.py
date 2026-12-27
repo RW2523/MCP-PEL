@@ -52,10 +52,11 @@ START_VISION_SESSION = CapabilityDefinition(
 )
 GET_VISION_OBSERVATIONS = CapabilityDefinition(
     name="get_vision_observations",
-    version="0.1.0",
+    version="0.2.0",
     description=(
         "Read the latest observations (at most 20) of your live vision session, after an "
-        "optional sequence number. Observations end with the session."
+        "optional sequence number, and the seconds it has left (null while the model loads). "
+        "Observations end with the session."
     ),
     input_schema=_closed({**_SESSION, "since": {"type": "integer", "minimum": 0}}, ["session_id"]),
     output_schema=_closed(
@@ -64,6 +65,7 @@ GET_VISION_OBSERVATIONS = CapabilityDefinition(
             "state": STATE_SCHEMA,
             "focus": _FOCUS,
             "interval_seconds": _INTERVAL,
+            "seconds_left": {"type": ["integer", "null"], "minimum": 0, "maximum": 600},
             **_COUNTS,
             "observations": {"type": "array", "maxItems": 20, "items": OBSERVATION_OUT},
         },

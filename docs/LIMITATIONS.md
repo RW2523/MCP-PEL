@@ -11,8 +11,9 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11).
 - **No independent security review.** The blueprint requires one before any sensitive use.
 - **Synthetic data only.** Nothing has been run on real private data, by design.
-- **Not built yet:** the workspace beyond W2 (W3-W6: knowledge, agents, mobile), the knowledge graph and GraphRAG
-  (W3), NOCA (W4), speech and video (A1), the adapter SDK, OpenAPI importer and MCP bridge (D1).
+- **Not built yet:** NOCA (W4), workspace validation (W6), speech and voice (A1), including the
+  workspace microphone (W5). The workspace's knowledge, agents and mobile screens (W3-W5), the
+  knowledge graph and GraphRAG, video generation and D1 are built.
   Training, quantization pipelines, Isaac Sim and multi-Spark stay deferred by the owner. NVFP4
   model variants were not approved (step C).
 - **Documents (F1):** scans are PNG only; scanned PDFs without a text layer give no text; text
@@ -97,6 +98,16 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   themselves, but the confined step does not yet see the label of what it is sent.
 - Adapters are still reviewed modules in this repository: there is no plug-in loading, by design.
 - Dynamic certification of a device adapter runs only on the Spark; offline only the mock runs it.
+
+## W5 mobile and live (2026-12-27, ADR-0044)
+
+- Notifications appear only while a workspace page is open on that device; there is no web push
+  (it would route through Google's or Apple's push services). Telegram (ADR-0027) is the way
+  to be told when nothing is open.
+- No microphone or voice session yet (A1). Approvals are shown on a phone but decided only with
+  `pelctl` or the console (owner decision).
+- Tested with Chromium at phone size and a fake camera, not on a real phone (R1). The Live screen
+  has been tested only with the fake vision model; the real model waits for the cooling check.
 
 ## D1 MCP server bridge (2026-12-26, ADR-0043)
 

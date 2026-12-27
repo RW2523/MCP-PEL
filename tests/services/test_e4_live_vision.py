@@ -131,7 +131,11 @@ def test_frames_from_the_viewer_become_observations_and_are_never_stored(
     wait_running(live, token, session)
     camera = Camera(live, identities, "analyst-a")
     listed = camera.get("/api/vision/sessions").json()["sessions"]
-    assert {"session_id": session, "focus": "Is there a cup?", "interval_seconds": 0.5} in listed
+    mine = [s for s in listed if s["session_id"] == session]
+    assert mine == [{"session_id": session, "focus": "Is there a cup?", "interval_seconds": 0.5,
+                     "seconds_left": mine[0]["seconds_left"]}]  # fmt: skip
+    assert isinstance(mine[0]["seconds_left"], int)
+    assert 0 < mine[0]["seconds_left"] <= 300
     marker = b"PELFRAMECANARY"
     frames = [solid(8, 8, (200, 20, 20)) + marker, solid(8, 8, (20, 200, 20)) + marker]
     for frame in frames:

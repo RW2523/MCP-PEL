@@ -18,6 +18,9 @@ class Preferences(Contract):
     memory_enabled: bool = False
     """Use the person's saved notes as context for their own text messages (W2). Off by default;
     only where ``workspace_memory`` is permitted."""
+    notify_finished: bool = False
+    """Tell the person, on an open workspace page, that a job finished (W5, ADR-0044). The text is
+    fixed and never names the tool, an input or a result."""
 
 
 class PreferenceStore(Protocol):
@@ -27,17 +30,20 @@ class PreferenceStore(Protocol):
 
 
 _GET = text(
-    "SELECT theme, text_preference, reduce_motion, memory_enabled FROM pel.user_preferences "
+    "SELECT theme, text_preference, reduce_motion, memory_enabled, notify_finished "
+    "FROM pel.user_preferences "
     "WHERE tenant_id = :t AND user_id = :u"
 )
 _PUT = text(
     """
     INSERT INTO pel.user_preferences
-        (tenant_id, user_id, theme, text_preference, reduce_motion, memory_enabled, updated_at)
-    VALUES (:t, :u, :theme, :text, :motion, :memory, :at)
+        (tenant_id, user_id, theme, text_preference, reduce_motion, memory_enabled,
+         notify_finished, updated_at)
+    VALUES (:t, :u, :theme, :text, :motion, :memory, :notify, :at)
     ON CONFLICT (tenant_id, user_id) DO UPDATE SET
         theme = excluded.theme, text_preference = excluded.text_preference,
         reduce_motion = excluded.reduce_motion, memory_enabled = excluded.memory_enabled,
+        notify_finished = excluded.notify_finished,
         updated_at = excluded.updated_at
     """
 )
@@ -58,6 +64,7 @@ class PostgresPreferences:
             text_preference=row.text_preference,
             reduce_motion=row.reduce_motion,
             memory_enabled=row.memory_enabled,
+            notify_finished=row.notify_finished,
         )
 
     def put(self, tenant_id: str, user_id: str, preferences: Preferences) -> None:
@@ -65,7 +72,7 @@ class PostgresPreferences:
             db.execute(_PUT, {
                 "t": tenant_id, "u": user_id, "theme": preferences.theme,
                 "text": preferences.text_preference, "motion": preferences.reduce_motion,
-                "memory": preferences.memory_enabled,
+                "memory": preferences.memory_enabled, "notify": preferences.notify_finished,
                 "at": self._clock(),
             })  # fmt: skip
 

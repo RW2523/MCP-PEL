@@ -268,6 +268,17 @@ Each test fails on the code before the fix.
 | Drafts inert | the gateway never reads `adapters/drafts/`; a draft's placeholders never certify | the same |
 | Adapter behaviour | refusal without a grant, of an unknown operation and while stopped; cancellation honoured | the same, `tests/contract` |
 
+## Added in W5 (2026-12-27, ADR-0044)
+
+| Family | Control | Test |
+|---|---|---|
+| Explicit lifetimes | a live session reports the time it has left, counted from when the model is ready, never more than chosen; it ends at its lifetime, on Stop, on revocation or on the emergency stop | `tests/unit/test_w5_live.py`, `tests/services/test_w5_live.py` |
+| Camera and microphone | the workspace has no camera or microphone code and its policy denies both; the viewer asks for the camera once, never audio, and releases it when the page is hidden | `tests/unit/test_w5_live.py`, `console/tests/roles.spec.ts` |
+| Caller only | someone else's live session cannot be read, changed or stopped through the relay, and is absent from their job list | `tests/services/test_w5_live.py`, `console/tests/workspace.spec.ts` |
+| Durable work | a session keeps running after the browser that started it signs out; another browser of the same person sees and stops it | `tests/services/test_w5_live.py` |
+| Notifications without content | off by default; the browser asks only from the person's click; the text is fixed and names no tool, input or result; no web push (no outside push service) | `tests/unit/test_w5_live.py`, `console/tests/workspace.spec.ts` |
+| One call path | every Live action is an allowlisted relay call through `GatewayService.call`, with CSRF; frames never pass through the workspace | `tests/unit/test_w5_live.py`, `tests/services/test_w5_live.py` |
+
 ## Added for the heat guard (2026-12-26)
 
 | Family | Control | Test |

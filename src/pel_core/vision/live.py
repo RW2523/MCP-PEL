@@ -83,6 +83,9 @@ class _Slot:
         default_factory=lambda: deque(maxlen=OBSERVATIONS_KEPT)
     )
     sequence: int = 0
+    ends_at: float | None = None
+    """When the session's lifetime runs out (this object's clock), set once the model is ready;
+    None while it loads (ADR-0044)."""
 
 
 class LiveFrames:
@@ -98,6 +101,18 @@ class LiveFrames:
         with self._lock:
             self._slots[session_id] = _Slot(owner=owner, focus=focus, interval=interval)
 
+    def start_clock(self, session_id: str, seconds: float) -> None:
+        """The session's lifetime starts now: from here on it reports ``seconds_left``."""
+        with self._lock:
+            slot = self._slots.get(session_id)
+            if slot is not None:
+                slot.ends_at = self._monotonic() + seconds
+
+    def _left(self, slot: _Slot) -> int | None:
+        if slot.ends_at is None:
+            return None
+        return max(0, round(slot.ends_at - self._monotonic()))
+
     def close(self, session_id: str) -> None:
         with self._lock:
             self._slots.pop(session_id, None)  # the frame and observations go with it
@@ -105,7 +120,12 @@ class LiveFrames:
     def sessions(self, owner: Owner) -> list[dict[str, Any]]:
         with self._lock:
             return [
-                {"session_id": sid, "focus": s.focus, "interval_seconds": s.interval}
+                {
+                    "session_id": sid,
+                    "focus": s.focus,
+                    "interval_seconds": s.interval,
+                    "seconds_left": self._left(s),
+                }
                 for sid, s in self._slots.items()
                 if s.owner == owner
             ]
@@ -167,6 +187,7 @@ class LiveFrames:
             return {
                 "focus": slot.focus,
                 "interval_seconds": slot.interval,
+                "seconds_left": self._left(slot),
                 "frames_received": slot.received,
                 "frames_processed": slot.processed,
                 "frames_skipped": slot.skipped,
@@ -240,6 +261,7 @@ class VisionSession:
         latencies: list[float] = []
         ended = "time_limit"
         started = self._monotonic()
+        self._frames.start_clock(job.id, minutes * 60)  # the lifetime runs from here (ADR-0044)
         checked = started
         try:
             while True:

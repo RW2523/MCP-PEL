@@ -125,6 +125,7 @@ export type Preferences = {
   text_preference: "quality" | "speed";
   reduce_motion: boolean;
   memory_enabled: boolean;
+  notify_finished: boolean;
 };
 
 export type BrowserSession = {
@@ -159,3 +160,12 @@ export type ChatMessage = {
 };
 
 export type MemoryItem = { id: string; body: string; created_at: string };
+
+/** One gateway call through the workspace's allowlisted relay (W3): the gateway decides it. */
+export function tool<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  return api.post<T>(`tools/${name}`, args);
+}
+
+/** A person's own job, as `list_my_jobs` reports it (W4): never a request or a result. */
+export type MyJob = { job_id: string; tool: string; state: string; created_at: string; updated_at: string; attempts: number; error_code: string | null };
+export const FINISHED = new Set(["succeeded", "failed", "canceled", "timed_out"]);
