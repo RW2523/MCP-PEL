@@ -340,6 +340,8 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - ADR-0046 (2026-12-27): a graph relation needs a sentence that states it (`pel_core.evidence`); denied
   relations are never facts; anything that reaches a limit reports `truncated`. ADR-0047: caller
   schemas go through `pel_core.structured.read_schema` only. Both need a GB10 run after the cooling check.
+- Clients for MCP-PEL's own applications come from `pel_core.loopback.client` only (no certificates, no
+  proxy, no redirect); a confined step cannot use the library's default client everywhere.
 - `make test-parallel` runs the whole offline suite in under a minute; two files run alone in it, because
   they look at every process of this user. Services and browser suites share ports and the database: never
   in parallel.

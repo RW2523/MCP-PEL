@@ -3,6 +3,18 @@
 Last updated 2026-12-27 (Stage 2, ADR-0046 and ADR-0047). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+## GitHub checks and the client for local applications (2026-12-27)
+
+| What | Command and result | Label |
+|---|---|---|
+| Cause: a confined process may not read `/etc/ssl`, which the library's default client loads | run in a process confined like a model step: default client `PermissionError`, `loopback.client` made | this Spark, confined process |
+| The client loads no certificate, asks no proxy, trusts no authority; every local caller uses it | `tests/unit/test_loopback_client.py` 4 passed; the outbound rule in `tests/security/test_test_only_code_paths.py` | offline |
+| GitHub, `dd3bfd4` | ARM64 1887 passed, 4 skipped; x86 1830 passed, 61 skipped (confinement is ARM64 only) | offline, clean machines |
+| Offline suite on this Spark | `make test-parallel`: 1891 passed | |
+| Online suites on this Spark, `dd3bfd4` | services 500 passed; browser 35 passed | scripted models |
+
+Not run: a real model through the new client (cooling hold).
+
 ## Graph evidence and structured output (2026-12-27, ADR-0046, ADR-0047)
 
 | What | Command and result | Label |

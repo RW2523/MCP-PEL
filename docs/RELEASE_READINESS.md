@@ -1,0 +1,54 @@
+# Open-source release readiness
+
+Assessed 2026-12-27 on branch `stage2-f1`. The repository `RW2523/MCP-PEL` has been public since 2026-12-21, so the
+code is already readable. This page asks a different question: **is it ready to be announced as a release that
+other people should run?**
+
+## Answer: not yet
+
+It could be shared as a **developer preview for synthetic data** once the first four items below are done. It should not
+be offered as ready for private data until the last two are.
+
+| # | Must be done first | Who | For |
+|---|---|---|---|
+| 1 | Merge this branch, so that `main` passes its checks: they have failed on ARM64 since 22 December. This branch passes on both of GitHub's machines (`dd3bfd4`) | owner's OK | preview |
+| 2 | Switch on GitHub's private vulnerability reporting (repository settings, Security). It is off | owner | preview |
+| 3 | Repeat the vulnerability scan: the console's newer npm packages were never scanned | owner's OK (names and versions go to osv.dev) | preview |
+| 4 | Finish the Stage 1 Mac check, and tag | owner | preview |
+| 5 | Refresh the container images with fixable critical findings (R58), then repeat the hardware tests | owner's OK, GPU | real use |
+| 6 | Independent security review, and encryption at rest | owner | real use |
+
+## Checked
+
+| Area | State | Evidence |
+|---|---|---|
+| Licence | ready | Apache-2.0 `LICENSE` in the repository |
+| Dependency licences | ready, with notes | [LICENSES.md](LICENSES.md): psycopg is LGPL (used unmodified); Grafana is AGPL (optional, own container); cedarpy is Apache-2.0 by the licence file it installs |
+| Model licences | **needs care** | Models are downloaded by the operator, not shipped. DreamShaper 8's licence is inferred, not stated by its author: confirm it or name another default |
+| Third-party code | ready | none copied in; container images are pinned by digest and not redistributed |
+| Secrets | ready | `make secrets-scan` clean; every unpushed commit was checked for keys and tokens before pushing; GitHub's secret scanning and push protection are on |
+| Real data | ready | synthetic people and records only |
+| Personal details | **owner's choice** | Public by earlier approval: the author's e-mail in the history, and in a few documents the Spark's Tailscale name and a Mac's name. They give no access, but a release could drop the names |
+| Builds from a clean copy | ready for the offline part | a fresh clone with an empty home folder: installed from the lock file, 1,885 tests passed, 2 skipped, documents current |
+| Runs from a clean copy | **not checked** | the services, sign-in and models were set up once, on this Spark, and not again from nothing |
+| Other machines | **not checked** | one DGX Spark. The offline tests pass on GitHub's ARM64 and x86 machines, but on x86 the confined steps refuse to run, so no model, document or image job works there |
+| Documentation | ready for a preview | install, configuration, guides for users, connections, developers and the API, tool reference, limitations, threat model |
+| Generated documents | ready | `make docs` fails when the tool, API, capability or licence documents are out of date |
+| Contribution and security pages | partly | `CONTRIBUTING.md` is current; `SECURITY.md` has no private channel until item 2 |
+| Code of conduct, issue templates, support promise | missing | decide whether contributions are wanted |
+| Versions | partly | `v0.1.0` and `v0.2.0` exist; the changelog is current. No GitHub release and no signed artifacts |
+| Vulnerabilities | **open findings** | [IMAGE_SCAN.md](IMAGE_SCAN.md) (2026-12-23): 218 critical in third-party images, 81 of them fixable, none known to be reachable in this set-up |
+
+## Claims a release may make today
+
+- "A standard MCP server that runs local models on a DGX Spark and releases only what a policy allows."
+- "Tested with synthetic data on one DGX Spark"; per tool, the evidence in the capability inventory.
+
+It must **not** claim: ready for private data, independently reviewed, guaranteed free of leaks, supported on other
+hardware, tested on phones, or that computer automation, voice or video analysis exist.
+
+## Suggested order
+
+Items 1 to 4; then a `v0.3.0` preview whose notes link to [LIMITATIONS.md](LIMITATIONS.md) and the
+[acceptance report](STAGE2_ACCEPTANCE_REPORT.md); then items 5 and 6 before anyone uses real data. Nothing here is
+published, merged or tagged without the owner's approval.
