@@ -190,5 +190,5 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | W6 | **validated on the Spark** (2026-12-27, `docs/W6_WORKSPACE_VALIDATION.md`): eight defects fixed with regression tests; real Mac and phone browsers are R1 |
 | A1 | not started: speech models need downloads and the GPU (cooling check) |
 | D1 | **built and tested** (ADR-0040 to ADR-0043) except third-party MCP servers (each needs the owner's approval) |
-| Private application API (section 13) | **planned** (ADR-0045, owner decisions 2026-12-27): a person signs in through each owner-registered app (OAuth with PKCE); Spark first; file details only; scopes per tool group. Steps AP1–AP4; computer automation and voice wait for NOCA and A1 |
+| Private application API (section 13) | **planned** (ADR-0045, owner decisions 2026-12-27): a person signs in through each owner-registered app (OAuth with PKCE); Spark first; file details only; scopes per tool group. AP1 (registry, `pelctl` app commands, `pel-api` tokens, scope ceiling at discovery and call) **built and tested**; AP2–AP4 next; computer automation and voice wait for NOCA and A1 |
 | R1 | not started: needs the Mac and phone checks and push authorization |

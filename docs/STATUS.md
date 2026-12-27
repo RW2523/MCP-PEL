@@ -1,7 +1,17 @@
 # Status
 
-Last updated 2026-12-27 (Stage 2 W6). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-27 (Stage 2 AP1). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## AP1 application identity and scopes (2026-12-27, ADR-0045)
+
+| What | Command and result | Label |
+|---|---|---|
+| Migration 0035 | `uv run alembic upgrade head`, `downgrade 0034`, `upgrade head` | applied, rolled back, re-applied |
+| Keycloak `pel-api` scope and the synthetic `pel-app-test`; registry seed | `uv run python tools/keycloak_setup.py`; `uv run pelctl seed-dev-registry`; `uv run pelctl list-apps` shows `pel-app-test` with `jobs:read private_files:read self_service:read` | MCP-PEL's own Keycloak and database |
+| Scope names, read/write needs, ceiling at discovery and call, never adding | `uv run pytest -q tests/unit/test_ap1_scopes.py`: 5 passed | offline |
+| Audience separation both ways, registry scopes, crossed tokens refused, scope changes and revocation at once, job owner keeps the ceiling | `uv run pytest -q -m services tests/services/test_ap1_applications.py`: 4 passed | real Keycloak tokens, PostgreSQL |
+| Full suites | `make test`: 1762 passed; services: 478 passed in 6 min 49 s; `make typecheck`, ruff, `make docs`, `make secrets-scan`: clean | offline and services |
 
 ## W6 workspace validation (2026-12-27, `docs/W6_WORKSPACE_VALIDATION.md`)
 

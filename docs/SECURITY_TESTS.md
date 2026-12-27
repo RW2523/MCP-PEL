@@ -268,6 +268,14 @@ Each test fails on the code before the fix.
 | Drafts inert | the gateway never reads `adapters/drafts/`; a draft's placeholders never certify | the same |
 | Adapter behaviour | refusal without a grant, of an unknown operation and while stopped; cancellation honoured | the same, `tests/contract` |
 
+## Added in AP1 (2026-12-27, ADR-0045)
+
+| Family | Control | Test |
+|---|---|---|
+| Least privilege for applications | an application sees and runs only the tool groups the owner allowed it; no scopes means nothing; the ceiling never adds what the person may not do | `tests/unit/test_ap1_scopes.py`, `tests/services/test_ap1_applications.py` |
+| Audience separation | MCP refuses `pel-api` tokens and the API verifier refuses MCP tokens; the registry refuses an app client without an API token and an API token from any other client | `tests/services/test_ap1_applications.py` |
+| Revocation and change | scope changes and revoking an app apply on the next request, also to its jobs' owner context | `tests/services/test_ap1_applications.py` |
+
 ## Added in W6 (2026-12-27, workspace validation)
 
 | Family | Control | Test |

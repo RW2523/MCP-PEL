@@ -3,6 +3,15 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: AP1 application identity and scopes (2026-12-27, ADR-0045)
+
+- Applications are a new kind of client the owner registers with `pelctl add-app`, each with the
+  tool-group scopes it may use (`<group>:read|write`, migration 0035). A person signs in through
+  the app (Keycloak, PKCE; `tools/keycloak_setup.py app ...`); its tokens carry the new `pel-api`
+  audience, which MCP refuses, and the gateway lets it see and run only what both the person and
+  the app's scopes allow, at discovery and at every call. Changes and revocation apply on the
+  next request. The API endpoints themselves come in AP2.
+
 ## Unreleased, branch `stage2-f1`: W6 workspace validation (2026-12-27)
 
 - Validated the workspace across people, browsers (devices), expired sessions, revoked

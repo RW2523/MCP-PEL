@@ -51,4 +51,4 @@ the implementer.
 | [0042](0042-d1-openapi-importer.md) | D1 OpenAPI importer: drafts for local applications only | Accepted (owner, 2026-12-26) |
 | [0043](0043-d1-mcp-bridge.md) | D1 MCP server bridge | Accepted (owner, 2026-12-26) |
 | [0044](0044-w5-mobile-and-live-interaction.md) | W5 mobile and live interaction | Accepted (owner, 2026-12-27); microphone blocked on A1 |
-| [0045](0045-private-application-api.md) | Private application API | Decisions accepted (owner, 2026-12-27); planned, not built |
+| [0045](0045-private-application-api.md) | Private application API | Decisions accepted (owner, 2026-12-27); AP1 built, AP2–AP4 planned |

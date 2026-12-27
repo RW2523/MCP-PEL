@@ -330,6 +330,12 @@ class Settings(BaseSettings):
         return str(self.effective_public_url).rstrip("/") + "/mcp"
 
     @property
+    def api_resource_url(self) -> str:
+        """The application API's resource URI (ADR-0045): the audience its tokens carry, which
+        the MCP endpoint never accepts (and the API never accepts the MCP audience)."""
+        return str(self.effective_public_url).rstrip("/") + "/api"
+
+    @property
     def effective_public_url(self) -> AnyHttpUrl:
         return self.public_url or AnyHttpUrl(f"http://127.0.0.1:{self.port}")
 

@@ -21,7 +21,14 @@ Realm ``mcp-pel``:
   - ``pel-console-test`` and ``pel-viewer-test``: the same scopes, password grant, for automated
     tests of those APIs without a browser;
   - ``pel-workspace`` and ``pel-workspace-test`` (W1, ADR-0035): the same for the workspace, with
-    its own audience and scope ``pel-workspace``.
+    its own audience and scope ``pel-workspace``;
+  - client scope ``pel-api`` (AP1, ADR-0045) adds the application API's resource URI to ``aud``
+    and ``pel-api`` to ``scope``; MCP never accepts it. ``pel-app-test``: confidential, password
+    grant, ``pel-api`` only, for automated tests of the API.
+
+``keycloak_setup.py app <pel-app-...> --redirect <address> [--redirect ...]`` creates the public
+sign-in client (authorization code with PKCE S256, scope ``pel-api`` only) of an application the
+owner registered with ``pelctl add-app``.
 Realm ``mcp-pel-other``: an unrelated issuer, for wrong-issuer tests.
 """
 
@@ -45,6 +52,8 @@ BASE = "http://127.0.0.1:18080"
 REALM = "mcp-pel"
 OTHER_REALM = "mcp-pel-other"
 RESOURCE = _SETTINGS.resource_url
+API_RESOURCE = _SETTINGS.api_resource_url
+"""The application API's resource URI: the audience the pel-api scope adds (ADR-0045)."""
 """The gateway's public resource URI: the audience the mcp-pel scope adds to tokens."""
 PUBLIC_BASE = str(_SETTINGS.issuer_url).rstrip("/").rsplit("/realms/", 1)[0]
 """Keycloak's public base URL (its hostname setting); tokens carry this issuer."""
@@ -71,6 +80,7 @@ CONFIDENTIAL_CLIENTS = {
     "pel-unenrolled": {"direct": True, "audience": True, "service_account": False},
     "pel-no-audience": {"direct": True, "audience": False, "service_account": False},
     "pel-agent-ext-1": {"direct": False, "audience": True, "service_account": True},
+    "pel-app-test": {"direct": True, "audience": False, "service_account": False, "api": True},
 }
 
 
@@ -173,6 +183,81 @@ def _audience_scope(admin: Admin) -> str:
     return str(scope_id)
 
 
+def _api_scope(admin: Admin) -> str:
+    """The ``pel-api`` client scope: the application API's audience, never the gateway's."""
+    admin.post(
+        f"/{REALM}/client-scopes",
+        {
+            "name": "pel-api",
+            "protocol": "openid-connect",
+            "attributes": {"include.in.token.scope": "true", "display.on.consent.screen": "true"},
+            "protocolMappers": [
+                {
+                    "name": "pel-api-audience",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.custom.audience": API_RESOURCE,
+                        "access.token.claim": "true",
+                        "id.token.claim": "false",
+                        "introspection.token.claim": "true",
+                    },
+                }
+            ],
+        },
+    )
+    scope_id = next(s["id"] for s in admin.get(f"/{REALM}/client-scopes") if s["name"] == "pel-api")
+    for mapper in admin.get(f"/{REALM}/client-scopes/{scope_id}/protocol-mappers/models"):
+        if mapper["name"] == "pel-api-audience" and (
+            mapper["config"].get("included.custom.audience") != API_RESOURCE
+        ):
+            mapper["config"]["included.custom.audience"] = API_RESOURCE
+            admin.put(
+                f"/{REALM}/client-scopes/{scope_id}/protocol-mappers/models/{mapper['id']}", mapper
+            )
+    return str(scope_id)
+
+
+def app_client(client_id: str, redirects: list[str]) -> int:
+    """The public sign-in client of an owner-registered application (ADR-0045)."""
+    from pel_core.applications import APP_CLIENT
+
+    if not APP_CLIENT.fullmatch(client_id) or client_id == "pel-app-test":
+        sys.exit("an application id is pel-app-<name>, registered first with pelctl add-app")
+    for redirect in redirects:
+        parts = urlsplit(redirect)
+        loopback = parts.scheme == "http" and parts.hostname in {"127.0.0.1", "localhost"}
+        custom = parts.scheme not in {"http", "https", ""} and "." in parts.scheme
+        if not (loopback or custom) or "*" in redirect:
+            sys.exit(
+                "a redirect is a loopback address (http://127.0.0.1:<port>/...) or a "
+                "reverse-domain app scheme (com.example.app:/callback), without wildcards"
+            )
+    with httpx2.Client(timeout=30) as http:
+        admin = Admin(http)
+        api_scope = _api_scope(admin)
+        body = {
+            "publicClient": True,
+            "standardFlowEnabled": True,
+            "directAccessGrantsEnabled": False,
+            "serviceAccountsEnabled": False,
+            "implicitFlowEnabled": False,
+            "redirectUris": redirects,
+            "webOrigins": [],
+            "attributes": {"pkce.code.challenge.method": "S256"},
+        }
+        internal = _client(admin, REALM, client_id, body)
+        current = admin.get(f"/{REALM}/clients/{internal}")
+        admin.put(f"/{REALM}/clients/{internal}", {**current, **body})
+        for scope in admin.get(f"/{REALM}/clients/{internal}/default-client-scopes"):
+            if scope["name"] in {"mcp-pel", "pel-console", "pel-viewer", "pel-workspace"}:
+                admin.http.delete(f"{BASE}/admin/realms/{REALM}/clients/{internal}/"
+                                  f"default-client-scopes/{scope['id']}")  # fmt: skip
+        admin.put(f"/{REALM}/clients/{internal}/default-client-scopes/{api_scope}", {})
+    print(f"{client_id}: public client with PKCE, scope pel-api, {len(redirects)} redirect(s)")
+    return 0
+
+
 def _web_scope(admin: Admin, name: str) -> str:
     """A client scope that adds ``name`` as the audience and as a scope, for one web app."""
     admin.post(
@@ -242,6 +327,7 @@ def main() -> int:
         _realm(admin, REALM)
         _realm(admin, OTHER_REALM)
         scope_id = _audience_scope(admin)
+        api_scope_id = _api_scope(admin)
 
         clients: dict[str, dict[str, str]] = {}
         device = _client(
@@ -274,6 +360,8 @@ def main() -> int:
             )
             if spec["audience"]:
                 admin.put(f"/{REALM}/clients/{internal}/default-client-scopes/{scope_id}", {})
+            if spec.get("api"):
+                admin.put(f"/{REALM}/clients/{internal}/default-client-scopes/{api_scope_id}", {})
             entry = {"secret": _client_secret(admin, REALM, internal)}
             if spec["service_account"]:
                 entry["subject"] = str(
@@ -364,4 +452,12 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "app":
+        import argparse
+
+        parser = argparse.ArgumentParser(prog="keycloak_setup.py app")
+        parser.add_argument("client_id")
+        parser.add_argument("--redirect", action="append", required=True)
+        options = parser.parse_args(sys.argv[2:])
+        sys.exit(app_client(options.client_id, options.redirect))
     sys.exit(main())

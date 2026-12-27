@@ -79,6 +79,10 @@ def cmd_load_synthetic(settings: Settings, _: argparse.Namespace) -> int:
     return 0
 
 
+TEST_APP_SCOPES = ("jobs:read", "private_files:read", "self_service:read")
+"""The synthetic application's seeded ceiling: reading only (tests widen and narrow it)."""
+
+
 def seed_registry(engine: Engine, identities: dict[str, Any], *, grant_minutes: int = 60) -> None:
     """Insert the synthetic tenants, users, roles, clients, agent and grants. Idempotent."""
     issuer = identities["issuer"]
@@ -108,6 +112,8 @@ def seed_registry(engine: Engine, identities: dict[str, Any], *, grant_minutes: 
         # W1 (ADR-0035): the workspace answers to a person under the same policies as an MCP host.
         ("pel-workspace", TENANT_A, "device", "device-spark-workspace", True, safe),
         ("pel-workspace-test", TENANT_A, "device", "device-spark-workspace-test", True, safe),
+        # AP1 (ADR-0045): a synthetic application for tests; its scopes are seeded below.
+        ("pel-app-test", TENANT_A, "application", "app-test", True, safe),
     ]
     now = utc_now()
     with engine.begin() as db:
@@ -142,6 +148,11 @@ def seed_registry(engine: Engine, identities: dict[str, Any], *, grant_minutes: 
                 ),
                 {"c": client_id, "t": tenant, "k": kind, "d": device, "e": enrolled, "p": profile},
             )
+        for scope in TEST_APP_SCOPES:
+            db.execute(
+                text("INSERT INTO pel.application_scopes (client_id, scope) VALUES "
+                     "('pel-app-test', :s) ON CONFLICT DO NOTHING"), {"s": scope},
+            )  # fmt: skip
         db.execute(
             text(
                 "INSERT INTO pel.agents (client_id, agent_id, service_user_id, sponsor_user_id) "
@@ -183,7 +194,7 @@ def cmd_seed_dev_registry(settings: Settings, args: argparse.Namespace) -> int:
     engine = _migrator(settings)
     seed_registry(engine, identities, grant_minutes=args.grant_minutes)
     engine.dispose()
-    print("synthetic registry seeded (2 tenants, 6 users, 11 clients, 1 agent, analyst grants)")
+    print("synthetic registry seeded (2 tenants, 6 users, 12 clients, 1 agent, analyst grants)")
     return 0
 
 
@@ -466,6 +477,36 @@ def cmd_role(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_apps(settings: Settings, args: argparse.Namespace) -> int:
+    """Owner-registered applications (ADR-0045): register, change scopes, list, revoke."""
+    from pel_core.applications import list_apps, register_app, revoke_app, set_app_scopes
+
+    engine = _migrator(settings)
+    try:
+        if args.command == "add-app":
+            register_app(engine, args.client_id, args.tenant, args.scope)
+            print(f"registered {args.client_id} with {len(set(args.scope))} scopes; create its "
+                  "Keycloak client with: uv run python tools/keycloak_setup.py app "
+                  f"{args.client_id} --redirect <address>")  # fmt: skip
+        elif args.command == "set-app-scopes":
+            allowed = set_app_scopes(engine, args.client_id, args.scope)
+            print(f"{args.client_id}: {', '.join(allowed) or 'no scopes (it can use nothing)'}")
+        elif args.command == "revoke-app":
+            done = revoke_app(engine, args.client_id)
+            print(f"revoked {args.client_id}" if done else "no live application with that id")
+            return 0 if done else 1
+        else:
+            for app in list_apps(engine):
+                state = "revoked" if app.revoked_at else "live"
+                print(f"{app.client_id}  {app.tenant_id}  {state}  {' '.join(app.scopes) or '-'}")
+    except ValueError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 2
+    finally:
+        engine.dispose()
+    return 0
+
+
 def change_for_review(engine: Engine, artifact_dir: Path, change_id: str) -> tuple[Any, bytes]:
     """A proposed change and its exact diff, checked against the recorded SHA-256 (ADR-0023)."""
     import hashlib
@@ -576,8 +617,23 @@ def main(argv: list[str] | None = None) -> int:
     refuse.set_defaults(approve=False)
     show = commands.add_parser("show-change", help="show a coder change and its exact diff")
     show.add_argument("change_id")
+    add_app = commands.add_parser("add-app", help="register an application and its scopes")
+    add_app.add_argument("client_id", help="pel-app-<name>, also its Keycloak client id")
+    add_app.add_argument("--tenant", required=True)
+    add_app.add_argument("--scope", action="append", default=[],
+                         help="<group>:read or <group>:write; repeat for each")  # fmt: skip
+    scopes = commands.add_parser("set-app-scopes", help="replace an application's scopes")
+    scopes.add_argument("client_id")
+    scopes.add_argument("--scope", action="append", default=[])
+    commands.add_parser("list-apps", help="list applications and their scopes")
+    revoke_app = commands.add_parser("revoke-app", help="revoke an application now (final)")
+    revoke_app.add_argument("client_id")
     args = parser.parse_args(argv)
     handlers = {
+        "add-app": cmd_apps,
+        "set-app-scopes": cmd_apps,
+        "list-apps": cmd_apps,
+        "revoke-app": cmd_apps,
         "add-role": cmd_role,
         "remove-role": cmd_role,
         "show-change": cmd_show_change,

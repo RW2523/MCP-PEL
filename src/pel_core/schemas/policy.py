@@ -57,6 +57,8 @@ class ReasonCode(StrEnum):
     """A workflow or agent step's application failed or was unavailable (not a denial)."""
     RESULT_UNAVAILABLE = "result_unavailable"
     EMERGENCY_STOP = "emergency_stop"
+    OUTSIDE_CLIENT_SCOPE = "outside_client_scope"
+    """The application the person uses is not allowed this tool's group (ADR-0045)."""
     """The owner's emergency stop is in force (F1, ADR-0033): only a few read-only tools answer."""
     """A job result asked for before it exists or after it was erased (not a denial)."""
 

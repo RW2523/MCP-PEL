@@ -55,6 +55,7 @@ from pel_core.schemas import (
     SideEffectClass,
     TrustedContext,
 )
+from pel_core.scopes import within_client_scopes
 from pel_core.web.body import has_nul
 
 _logger = logging.getLogger("pel.gateway")
@@ -124,7 +125,10 @@ class GatewayService:
         extra_tools: Mapping[str, Callable[[TrustedContext, Any], Payload]] | None = None,
         incidents: Incidents | None = None,
         emergency_stop: Callable[[], bool] | None = None,
+        tool_scopes: Mapping[str, str] | None = None,
     ) -> None:
+        self._tool_scopes: Mapping[str, str] = tool_scopes or {}
+        """Tool → its catalog group's scope name, for applications' ceilings (ADR-0045)."""
         self._incidents = incidents
         self._emergency_stop = emergency_stop
         self._registry = registry
@@ -241,7 +245,8 @@ class GatewayService:
         return tuple(
             definition
             for definition in self._registry.all()
-            if self._policy.allow_execution(ctx, definition.name).allowed
+            if within_client_scopes(ctx, definition, self._tool_scopes)
+            and self._policy.allow_execution(ctx, definition.name).allowed
             and (
                 definition.side_effect is SideEffectClass.NONE
                 or self._policy.authorize_effect(ctx, definition.name).allowed
@@ -255,6 +260,8 @@ class GatewayService:
         definition = self._registry.get(name)
         if definition is None:
             return None
+        if not within_client_scopes(ctx, definition, self._tool_scopes):
+            return False
         if not self._policy.allow_execution(ctx, definition.name).allowed:
             return False
         return (
@@ -304,6 +311,9 @@ class GatewayService:
             and self._emergency_stop()
         ):  # the owner's emergency stop (F1): only a few read-only answers about the caller
             raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.EMERGENCY_STOP)
+        if not within_client_scopes(ctx, definition, self._tool_scopes):
+            # an application only within the scopes the owner allowed it (ADR-0045)
+            raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.OUTSIDE_CLIENT_SCOPE)
 
         execution = trace.note(self._policy.allow_execution(ctx, definition.name))
         if not execution.allowed:

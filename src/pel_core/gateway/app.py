@@ -718,6 +718,7 @@ class RealGateway:
 
 from pel_core.catalog import FORECAST_TOOLS as FORECAST_TOOLS  # noqa: E402 - shared list
 from pel_core.catalog import mark_open_world as _mark_open_world  # noqa: E402
+from pel_core.catalog import tool_scopes as _tool_scopes  # noqa: E402
 
 _egress_log = logging.getLogger("pel.egress")
 
@@ -1227,6 +1228,7 @@ def build_real_gateway(
     service = GatewayService(
         incidents=incidents,
         emergency_stop=emergency.active,
+        tool_scopes=_tool_scopes(),  # applications' ceilings by catalog group (ADR-0045)
         registry=CapabilityRegistry(capabilities),
         policy=engine,
         store=PostgresFinanceStore(query_engine),

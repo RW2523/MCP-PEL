@@ -427,3 +427,5 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   retry on 429 rather than treating it as a difference from MCP.
 - W6: a flex child with `flex-1` does not shrink below its widest content; give content columns
   `min-w-0`, and use `minmax(0,1fr)` for grid tracks holding inputs.
+- AP1: a registry revocation is final for every role but `pel_migrator`; tests that revoke the
+  synthetic app restore it with the migrator engine in a fixture's teardown.

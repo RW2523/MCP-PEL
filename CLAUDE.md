@@ -322,3 +322,6 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   headless apps yet); built on 127.0.0.1 first, `/api` on the tailnet is a later owner decision;
   file details only, contents only in the managed viewer; scopes per catalog tool group
   (`<group>:read|write`) from the registry, enforced in `GatewayService` at discovery and call.
+- AP1 as built (2026-12-27, ADR-0045): a new tool group needs a scope name in
+  `pel_core.catalog.SCOPE_GROUPS` (a unit test fails otherwise); `pel_core.scopes` is the one
+  ceiling check (discovery, `permits`, `_dispatch`); `pel-app-test` is the synthetic app.

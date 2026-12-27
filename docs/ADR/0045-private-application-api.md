@@ -1,7 +1,7 @@
 # ADR-0045: Private application API
 
-Status: Decisions accepted by the owner on 2026-12-27; implementation planned (AP1–AP4), not
-started.
+Status: Decisions accepted by the owner on 2026-12-27. AP1 built and tested (2026-12-27); AP2–AP4
+planned.
 
 ## Context
 
@@ -114,3 +114,24 @@ Later, each an owner decision: `/api` on the tailnet; headless automation apps.
 - Apps that need private file contents send people to the managed viewer.
 - Keycloak gains one client scope and one public client per registered app; registering an app is
   an owner action, like issuing a grant.
+
+## As built: AP1 (2026-12-27)
+
+- Migration 0035: `pel.clients.kind` allows `application`; `pel.application_scopes (client_id,
+  scope)` with the same pattern check as `pel_core.scopes.SCOPE_PATTERN`; read by the gateway
+  and console roles, written only by `pel_migrator`.
+- `pel_core.catalog.SCOPE_GROUPS` gives each of the 22 tool groups a stable scope name;
+  `tool_scopes()` maps every tool to it (a unit test fails if a group has none, or a tool is in
+  two groups). `pel_core.scopes.within_client_scopes` is the one check, used by
+  `GatewayService._permitted` (discovery), `permits` (stored results, notifications) and
+  `_dispatch` (every call; refusal `POLICY_DENIED` with reason `outside_client_scope`).
+- `RegistryIdentityResolver` puts the app's scopes into `TrustedContext.client_scopes` (also for a
+  job owner, so a job keeps its app's ceiling); it refuses an application client without a
+  `pel-api` token and a `pel-api` token from any other client.
+- Owner commands: `pelctl add-app pel-app-<name> --tenant <t> --scope <group>:read ...`,
+  `pelctl set-app-scopes`, `pelctl list-apps`, `pelctl revoke-app` (final). The sign-in client:
+  `uv run python tools/keycloak_setup.py app pel-app-<name> --redirect <loopback or app scheme>`
+  (public, PKCE S256, scope `pel-api` only, no wildcards).
+- Keycloak: client scope `pel-api` adds `Settings.api_resource_url` (`<public URL>/api`) to
+  `aud`; `pel-app-test` (password grant, synthetic) for tests, seeded with read scopes only.
+- Tests: `tests/unit/test_ap1_scopes.py` (5), `tests/services/test_ap1_applications.py` (4).

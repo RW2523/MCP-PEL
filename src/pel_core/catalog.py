@@ -169,6 +169,31 @@ def all_groups(root: Path = REPO) -> tuple[list[Group], Any, Any]:
     return groups, templates, profiles
 
 
+SCOPE_GROUPS = {
+    "Private data": "private_data", "Jobs": "jobs", "Private files": "private_files",
+    "Local inference (Ollama)": "local_inference", "Document analysis": "document_analysis",
+    "Planner (Qwen4 on vLLM)": "planner", "Inference backends": "inference_backends",
+    "Image generation (ComfyUI)": "image_generation",
+    "Document search (Qdrant)": "document_search",
+    "Video generation (ComfyUI, Wan 2.2)": "video_generation",
+    "Knowledge graph (PostgreSQL)": "knowledge_graph", "Live vision": "live_vision",
+    "Coder changes": "coder_changes", "Presentations": "presentations",
+    "Self-service": "self_service", "Access requests": "access_requests",
+    "Egress: news, notifications, calendar": "egress", "Bridged MCP servers": "bridged_servers",
+    "Workflows": "workflows", "Agents": "agents", "Resource estimates": "resource_estimates",
+    "Schedules": "schedules",
+}  # fmt: skip
+"""Each tool group's stable scope name for applications (ADR-0045): an app is allowed
+``<name>:read`` (tools without side effects) and/or ``<name>:write`` (the others). A renamed
+group keeps its scope name here."""
+
+
+def tool_scopes(root: Path = REPO) -> dict[str, str]:
+    """Tool name → its group's scope name, for every tool the catalog knows."""
+    groups, _, _ = all_groups(root)
+    return {c.name: SCOPE_GROUPS[title] for title, _, defined in groups for c in defined}
+
+
 _SCHEDULABLE = ("run_workflow", "run_agent", "ask", "generate_text")
 """Mirrors ``pel_core.schedules.SCHEDULABLE`` (a unit test keeps them equal)."""
 

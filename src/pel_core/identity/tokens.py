@@ -31,6 +31,8 @@ MAX_TOKEN_BYTES = 8192
 MAX_LIFETIME = timedelta(minutes=15)
 LEEWAY = timedelta(seconds=5)
 GATEWAY_SCOPE = "mcp-pel"
+API_SCOPE = "pel-api"
+"""The application API's scope (ADR-0045): its tokens carry it, MCP tokens never do."""
 _FORBIDDEN_HEADERS = frozenset({"jku", "jwk", "x5u", "x5c", "crit"})
 
 

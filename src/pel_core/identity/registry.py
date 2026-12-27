@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from sqlalchemy import Engine, TextClause, text
 
 from pel_core.clock import Clock
-from pel_core.identity.tokens import VerifiedToken
+from pel_core.identity.tokens import API_SCOPE, VerifiedToken
 from pel_core.schemas import RecipientProfile, TrustedContext
 
 _PRINCIPAL = text(
@@ -43,6 +43,7 @@ _PRINCIPAL_BY_ID = text(
     """
 )
 _ROLES = text("SELECT role FROM pel.user_roles WHERE user_id = :user_id")
+_APP_SCOPES = text("SELECT scope FROM pel.application_scopes WHERE client_id = :client_id")
 _AGENT = text(
     """
     SELECT a.agent_id, a.sponsor_user_id
@@ -108,6 +109,7 @@ class RegistryIdentityResolver:
             issued_at=token.issued_at,
             expires_at=token.expires_at,
             grant_id=None,
+            api_token=API_SCOPE in token.scopes,
         )
 
     def resolve_job_owner(
@@ -155,7 +157,11 @@ class RegistryIdentityResolver:
         issued_at: datetime,
         expires_at: datetime,
         grant_id: str | None,
+        api_token: bool | None = None,
     ) -> TrustedContext | None:
+        """``api_token``: whether the token was issued for the application API (ADR-0045); None
+        when there is no token (a job owner). An application client is accepted only with an API
+        token, and an API token only from an application client."""
         now = self._clock()
         with self._engine.connect() as db:
             principal = db.execute(principal_query, params).mappings().first()
@@ -164,8 +170,15 @@ class RegistryIdentityResolver:
             is_agent_client = principal["client_kind"] == "agent"
             if is_agent_client != (principal["kind"] == "service"):
                 return None  # a person through an agent client, or a service account on a device
+            is_application = principal["client_kind"] == "application"
+            if api_token is not None and api_token != is_application:
+                return None  # an MCP token from an app, or an API token from anything else
             roles = frozenset(db.execute(_ROLES, {"user_id": principal["id"]}).scalars())
             fields: dict[str, Any] = {}
+            if is_application:  # the owner's ceiling for this app; none listed means nothing
+                fields["client_scopes"] = frozenset(
+                    db.execute(_APP_SCOPES, {"client_id": client_id}).scalars()
+                )
             if is_agent_client:
                 agent = (
                     db.execute(

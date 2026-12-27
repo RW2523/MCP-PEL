@@ -50,6 +50,10 @@ class TrustedContext(Contract):
     sponsor_roles: frozenset[Identifier] = frozenset()
     """The sponsor's roles, from the registry. A delegated agent is permitted something only if
     both it and its sponsor are permitted it: delegation intersects, it never elevates."""
+    client_scopes: frozenset[str] | None = None
+    """For an application client (ADR-0045): the tool-group scopes the owner allows it
+    (``<group>:read`` or ``<group>:write``), from the registry, never from the token. The gateway
+    refuses any tool outside them, at discovery and at every call. None for every other client."""
 
     @model_validator(mode="after")
     def _check_consistency(self) -> Self:
