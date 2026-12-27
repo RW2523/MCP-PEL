@@ -18,11 +18,11 @@ from sqlalchemy import Connection, Engine, text
 
 from pel_core.catalog import SCOPE_GROUPS
 from pel_core.clock import utc_now
-from pel_core.scopes import SCOPE_PATTERN
+from pel_core.scopes import API_SCOPE_GROUPS, SCOPE_PATTERN
 
 APP_CLIENT = re.compile(r"^pel-app-[a-z0-9][a-z0-9-]{0,39}$")
 """Application client ids: ``pel-app-`` and a short name (also the Keycloak client id)."""
-KNOWN_GROUPS = frozenset(SCOPE_GROUPS.values())
+KNOWN_GROUPS = frozenset(SCOPE_GROUPS.values()) | frozenset(API_SCOPE_GROUPS)
 
 
 @dataclass(frozen=True)

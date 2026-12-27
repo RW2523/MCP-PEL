@@ -429,3 +429,7 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   `min-w-0`, and use `minmax(0,1fr)` for grid tracks holding inputs.
 - AP1: a registry revocation is final for every role but `pel_migrator`; tests that revoke the
   synthetic app restore it with the migrator engine in a fixture's teardown.
+- AP3: `list_my_jobs` and friends give times to the second; a cursor of (time, id) skips a job that
+  changes twice in one second. Keep the signatures already returned at the newest time.
+- AP3: an audit record's `capability` must be an identifier; record a scope refusal under the
+  action it guards (`workspace_conversations`), not under the scope name, or the audit write fails.

@@ -54,7 +54,7 @@ from pel_core.agents.profiles import (
 )
 from pel_core.agents.runner import RUN_AGENT, AgentRunner, Coding
 from pel_core.agents.runner import Sandbox as AgentSandbox
-from pel_core.api.app import ApplicationApi
+from pel_core.api.app import AppChat, ApplicationApi
 from pel_core.approvals import ApprovalStore
 from pel_core.artifacts import ArtifactStore
 from pel_core.audit import AuditLog
@@ -226,6 +226,7 @@ from pel_core.workflows.engine import RUN_WORKFLOW, WorkflowEngine
 from pel_core.workflows.steps import StepRunner
 from pel_core.workspace.app import Workspace
 from pel_core.workspace.conversations import PostgresConversations
+from pel_core.workspace.manager import ConversationManager
 from pel_core.workspace.preferences import PostgresPreferences
 from pel_core.workspace.server import build_workspace
 
@@ -1309,6 +1310,14 @@ def build_real_gateway(
                                  clock=clock, required_scope=API_SCOPE),
             resolver=resolver, service=service,
             groups={c.name: title for title, _, defined in _all_groups()[0] for c in defined},
+            audit=PostgresAuditLog(app_engine), clock=clock,
+            sessions_of=workspace.sessions_of if workspace is not None else None,
+        )  # fmt: skip
+        conversations = PostgresConversations(app_engine, clock)  # AP3: the workspace's rows
+        api.chat = AppChat(
+            ConversationManager(conversations, service,
+                                retention_days=settings.workspace_retention_days, clock=clock),
+            conversations, engine, PostgresPreferences(app_engine, clock), api.record,
         )  # fmt: skip
         app.router.routes.append(
             Mount("/api", app=api.app([f"127.0.0.1:{settings.port}", "127.0.0.1", "localhost"]))

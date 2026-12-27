@@ -283,18 +283,23 @@ class Workspace:
         await anyio.to_thread.run_sync(self.record, ctx, PREFERENCES_ACTION, "allowed")
         return json_response(chosen.model_dump())
 
-    def list_sessions(self, request: Request, ctx: TrustedContext) -> Response:
-        current = request.cookies.get(SESSION_COOKIE)
+    def sessions_of(self, user_id: str, current: str | None = None) -> list[dict[str, Any]]:
+        """A person's workspace browser sessions: coarse labels and ages, never a cookie value
+        (also shown by the application API's ``devices``, AP3)."""
         now = time.monotonic()
         listed = []
         for address, store in self._stores():
-            for s in store.of_user(ctx.user_id):
+            for s in store.of_user(user_id):
                 listed.append({
                     "handle": s.handle, "label": s.label, "address": address,
                     "current": s.id == current,
                     "started_seconds_ago": max(0, int(now - s.created)),
                     "seen_seconds_ago": max(0, int(now - s.last_seen)),
                 })  # fmt: skip
+        return listed
+
+    def list_sessions(self, request: Request, ctx: TrustedContext) -> Response:
+        listed = self.sessions_of(ctx.user_id, request.cookies.get(SESSION_COOKIE))
         return json_response({"sessions": listed, "device_id": ctx.device_id})
 
     def end_session(self, request: Request, ctx: TrustedContext) -> Response:

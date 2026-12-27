@@ -268,6 +268,15 @@ Each test fails on the code before the fix.
 | Drafts inert | the gateway never reads `adapters/drafts/`; a draft's placeholders never certify | the same |
 | Adapter behaviour | refusal without a grant, of an unknown operation and while stopped; cancellation honoured | the same, `tests/contract` |
 
+## Added in AP3 (2026-12-27, ADR-0045)
+
+| Family | Control | Test |
+|---|---|---|
+| Least privilege for conversations | conversations need `conversations:read|write`; sending also needs the tool's scope and reading answers `jobs:read`; someone else's conversation is 404 through an app | `tests/services/test_ap3_api.py` |
+| Notes stay out of apps | the person's saved notes never join an application's context, even with memory on | `tests/services/test_ap3_api.py` |
+| Content-free events | events carry kind, id, state, time (and a job's tool name) only; notifications the one fixed text; the feed shows only lists the app's scopes may read; the cursor never skips or repeats a same-second change | `tests/services/test_ap3_api.py`, `tests/unit/test_ap3_events.py` |
+| Devices without secrets | `devices` shows labels and ages of workspace sessions, never a cookie value, and needs `self_service:read` | `tests/services/test_ap3_api.py` |
+
 ## Added in AP2 (2026-12-27, ADR-0045)
 
 | Family | Control | Test |

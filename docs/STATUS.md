@@ -1,7 +1,15 @@
 # Status
 
-Last updated 2026-12-27 (Stage 2 AP2). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-27 (Stage 2 AP3). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## AP3 conversations, events and devices (2026-12-27, ADR-0045)
+
+| What | Command and result | Label |
+|---|---|---|
+| Same-second cursor, fixed notice text | `uv run pytest -q tests/unit/test_ap3_events.py`: 2 passed (the cursor test fails on the first design, which skipped a same-second change) | offline |
+| Conversations need their scope and continue in the workspace; notes never reach an app's context; people isolated; content-free events and notifications with a cursor; devices | `uv run pytest -q -m services tests/services/test_ap3_api.py`: 5 passed | real Keycloak tokens, PostgreSQL, scripted models |
+| Full suites | `make test`: 1765 passed; services: 492 passed in 7 min 4 s; `make typecheck`, ruff, `make docs`, `make secrets-scan`: clean | offline and services |
 
 ## AP2 application API endpoints (2026-12-27, ADR-0045)
 

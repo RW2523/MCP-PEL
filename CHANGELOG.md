@@ -3,6 +3,14 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: AP3 conversations, events and devices (2026-12-27, ADR-0045)
+
+- Applications reach the person's own conversations, messages and projects (the same rows as the
+  workspace) with the new `conversations:read|write` scopes; the person's saved notes never join
+  an application's context. A content-free event feed and notifications follow a cursor that
+  never skips a change within the same second; `devices` shows the application and the person's
+  workspace sessions.
+
 ## Unreleased, branch `stage2-f1`: AP2 application API endpoints (2026-12-27, ADR-0045)
 
 - `/api/v1` on the gateway (`PEL_ENABLE_APP_API`, off by default, loopback only): capabilities,

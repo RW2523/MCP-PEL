@@ -15,11 +15,15 @@ app fails closed itself. Private file contents never pass here: they open in the
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import inspect
+import json
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from datetime import datetime
+from typing import Any, Literal, Protocol
 
 import anyio
 from starlette.applications import Starlette
@@ -29,13 +33,22 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
+from pel_core.audit.log import AuditEvent, AuditSink, new_event_id
+from pel_core.clock import Clock, utc_now
 from pel_core.errors import PelError
 from pel_core.identity.tokens import VerifiedToken
-from pel_core.schemas import CapabilityDefinition, ErrorCode, SideEffectClass, TrustedContext
+from pel_core.schemas import (
+    CapabilityDefinition,
+    ErrorCode,
+    ReasonCode,
+    SideEffectClass,
+    TrustedContext,
+)
 from pel_core.web.body import INVALID, has_nul, load_json, read_limited
 from pel_core.web.failclosed import FailClosed
 from pel_core.web.signin import SECURITY_HEADERS
 from pel_core.workspace.app import RateLimit
+from pel_core.workspace.chat import CONVERSATIONS_ACTION, ChatApi
 
 API_VERSION = "1"
 BODY_BYTES = 6_200_000
@@ -79,6 +92,46 @@ def refused(code: str, status: int) -> JSONResponse:
 
 
 Handler = Callable[[Request, TrustedContext], Awaitable[Response]]
+FINISHED_NOTICE = "A job finished. Open the workspace to see it."
+"""The one notification text (W5, ADR-0044): it names no job content, tool input or result."""
+TERMINAL = frozenset({"succeeded", "failed", "canceled", "timed_out"})
+EVENT_SOURCES = (
+    ("list_my_jobs", "jobs", "job", "job_id", "state"),
+    ("list_my_approvals", "approvals", "approval", "approval_id", "state"),
+    ("get_access_status", "requests", "access_request", "request_id", "status"),
+)
+"""Where the event feed looks: the person's own lists, through the gateway, so an application
+sees only events of what its scopes let it read."""
+
+
+class AppChat(ChatApi):
+    """The workspace's conversations for an application: the same rows and the same call path,
+    but the person's saved notes never join an application's context (ADR-0045, AP3)."""
+
+    def memory_allowed(self, ctx: TrustedContext) -> bool:
+        return False
+
+
+def _signature(event: dict[str, Any]) -> str:
+    return f"{event['kind']}|{event['id']}|{event['state']}"
+
+
+def _cursor(at: datetime, seen: list[str]) -> str:
+    """The newest time returned and every event already returned at that time: the lists give
+    times to the second, so a job can change twice within one (it must not be skipped)."""
+    raw = json.dumps([at.isoformat(), sorted(seen)]).encode()
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def _parse_cursor(token: str) -> tuple[datetime, frozenset[str]] | None:
+    try:
+        raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+        at, seen = json.loads(raw)
+        if not isinstance(seen, list) or len(seen) > 200:
+            return None
+        return datetime.fromisoformat(at), frozenset(str(s) for s in seen)
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return None
 
 
 @dataclass(frozen=True)
@@ -128,6 +181,24 @@ class ApplicationApi:
     groups: Mapping[str, str] = field(default_factory=dict)
     """Tool → catalog group title, shown with each capability."""
     rate: RateLimit = field(default_factory=RateLimit)
+    chat: ChatApi | None = None
+    """Conversations, messages and projects (AP3): the workspace's own code and rows."""
+    audit: AuditSink | None = None
+    clock: Clock = utc_now
+    sessions_of: Callable[[str], list[dict[str, Any]]] | None = None
+    """The person's workspace browser sessions, for ``devices`` (when the workspace is on)."""
+
+    def record(self, ctx: TrustedContext, action: str, outcome: Literal["allowed", "denied"],
+               reason: ReasonCode | None = None) -> None:  # fmt: skip
+        """An audit record for an action that is not a gateway call (conversation rows)."""
+        if self.audit is None:
+            return
+        self.audit.record(AuditEvent(
+            event_id=new_event_id(), at=self.clock(), action="call", outcome=outcome,
+            user_id=ctx.user_id, tenant_id=ctx.tenant_id, client_id=ctx.client_id,
+            session_id=ctx.session_id, capability=action,
+            error_code=None if outcome == "allowed" else ErrorCode.POLICY_DENIED, reason=reason,
+        ))  # fmt: skip
 
     # --- sign-in, budget and ingress ---------------------------------------------------------
 
@@ -245,6 +316,125 @@ class ApplicationApi:
 
         return handler
 
+    # --- conversations, events, notifications, devices (AP3) ---------------------------------
+
+    def _scoped(self, scope: str, handler: Callable[..., Any]) -> Handler:
+        """A conversation handler of the workspace, behind the app's ``conversations`` scope."""
+
+        async def scoped(request: Request, ctx: TrustedContext) -> Response:
+            if ctx.client_scopes is None or scope not in ctx.client_scopes:
+                await anyio.to_thread.run_sync(
+                    self.record, ctx, CONVERSATIONS_ACTION, "denied",
+                    ReasonCode.OUTSIDE_CLIENT_SCOPE,
+                )  # fmt: skip
+                return refused("policy_denied", 403)
+            if inspect.iscoroutinefunction(handler):
+                response: Response = await handler(request, ctx)
+            else:
+                response = await anyio.to_thread.run_sync(handler, request, ctx)
+            response.headers["PEL-API-Version"] = API_VERSION
+            return response
+
+        return scoped
+
+    def _items(self, ctx: TrustedContext) -> list[tuple[datetime, dict[str, Any]]]:
+        found: list[tuple[datetime, dict[str, Any]]] = []
+        for tool, key, kind, id_field, state_field in EVENT_SOURCES:
+            try:
+                listed = self.service.call(ctx, tool, {})[key]
+            except PelError:
+                continue  # not visible to this app or person: no events from it
+            for row in listed:
+                stamp = row.get("decided_at") or row.get("updated_at") or row.get(
+                    "requested_at") or row.get("created_at")  # fmt: skip
+                if not isinstance(stamp, str):
+                    continue
+                event = {"kind": kind, "id": row[id_field], "state": row[state_field],
+                         "at": stamp}  # fmt: skip
+                if kind == "job":
+                    event["tool"] = row["tool"]
+                found.append((datetime.fromisoformat(stamp), event))
+        found.sort(key=lambda pair: (pair[0], pair[1]["kind"], pair[1]["id"]))
+        return found
+
+    def _since(self, request: Request, ctx: TrustedContext,
+               keep: Callable[[dict[str, Any]], bool]) -> Response:  # fmt: skip
+        extra = set(request.query_params) - {"after"}
+        given = request.query_params.get("after")
+        after = _parse_cursor(given) if given else None
+        if extra or (given and after is None):
+            return refused("invalid", 422)
+        chosen = []
+        for at, event in self._items(ctx):
+            if after is not None and (
+                at < after[0] or (at == after[0] and _signature(event) in after[1])
+            ):
+                continue
+            if keep(event):
+                chosen.append((at, event))
+        if not chosen:
+            return answer({"items": [], "next": given or ""})
+        newest = chosen[-1][0]
+        seen = [_signature(e) for at, e in chosen if at == newest]
+        if after is not None and after[0] == newest:
+            seen += after[1]
+        return answer({"items": [e for _, e in chosen], "next": _cursor(newest, seen)})
+
+    def events(self, request: Request, ctx: TrustedContext) -> Response:
+        """Changes of the person's own jobs, approvals and access requests: kinds, ids, states
+        and times only, never inputs or results. Poll with the returned ``next``."""
+        return self._since(request, ctx, lambda e: True)
+
+    def notifications(self, request: Request, ctx: TrustedContext) -> Response:
+        """Finished jobs, each with the one fixed notice text."""
+        response = self._since(
+            request, ctx, lambda e: e["kind"] == "job" and e["state"] in TERMINAL
+        )
+        if response.status_code != 200:
+            return response
+        body = json.loads(bytes(response.body))
+        body["items"] = [{"kind": "job_finished", "job_id": e["id"], "text": FINISHED_NOTICE,
+                          "at": e["at"]} for e in body["items"]]  # fmt: skip
+        return answer(body)
+
+    def devices(self, request: Request, ctx: TrustedContext) -> Response:
+        """This application as the registry knows it, and the person's workspace sessions."""
+        if ctx.client_scopes is None or "self_service:read" not in ctx.client_scopes:
+            return refused("policy_denied", 403)
+        return answer({
+            "this_application": {"client_id": ctx.client_id, "device_id": ctx.device_id,
+                                 "scopes": sorted(ctx.client_scopes)},
+            "workspace_sessions": self.sessions_of(ctx.user_id) if self.sessions_of else [],
+        })  # fmt: skip
+
+    def _async(self, handler: Callable[[Request, TrustedContext], Response]) -> Handler:
+        async def run(request: Request, ctx: TrustedContext) -> Response:
+            return await anyio.to_thread.run_sync(handler, request, ctx)
+
+        return run
+
+    def _chat_routes(self, v1: str) -> list[BaseRoute]:
+        if self.chat is None:
+            return []
+        chat, read, write = self.chat, "conversations:read", "conversations:write"
+        table: list[tuple[str, str, str, Callable[..., Any]]] = [
+            ("conversations", "GET", read, chat.list_conversations),
+            ("conversations", "POST", write, chat.create_conversation),
+            ("conversations/{cid:str}", "GET", read, chat.show_conversation),
+            ("conversations/{cid:str}", "PATCH", write, chat.change_conversation),
+            ("conversations/{cid:str}", "DELETE", write, chat.delete_conversation),
+            ("conversations/{cid:str}/messages", "POST", write, chat.send),
+            ("answers/{mid:str}", "GET", read, chat.answer),
+            ("answers/{mid:str}/cancel", "POST", write, chat.cancel),
+            ("messages/{mid:str}/retry", "POST", write, chat.retry),
+            ("projects", "GET", read, chat.list_projects),
+            ("projects", "POST", write, chat.create_project),
+            ("projects/{pid:str}", "PATCH", write, chat.rename_project),
+            ("projects/{pid:str}", "DELETE", write, chat.delete_project),
+        ]
+        return [Route(f"{v1}/{path}", self._guarded(self._scoped(scope, handler)),
+                      methods=[method]) for path, method, scope, handler in table]  # fmt: skip
+
     def app(self, allowed_hosts: list[str]) -> Starlette:
         v1 = "/v1"
         routes: list[BaseRoute] = [
@@ -254,6 +444,12 @@ class ApplicationApi:
         routes += [
             Route(f"{v1}/{r.path}", self._guarded(self._resource(r)), methods=[r.method])
             for r in ROUTES
+        ]
+        routes += [
+            Route(f"{v1}/events", self._guarded(self._async(self.events))),
+            Route(f"{v1}/notifications", self._guarded(self._async(self.notifications))),
+            Route(f"{v1}/devices", self._guarded(self._async(self.devices))),
+            *self._chat_routes(v1),
         ]
         return Starlette(routes=routes, middleware=[
             Middleware(FailClosed),

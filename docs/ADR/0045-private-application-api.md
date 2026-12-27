@@ -1,7 +1,7 @@
 # ADR-0045: Private application API
 
-Status: Decisions accepted by the owner on 2026-12-27. AP1 and AP2 built and tested (2026-12-27);
-AP3–AP4 planned.
+Status: Decisions accepted by the owner on 2026-12-27. AP1–AP3 built and tested (2026-12-27); AP4
+planned.
 
 ## Context
 
@@ -160,3 +160,22 @@ Later, each an owner decision: `/api` on the tailnet; headless automation apps.
   default, sign-in, capabilities equal MCP narrowed by scopes, every route ends as its tool does
   over MCP for three people, files details only, jobs and idempotency, abuse, revocation and
   scope changes at once, access requests.
+
+## As built: AP3 (2026-12-27)
+
+- Conversations, messages, answers, retries and projects at `/api/v1/conversations...`,
+  `answers/...`, `messages/{id}/retry` and `projects...` run the workspace's own `ChatApi`
+  handlers on the same tables (a conversation started in an app continues in the workspace and the
+  reverse), behind a new API-only scope `conversations:read|write` (`pel_core.scopes.
+  API_SCOPE_GROUPS`). Sending a message still needs the scope of the tool it runs (`planner` or
+  `local_inference`), and reading its answer `jobs:read`. `AppChat` keeps the person's saved notes
+  out of every application's context (`memory_allowed` is always false); notes have no API route.
+- `GET events?after=<cursor>`: changes of the person's own jobs, approvals and access requests
+  (kind, id, state, time and, for jobs, the tool name; never inputs or results), from
+  `list_my_jobs`, `list_my_approvals` and `get_access_status` through the gateway, so an app sees
+  only events of lists its scopes let it read. The cursor carries the newest time returned and the
+  events already returned at that time, because the lists give times to the second.
+- `GET notifications?after=<cursor>`: finished jobs, each with the fixed `FINISHED_NOTICE` text.
+- `GET devices` (needs `self_service:read`): this application (client, device, scopes) and the
+  person's workspace browser sessions (labels and ages, never a cookie value).
+- Tests: `tests/unit/test_ap3_events.py` (2), `tests/services/test_ap3_api.py` (5).

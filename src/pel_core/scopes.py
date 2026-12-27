@@ -15,6 +15,10 @@ from pel_core.schemas import CapabilityDefinition, SideEffectClass, TrustedConte
 
 SCOPE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,47}:(read|write)$")
 """The same rule as the database check on ``pel.application_scopes.scope``."""
+API_SCOPE_GROUPS = ("conversations",)
+"""Scopes for application API resources that are not gateway tools (AP3): the person's own
+conversations, messages and projects. Sending a message still needs the scope of the tool it
+runs (``planner`` or ``local_inference``) and reading its answer ``jobs:read``."""
 
 
 def required_scope(definition: CapabilityDefinition, group: str) -> str:

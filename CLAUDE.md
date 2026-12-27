@@ -328,3 +328,6 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - AP2 as built (2026-12-27, ADR-0045): `/api/v1` (`pel_core.api.app`, `PEL_ENABLE_APP_API`, off by
   default, loopback hosts only); a new resource route goes in `ROUTES` and must map onto a catalog
   tool's declared arguments (`tests/unit/test_ap2_routes.py`).
+- AP3 as built (2026-12-27, ADR-0045): app conversations are the workspace's `ChatApi` on the same
+  rows behind `conversations:read|write`; `AppChat` never uses the person's notes; events and
+  notifications are content-free, read through the person's own list tools.
