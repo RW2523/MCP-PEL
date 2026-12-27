@@ -11,7 +11,7 @@ be offered as ready for private data until the last two are.
 
 | # | Must be done first | Who | For |
 |---|---|---|---|
-| 1 | Merge this branch, so that `main` passes its checks: they have failed on ARM64 since 22 December. This branch passes on both of GitHub's machines (`dd3bfd4`) | owner's OK | preview |
+| 1 | Done 2026-12-27 (owner's OK): this branch is merged, and `main` passes its checks on both of GitHub's machines, ARM64 included (`29e470a`) | none | preview |
 | 2 | Switch on GitHub's private vulnerability reporting (repository settings, Security). It is off | owner | preview |
 | 3 | Repeat the vulnerability scan: the console's newer npm packages were never scanned | owner's OK (names and versions go to osv.dev) | preview |
 | 4 | Finish the Stage 1 Mac check, and tag | owner | preview |
