@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     their own artifacts in a browser. Needs the pel-viewer client secret from the Keycloak setup."""
 
     enable_workspace: bool = False
+    enable_app_api: bool = False
+    """The private application API at /api (ADR-0045); loopback only until the owner says."""
     """Real mode: the private AI workspace under /workspace (W1, ADR-0035), a browser app for
     people on the gateway's one authorization path. Needs the pel-workspace client secret from
     the Keycloak setup."""

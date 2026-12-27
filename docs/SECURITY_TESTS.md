@@ -268,6 +268,15 @@ Each test fails on the code before the fix.
 | Drafts inert | the gateway never reads `adapters/drafts/`; a draft's placeholders never certify | the same |
 | Adapter behaviour | refusal without a grant, of an unknown operation and while stopped; cancellation honoured | the same, `tests/contract` |
 
+## Added in AP2 (2026-12-27, ADR-0045)
+
+| Family | Control | Test |
+|---|---|---|
+| One call path | every API route is one `GatewayService.call`; capabilities equal MCP's for the person, narrowed by the app's scopes; every resource route ends as its tool does over MCP | `tests/services/test_ap2_api.py`, `tests/unit/test_ap2_routes.py` |
+| Bearer only | only `pel-api` tokens sign in; MCP, workspace and forged tokens, and tokens in the query string, are 401; no CORS headers | `tests/services/test_ap2_api.py` |
+| Ingress and abuse | deep JSON, non-objects, NUL, unknown query parameters, bodies on bodiless routes, foreign Host, oversized bodies (refused before reading) | `tests/services/test_ap2_api.py` |
+| Files stay in the viewer | the API lists files and their details, never their contents | `tests/services/test_ap2_api.py` |
+
 ## Added in AP1 (2026-12-27, ADR-0045)
 
 | Family | Control | Test |

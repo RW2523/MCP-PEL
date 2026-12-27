@@ -325,3 +325,6 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - AP1 as built (2026-12-27, ADR-0045): a new tool group needs a scope name in
   `pel_core.catalog.SCOPE_GROUPS` (a unit test fails otherwise); `pel_core.scopes` is the one
   ceiling check (discovery, `permits`, `_dispatch`); `pel-app-test` is the synthetic app.
+- AP2 as built (2026-12-27, ADR-0045): `/api/v1` (`pel_core.api.app`, `PEL_ENABLE_APP_API`, off by
+  default, loopback hosts only); a new resource route goes in `ROUTES` and must map onto a catalog
+  tool's declared arguments (`tests/unit/test_ap2_routes.py`).

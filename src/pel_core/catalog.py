@@ -75,7 +75,7 @@ LABELS = {
 SETTINGS_SHOWN = (
     "strict_local", "orchestrator", "isolate_adapter_steps", "agent_sandbox",
     "enable_local_inference", "enable_documents", "enable_image_generation", "enable_viewer",
-    "enable_workspace",
+    "enable_workspace", "enable_app_api",
     "enable_live_vision", "enable_agents", "enable_egress", "enable_mock_jobs", "min_free_disk_mib",
 )  # fmt: skip
 """Non-secret settings the console shows. Never a path to a secret, a URL or a key."""

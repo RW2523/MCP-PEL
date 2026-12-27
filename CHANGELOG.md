@@ -3,6 +3,15 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: AP2 application API endpoints (2026-12-27, ADR-0045)
+
+- `/api/v1` on the gateway (`PEL_ENABLE_APP_API`, off by default, loopback only): capabilities,
+  any permitted tool, and resource routes for models, inference backends, private files (details
+  only), documents, jobs, knowledge graphs, video, approvals and access requests. Each request is
+  a `pel-api` bearer token resolved by the registry and one `GatewayService.call`, so the same
+  policies, release checks, receipts and audit as MCP apply, narrowed by the app's scopes.
+  `Idempotency-Key` where a tool declares one, refused elsewhere; W6 ingress rules throughout.
+
 ## Unreleased, branch `stage2-f1`: AP1 application identity and scopes (2026-12-27, ADR-0045)
 
 - Applications are a new kind of client the owner registers with `pelctl add-app`, each with the

@@ -1,7 +1,7 @@
 # ADR-0045: Private application API
 
-Status: Decisions accepted by the owner on 2026-12-27. AP1 built and tested (2026-12-27); AP2–AP4
-planned.
+Status: Decisions accepted by the owner on 2026-12-27. AP1 and AP2 built and tested (2026-12-27);
+AP3–AP4 planned.
 
 ## Context
 
@@ -71,7 +71,7 @@ receipts, audit, output schemas), and conversations go through the workspace's
 | Conversations, messages, projects | `GET/POST conversations`, `GET/PATCH/DELETE conversations/{id}`, `POST conversations/{id}/messages`, `GET answers/{id}`, `POST answers/{id}/cancel`, `GET/POST/PATCH/DELETE projects` | `ConversationManager` (the same rows as the workspace: a conversation started in an app continues in the workspace) |
 | Models, backends | `GET models`, `GET inference-backends` | `list_models`, `list_inference_backends` |
 | Private files | `GET artifacts`, `POST artifacts`, `DELETE artifacts/{id}` | artifact tools; details only, a viewer link for contents |
-| Knowledge graphs | `POST graphs`, `POST graphs/{document}/query`, `POST graphs/{document}/answer` | graph tools |
+| Knowledge graphs | `GET documents`, `POST graphs` (build from a document), `POST graphs/query`, `POST graphs/answer` | graph tools (the query and answer tools take an entity or a question, not a document) |
 | Video jobs | `GET video-workflows`, `POST video-jobs` | video tools |
 | Jobs | `GET jobs`, `GET jobs/{id}`, `GET jobs/{id}/result`, `POST jobs/{id}/cancel` | job tools (`get_job_result` re-checks the live grant) |
 | Events | `GET events?after=<cursor>` | new: content-free changes of the person's own jobs, approvals and access requests (kind, id, state, time); polling with a cursor, no streaming (whole-response JSON, as for MCP) |
@@ -135,3 +135,28 @@ Later, each an owner decision: `/api` on the tailnet; headless automation apps.
 - Keycloak: client scope `pel-api` adds `Settings.api_resource_url` (`<public URL>/api`) to
   `aud`; `pel-app-test` (password grant, synthetic) for tests, seeded with read scopes only.
 - Tests: `tests/unit/test_ap1_scopes.py` (5), `tests/services/test_ap1_applications.py` (4).
+
+## As built: AP2 (2026-12-27)
+
+- `pel_core.api.app.ApplicationApi`, mounted at `/api` when `PEL_ENABLE_APP_API` is on (off by
+  default), hosts `127.0.0.1` and `localhost` only. Sign-in: `Authorization: Bearer` with a
+  `pel-api` token (a token in the query string is refused), verified for the API audience and
+  resolved by the registry (AP1); anything else is 401 with `WWW-Authenticate: Bearer`.
+- `GET v1/capabilities` (the visible tools with their schemas, group and read/write kind),
+  `POST v1/tools/{name}`, and the resource routes in `ROUTES`: models, inference backends,
+  artifacts (details only), documents, jobs (list, status, result, cancel), graphs (build, query,
+  answer), video workflows and jobs, approvals (shown only), access requests. Each is one
+  `GatewayService.call`; payloads are the tools' own released outputs.
+- Errors: `{"error": "<code>"}`; 401 sign-in, 403 policy (and outside the app's scopes, which
+  looks the same), 422 invalid, 409 queued or limits, 410 expired result, 413 too large, 429
+  rate, 503 unavailable; a `review_id` when an approval is waited for.
+- `Idempotency-Key` is passed as the tool's own `idempotency_key` where the tool declares one
+  (for example `submit_mock_task`, `generate_text`, `ask`); elsewhere it is refused
+  (`idempotency_not_supported`), so an app knows. Identical unfinished jobs are reused anyway.
+- Ingress as in W6: bounded bodies, deep JSON invalid, NUL refused, a budget per token, routes
+  without a body accept at most `{}`, unknown query parameters refused, `FailClosed` inside.
+  No CORS headers.
+- Tests: `tests/unit/test_ap2_routes.py` (1), `tests/services/test_ap2_api.py` (9): off by
+  default, sign-in, capabilities equal MCP narrowed by scopes, every route ends as its tool does
+  over MCP for three people, files details only, jobs and idempotency, abuse, revocation and
+  scope changes at once, access requests.

@@ -1,7 +1,17 @@
 # Status
 
-Last updated 2026-12-27 (Stage 2 AP1). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-27 (Stage 2 AP2). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## AP2 application API endpoints (2026-12-27, ADR-0045)
+
+| What | Command and result | Label |
+|---|---|---|
+| Routes map onto declared tool arguments | `uv run pytest -q tests/unit/test_ap2_routes.py`: 1 passed | offline |
+| `/api/v1`: off by default, bearer sign-in, capabilities equal MCP narrowed by scopes, every route ends as its tool does over MCP (7 allowed, 5 invalid, 6 refused for employee-a), files details only, jobs and idempotency, abuse, revocation and scope change at once, access requests | `uv run pytest -q -m services tests/services/test_ap2_api.py`: 9 passed | real Keycloak tokens, PostgreSQL, scripted models |
+| Full suites | `make test`: 1763 passed; services: 487 passed in 6 min 54 s; `make typecheck`, ruff, `make docs`, `make secrets-scan`: clean | offline and services |
+
+Not run: the API over the tailnet (owner decision), real applications (AP4 adds a sample client).
 
 ## AP1 application identity and scopes (2026-12-27, ADR-0045)
 

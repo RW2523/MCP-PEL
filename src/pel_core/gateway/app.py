@@ -54,6 +54,7 @@ from pel_core.agents.profiles import (
 )
 from pel_core.agents.runner import RUN_AGENT, AgentRunner, Coding
 from pel_core.agents.runner import Sandbox as AgentSandbox
+from pel_core.api.app import ApplicationApi
 from pel_core.approvals import ApprovalStore
 from pel_core.artifacts import ArtifactStore
 from pel_core.audit import AuditLog
@@ -90,7 +91,7 @@ from pel_core.hr import HrRecords
 from pel_core.identity.dev import DevIdentityProvider
 from pel_core.identity.jwks import IssuerKeys
 from pel_core.identity.registry import RegistryIdentityResolver
-from pel_core.identity.tokens import GATEWAY_SCOPE, JwtVerifier
+from pel_core.identity.tokens import API_SCOPE, GATEWAY_SCOPE, JwtVerifier
 from pel_core.identity.transport import RegistryTokenVerifier
 from pel_core.incidents import SEVERE_EGRESS, Incidents
 from pel_core.inference.backends import BACKENDS as INFERENCE_BACKENDS
@@ -717,6 +718,7 @@ class RealGateway:
 
 
 from pel_core.catalog import FORECAST_TOOLS as FORECAST_TOOLS  # noqa: E402 - shared list
+from pel_core.catalog import all_groups as _all_groups  # noqa: E402
 from pel_core.catalog import mark_open_world as _mark_open_world  # noqa: E402
 from pel_core.catalog import tool_scopes as _tool_scopes  # noqa: E402
 
@@ -1301,6 +1303,16 @@ def build_real_gateway(
         if tailnet_origin(settings):  # the tailnet name, through tailscale serve
             hosts.append(settings.public_host)
         app.router.routes.append(Mount("/workspace", app=workspace.app(hosts)))
+    if settings.enable_app_api:  # AP2 (ADR-0045): the same call path; loopback only for now
+        api = ApplicationApi(
+            verifier=JwtVerifier(issuer=issuer, audience=settings.api_resource_url, keys=keys,
+                                 clock=clock, required_scope=API_SCOPE),
+            resolver=resolver, service=service,
+            groups={c.name: title for title, _, defined in _all_groups()[0] for c in defined},
+        )  # fmt: skip
+        app.router.routes.append(
+            Mount("/api", app=api.app([f"127.0.0.1:{settings.port}", "127.0.0.1", "localhost"]))
+        )
     app.router.routes.extend(health_routes(app_engine, keys))
     return RealGateway(
         grant_key=grant_key,
