@@ -278,7 +278,7 @@ are in `docs/EXTENDED_ACCEPTANCE_REPORT.md`.
 | PEL-Bench vision set | `python -m pel_core.bench.vision`: 27/27 schema-valid and correct, injection resisted | device-verified (Qwen4 only) |
 | Console Catalog and Security tabs | services tests above; browser `roles.spec.ts` 18/18 | tested off-device (browser) |
 | Monitoring (Prometheus, Grafana on loopback) | `tests/unit/test_monitoring.py`; ADR-0030 run | device-verified |
-| Dependency scan | `tools/vuln_scan.py`: 132 packages, 0 advisories (2026-12-23) | done |
+| Dependency scan | `tools/vuln_scan.py`: 164 packages (58 Python, 106 npm), 0 advisories (2026-12-29) | done |
 | Backup and restore drill | `tools/backup.py round-trip`: PASSED, schema 0021, audit chain intact (48,289 events), 2,279 receipts. Warnings are test residue: 36 rows without files from `tmp_path` stores; 15 files changed on purpose by `test_e3_coder.py` (a tampered diff must be refused) | done |
 
 ## E6 orchestrated mode (2026-12-22, ADR-0028)

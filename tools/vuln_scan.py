@@ -43,7 +43,10 @@ def query(http: httpx2.Client, packages: list[tuple[str, str, str]]) -> list[lis
                         for e, n, v in packages]}  # fmt: skip
     response = http.post(f"{OSV}/querybatch", json=body)
     response.raise_for_status()
-    return [[v["id"] for v in r.get("vulns", [])] for r in response.json()["results"]]
+    results = response.json()["results"]
+    if len(results) != len(packages) or any(r.get("next_page_token") for r in results):
+        raise RuntimeError("OSV's answer is incomplete; the scan proves nothing")
+    return [[v["id"] for v in r.get("vulns", [])] for r in results]
 
 
 def details(http: httpx2.Client, advisory: str) -> dict[str, Any]:

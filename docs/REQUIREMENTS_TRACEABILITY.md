@@ -415,7 +415,7 @@ Adapter specifics (section 19.2):
 | BP-24.G3 | No critical unresolved vulnerability in scope | awaiting owner approval | `docs/IMAGE_SCAN.md`; R58 | |
 | BP-24.G4 | Output and artifact reads re-authorized | implemented, tested off-device | RELEASE_GATES row 4 | See BP-6.3b note |
 | BP-24.G5 | Concurrency and failure tests pass | verified on device | drills 3/3 | |
-| BP-24.G6 | Dependency and secret scans | verified on device | OSV clean, Trivy run (2026-12-21), secret scan | Final re-scan approved 2026-12-22; result not recorded yet |
+| BP-24.G6 | Dependency and secret scans | verified on device | OSV clean, Trivy run (2026-12-21), secret scan | OSV repeated 2026-12-29: 164 packages, clean. Trivy re-scan approved 2026-12-22; result not recorded here |
 | BP-24.G7 | Real hardware smoke tests for every integration labelled verified | partial | `make spark-smoke` 27/27 on 2026-12-21; since then confined Ollama steps, K3s Ollama and step budgets on the GB10 (`docs/BENCHMARKS.md` "Final stabilization") | No full re-run on the current tree: vLLM planner, ComfyUI and document steps not re-verified confined; `docs/RELEASE_GATES.md` still says "met" |
 | BP-24.G8 | Documented limits and reproducible setup | implemented, untested | `docs/LIMITATIONS.md`, `docs/INSTALL.md`, `THREAT_MODEL.md` | Several stale lines (section 10) |
 | BP-24.G9 | Independent review, adversarial testing, compliance before sensitive use | awaiting owner approval | R42 | |

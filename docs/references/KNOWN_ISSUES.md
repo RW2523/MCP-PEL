@@ -457,7 +457,8 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   enrolment stays with the owner's scripts); the sessions list names each browser coarsely.
 - **The Tailwind build installs a WebAssembly fallback** (`@tailwindcss/oxide-wasm32-wasi`) beside
   the native ARM64 binary; it is build-time only and never reaches the browser.
-- **The new npm packages were not vulnerability-scanned** (no OSV query was run for them).
+- **The new npm packages were not vulnerability-scanned** at first. Scanned 2026-12-29: all 106 npm and
+  58 Python packages, no known advisory (`docs/VULNERABILITY_SCAN.md`).
 
 ## A graph query that hits its cap does not say so (found and fixed 2026-12-27)
 

@@ -342,6 +342,6 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   schemas go through `pel_core.structured.read_schema` only. Both need a GB10 run after the cooling check.
 - Clients for MCP-PEL's own applications come from `pel_core.loopback.client` only (no certificates, no
   proxy, no redirect); a confined step cannot use the library's default client everywhere.
-- `make test-parallel` runs the whole offline suite in under a minute; two files run alone in it, because
+- `make test-parallel` runs the whole offline suite in under a minute; three files run alone in it, because
   they look at every process of this user. Services and browser suites share ports and the database: never
   in parallel.

@@ -3,6 +3,11 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: dependency scan repeated (2026-12-29)
+
+- All 164 locked packages (58 Python, 106 npm) checked against OSV: no known advisory.
+- Fixed: the scan tool now stops with an error if OSV's answer is incomplete.
+
 ## Unreleased, branch `stage2-f1`: one client for local applications (2026-12-27)
 
 - Fixed: a confined model step failed on machines whose Python keeps web certificates in `/etc/ssl`.
