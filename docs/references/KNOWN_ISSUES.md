@@ -509,6 +509,13 @@ like the other confinement tests. They run on GitHub's ARM64 machine and on the 
 
 ## Speech (2026-12-30, ADR-0050)
 
+- **Speaking a long answer heats the board quickly.** 872 characters took about 7 seconds of four processor threads. The
+  board went from 49 to 83 °C in one turn and to 75 °C in the next, with the GPU idle, and was back below 60 °C two
+  seconds after. The heat guard held new GPU work at 82 °C. The first measurements said 67 °C at most: they missed this
+  peak. Longer texts were not measured this way and may reach the stop limit. Open: fewer threads, then measure again.
+- **In Auto, three questions from the workspace got the list of tools as their answer** (`capability_question`). What was
+  asked is not known here, so it may have been right. "Text model with this conversation" answers general questions.
+
 - The sherpa-onnx wheels contain espeak-ng (GPL-3.0-or-later) although their metadata says Apache-2.0. Kept out of the
   package's dependencies; check the licence before shipping a bundle.
 - A recording is cut into windows of at most 30 seconds at quiet moments. Where there is none, a word at the cut can be

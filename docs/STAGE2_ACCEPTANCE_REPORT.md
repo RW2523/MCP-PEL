@@ -30,7 +30,7 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | W6 validation | yes, on the Spark | browser- and service-tested ([report](W6_WORKSPACE_VALIDATION.md)) | Safari, real Mac, iPhone, Android |
 | Application API AP1–AP4 | all but automation and voice routes | service-tested against its published schemas; browser-tested with a sample application | real models; the tailnet (owner) |
 | D1 SDK, importer, bridge, preview, cache | yes | service- and mock-tested with synthetic servers and files | third-party servers (owner); device certification (GPU) |
-| A1 | `generate_structured_output`; speech and voice (2026-12-30) | hardware-verified on a few synthetic examples | streaming and full-duplex voice, a real person's voice, video analysis, `invoke_private_api` |
+| A1 | `generate_structured_output`; speech and voice (2026-12-30) | hardware-verified on a few synthetic examples | streaming and full-duplex voice, heat while speaking, video analysis, `invoke_private_api` |
 | R1 | documents | – | device checks, GPU runs, final validation on one revision |
 
 ## 3. Mandatory requirements

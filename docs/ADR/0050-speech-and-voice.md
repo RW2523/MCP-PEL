@@ -1,7 +1,7 @@
 # ADR-0050: Speech and voice
 
 Status: accepted (owner: "Yes, download them", 2026-12-30). Run on the DGX Spark with the real models the same
-day, on synthetic sentences. No person's voice has been tested.
+day, on synthetic sentences. The owner tried it from a Mac later that day.
 
 ## Context
 
@@ -51,6 +51,7 @@ lifetimes, visible indicators and termination rules". The GPU still runs hot, so
 
 ## Consequences
 
+- Four threads heat the board to 83 °C while a long answer is spoken (seen 2026-12-30). To be reduced and measured.
 - A turn costs about 1.6 s to write down and 2.3 s to speak a sentence, most of it loading the model. Keeping a model
   loaded would be faster, but would need a long-lived process that holds what people say.
 - Recognition can be wrong, so the page shows the words. "Send my words right away" can be switched off to correct them.

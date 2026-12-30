@@ -78,4 +78,5 @@ work at 80 °C and stops it at 90 °C (`pel_core.system.heat`). Idle on 2026-12-
 ## Speech on the processor (measured 2026-12-30, ADR-0050)
 
 sherpa-onnx 2.0.4 (ARM64 wheel, CPU), Parakeet TDT 0.6B v3 int8 and Kokoro 82M v1.0: **verified** through the gateway.
-The hottest sensor stayed at or below 67 °C. Times are in [BENCHMARKS.md](../BENCHMARKS.md).
+Speaking an 872-character answer took the board to 83 °C for a few seconds (2026-12-30, once-a-second record); an
+earlier note of 67 °C at most was wrong. Times are in [BENCHMARKS.md](../BENCHMARKS.md).

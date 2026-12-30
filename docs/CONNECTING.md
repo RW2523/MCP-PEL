@@ -5,7 +5,7 @@ Three ways in, all through your own Tailscale network. Nothing is published to t
 | What | From | Address | Checked on real devices |
 |---|---|---|---|
 | MCP tools in Claude Code or another MCP host | Mac | `https://<spark>.<tailnet>.ts.net/mcp` | **yes**: Mac with Claude Code, 2026-12-21 and 2026-12-23. The check after the later security changes is still open |
-| Workspace | Mac, phone, tablet | `https://<spark>.<tailnet>.ts.net/workspace/` | **no**: address checked from the Spark; page tested at these screen sizes in Chromium only |
+| Workspace | Mac, phone, tablet | `https://<spark>.<tailnet>.ts.net/workspace/` | **Mac: yes**, chat and voice, 2026-12-30 (browser not recorded). Phone, tablet: no, tested at these screen sizes in Chromium only |
 | Private viewer | Mac, phone, tablet | `https://<spark>.<tailnet>.ts.net/viewer/` | **no**, as above |
 
 Not reachable from other devices: the operator console and the application API

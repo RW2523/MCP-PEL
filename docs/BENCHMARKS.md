@@ -402,4 +402,4 @@ dense 8B model. Selection follows these numbers per request.
 | Speak 2,000 characters (125.5 s) | 23.7 s | 728 MiB |
 | One voice turn through the workspace, a 4.2 s sentence | written down in 1.6 s, spoken in 2.3 s | – |
 
-About one second of each is loading the model. Synthetic voices only; accuracy on people is not measured.
+The board reached 83 °C while speaking 872 characters (about 7 s). About one second of each is loading the model. Synthetic voices only; accuracy on people is not measured.

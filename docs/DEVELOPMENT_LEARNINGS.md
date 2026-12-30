@@ -456,3 +456,6 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - Policy descriptions have a length limit; one that is too long fails the whole policy set, in every test.
 - Never run the offline suite beside the services suite: its clean-up tests look at every process of this user and can end
   the other suite's running step (`bad_output`). The browser, services and offline suites run one after the other.
+- Measure heat once a second during the work, with the longest realistic input: a reading after it, or a short sentence,
+  misses a peak that lasts five seconds (speech: 67 °C noted, 83 °C real).
+- "It worked" from a person is checked against the audit log before it is recorded: the first report had no trace.

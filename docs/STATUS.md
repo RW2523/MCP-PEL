@@ -5,6 +5,21 @@ Last updated 2026-12-30 (Stage 2, speech and voice, ADR-0050). P0–P9 are built
 
 
 
+## Voice from a Mac (2026-12-30, `1892f1f`)
+
+The owner signed in to the workspace from their MacBook over Tailscale as the synthetic `user-analyst-a` and talked to
+it. The gateway ran with `PEL_HEAT_STOP_C=85`. No content was read for this record.
+
+| Step | Spark evidence |
+|---|---|
+| Two spoken questions written down and sent as ordinary messages | voice session from 22:12:12 UTC; `workspace_voice` allowed 4 times (two in, two out); two `ask` jobs, about 2 s each |
+| The answers read aloud | the owner reports hearing the answer |
+| First question, typed, with the model not loaded | answered after 137 s |
+
+**Passed** for the whole path: microphone, words, answer, sound. Two problems found, both in KNOWN_ISSUES: speaking a long
+answer took the board to **83 °C**, and all three questions got **the same answer**, the list of tools.
+The browser was not recorded. Not checked: how accurate the words were, noise, a phone.
+
 ## Speech and voice (2026-12-30, ADR-0050)
 
 | What | Command and result | Label |
@@ -16,7 +31,7 @@ Last updated 2026-12-30 (Stage 2, speech and voice, ADR-0050). P0–P9 are built
 | Browser suite | 41 passed, two new: a spoken message, and sound files | browser-tested, Chromium's **fake microphone**, stand-in models |
 | Real models | `test_a1_speech_device.py`: 1 passed. A sentence spoken by two voices and written down again without a mistake; silence gives no words | device-verified, processor only, synthetic voices |
 
-Not run: a person's voice, noise, accents, a phone, Safari or Firefox; long recordings through the gateway.
+Not run then (a person's voice came later, above): noise, accents, a phone, Safari or Firefox; long recordings through the gateway.
 Found on the way: `list_models` would have failed with video switched on (its kinds lacked `video`); fixed.
 
 ## A loading model no longer looks stuck (2026-12-30, after `v0.3.0`)
