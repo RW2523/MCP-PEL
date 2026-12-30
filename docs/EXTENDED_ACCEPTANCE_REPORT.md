@@ -350,7 +350,7 @@ Code revision **`276ae08`** (2026-12-24). Later commits change documentation onl
 | K3s | `make k3s-verify` | **11 passed**; Ollama 5.8 s, vLLM 94.5 s, ComfyUI 7.9 s to ready |
 | Release evidence | `make release-check` | **PASSED**: backup at schema 0023 restored, audit chain intact (79,282 events), 2,672 receipts; warnings are known test residue |
 | Stability, 30 minutes with the model | `tools/soak.py --minutes 30 --with-model` | **PASSED**: 16,448 calls, 289 real `generate_text` through confined steps (p50 1.04 s, p95 1.31 s); exactly 50 aggregates released, then 3,285 `RELEASE_DENIED` (the budget held); no other refusal or failure; second half against first: memory +2.9 MiB, threads +0.3, files +0.2, database connections 0; checked afterwards: no step process, gateway, model container or scratch folder left (`var/soak/soak-20261224T022348Z.json`) |
-| Mac to Spark, a real MCP host | Claude Code on the owner's Mac over Tailscale | **pending**: the owner runs it later; the `v0.3.0` tag waits for it. The previous Mac check (2026-12-23, `v0.2.0`) passed on the code before this remediation |
+| Mac to Spark, a real MCP host | Claude Code on the owner's Mac over Tailscale | **PASSED** on 2026-12-30, on the later commit `85fdb02` (docs/STATUS.md), tagged `v0.3.0`. The previous Mac check (2026-12-23, `v0.2.0`) passed on the code before this remediation |
 
 Device timings from this run: `generate_text` cold 97.7 s, warm 1.1 s; vLLM planner ready after
 99 s (71.7 GiB), a structured call 6.79 s; `ask` 197 s cold; the Qwen3.6 fallback answered in

@@ -3,7 +3,9 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
-## Unreleased, branch `stage2-f1`: JPEG scans and scanned PDFs (2026-12-29, ADR-0049)
+`v0.3.0` was tagged on 2026-12-30 on `85fdb02` (owner). It is a tag, not a published release.
+
+## In v0.3.0: JPEG scans and scanned PDFs (2026-12-29, ADR-0049)
 
 - `store_artifact` takes JPEG. The file is rebuilt without its place, device and other metadata (migration 0038).
 - `analyze_document` 0.2.0 reads JPEG scans and up to 10 PDF pages without text, and reports
@@ -14,7 +16,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
 - Fixed: a workspace page that lost the network while loading did not recover when it returned.
 - Fixed: a scan, or a workflow's model step, could load the GPU while the heat guard was holding other work.
 
-## Unreleased, branch `stage2-f1`: NOCA step N1, simulated (2026-12-29, ADR-0048)
+## In v0.3.0: NOCA step N1, simulated (2026-12-29, ADR-0048)
 
 - Browser tasks on reviewed targets (`PEL_ENABLE_AUTOMATION`, off by default): actions judged by their
   effect, one approval to start and one for every submission, screenshots only in the managed viewer.
@@ -22,17 +24,17 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
 - Tools: 66 (was 62). Migration 0037 adds the `automation` worker pool.
 - Fixed: a database test left a saved note behind on every run until the test person's limit was reached.
 
-## Unreleased, branch `stage2-f1`: dependency scan repeated (2026-12-29)
+## In v0.3.0: dependency scan repeated (2026-12-29)
 
 - All 164 locked packages (58 Python, 106 npm) checked against OSV: no known advisory.
 - Fixed: the scan tool now stops with an error if OSV's answer is incomplete.
 
-## Unreleased, branch `stage2-f1`: one client for local applications (2026-12-27)
+## In v0.3.0: one client for local applications (2026-12-27)
 
 - Fixed: a confined model step failed on machines whose Python keeps web certificates in `/etc/ssl`.
 - Fixed: a proxy setting in the environment no longer applies to calls to MCP-PEL's own applications.
 
-## Unreleased, branch `stage2-f1`: graph evidence, contradictions, export; structured output (2026-12-27, ADR-0046, ADR-0047)
+## In v0.3.0: graph evidence, contradictions, export; structured output (2026-12-27, ADR-0046, ADR-0047)
 
 - A graph relation is kept only with a sentence that states it, and that sentence is shown (migration
   0036). Denials are kept apart; possible contradictions between documents are listed and mark an
@@ -42,14 +44,14 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   validated by code; an answer that does not fit is withheld.
 - Tools: 62 (was 60). Not run on the GPU: the new extraction prompt and structured output.
 
-## Unreleased, branch `stage2-f1`: AP4 API reference and sample application (2026-12-27, ADR-0045)
+## In v0.3.0: AP4 API reference and sample application (2026-12-27, ADR-0045)
 
 - `docs/APPLICATION_API.md` and an OpenAPI 3.1 document, generated from the routes and schemas the
   server uses and checked by `make docs`; a sample application (`examples/application_client`) with a
   real PKCE sign-in, run end to end in a browser test.
 - `Idempotency-Key` now names a message; routes refuse a key or query parameter they do not take.
 
-## Unreleased, branch `stage2-f1`: AP3 conversations, events and devices (2026-12-27, ADR-0045)
+## In v0.3.0: AP3 conversations, events and devices (2026-12-27, ADR-0045)
 
 - Applications reach the person's own conversations, messages and projects (the same rows as the
   workspace) with the new `conversations:read|write` scopes; the person's saved notes never join
@@ -57,7 +59,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   never skips a change within the same second; `devices` shows the application and the person's
   workspace sessions.
 
-## Unreleased, branch `stage2-f1`: AP2 application API endpoints (2026-12-27, ADR-0045)
+## In v0.3.0: AP2 application API endpoints (2026-12-27, ADR-0045)
 
 - `/api/v1` on the gateway (`PEL_ENABLE_APP_API`, off by default, loopback only): capabilities,
   any permitted tool, and resource routes for models, inference backends, private files (details
@@ -66,7 +68,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   policies, release checks, receipts and audit as MCP apply, narrowed by the app's scopes.
   `Idempotency-Key` where a tool declares one, refused elsewhere; W6 ingress rules throughout.
 
-## Unreleased, branch `stage2-f1`: AP1 application identity and scopes (2026-12-27, ADR-0045)
+## In v0.3.0: AP1 application identity and scopes (2026-12-27, ADR-0045)
 
 - Applications are a new kind of client the owner registers with `pelctl add-app`, each with the
   tool-group scopes it may use (`<group>:read|write`, migration 0035). A person signs in through
@@ -75,7 +77,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   the app's scopes allow, at discovery and at every call. Changes and revocation apply on the
   next request. The API endpoints themselves come in AP2.
 
-## Unreleased, branch `stage2-f1`: W6 workspace validation (2026-12-27)
+## In v0.3.0: W6 workspace validation (2026-12-27)
 
 - Validated the workspace across people, browsers (devices), expired sessions, revoked
   permissions, dropped connections, concurrent jobs, resource limits and invalid or malicious
@@ -88,7 +90,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   when the session has ended; a resent chat message keeps its key, so a lost reply never starts a
   second job; the Automation section fits a tablet.
 
-## Unreleased, branch `stage2-f1`: W5 mobile and live interaction (2026-12-27, ADR-0044)
+## In v0.3.0: W5 mobile and live interaction (2026-12-27, ADR-0044)
 
 - The workspace's Live screen starts, changes and stops the person's own live vision sessions
   through the relay; a red indicator with the time left shows on every screen while one runs.
@@ -101,7 +103,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   push). Settings offers "Install as an app". The viewer fits a phone; text and code wrap or
   scroll inside their view. Approvals stay off the phone (owner decision).
 
-## Unreleased, branch `stage2-f1`: D1 MCP server bridge (2026-12-26, ADR-0043)
+## In v0.3.0: D1 MCP server bridge (2026-12-26, ADR-0043)
 
 - Reviewed downstream MCP servers (`bridge/servers/<id>.toml`, `PEL_ENABLE_BRIDGE`, off by
   default): allowlisted tools under MCP-PEL's own names, descriptions and closed schemas, each
@@ -109,26 +111,26 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   goes through Cedar, the output check and the audit; a changed definition or a breaking result
   is refused and recorded as an incident (migration 0033). Tested with a synthetic server only.
 
-## Unreleased, branch `stage2-f1`: D1 OpenAPI importer (2026-12-26, ADR-0042)
+## In v0.3.0: D1 OpenAPI importer (2026-12-26, ADR-0042)
 
 - `tools/import_openapi.py` turns a local application's OpenAPI 3 document (a file, JSON or
   YAML) into a draft adapter with `operations.toml`: closed, bounded schemas, side effects,
   and every operation disabled. Only `http://127.0.0.1:<port>` applications; nothing fetched.
 
-## Unreleased, branch `stage2-f1`: D1 execution cache (2026-12-26, ADR-0041)
+## In v0.3.0: D1 execution cache (2026-12-26, ADR-0041)
 
 - An identical request by the same person, under the same grant, roles, purpose, policy,
   models and tenant data, within a reviewed window (an hour for seven read-only tools), gets a
   finished job with the earlier result instead of running again. Migration 0032 (`cache_key`,
   `reused_from`). `PEL_EXECUTION_CACHE` turns it off.
 
-## Unreleased, branch `stage2-f1`: D1 disclosure preview (2026-12-26)
+## In v0.3.0: D1 disclosure preview (2026-12-26)
 
 - `preview_execution` 0.2.0 also says what could leave: the result's fields, its label, its
   destinations (caller, managed viewer, outside the Spark) and whether the release ledger
   records it. Declarations only: the data is never read and nothing is spent.
 
-## Unreleased, branch `stage2-f1`: D1 adapter SDK (2026-12-26, ADR-0040)
+## In v0.3.0: D1 adapter SDK (2026-12-26, ADR-0040)
 
 - `pel_core.sdk`: the adapter contract, helpers (grant, strict parameters, cancellation,
   loopback-only HTTP, bounded JSON) and certification in one public package.
@@ -138,7 +140,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   `adapters/drafts/`, which the gateway never reads; `make certify` names every gap, and
   `make docs` certifies every reviewed manifest. Developer guide: `docs/ADAPTER_SDK.md`.
 
-## Unreleased, branch `stage2-f1`: heat guard (2026-12-26)
+## In v0.3.0: heat guard (2026-12-26)
 
 - GPU pools (`uses_gpu` in the pool file: llm, embeddings, vision, agent) wait while the Spark is
   hot (80 °C, until below 75 °C) and stop a running job at 90 °C as `overheated`. Hottest of the
@@ -146,7 +148,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   PostgreSQL with fake readings; the real sensors are read on the Spark, but no GPU load has
   been run with it yet (waiting for the owner's cooling check).
 
-## Unreleased, branch `stage2-f1`: W4 automation in the workspace (2026-12-24, ADR-0039)
+## In v0.3.0: W4 automation in the workspace (2026-12-24, ADR-0039)
 
 - `list_my_jobs` and `list_my_approvals`: a person's own job history and approval requests,
   never a request, result, input or message text.
@@ -157,7 +159,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
 - When an action needs approval, the workspace relay returns the person's own approval id.
 - NOCA is not built: it needs the owner's decisions (install, target machine, local model).
 
-## Unreleased, branch `stage2-f1`: W3 video generation (2026-12-24, ADR-0038)
+## In v0.3.0: W3 video generation (2026-12-24, ADR-0038)
 
 - Wan 2.2 TI2V 5B on MCP-PEL's own ComfyUI (owner approved the 18 GB download; Apache-2.0;
   every file pinned by SHA-256): `generate_video`, `generate_video_from_image` (from the
@@ -169,7 +171,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
 - Fix: `list_artifacts`'s output schema did not allow `video/mp4`, so the gateway's output check
   would have refused a person's whole list once they had a video (found by the services test).
 
-## Unreleased, branch `stage2-f1`: W3 knowledge graph and Knowledge screen (2026-12-24, ADR-0037)
+## In v0.3.0: W3 knowledge graph and Knowledge screen (2026-12-24, ADR-0037)
 
 - Knowledge graphs in PostgreSQL (migration 0030, owner decision): `build_knowledge_graph`
   (Qwen4 proposes triples per chunk; only facts whose names occur in the chunk are kept, with
@@ -184,7 +186,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
 - Fix: a document too large to chunk now fails with `document_too_large` instead of an
   unhandled error.
 
-## Unreleased, branch `stage2-f1`: W2 conversations (2026-12-24, ADR-0036)
+## In v0.3.0: W2 conversations (2026-12-24, ADR-0036)
 
 - Conversations in the workspace: new, history, search, rename, delete, projects, on any of the
   person's devices. Each message is one gateway call: auto (`ask`, the planner picks the tools) or
@@ -196,7 +198,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
 - Optional saved notes as context for text messages (Cedar `workspace_memory`, off by default).
 - Migration 0029; `PEL_WORKSPACE_RETENTION_DAYS` (default 180).
 
-## Unreleased, branch `stage2-f1`: W1 workspace foundation (2026-12-24, ADR-0035)
+## In v0.3.0: W1 workspace foundation (2026-12-24, ADR-0035)
 
 - The private AI workspace at `/workspace` on the gateway (`PEL_ENABLE_WORKSPACE`): React,
   TypeScript and Tailwind, light and dark, phone layout, installable with MCP-PEL's own service
@@ -209,7 +211,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
 - Fix: Keycloak's sign-in cookies are Secure over the tailnet (`--proxy-headers=xforwarded`);
   before, `tailscale serve`'s plain-http hop left them without Secure.
 
-## Unreleased, branch `stage2-f1`: F2 TensorRT-LLM and measured backend selection (2026-12-24, ADR-0034)
+## In v0.3.0: F2 TensorRT-LLM and measured backend selection (2026-12-24, ADR-0034)
 
 - TensorRT-LLM 1.3.0rc13 (arm64, digest-pinned) serving `nvidia/Qwen3-8B-FP8` in MCP-PEL's
   hardened container: no route out, telemetry off, every model file checked, loopback only,
@@ -222,7 +224,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
 - `tools/measure_backends.py` and `deploy/inference/backend_measurements.json`: TensorRT-LLM,
   vLLM (same Qwen3-8B files) and Ollama measured with the same prompts.
 
-## Unreleased, branch `stage2-f1`: F1 foundation and essential capabilities (2026-12-24, ADR-0033)
+## In v0.3.0: F1 foundation and essential capabilities (2026-12-24, ADR-0033)
 
 - Twelve new tools on the one authorization path, each answering only about the caller:
   `get_my_permissions`, `get_disclosure_status`, `verify_receipt`, `list_models`,

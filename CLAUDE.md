@@ -243,7 +243,7 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   external effects only after an egress-gateway ADR and digest-bound approvals, and telemetry
   either measured or reported as unavailable.
 - F1 decisions (owner, 2026-12-24): F1 proceeds on branch `stage2-f1` while the Stage 1 Mac
-  check waits (the `v0.3.0` tag goes on the Stage 1 commit of `final-stabilization`). PDFs are
+  check waits (tagged `v0.3.0` on `85fdb02`, the commit the Mac check ran on; owner, 2026-12-30). PDFs are
   read with the system's poppler `pdftotext` inside a confined step (no download); Word and Excel
   with the standard library inside the confined sandbox, like PowerPoint; scanned pages with the
   local vision model (results labelled model-read). Design: ADR-0033.
