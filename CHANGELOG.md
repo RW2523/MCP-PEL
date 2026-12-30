@@ -238,7 +238,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   read by the local vision model and marked `model_read`.
 - Lineage of every finished job, and a console view (migration 0027).
 
-## Unreleased (to be tagged `v0.3.0` after the Mac check): final remediation (2026-12-23 to 2026-12-24, ADR-0032)
+## In v0.3.0: final remediation (2026-12-23 to 2026-12-24, ADR-0032)
 
 - A stored job result leaves only under the live grant it was made under and while every tool
   in it is still permitted; Telegram notifications ask Cedar when they send.
