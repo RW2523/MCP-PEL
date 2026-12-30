@@ -406,6 +406,9 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   still rising, when the test stopped itself (GPU 76 °C, no clock limits reported). Loading the model alone took
   the board to 77 °C at 15 W. The Spark had not been switched off since 20:18 that evening. Video draws about
   twice the power, so it was not run. GPU work stays paused. The kernel reports no fan speed here.
+- **Measured again the same evening, after the owner cleaned the outside (not switched off): better, not
+  solved.** The same loads from the same resting temperature: 10 s 61 °C, 30 s 71 °C, 2 minutes 85 °C on the board
+  (GPU 72 °C, 45 W), still rising at the end. Loading the model 61 °C instead of 77 °C. Video was not run.
 
 ## W4 (2026-12-24)
 
