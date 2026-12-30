@@ -163,6 +163,7 @@ export type ChatMessage = {
   reply_to?: string;
   state?: string;
   attempts?: number;
+  waiting_for?: string;
   result?: unknown;
   error_code?: string;
 };

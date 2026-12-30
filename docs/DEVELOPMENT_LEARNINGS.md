@@ -446,3 +446,5 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   for the EXIF orientation. Its PNG passes `sanitize_png`.
 - A forced output format can spoil what a vision model reads (ADR-0049). Use one only when code needs the structure,
   and compare with and without it on real pages; a scripted model cannot show this.
+- Tests share the owner's database: anything measured from it must leave the test clients out (`TEST_CLIENTS`).
+- Identical unfinished requests share one job, also across tests: give each services test its own words.

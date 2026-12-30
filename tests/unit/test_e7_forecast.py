@@ -3,14 +3,17 @@ node whose application cannot run now takes its reviewed fallback at once."""
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
 from tests.unit.test_adapter_lifecycle import manager
 from tests.unit.test_workflow_engine import GRANT, Ledger, Texts, engine, job
 
+from pel_core import cli
 from pel_core.adapters import NotReady
-from pel_core.forecast import Forecast, History, rounded_seconds, wait_bucket
+from pel_core.forecast import TEST_CLIENTS, Forecast, History, rounded_seconds, wait_bucket
 
 
 @pytest.mark.parametrize(
@@ -109,3 +112,10 @@ def test_a_node_without_a_fallback_is_left_to_admission() -> None:
     result = built(job(), lambda: False, GRANT)
     others = [e for e in result["lineage"] if e["node"] != "a"]
     assert all(e["outcome"] == "succeeded" for e in others)
+
+
+def test_every_seeded_test_client_is_left_out_of_the_history() -> None:
+    """A scripted model answers at once: counting tests made ask look like a 1-second job."""
+    seeded = set(re.findall(r'\("(pel-[a-z0-9-]*test[a-z0-9-]*)"', Path(cli.__file__).read_text()))
+    assert seeded == TEST_CLIENTS
+    assert "pel-device-mac-1" not in TEST_CLIENTS

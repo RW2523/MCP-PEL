@@ -4,6 +4,17 @@ Last updated 2026-12-29 (Stage 2, JPEG scans and scanned PDFs, ADR-0049). P0–P
 "Verified" always names the machine and the command.
 
 
+
+## A loading model no longer looks stuck (2026-12-30, after `v0.3.0`)
+
+| What | Command and result | Label |
+|---|---|---|
+| Offline suite | `make test-parallel`: 2,032 passed | service logic, mocks |
+| Services suite | `pytest -m services`: 512 passed, with a job that waits for a model that is not answering yet | service-tested, scripted model |
+| Browser suite | 39 passed, the new one with an altered reply | browser-tested |
+
+Not run: a real cold start watched from a Mac.
+
 ## Mac check with a real MCP host (2026-12-30, `85fdb02`)
 
 The owner ran Claude Code on their Mac over Tailscale, signed in as the synthetic `user-analyst-a`, with a 60-minute

@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from pel_core.registry.jobs import JOB_ID_SCHEMA, STATE_SCHEMA, _closed
+from pel_core.registry.jobs import JOB_ID_SCHEMA, STATE_SCHEMA, WAITING_SCHEMA, _closed
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 from pel_core.workflows import WorkflowTemplate
 
@@ -157,6 +157,7 @@ def workflow_capabilities(
                 "job_id": JOB_ID_SCHEMA,
                 "state": STATE_SCHEMA,
                 "attempts": {"type": "integer"},
+                "waiting_for": WAITING_SCHEMA,
                 "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
                 "result": workflow_result_schema(templates),
             },

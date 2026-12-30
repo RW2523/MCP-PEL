@@ -47,7 +47,7 @@ that no offline test calls the tool by name; its parts usually have offline test
 | Tool | Kind | Mock | Service | Browser | Hardware | Strongest now |
 |---|---|---|---|---|---|---|
 | `submit_mock_task` 0.1.0 | write | [yes](../tests/unit/test_ap3_events.py) | [yes](../tests/services/test_p3_job_tools.py) | [yes](../console/tests/sample-client.spec.ts) | – | browser-tested |
-| `get_job_status` 0.1.0 | read-only | – | [yes](../tests/services/test_p3_job_tools.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-24](../tests/services/test_p5_documents_device.py) | hardware-verified |
+| `get_job_status` 0.2.0 | read-only | – | [yes](../tests/services/test_p3_job_tools.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-24](../tests/services/test_p5_documents_device.py) | hardware-verified |
 | `cancel_job` 0.1.0 | write, destructive | – | [yes](../tests/services/test_p3_job_tools.py) | [yes](../console/tests/sample-client.spec.ts) | – | browser-tested |
 | `get_job_result` 0.2.0 | read-only | – | [yes](../tests/services/test_p3_job_tools.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-24](../tests/services/test_p5_documents_device.py) | hardware-verified |
 

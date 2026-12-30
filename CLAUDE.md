@@ -356,3 +356,7 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - Page reading asks the vision model for plain text, never a JSON `format` (Qwen4 returned nonsense with one,
   ADR-0049). Cooling is **not solved** (2026-12-29: two minutes of text took the board to 85 °C): short, watched GPU
   tests only, one at a time, stopping at 85 °C; no video or full device suite until the owner says so.
+- NOCA target (owner, 2026-12-30): a **VM on the Spark**. Do not install NOCA v0.0.2: its controllers have an
+  unreleased sign-in fix (NOCA pull request 238, `docs/NOCA_PLAN.md`); wait for a release that contains it.
+- A running job reports `waiting_for: "model_start"` (`LifecycleManager.waits_for_start`); a new job tool's output
+  schema needs `WAITING_SCHEMA`. A new automated-test client goes in `pel_core.forecast.TEST_CLIENTS`.

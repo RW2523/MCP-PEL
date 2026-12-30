@@ -563,3 +563,22 @@ test("a message whose reply was lost is sent again without starting a second job
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Delete" }).click();
 });
+
+test("an answer whose model is still loading says so instead of looking stuck", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Chat" }).click();
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByLabel("Message").fill("Synthetic: a question for a cold model");
+  await page.route("**/answers/*", async (route) => {
+    const response = await route.fetch();
+    const answer = (await response.json()) as Record<string, unknown>;
+    delete answer.result;
+    await route.fulfill({ response, json: { ...answer, state: "running", waiting_for: "model_start" } });
+  });
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Starting the model, this can take a few minutes")).toBeVisible();
+  await page.unroute("**/answers/*");
+  await expect(page.getByText("Starting the model")).toBeHidden({ timeout: 30_000 });
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete" }).click();
+});

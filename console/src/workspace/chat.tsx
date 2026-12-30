@@ -14,6 +14,7 @@ const LIMITS: Record<Mode, number> = { auto: 2000, text: 8000 };
 const STATE_WORDS: Record<string, string> = {
   queued: "Waiting for the Spark",
   running: "Working",
+  model_start: "Starting the model, this can take a few minutes",
   retry_wait: "Retrying soon",
   cancel_requested: "Stopping",
   canceled: "Canceled",
@@ -211,7 +212,7 @@ function Answer({ message, onCancel, onRetry }: { message: ChatMessage; onCancel
       {running && (
         <p role="status" className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           <span className="animate-spin inline-block h-3 w-3 rounded-full border-2 border-indigo-500 border-t-transparent" aria-hidden="true" />
-          {STATE_WORDS[state] ?? state}… {Math.max(0, Math.floor((now - started) / 1000))} s
+          {STATE_WORDS[message.waiting_for ?? state] ?? state}… {Math.max(0, Math.floor((now - started) / 1000))} s
           {state !== "cancel_requested" && <button type="button" onClick={onCancel} className={buttonStyle}>Stop</button>}
         </p>
       )}

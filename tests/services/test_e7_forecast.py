@@ -20,6 +20,9 @@ import pytest
 
 from pel_core.adapters.manifests import load_manifest
 from pel_core.adapters.ollama import MANIFEST, OllamaAdapter
+from pel_core.clock import utc_now
+from pel_core.db.engine import make_engine
+from pel_core.forecast import Forecast
 from pel_core.gateway.app import build_real_gateway
 from pel_core.media import PPTX
 from pel_core.settings import Settings
@@ -90,7 +93,7 @@ def finish(live: LiveReal, token: str, body: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_the_estimate_follows_the_model_and_measured_history(
-    live: LiveReal, tokens: Tokens
+    live: LiveReal, tokens: Tokens, real_settings: Settings
 ) -> None:
     token = tokens.password("pel-test-runner", "analyst-a")
     first = estimate(live, token, "generate_text")
@@ -106,8 +109,14 @@ def test_the_estimate_follows_the_model_and_measured_history(
     warm = estimate(live, token, "generate_text")
     assert warm["application"] == "ready"
     assert warm["advice"] in {"run_now", "expect_wait"}
-    assert isinstance(warm["typical_run_seconds"], int)
-    assert warm["typical_run_seconds"] >= 1
+    # Test clients' jobs are measured only when asked for: they must not set what people see.
+    ctx_engine = make_engine(real_settings, "migrator")
+    everyone = Forecast(ctx_engine, utc_now, ignore_clients=frozenset()).history("generate_text")
+    people = Forecast(ctx_engine, utc_now).history("generate_text")
+    ctx_engine.dispose()
+    assert everyone is not None
+    assert everyone.samples >= 6 + (people.samples if people else 0)
+    assert (warm["typical_run_seconds"] is None) == (people is None)
     assert warm["pool_load"] in {"idle", "busy"}
     assert warm["gpu_hot"] in {True, False, None}  # measured or unavailable, never invented
     # Nothing about any person, request or result is in it.
@@ -197,5 +206,30 @@ def test_a_full_pool_is_forecast_and_admission_still_refuses(
                                                      "wait_seconds": 0})  # fmt: skip
         assert refused["structuredContent"]["code"] == "RESOURCE_QUEUED"
         live.call(token, "cancel_job", {"job_id": queued["job_id"]})
+    finally:
+        server.close()
+
+
+def test_a_job_says_that_its_model_is_starting(
+    real_settings: Settings, tokens: Tokens, ollama: Ollama
+) -> None:
+    """Mac check, 2026-12-30: a cold model looked like a stuck job, and the host gave up."""
+    ollama.down = True  # started, but not answering yet: what a loading model looks like
+    server = serve(gateway(real_settings, ollama), real_settings)
+    live = next(server)
+    try:
+        token = tokens.password("pel-test-runner", "analyst-a")
+        # The start call itself says so when its wait ends, and so does each later look.
+        ask = {**TEXT, "prompt": "Say good morning.", "wait_seconds": 2}  # identical ones dedupe
+        body = live.call(token, "generate_text", ask)["structuredContent"]
+        assert (body["state"], body.get("waiting_for")) == ("running", "model_start")
+        job = {"job_id": body["job_id"]}
+        seen = live.call(token, "get_job_status", job)["structuredContent"]
+        assert seen["waiting_for"] == "model_start"
+        ollama.down = False
+        assert finish(live, token, seen)["state"] == "succeeded"
+        done = live.call(token, "get_job_status", job)["structuredContent"]
+        assert done["state"] == "succeeded"
+        assert "waiting_for" not in done
     finally:
         server.close()

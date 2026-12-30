@@ -9,6 +9,15 @@ controller deployment, tasks, CLI, installation and signed-agent pages of docs.n
 27 December 2026). Not read yet: the per-controller pages, "Target machines", diagnostics, credentials,
 and the issues beyond their titles.
 
+**2026-12-30: the owner chose the VM on the Spark** (decision 1). **The NOCA download is on hold:** the browser and
+terminal controllers of v0.0.2 can treat a protected request as public documentation and answer it without a token.
+The fix ([NOCA pull request 238](https://github.com/NVIDIA/NOCA/pull/238)) was opened on 30 December and is in no
+release. Install only a release that contains it. The controller's token is a layer we rely on, not the only one.
+
+VM, checked read-only: `/dev/kvm` exists but this user is not in the `kvm` group; no VM software is installed. Plan:
+QEMU as an ordinary user process with user-mode networking, `restrict=on` and forwarded loopback ports only, so no
+bridge, no libvirt and no firewall change. Needs the owner's `sudo` for 15 Ubuntu packages (20 MB) and the group.
+
 ## What is known
 
 | Question | Answer from the documentation |
@@ -29,11 +38,12 @@ On this Spark (checked read-only): Docker and `/dev/kvm` are present; Multipass 
 
 ## Blockers
 
-1. **A target.** It must be isolated from the Spark, EchoMind and your own Mac and phone.
-2. **A vision model that also calls tools, locally.** Our Qwen4 on vLLM runs text-only (its vision part needs
+1. **A NOCA release with the sign-in fix** (see above).
+2. **A target.** It must be isolated from the Spark, EchoMind and your own Mac and phone.
+3. **A vision model that also calls tools, locally.** Our Qwen4 on vLLM runs text-only (its vision part needs
    driver R595). Qwen4 on Ollama sees images; whether it satisfies NOCA's tool calls is untested, and testing
    needs the GPU (cooling check).
-3. **OpenShell versions.** v0.1.4 beside our v0.1.12 needs separate folders, ports and state, or NOCA's agent
+4. **OpenShell versions.** v0.1.4 beside our v0.1.12 needs separate folders, ports and state, or NOCA's agent
    run inside MCP-PEL's own OpenShell, which is unsupported upstream.
 
 ## Proposed design

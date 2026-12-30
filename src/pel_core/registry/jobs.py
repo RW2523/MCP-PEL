@@ -10,6 +10,8 @@ from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClas
 
 JOB_ID_SCHEMA: dict[str, Any] = {"type": "string", "pattern": "^job-[0-9a-f]{32}$"}
 STATE_SCHEMA: dict[str, Any] = {"type": "string", "enum": [s.value for s in JobState]}
+WAITING_SCHEMA: dict[str, Any] = {"type": "string", "enum": ["model_start"]}
+"""Present only while a running job waits for its local model to start."""
 
 
 def _closed(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -33,7 +35,12 @@ TEXT_RESULT = _closed(
     ["text", "model", "completion_tokens"],
 )
 _STATUS = _closed(
-    {"job_id": JOB_ID_SCHEMA, "state": STATE_SCHEMA, "attempts": {"type": "integer"}},
+    {
+        "job_id": JOB_ID_SCHEMA,
+        "state": STATE_SCHEMA,
+        "attempts": {"type": "integer"},
+        "waiting_for": WAITING_SCHEMA,
+    },
     ["job_id", "state", "attempts"],
 )
 
@@ -59,8 +66,11 @@ SUBMIT_MOCK_TASK = CapabilityDefinition(
 
 GET_JOB_STATUS = CapabilityDefinition(
     name="get_job_status",
-    version="0.1.0",
-    description="The state of one of your jobs.",
+    version="0.2.0",
+    description=(
+        "The state of one of your jobs. waiting_for model_start means a local model is loading, "
+        "often for 2 to 5 minutes: the job is not stuck, so ask again about every 30 seconds."
+    ),
     input_schema=_JOB_REF,
     output_schema=_STATUS,
     side_effect=SideEffectClass.NONE,
@@ -103,6 +113,7 @@ GENERATE_TEXT = CapabilityDefinition(
             "job_id": JOB_ID_SCHEMA,
             "state": STATE_SCHEMA,
             "attempts": {"type": "integer"},
+            "waiting_for": WAITING_SCHEMA,
             "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
             "result": TEXT_RESULT,
         },
@@ -148,6 +159,7 @@ GENERATE_STRUCTURED_OUTPUT = CapabilityDefinition(
             "job_id": JOB_ID_SCHEMA,
             "state": STATE_SCHEMA,
             "attempts": {"type": "integer"},
+            "waiting_for": WAITING_SCHEMA,
             "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
             "result": STRUCTURED_RESULT,
         },
@@ -189,6 +201,7 @@ ANALYZE_IMAGE = CapabilityDefinition(
             "job_id": JOB_ID_SCHEMA,
             "state": STATE_SCHEMA,
             "attempts": {"type": "integer"},
+            "waiting_for": WAITING_SCHEMA,
             "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
             "result": IMAGE_RESULT,
         },
@@ -232,6 +245,7 @@ GENERATE_IMAGE = CapabilityDefinition(
             "job_id": JOB_ID_SCHEMA,
             "state": STATE_SCHEMA,
             "attempts": {"type": "integer"},
+            "waiting_for": WAITING_SCHEMA,
             "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
             "result": GENERATED_IMAGE_RESULT,
         },
@@ -328,7 +342,8 @@ def ask_capability(result: dict[str, Any] | None = None) -> CapabilityDefinition
         description=(
             "Ask in plain words. A local model plans it; every step is authorized and released "
             "like a direct call; numbers in the answer are checked against released results. "
-            "Waits up to wait_seconds; poll get_job_status then get_job_result if still running."
+            "Waits up to wait_seconds, then poll get_job_status and get_job_result. A cold model "
+            "can take 2 to 5 minutes to start."
         ),
         input_schema=_closed(
             {
@@ -343,6 +358,7 @@ def ask_capability(result: dict[str, Any] | None = None) -> CapabilityDefinition
                 "job_id": JOB_ID_SCHEMA,
                 "state": STATE_SCHEMA,
                 "attempts": {"type": "integer"},
+                "waiting_for": WAITING_SCHEMA,
                 "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
                 "result": result or ASK_RESULT,
             },

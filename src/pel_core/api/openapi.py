@@ -101,6 +101,8 @@ OWN_SCHEMAS: dict[str, Schema] = {
         {"state": {"enum": [*JOB_STATES, "unavailable"], "description": "`unavailable`: the "
                    "result may no longer be released to you (`error_code` says why)."},
          "attempts": {"type": "integer"},
+         "waiting_for": {"enum": ["model_start"], "description": "Only while a running job "
+                         "waits for its local model to start (minutes)."},
          "error_code": TEXT,
          "result": {"type": "object", "description": "The released result, once `succeeded`: "
                     "the output of `ask` or `generate_text`."}}),

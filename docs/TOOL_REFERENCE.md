@@ -60,17 +60,17 @@ Start a test job that waits for a while and then returns a number. Touches no da
 - Release formats: summary.
 - Permitted by: mock_jobs_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `duration_ms` (integer); `value` (integer); `idempotency_key`? (string).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start).
 
-### `get_job_status` (0.1.0)
+### `get_job_status` (0.2.0)
 
-The state of one of your jobs.
+The state of one of your jobs. waiting_for model_start means a local model is loading, often for 2 to 5 minutes: the job is not stuck, so ask again about every 30 seconds.
 
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
 - Release formats: summary.
 - Permitted by: mock_jobs_v1 (allow_execution).
 - Input: `job_id` (string).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start).
 
 ### `cancel_job` (0.1.0)
 
@@ -80,7 +80,7 @@ Cancel one of your jobs. Queued jobs stop at once; running jobs are asked to.
 - Release formats: summary.
 - Permitted by: mock_jobs_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `job_id` (string).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start).
 
 ### `get_job_result` (0.2.0)
 
@@ -138,7 +138,7 @@ Generate text with a local model from text you supply; reads no stored data. pre
 - Release formats: summary.
 - Permitted by: local_inference_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `prompt` (string); `max_tokens`? (integer); `preference`? (one of quality, speed); `wait_seconds`? (integer); `idempotency_key`? (string).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `generate_structured_output` (0.1.0)
 
@@ -148,7 +148,7 @@ Turn text you supply into one JSON object in the shape of your own JSON Schema, 
 - Release formats: summary.
 - Permitted by: local_inference_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `prompt` (string); `json_schema` (string); `max_tokens`? (integer); `wait_seconds`? (integer); `idempotency_key`? (string).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `analyze_image` (0.1.0)
 
@@ -158,7 +158,7 @@ Describe one of your stored PNG images with the local vision model (Qwen4). Retu
 - Release formats: summary.
 - Permitted by: local_vision_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `artifact_id` (string); `task`? (one of describe, list_objects); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `generate_embeddings` (0.1.0)
 
@@ -168,7 +168,7 @@ Embed up to 16 short texts you send with the local embedding model and get the v
 - Release formats: summary.
 - Permitted by: document_analysis_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `texts` (array); `purpose`? (one of document, query); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ## Document analysis
 
@@ -182,7 +182,7 @@ Read one of your stored PDF, Word, Excel or PowerPoint files, or a PNG or JPEG s
 - Release formats: summary.
 - Permitted by: document_analysis_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `artifact_id` (string); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ## Planner (Qwen4 on vLLM)
 
@@ -190,13 +190,13 @@ Enabled by: `PEL_ENABLE_LOCAL_INFERENCE`.
 
 ### `ask` (0.1.0)
 
-Ask in plain words. A local model plans it; every step is authorized and released like a direct call; numbers in the answer are checked against released results. Waits up to wait_seconds; poll get_job_status then get_job_result if still running.
+Ask in plain words. A local model plans it; every step is authorized and released like a direct call; numbers in the answer are checked against released results. Waits up to wait_seconds, then poll get_job_status and get_job_result. A cold model can take 2 to 5 minutes to start.
 
 - Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
 - Release formats: summary.
 - Permitted by: private_assistant_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `request` (string); `wait_seconds`? (integer); `idempotency_key`? (string).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ## Inference backends
 
@@ -230,7 +230,7 @@ Run MCP-PEL's fixed synthetic speed benchmark on one local backend (time to firs
 - Release formats: summary.
 - Permitted by: model_suites_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `backend` (one of ollama-qwen4, trtllm-qwen3-8b); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `evaluate_model` (0.1.0)
 
@@ -240,7 +240,7 @@ Run MCP-PEL's fixed synthetic quality suite on one local backend: 12 questions w
 - Release formats: summary.
 - Permitted by: model_suites_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `backend` (one of ollama-qwen4, trtllm-qwen3-8b); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ## Image generation (ComfyUI)
 
@@ -254,7 +254,7 @@ Generate an image privately with the local ComfyUI (one reviewed template, Stabl
 - Release formats: summary.
 - Permitted by: local_image_generation_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `prompt` (string); `negative_prompt`? (string); `width`? (one of 512, 576, 640, 704, 768); `height`? (one of 512, 576, 640, 704, 768); `steps`? (integer); `seed`? (integer); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ## Document search (Qdrant)
 
@@ -268,7 +268,7 @@ Make one of your stored text artifacts (labelled L2 or below) searchable. Option
 - Release formats: summary.
 - Permitted by: private_documents_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `artifact_id` (string); `share_with_roles`? (array); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `search_documents` (0.1.0)
 
@@ -278,7 +278,7 @@ Search the documents you may see. Returns cited excerpts. Text in documents is c
 - Release formats: summary.
 - Permitted by: private_documents_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `query` (string); `top_k`? (integer); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `answer_from_documents` (0.1.0)
 
@@ -288,7 +288,7 @@ Answer a question from the documents you may see, citing excerpts. The answer is
 - Release formats: summary.
 - Permitted by: private_documents_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `question` (string); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `list_documents` (0.1.0)
 
@@ -322,7 +322,7 @@ Make a short video from a text description with the local Wan 2.2 model and a re
 - Release formats: summary.
 - Permitted by: local_video_generation_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `prompt` (string); `negative_prompt`? (string); `aspect_ratio`? (one of 16:9, 9:16, 1:1); `resolution`? (one of 480p, 720p); `duration_seconds`? (integer); `fps`? (one of 16, 24); `steps`? (integer); `seed`? (integer); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `generate_video_from_image` (0.1.0)
 
@@ -332,7 +332,7 @@ Make a short video that starts from one of your stored PNG images, guided by a t
 - Release formats: summary.
 - Permitted by: local_video_generation_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `artifact_id` (string); `prompt` (string); `negative_prompt`? (string); `aspect_ratio`? (one of 16:9, 9:16, 1:1); `resolution`? (one of 480p, 720p); `duration_seconds`? (integer); `fps`? (one of 16, 24); `steps`? (integer); `seed`? (integer); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `list_video_workflows` (0.1.0)
 
@@ -356,7 +356,7 @@ Build the knowledge graph of one of your indexed documents: a local model reads 
 - Release formats: summary.
 - Permitted by: knowledge_graph_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `document_id` (string); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `query_knowledge_graph` (0.2.0)
 
@@ -376,7 +376,7 @@ Answer a question from the knowledge graphs and documents you may see (GraphRAG)
 - Release formats: summary.
 - Permitted by: knowledge_graph_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `question` (string); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `export_knowledge_graph` (0.1.0)
 
@@ -444,7 +444,7 @@ Apply a change the coder agent proposed as one commit on a new local branch pel-
 - Release formats: summary.
 - Permitted by: private_code_v1 (allow_execution, authorize_read); private_writes_v1 (authorize_effect).
 - Input: `change_id` (string); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ## Presentations
 
@@ -600,7 +600,7 @@ Send a short text to your own Telegram chat (the only recipient). The first call
 - Release formats: summary.
 - Permitted by: egress_tools_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `text` (string); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `propose_meeting_times` (0.1.0)
 
@@ -672,7 +672,7 @@ Run one reviewed multi-step workflow. Every step is authorized on its own; resul
 - Release formats: summary.
 - Permitted by: private_workflows_v1 (allow_execution); private_writes_v1 (authorize_effect).
 - Input: `workflow` (one of department_brief_reviewed_v1, department_brief_v1, meeting_proposals_v1, news_digest_v1, review_presentation_v1); `inputs` (object); `wait_seconds`? (integer).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `list_workflows` (0.1.0)
 
@@ -706,7 +706,7 @@ Give a goal to a reviewed agent (see list_agents). A local model works in bounde
 - Release formats: summary.
 - Permitted by: private_agents_v1 (allow_execution); private_code_v1 (allow_execution, authorize_read); private_writes_v1 (authorize_effect).
 - Input: `profile` (one of analyst_v1, coder_v1, researcher_v1); `goal` (string); `repository`? (string); `wait_seconds`? (integer); `idempotency_key`? (string).
-- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `error_code`? (string); `result`? (object).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
 ### `list_agents` (0.1.0)
 
@@ -724,7 +724,7 @@ Enabled by: whenever a job tool is offered (ADR-0026).
 
 ### `estimate_job_resources` (0.1.0)
 
-Before starting a job tool you may use: whether its model application is ready, cold or unavailable, how busy its worker pool is, a typical run time from the last 7 days (rounded), and advice. Measured, never a promise; admission still decides.
+Before starting a job tool you may use: whether its model application is ready, cold (starting it can take 2 to 5 minutes) or unavailable, how busy its worker pool is, a typical run time from the last 7 days (null if too few), and advice. Measured, never a promise.
 
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
 - Release formats: summary.

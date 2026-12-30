@@ -496,11 +496,13 @@ have been given a prompt or the Qdrant key. The confinement was not loosened.
 Confinement exists for Linux ARM64 only and refuses elsewhere, by design. The bridge tests now skip there
 like the other confinement tests. They run on GitHub's ARM64 machine and on the Spark.
 
-## A cold model looks stuck to an MCP host (open, 2026-12-30)
+## A cold model looks stuck to an MCP host (fixed 2026-12-30, after `v0.3.0`)
 
 - `ask` with a cold Qwen4 took 142 s, 139 s of it starting the model. `get_job_status` said only `running`, so Claude
-  Code stopped waiting before the answer was ready.
-- `estimate_job_resources` said about 1 second: its history is the last 7 days of jobs in the same database, and 876
-  of 878 were test jobs with a scripted model.
-- Workaround: ask the host for the result again; it is kept. Proposed fix: tell the job's owner that its model is
-  starting, and leave test clients and cold starts out of the typical time.
+  Code stopped waiting before the answer was ready. Now a job's status has `waiting_for: "model_start"` while its
+  model loads, and the workspace shows "Starting the model, this can take a few minutes".
+- `estimate_job_resources` said about 1 second: 876 of the 878 `ask` jobs in its history were tests with a scripted
+  model. Jobs of the test clients (`pel_core.forecast.TEST_CLIENTS`) no longer count, so the typical time is empty
+  until people have run at least five such jobs in seven days.
+- A host may still stop waiting on its own. The answer is kept: ask for the job's result again.
+- Not yet watched on a real cold start from a Mac.

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from pel_core.registry.artifacts import ARTIFACT_ID_SCHEMA
-from pel_core.registry.jobs import JOB_ID_SCHEMA, STATE_SCHEMA, _closed
+from pel_core.registry.jobs import JOB_ID_SCHEMA, STATE_SCHEMA, WAITING_SCHEMA, _closed
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 
 DOCUMENT_ID_SCHEMA: dict[str, Any] = {"type": "string", "pattern": "^doc-[0-9a-f]{32}$"}
@@ -19,6 +19,7 @@ def _job_output(result: dict[str, Any]) -> dict[str, Any]:
             "job_id": JOB_ID_SCHEMA,
             "state": STATE_SCHEMA,
             "attempts": {"type": "integer"},
+            "waiting_for": WAITING_SCHEMA,
             "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
             "result": result,
         },

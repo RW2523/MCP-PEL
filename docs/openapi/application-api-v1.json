@@ -90,6 +90,12 @@
      "attempts": {
       "type": "integer"
      },
+     "waiting_for": {
+      "enum": [
+       "model_start"
+      ],
+      "description": "Only while a running job waits for its local model to start (minutes)."
+     },
      "error_code": {
       "type": "string"
      },
@@ -819,6 +825,12 @@
      "attempts": {
       "type": "integer"
      },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
+     },
      "error_code": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]{0,47}$"
@@ -1124,6 +1136,12 @@
      "attempts": {
       "type": "integer"
      },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
+     },
      "error_code": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]{0,47}$"
@@ -1199,6 +1217,12 @@
      },
      "attempts": {
       "type": "integer"
+     },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
      }
     }
    },
@@ -1392,6 +1416,12 @@
      "attempts": {
       "type": "integer"
      },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
+     },
      "error_code": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]{0,47}$"
@@ -1540,6 +1570,12 @@
      },
      "attempts": {
       "type": "integer"
+     },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
      },
      "error_code": {
       "type": "string",
@@ -2509,6 +2545,12 @@
      },
      "attempts": {
       "type": "integer"
+     },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
      }
     }
    },
@@ -6009,7 +6051,7 @@
     "tags": [
      "Jobs"
     ],
-    "summary": "The state of one of your jobs.",
+    "summary": "The state of one of your jobs. waiting_for model_start means a local model is loading, often for 2 to 5 minutes: the job is not stuck, so ask again about every 30 seconds.",
     "x-pel-scope": "jobs:read",
     "parameters": [
      {

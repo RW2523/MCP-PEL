@@ -173,10 +173,6 @@ class GenerateVideoFromImageRequest(GenerateVideoRequest):
     artifact_id: Annotated[str, Field(pattern=r"^art-[0-9a-f]{32}$")]
 
 
-def _status(job: Job) -> Payload:
-    return {"job_id": job.id, "state": job.state.value, "attempts": job.real_attempts}
-
-
 def _public_agent(result: dict[str, Any]) -> Payload:
     """An agent job's declared fields only: the answer, its label and the steps' outcomes. Tool
     results themselves never leave in this form."""
@@ -591,8 +587,18 @@ class JobTools:
         self._monotonic = monotonic
         self._poll = poll_seconds
         self._permits: Permits | None = None
+        self.waits_for_start: Callable[[str], bool] = lambda job_id: False
+        """Set by the gateway from the lifecycle: whether a job's model is still starting."""
         self.video_resolutions: tuple[str, ...] = ("480p",)
         """Set by the gateway from ``PEL_VIDEO_ALLOW_720P`` (W3, ADR-0038)."""
+
+    def _status(self, job: Job) -> Payload:
+        shown: Payload = {
+            "job_id": job.id, "state": job.state.value, "attempts": job.real_attempts,
+        }  # fmt: skip
+        if job.state is JobState.RUNNING and self.waits_for_start(job.id):
+            shown["waiting_for"] = "model_start"  # minutes, not a stuck job
+        return shown
 
     def _video_allowed(self, resolution: str) -> None:
         if resolution not in self.video_resolutions:
@@ -707,7 +713,7 @@ class JobTools:
             if latest is None:
                 raise _not_yours()
             job = latest
-        payload = _status(job)
+        payload = self._status(job)
         if job.state is JobState.SUCCEEDED and job.result is not None:
             payload["result"] = _public_result(job)
         elif job.terminal and job.error_code:
@@ -809,19 +815,19 @@ class JobTools:
             raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT) from None
         except JobRefused:
             raise PelError(ErrorCode.RESOURCE_QUEUED, ReasonCode.QUOTA_EXCEEDED) from None
-        return _status(job)
+        return self._status(job)
 
     def get_job_status(self, ctx: TrustedContext, arguments: Any) -> Payload:
         job = self.store.get_for_owner(ctx, parse_arguments(JobRef, arguments).job_id)
         if job is None:
             raise _not_yours()
-        return _status(job)
+        return self._status(job)
 
     def cancel_job(self, ctx: TrustedContext, arguments: Any) -> Payload:
         job = self.store.request_cancel(ctx, parse_arguments(JobRef, arguments).job_id)
         if job is None:
             raise _not_yours()
-        return _status(job)
+        return self._status(job)
 
     def get_job_result(self, ctx: TrustedContext, arguments: Any) -> Payload:
         job = self.store.get_for_owner(ctx, parse_arguments(JobRef, arguments).job_id)

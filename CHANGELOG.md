@@ -3,6 +3,12 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: a loading model no longer looks stuck (2026-12-30)
+
+- A job's status says `waiting_for: "model_start"` while its local model loads (`get_job_status` 0.2.0 and every
+  tool that starts a job, the application API, the workspace).
+- `estimate_job_resources` no longer counts automated tests in its typical times.
+
 `v0.3.0` was tagged on 2026-12-30 on `85fdb02` (owner). It is a tag, not a published release.
 
 ## In v0.3.0: JPEG scans and scanned PDFs (2026-12-29, ADR-0049)

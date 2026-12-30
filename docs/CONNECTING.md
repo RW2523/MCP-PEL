@@ -80,6 +80,7 @@ the Tailscale admin console, and tell the owner.
 | Sign-in page loads, then "not available for your account" | Your role may not use the workspace |
 | "Session ended" often | 15 minutes without use, or the gateway was restarted |
 | Claude Code shows an old tool list | Reconnect the server with `/mcp` |
+| An answer takes minutes the first time | The model is loading; ask for the job's result again |
 
 More: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from pel_core.registry.jobs import JOB_ID_SCHEMA, STATE_SCHEMA, _closed
+from pel_core.registry.jobs import JOB_ID_SCHEMA, STATE_SCHEMA, WAITING_SCHEMA, _closed
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 
 _TEXT = {"type": "string"}
@@ -72,6 +72,7 @@ SEND_AGENT_NOTIFICATION = CapabilityDefinition(
     ),
     output_schema=_closed(
         {"job_id": JOB_ID_SCHEMA, "state": STATE_SCHEMA, "attempts": {"type": "integer"},
+         "waiting_for": WAITING_SCHEMA,
          "error_code": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$"},
          "result": NOTIFY_RESULT},
         ["job_id", "state", "attempts"],

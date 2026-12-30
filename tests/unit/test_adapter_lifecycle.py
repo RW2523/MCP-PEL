@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import threading
+import time
 from typing import Any
 
 import pytest
@@ -331,3 +332,54 @@ def test_a_failed_application_found_incompatible_keeps_answering_cleanly(clock: 
     adapter._compatible = True
     clock.advance(seconds=61)
     assert lifecycle.ensure_ready("mock-app", "a").app_id == "mock-app"
+
+
+def test_a_job_can_tell_that_its_model_is_still_starting(clock: Any) -> None:
+    lifecycle, adapter = manager(clock)
+    entered, go = threading.Event(), threading.Event()
+    start = adapter.start
+
+    def slow_start() -> None:
+        entered.set()
+        assert go.wait(10)
+        start()
+
+    adapter.start = slow_start  # type: ignore[method-assign]
+    threads = [
+        threading.Thread(target=lifecycle.ensure_ready, args=("mock-app", job))
+        for job in ("job-1", "job-2")
+    ]
+    threads[0].start()
+    assert entered.wait(10)
+    threads[1].start()  # waits for the same start
+    for _ in range(200):
+        if lifecycle.waits_for_start("job-2"):
+            break
+        time.sleep(0.01)
+    assert lifecycle.waits_for_start("job-1")
+    assert lifecycle.waits_for_start("job-2")
+    assert not lifecycle.waits_for_start("job-3")  # another job learns nothing
+    go.set()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert not lifecycle.waits_for_start("job-1")
+    assert not lifecycle.waits_for_start("job-2")
+
+
+def test_a_ready_model_and_a_failed_start_are_not_waiting(clock: Any) -> None:
+    lifecycle, adapter = manager(clock, fail_starts=1)
+    with pytest.raises(NotReady):
+        lifecycle.ensure_ready("mock-app", "job-1")
+    assert not lifecycle.waits_for_start("job-1")
+    clock.advance(seconds=3)
+    lifecycle.release(lifecycle.ensure_ready("mock-app", "job-1"))
+    seen: list[bool] = []
+    health = adapter.health
+
+    def watched() -> Any:
+        seen.append(lifecycle.waits_for_start("job-2"))
+        return health()
+
+    adapter.health = watched  # type: ignore[method-assign]
+    lifecycle.ensure_ready("mock-app", "job-2")
+    assert seen == [False]

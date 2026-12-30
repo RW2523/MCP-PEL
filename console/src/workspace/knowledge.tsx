@@ -20,7 +20,7 @@ type Graph = {
   graphs: GraphInfo[]; entities: Entity[]; relations: Relation[]; contradictions: Contradiction[];
   truncated: { graphs: boolean; entities: boolean; relations: boolean; contradictions: boolean };
 };
-type Job = { job_id: string; state: string; attempts: number; result?: unknown; error_code?: string };
+type Job = { job_id: string; state: string; attempts: number; waiting_for?: string; result?: unknown; error_code?: string };
 
 const FINISHED = new Set(["succeeded", "failed", "canceled", "timed_out"]);
 const TYPES: Record<string, string> = {
@@ -41,6 +41,8 @@ function tool<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   return api.post<T>(`tools/${name}`, args);
 }
 
+const stateWord = (state: string): string => (state === "model_start" ? "Starting the model" : state);
+
 /** Start a job tool and follow it to the end; ``onState`` sees each state. */
 async function runJob<T>(name: string, args: Record<string, unknown>, onState: (s: string) => void): Promise<T> {
   let job = await tool<Job>(name, { ...args, wait_seconds: 0 });
@@ -48,7 +50,7 @@ async function runJob<T>(name: string, args: Record<string, unknown>, onState: (
   while (!FINISHED.has(job.state)) {
     await new Promise((r) => window.setTimeout(r, 1500));
     job = await tool<Job>("get_job_status", { job_id: job.job_id });
-    onState(job.state);
+    onState(job.waiting_for ?? job.state);
   }
   if (job.state !== "succeeded") throw new ApiError(409, job.error_code ?? job.state);
   const done = await tool<Job>("get_job_result", { job_id: job.job_id });
@@ -451,7 +453,7 @@ function Ask({ tools }: { tools: Set<string> }) {
         <select aria-label="Answer from" value={how} onChange={(e) => setHow(e.target.value as How)} className={field}>
           {ways.map(([value, , words]) => <option key={value} value={value}>{words}</option>)}
         </select>
-        <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${state}…` : "Ask"}</button>
+        <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${stateWord(state)}…` : "Ask"}</button>
       </div>
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}
       {answer && (
@@ -510,7 +512,7 @@ function Images() {
     <Card title="Create an image">
       <div className="flex flex-wrap gap-2">
         <input aria-label="Image description" value={prompt} maxLength={500} onChange={(e) => setPrompt(e.target.value)} placeholder="Describe the image" className={`${field} min-w-0 flex-1`} />
-        <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${state}…` : "Create"}</button>
+        <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${stateWord(state)}…` : "Create"}</button>
       </div>
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}
       {made && <p role="status" className="mt-2 text-sm">Created <code>{short(made)}</code>, stored privately. <a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">See it in the managed viewer</a>.</p>}
@@ -529,7 +531,7 @@ async function followJob<T>(name: string, args: Record<string, unknown>, onJob: 
   while (!FINISHED.has(job.state)) {
     await new Promise((r) => window.setTimeout(r, 2000));
     job = await tool<Job>("get_job_status", { job_id: job.job_id });
-    onState(job.state);
+    onState(job.waiting_for ?? job.state);
   }
   if (job.state !== "succeeded") throw new ApiError(409, job.error_code ?? job.state);
   return (await tool<Job>("get_job_result", { job_id: job.job_id })).result as T;
@@ -601,7 +603,7 @@ function Videos({ tools }: { tools: Set<string> }) {
         </select>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${state}…` : "Create video"}</button>
+        <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${stateWord(state)}…` : "Create video"}</button>
         {state !== null && (
           <>
             <span role="status" className="text-sm">{Math.floor((now - began) / 1000)} s</span>

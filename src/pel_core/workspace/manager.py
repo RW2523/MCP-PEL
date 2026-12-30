@@ -271,6 +271,8 @@ class ConversationManager:
         except PelError as e:
             return {"state": "unavailable", "error_code": _code(e)}
         shown: dict[str, Any] = {"state": status["state"], "attempts": status.get("attempts", 0)}
+        if "waiting_for" in status:
+            shown["waiting_for"] = status["waiting_for"]
         return shown
 
     def answer(self, ctx: TrustedContext, message_id: str) -> dict[str, Any]:

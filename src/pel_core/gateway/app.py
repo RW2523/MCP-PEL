@@ -1067,6 +1067,7 @@ def build_real_gateway(
     extra_tools: dict[str, Any] = {}
     backend_tools: BackendTools | None = None
     if lifecycle is not None:  # F2 (ADR-0034): the local inference backends and their suites
+        job_tools.waits_for_start = lifecycle.waits_for_start
         backend_tools = BackendTools(lifecycle, job_tools)
         capabilities = (*capabilities, *BACKEND_CAPABILITIES)
         extra_tools[LIST_INFERENCE_BACKENDS.name] = backend_tools.list_inference_backends

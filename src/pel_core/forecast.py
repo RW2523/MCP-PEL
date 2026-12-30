@@ -6,7 +6,7 @@ measures:
   incompatible, or no memory to start it even after evicting idle applications);
 - the worker pool's load (idle, busy, full) against the reviewed pool file;
 - the median and 90th-percentile run time, and the median queue wait, of the last 7 days'
-  successful jobs of that kind (at least ``MIN_SAMPLES``, else none);
+  successful jobs of that kind, without automated tests' (at least ``MIN_SAMPLES``, else none);
 - the GPU's temperature, when ``nvidia-smi`` reports it (else unavailable, never invented).
 
 It never sees a request, a result, a person or a tenant: only counts, durations and states,
@@ -55,6 +55,13 @@ HISTORY_DAYS = 7
 CACHE_SECONDS = 60.0
 HOT_GPU_CELSIUS = 85.0
 
+TEST_CLIENTS = frozenset(
+    {"pel-test-runner", "pel-test-runner-b", "pel-app-test", "pel-console-test",
+     "pel-viewer-test", "pel-workspace-test"}
+)  # fmt: skip
+"""Clients only automated tests use. Their jobs mostly meet a scripted model that answers at once,
+so they would make every typical time far too short (found in the Mac check, 2026-12-30)."""
+
 _HISTORY = text(
     """
     WITH runs AS (
@@ -63,6 +70,7 @@ _HISTORY = text(
                max(e.at) FILTER (WHERE e.to_state = 'succeeded') AS done
         FROM pel.jobs j JOIN pel.job_events e ON e.job_id = j.id
         WHERE j.capability = :capability AND j.state = 'succeeded' AND j.updated_at > :since
+          AND (j.client_id IS NULL OR j.client_id <> ALL(:ignored))
         GROUP BY j.id, j.created_at
     )
     SELECT count(*) AS n,
@@ -117,6 +125,7 @@ class Forecast:
         pools: PoolConfig | None = None,
         gpu_temperature: Callable[[], float | None] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
+        ignore_clients: frozenset[str] = TEST_CLIENTS,
     ) -> None:
         self._engine = engine
         self._clock = clock
@@ -124,6 +133,7 @@ class Forecast:
         self._pools = pools
         self._gpu_temperature = gpu_temperature
         self._monotonic = monotonic
+        self._ignored = sorted(ignore_clients)
         self._cache: dict[str, tuple[float, History | None]] = {}
         self._lock = threading.Lock()
 
@@ -151,7 +161,11 @@ class Forecast:
         with self._engine.connect() as db:
             row = db.execute(
                 _HISTORY,
-                {"capability": capability, "since": self._clock() - timedelta(days=HISTORY_DAYS)},
+                {
+                    "capability": capability,
+                    "since": self._clock() - timedelta(days=HISTORY_DAYS),
+                    "ignored": self._ignored,
+                },
             ).one()
         found = (
             History(int(row.n), float(row.p50), float(row.p90), float(row.wait))

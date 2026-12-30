@@ -17,7 +17,8 @@ import logging
 import secrets
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -126,6 +127,8 @@ class LifecycleManager:
             if app.adapter.manifest().id != app_id:
                 raise ValueError("adapter registered under a different id than its manifest")
         self._clock = clock
+        self._waiting: dict[str, list[str]] = {}  # holder -> applications
+        self._waiting_lock = threading.Lock()  # never held while an application starts
 
     # --- inspection ----------------------------------------------------------------
 
@@ -166,6 +169,24 @@ class LifecycleManager:
                 if not evictable and not self._resources.would_fit(need):
                     return "unavailable", "insufficient_resources"
             return "cold", app.state.value
+
+    def waits_for_start(self, holder: str) -> bool:
+        """Whether this holder (a job) is now waiting for an application to become ready."""
+        with self._waiting_lock:
+            wanted = list(self._waiting.get(holder, ()))
+        return any(self._apps[app_id].state is not AppState.READY for app_id in wanted)
+
+    @contextmanager
+    def _marked_waiting(self, holder: str, app_id: str) -> Iterator[None]:
+        with self._waiting_lock:
+            self._waiting.setdefault(holder, []).append(app_id)
+        try:
+            yield
+        finally:
+            with self._waiting_lock:
+                self._waiting[holder].remove(app_id)
+                if not self._waiting[holder]:
+                    del self._waiting[holder]
 
     def active_leases(self, app_id: str) -> int:
         return len(self._apps[app_id].leases)
@@ -244,7 +265,7 @@ class LifecycleManager:
         app = self._apps.get(app_id)
         if app is None:
             raise NotReady("unknown_application")
-        with app.lock:
+        with self._marked_waiting(holder, app_id), app.lock:
             if app.state is AppState.READY and not app.adapter.health().healthy:
                 self._move(app, AppState.UNHEALTHY)
             if app.state is not AppState.READY:
