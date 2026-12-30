@@ -340,12 +340,12 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 
 ## F1 (2026-12-24)
 
-- **Scans are PNG only.** JPEG photos from a phone are not accepted yet (no JPEG sanitizer); a
-  scanned PDF without a text layer gives empty text (pdftotext reads text, not pixels). Both are
-  W3/W5 work.
+- **Resolved in code 2026-12-29 (ADR-0049): scans were PNG only**, and a scanned PDF gave empty text. JPEG
+  photos and up to 10 scanned pages per PDF are now read, so far with a scripted model only.
 - **Model-read text can be wrong.** A scan's transcription comes from Qwen4 and says
   `model_read`; it is never treated as exact.
-- **PDFs need poppler's `pdftotext`** at `/usr/bin/pdftotext` (DGX OS has poppler 24.02). Without
+- **PDFs need poppler's `pdftotext`** at `/usr/bin/pdftotext` (DGX OS has poppler 24.02), and
+  scanned pages and JPEGs its `pdftoppm`. Without
   it a PDF is refused (`extract_pdf_reader_unavailable`), never read another way.
 - **A schedule that came due during an emergency stop runs once after the stop is lifted.**
 - **`verify_receipt` knows the current signing key only**: a receipt signed before a key

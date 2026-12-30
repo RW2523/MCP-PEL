@@ -156,7 +156,7 @@ All paths are under `/api/v1`.
 | Method and path | What it does | Scope |
 |---|---|---|
 | `GET artifacts` | List your stored artifacts: handles and metadata only | `private_files:read` |
-| `POST artifacts` | Store a PNG image, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and get an opaque handle | `private_files:write` |
+| `POST artifacts` | Store a PNG or JPEG image, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and get an opaque handle | `private_files:write` |
 | `DELETE artifacts/{artifact_id}` | Delete one of your stored artifacts | `private_files:write` |
 
 ### Discovery

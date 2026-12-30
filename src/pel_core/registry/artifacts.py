@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from pel_core.media.jpeg import JPEG
 from pel_core.media.office import DOCX, PDF, XLSX
 from pel_core.media.pptx import PPTX
 from pel_core.registry.jobs import _closed
@@ -22,6 +23,7 @@ _RECORD = _closed(
             "type": "string",
             "enum": [
                 "image/png",
+                JPEG,
                 "text/plain",
                 "application/json",
                 PPTX,
@@ -42,15 +44,15 @@ STORE_ARTIFACT = CapabilityDefinition(
     name="store_artifact",
     version="0.1.0",
     description=(
-        "Store a PNG image, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and "
-        "get an opaque handle. Files are checked, images stripped of metadata; contents never "
-        "come back over MCP."
+        "Store a PNG or JPEG image, UTF-8 text, or a PDF, Word, Excel or PowerPoint file "
+        "privately and get an opaque handle. Files are checked, images stripped of metadata; "
+        "contents never come back over MCP."
     ),
     input_schema=_closed(
         {
             "media_type": {
                 "type": "string",
-                "enum": ["image/png", "text/plain", PPTX, PDF, DOCX, XLSX],
+                "enum": ["image/png", JPEG, "text/plain", PPTX, PDF, DOCX, XLSX],
             },
             "content_base64": {"type": "string", "minLength": 4, "maxLength": MAX_UPLOAD_BASE64},
             "label": {"type": "string", "enum": ["L1", "L2", "L3"]},

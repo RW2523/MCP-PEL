@@ -369,6 +369,25 @@ test("a person uploads a file, builds its knowledge graph, explores it and gets 
   await expect(page.getByRole("listitem").filter({ hasText: shortId(artifact) })).toHaveCount(0);
 });
 
+test("a photo of a page is uploaded, read, and marked as read by a model", async ({ page }) => {
+  await signIn(page, "analyst-a");
+  await page.getByRole("link", { name: "Knowledge" }).click();
+  const stored = page.waitForResponse((r) => r.url().endsWith("/api/v1/tools/store_artifact"));
+  await page.locator("input[type=file]").setInputFiles({
+    name: "receipt.JPG", mimeType: "image/jpeg", buffer: readFileSync("tests/page.jpg"),
+  });
+  const artifact = ((await (await stored).json()) as { artifact_id: string }).artifact_id;
+  const file = page.getByRole("listitem").filter({ hasText: shortId(artifact) });
+  await expect(file.getByRole("button", { name: "Make searchable" })).toHaveCount(0);
+  await expect(file.getByRole("button", { name: "Analyze" })).toHaveCount(0); // describing takes a PNG
+  await file.getByRole("button", { name: "Read text" }).click();
+  await expect(page.getByText("INVOICE 42")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("A local model read this from a picture.")).toBeVisible();
+  page.once("dialog", (d) => void d.accept());
+  await file.getByRole("button", { name: "Delete" }).click();
+  await expect(file).toHaveCount(0);
+});
+
 // --- W4 automation (ADR-0039) -------------------------------------------------------------------
 
 test("a person previews a reviewed workflow, sees it wait for approval, and follows it", async ({ page }) => {
@@ -498,6 +517,7 @@ test("a session ended elsewhere closes the page at the next action, with nothing
 
 test("a dropped connection shows Offline and recovers when the network returns", async ({ page }) => {
   await signIn(page, "employee-a");
+  await expect(page.getByText("user-employee-a")).toBeVisible(); // loaded before the network goes
   await page.context().setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event("offline")));
   await expect(page.getByText("Offline: showing what was last loaded")).toBeVisible();
@@ -505,6 +525,17 @@ test("a dropped connection shows Offline and recovers when the network returns",
   await page.context().setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect(page.getByText("Offline: showing what was last loaded")).toHaveCount(0, { timeout: 10_000 });
+});
+
+test("a connection lost while the page loads recovers without a reload", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await expect(page.getByText("user-employee-a")).toBeVisible();
+  await page.route("**/api/v1/session", (route) => route.abort("internetdisconnected"));
+  await page.reload();
+  await expect(page.getByText("The Spark cannot be reached.", { exact: false })).toBeVisible();
+  await page.unroute("**/api/v1/session");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText("user-employee-a")).toBeVisible();
 });
 
 test("a message whose reply was lost is sent again without starting a second job", async ({ page }) => {

@@ -43,7 +43,7 @@ CAPABILITY_APPS: dict[str, str | None] = {
     "run_workflow": None, "mock_long_task": None, "apply_code_change": None,
     "execute_browser_task": None,
     "generate_embeddings": TEXT_APP,
-    "analyze_document": None,  # a confined reader; only a PNG scan needs the vision model
+    "analyze_document": None,  # a confined reader; only scans need the vision model
     # F2 (ADR-0034): the backend is the caller's argument; the outlook shows the default one.
     "benchmark_model": TEXT_APP, "evaluate_model": TEXT_APP,
 }  # fmt: skip

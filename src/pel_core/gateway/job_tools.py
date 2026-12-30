@@ -19,7 +19,7 @@ from pel_core.errors import PelError
 from pel_core.guard import parse_arguments
 from pel_core.jobs import Job, JobConflict, JobState, PostgresJobStore
 from pel_core.jobs.store import JobRefused
-from pel_core.media import DOCUMENT_FORMATS
+from pel_core.media import DOCUMENT_FORMATS, SCANS
 from pel_core.registry.jobs import (
     ASK_INTENTS,
     ASK_MAX_LISTED,
@@ -62,8 +62,8 @@ JOB_POLICY_NAMES = {
     "execute_browser_task": "execute_browser_task",  # ADR-0048
 }
 """Which public capability's policy governs each internal job capability (for grants)."""
-READABLE = frozenset({*DOCUMENT_FORMATS, "image/png"})
-"""What ``analyze_document`` reads: PDF, Word, Excel, PowerPoint and PNG scans (F1)."""
+READABLE = frozenset({*DOCUMENT_FORMATS, *SCANS})
+"""What ``analyze_document`` reads: PDF, Word, Excel, PowerPoint and PNG or JPEG scans."""
 Payload = dict[str, JsonValue]
 Permits = Callable[[TrustedContext, str], "bool | None"]
 """True when the caller may use the tool now, False when not, None when the name is not a gateway
@@ -474,6 +474,8 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
             "text": None if text is None else str(text)[:20_000],
             "truncated": bool(result["truncated"]),
             "model_read": bool(result["model_read"]),
+            "model_read_pages": int(result.get("model_read_pages", 0)),
+            "unread_pages": int(result.get("unread_pages", 0)),
             "label": str(result["label"]),
         }
     if capability == "generate_embeddings":  # vectors of the caller's own text only

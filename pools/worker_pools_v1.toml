@@ -26,13 +26,23 @@ max_running = 1
 max_queued = 32
 min_free_mib = 4096
 
+# analyze_document (ADR-0049): scans use the vision model, so the heat guard must cover it; a pool
+# of its own, so that reading a file does not wait behind a live session or a video.
+[pools.ocr]
+uses_gpu = true
+workers = 1
+max_running = 1
+max_queued = 64
+
 [pools.agent]
 uses_gpu = true
 workers = 1
 max_running = 1
 max_queued = 16
 
+# Workflow steps call the local models: the heat guard covers them too (ADR-0049).
 [pools.analytics]
+uses_gpu = true
 workers = 1
 max_running = 1
 max_queued = 32
@@ -87,7 +97,8 @@ run_workflow = { pool = "analytics", priority = 5, deadline_seconds = 1800 }
 mock_long_task = { pool = "cpu", priority = 5, deadline_seconds = 600, replay_after_worker_loss = true }
 # F1 (ADR-0033): reading a stored file (a confined step; a scan uses the vision model) and
 # embedding the caller's own text. Both only read, so a lost worker's run may be repeated.
-analyze_document = { pool = "cpu", priority = 5, deadline_seconds = 900, replay_after_worker_loss = true, reuse_seconds = 3600 }
+# A scanned PDF is up to 10 model calls after a cold start (ADR-0049).
+analyze_document = { pool = "ocr", priority = 5, deadline_seconds = 1800, replay_after_worker_loss = true, reuse_seconds = 3600 }
 generate_embeddings = { pool = "embeddings", priority = 6, deadline_seconds = 900, replay_after_worker_loss = true, reuse_seconds = 3600 }
 # F2 (ADR-0034): the fixed synthetic suites; bulk work behind people's questions; no effects.
 benchmark_model = { pool = "llm", priority = 2, deadline_seconds = 1800, replay_after_worker_loss = true }

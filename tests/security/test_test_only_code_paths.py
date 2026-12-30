@@ -238,7 +238,9 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     assert "shell=True" not in reader
     body = reader[reader.index("def main(") :]
     assert body.index("confine(") < body.index("sys.stdin.buffer.read(")
-    assert 'executables=[PDFTOTEXT, LOADER] if args.format == "pdf" else []' in body
+    assert "executables=[PROGRAMS[args.format], LOADER] if args.format in PROGRAMS else []" in body
+    assert 'PDFTOPPM = Path("/usr/bin/pdftoppm")' in reader  # ADR-0049: draws one page
+    assert 'PROGRAMS = {"pdf": PDFTOTEXT, "pdf-page": PDFTOPPM, "jpeg": PDFTOPPM}' in reader
     # sandbox/scope: systemd-run at a fixed path, to create a capped scope.
     scope = (SRC / "sandbox" / "scope.py").read_text()
     assert 'SYSTEMD_RUN = "/usr/bin/systemd-run"' in scope

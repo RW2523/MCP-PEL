@@ -25,11 +25,11 @@ that no offline test calls the tool by name; its parts usually have offline test
 
 | Strongest evidence for the tool as it is now | Tools |
 |---|---|
-| hardware-verified | 30 |
-| browser-tested | 16 |
+| hardware-verified | 29 |
+| browser-tested | 17 |
 | service-tested | 20 |
 
-**Waiting for a run on the GPU** (after the cooling check): `generate_structured_output`, `generate_video_from_image`, `build_knowledge_graph`, `answer_from_graph`, `get_vision_observations`, `update_vision_session`.
+**Waiting for a run on the GPU** (after the cooling check): `generate_structured_output`, `analyze_document`, `generate_video_from_image`, `build_knowledge_graph`, `answer_from_graph`, `get_vision_observations`, `update_vision_session`.
 
 ## Private data
 
@@ -76,8 +76,9 @@ that no offline test calls the tool by name; its parts usually have offline test
 
 | Tool | Kind | Mock | Service | Browser | Hardware | Strongest now |
 |---|---|---|---|---|---|---|
-| `analyze_document` 0.1.0 | write | – | [yes](../tests/services/test_f1_documents.py) | – | [2026-12-24](../tests/services/test_f1_documents_device.py) | hardware-verified |
+| `analyze_document` 0.2.0 | write | – | [yes](../tests/services/test_f1_documents.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-24](../tests/services/test_f1_documents_device.py), **earlier version** | browser-tested |
 
+- `analyze_document`: changed after its hardware run. ADR-0049: JPEG scans and scanned PDF pages have only met a scripted model.
 - `analyze_document`: only a scanned page uses the model.
 
 ## Planner (Qwen4 on vLLM)

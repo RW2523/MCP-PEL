@@ -42,8 +42,12 @@ switch them on, and only for the text model.
 
 ## Knowledge
 
-**Your files.** Upload text, PDF, Word, Excel, PowerPoint or PNG (up to 4.4 MB) and pick a label. Files expire.
+**Your files.** Upload text, PDF, Word, Excel, PowerPoint, PNG or JPEG (up to 4.4 MB) and pick a label. Files expire.
 Their contents open in the managed viewer (a separate sign-in), never on this page.
+
+**Read text** (a picture) and **Analyze** (a document) show what a file says. Scanned pages are read by a local
+model, up to 10 per PDF, and marked so; pages left out are counted. A photo loses its place and device details
+when it is stored.
 
 **Make searchable** prepares a file for questions. **Ask your documents** then answers with numbered sources.
 If a citation or a number cannot be traced to your documents, the answer is not shown; you see what was

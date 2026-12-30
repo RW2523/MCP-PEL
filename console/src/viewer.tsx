@@ -19,9 +19,11 @@ import "./styles.css";
 
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
+const IMAGES = new Set(["image/png", "image/jpeg"]);
+
 /** How a stored artifact is listed; a presentation is shown as its slides' text. */
 function kindOf(mediaType: string): string {
-  if (mediaType === "image/png") return "Image";
+  if (IMAGES.has(mediaType)) return "Image";
   if (mediaType === "video/mp4") return "Video";
   if (mediaType === PPTX) return "Presentation";
   return "Text";
@@ -44,7 +46,7 @@ function Content({ artifact }: { artifact: Artifact }) {
   useEffect(() => {
     setText(null);
     setError(null);
-    if (artifact.media_type === "image/png" || artifact.media_type === "video/mp4") return;
+    if (IMAGES.has(artifact.media_type) || artifact.media_type === "video/mp4") return;
     fetch(url, { credentials: "same-origin", cache: "no-store" }).then(
       async (r) => (r.ok ? setText(await r.text()) : setError(describe(new ApiError(r.status, "content")))),
       () => setError("The server could not be reached."),
@@ -56,7 +58,7 @@ function Content({ artifact }: { artifact: Artifact }) {
       <a href={`${url}?download=1`} download>Download</a>
     </p>
   );
-  if (artifact.media_type === "image/png")
+  if (IMAGES.has(artifact.media_type))
     return (
       <>
         <img className="artifact" src={url} alt={`Artifact ${artifact.artifact_id}`} />

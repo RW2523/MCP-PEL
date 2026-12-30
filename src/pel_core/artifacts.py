@@ -42,6 +42,7 @@ MediaType = Literal[
     "application/json",
     "text/plain",
     "image/png",
+    "image/jpeg",  # ADR-0049: a photo of a page, rebuilt without its metadata
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "application/pdf",  # F1 (ADR-0033): read only in a confined step
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

@@ -16,6 +16,7 @@ from pel_core.errors import PelError
 from pel_core.guard import parse_arguments
 from pel_core.media import (
     DOCX,
+    JPEG,
     PDF,
     PPTX,
     XLSX,
@@ -23,6 +24,7 @@ from pel_core.media import (
     check_document,
     check_pptx,
     check_text,
+    sanitize_jpeg,
     sanitize_png,
 )
 from pel_core.registry.artifacts import MAX_UPLOAD_BASE64
@@ -34,6 +36,7 @@ Payload = dict[str, JsonValue]
 class StoreRequest(Contract):
     media_type: Literal[
         "image/png",
+        "image/jpeg",
         "text/plain",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "application/pdf",
@@ -80,6 +83,8 @@ class ArtifactTools:
         try:
             if request.media_type == "image/png":
                 data, _ = sanitize_png(data)
+            elif request.media_type == JPEG:
+                data, _ = sanitize_jpeg(data)  # without its metadata (ADR-0049)
             elif request.media_type == PPTX:
                 check_pptx(data)  # as a zip only; parsed only in the sandbox (ADR-0025)
             elif request.media_type in (PDF, DOCX, XLSX):

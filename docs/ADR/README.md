@@ -55,3 +55,4 @@ the implementer.
 | [0046](0046-relation-evidence-contradictions-export.md) | Graph relations need evidence; contradictions, cut-offs, export | Accepted (2026-12-27); recall on the GB10 unmeasured |
 | [0047](0047-structured-output.md) | `generate_structured_output` | Accepted (2026-12-27); not run on the GB10 |
 | [0048](0048-computer-automation-contract.md) | Computer automation: targets, effects, two approvals (NOCA step N1) | Accepted (2026-12-29); simulated target only |
+| [0049](0049-jpeg-scans-and-scanned-pdfs.md) | JPEG scans and scanned PDFs | Accepted (2026-12-29); scripted vision model only |

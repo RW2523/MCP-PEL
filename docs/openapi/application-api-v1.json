@@ -2541,6 +2541,7 @@
          "type": "string",
          "enum": [
           "image/png",
+          "image/jpeg",
           "text/plain",
           "application/json",
           "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -3459,6 +3460,7 @@
       "type": "string",
       "enum": [
        "image/png",
+       "image/jpeg",
        "text/plain",
        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
        "application/pdf",
@@ -3505,6 +3507,7 @@
       "type": "string",
       "enum": [
        "image/png",
+       "image/jpeg",
        "text/plain",
        "application/json",
        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -4135,7 +4138,7 @@
     "tags": [
      "Private files"
     ],
-    "summary": "Store a PNG image, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and get an opaque handle. Files are checked, images stripped of metadata; contents never come back over MCP.",
+    "summary": "Store a PNG or JPEG image, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and get an opaque handle. Files are checked, images stripped of metadata; contents never come back over MCP.",
     "x-pel-scope": "private_files:write",
     "parameters": [],
     "requestBody": {

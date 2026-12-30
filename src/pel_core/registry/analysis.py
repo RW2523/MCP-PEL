@@ -27,10 +27,12 @@ ANALYSIS_RESULT = _closed(
         "text": {"type": ["string", "null"], "maxLength": MAX_TEXT_CHARS},
         "truncated": {"type": "boolean"},
         "model_read": {"type": "boolean"},
+        "model_read_pages": {"type": "integer", "minimum": 0},
+        "unread_pages": {"type": "integer", "minimum": 0},
         "label": {"type": "string", "enum": ["L0", "L1", "L2", "L3", "L4"]},
     },
     ["artifact_id", "format", "unit_kind", "units", "words", "tables", "headings", "text",
-     "truncated", "model_read", "label"],
+     "truncated", "model_read", "model_read_pages", "unread_pages", "label"],
 )  # fmt: skip
 
 EMBEDDINGS_RESULT = _closed(
@@ -63,10 +65,11 @@ def _job_output(result: dict[str, Any]) -> dict[str, Any]:
 
 ANALYZE_DOCUMENT = CapabilityDefinition(
     name="analyze_document",
-    version="0.1.0",
+    version="0.2.0",
     description=(
-        "Read one of your stored PDF, Word, Excel or PowerPoint files, or a PNG scan (read by the "
-        "local vision model): its structure, and its text for labels up to L2. Runs locally."
+        "Read one of your stored PDF, Word, Excel or PowerPoint files, or a PNG or JPEG scan: its "
+        "structure, and its text for labels up to L2. The local vision model reads scans and up to "
+        "10 PDF pages without text, and may misread; unread_pages counts pages left out."
     ),
     input_schema=_closed(
         {

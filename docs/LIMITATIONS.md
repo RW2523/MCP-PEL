@@ -20,8 +20,9 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   cooling is fixed: it froze three times under load.
   Training, quantization pipelines, Isaac Sim and multi-Spark stay deferred by the owner. NVFP4
   model variants were not approved (step C).
-- **Documents (F1):** scans are PNG only; scanned PDFs without a text layer give no text; text
-  from a scan is model-read and may be wrong.
+- **Documents (F1, ADR-0049):** JPEG scans and scanned PDF pages are tested with a scripted model only, not yet
+  the real one. At most 10 pages without text are read per PDF; the rest are counted as unread. Text from a
+  scan is model-read and may be wrong. Scanned pages cannot be searched or used in a graph.
 - **TensorRT-LLM (F2):** serves one model, Qwen3-8B FP8 (7 of 12 exact answers on the fixed
   suite against Qwen4's 11). TensorRT-LLM 1.3.0rc13 cannot serve the Qwen4 or Qwen3.6 models, so
   the planner stays on vLLM. `generate_text`'s `speed` preference follows measurements and mostly

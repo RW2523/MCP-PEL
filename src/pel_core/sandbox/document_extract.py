@@ -7,6 +7,9 @@ Started by ``run_confined`` with an empty environment and a fresh work folder. I
 - **PDF**: writes the file into its work folder and runs ``/usr/bin/pdftotext`` (poppler, the DGX
   OS package; owner decision 2026-12-24) on it. That one program and its loader are the only
   files this process may execute, and only for a PDF; it inherits the same confinement.
+- **PDF page, JPEG** (ADR-0049): draws one page, or a photo of one, as a PNG with
+  ``/usr/bin/pdftoppm`` (the same package), so that the vision model gets a picture made here and
+  never the file itself. For these two it is the only program that may run.
 - **DOCX, XLSX, PPTX**: the standard library's zip and XML readers. A part that declares a DTD or
   an entity is refused before it is parsed (no entity expansion, no external references).
 
@@ -29,13 +32,22 @@ from typing import Any
 from xml.etree import ElementTree
 
 import pel_core
+from pel_core.media.jpeg import JpegInfo, sanitize_jpeg
+from pel_core.media.png import MediaRefused
 from pel_core.sandbox.confine import ConfinementError, confine
 from pel_core.sandbox.parent import die_with_parent
 
 MAX_INPUT_BYTES = 48 * 1024 * 1024
 PDFTOTEXT = Path("/usr/bin/pdftotext")
 LOADER = Path("/usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1")
-FORMATS = ("pdf", "docx", "xlsx", "pptx")
+PDFTOPPM = Path("/usr/bin/pdftoppm")
+FORMATS = ("pdf", "docx", "xlsx", "pptx", "pdf-page", "jpeg")
+PROGRAMS = {"pdf": PDFTOTEXT, "pdf-page": PDFTOPPM, "jpeg": PDFTOPPM}
+"""The one program each format may run; the others may run none."""
+PICTURE_PIXELS = 1600
+"""The longer side of a drawn page: about 140 dpi for A4, and small enough for one request."""
+BLANK_PIXELS, BLANK_CONTRAST = 400, 12
+MAX_PAGES = 5000
 MAX_PART_BYTES = 32 * 1024 * 1024
 PDF_SECONDS = 60
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -157,11 +169,88 @@ def _pdf(data: bytes, workdir: Path) -> dict[str, Any]:
     if done.returncode != 0:
         raise Refused("unreadable_pdf")
     text = done.stdout.decode("utf-8", errors="replace")
-    pages = text.split("\f")
-    if pages and not pages[-1].strip():
-        pages = pages[:-1]
+    pages = [p.strip() for p in text.split("\f")]
+    if len(pages) > 1 and not pages[-1]:
+        pages = pages[:-1]  # every page ends with a form feed, the last one too
+    textless = [n for n, page in enumerate(pages, start=1) if not page]
     return {"unit_kind": "pages", "units": len(pages), "headings": [], "tables": 0,
-            "text": "\n\n".join(p.strip() for p in pages)}  # fmt: skip
+            "pages": pages, "textless": textless[:MAX_PAGES],
+            "text": "\n\n".join(pages)}  # fmt: skip
+
+
+def _draw(source: Path, page: int, *options: str) -> bytes:
+    try:
+        done = subprocess.run(  # noqa: S603 - a fixed program, our own work folder
+            [str(PDFTOPPM), "-q", "-f", str(page), "-l", str(page), "-singlefile", *options,
+             str(source)],
+            capture_output=True, timeout=PDF_SECONDS, check=False, env={}, cwd=source.parent,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired:
+        raise Refused("pdf_timeout") from None
+    except OSError:
+        raise Refused("pdf_reader_unavailable") from None
+    if done.returncode != 0 or not done.stdout:
+        raise Refused("unreadable_page")
+    return done.stdout
+
+
+def _blank(source: Path, page: int) -> bool:
+    """Whether the page has (almost) one shade, so there is nothing to ask a model about."""
+    grey = _draw(source, page, "-gray", "-scale-to", str(BLANK_PIXELS))
+    head = re.match(rb"P5\s+\d+\s+\d+\s+255\s", grey)
+    if head is None:
+        raise Refused("unreadable_page")
+    shades = grey[head.end() :]
+    return not shades or max(shades) - min(shades) < BLANK_CONTRAST
+
+
+def _page(data: bytes, workdir: Path, page: int) -> dict[str, Any]:
+    if not data.startswith(b"%PDF-"):
+        raise Refused("not_a_pdf")
+    source = workdir / "in.pdf"
+    source.write_bytes(data)
+    if _blank(source, page):
+        return {"blank": True, "png_b64": ""}
+    png = _draw(source, page, "-png", "-scale-to", str(PICTURE_PIXELS))
+    return {"blank": False, "png_b64": base64.b64encode(png).decode("ascii")}
+
+
+def _photo(data: bytes, workdir: Path) -> dict[str, Any]:
+    """A JPEG as a PNG, upright: wrapped as the only picture of a one-page PDF and drawn."""
+    try:
+        clean, info = sanitize_jpeg(data)
+    except MediaRefused as refused:
+        raise Refused(str(refused)) from None
+    source = workdir / "in.pdf"
+    source.write_bytes(_wrapped(clean, info))
+    png = _draw(source, 1, "-png", "-scale-to", str(PICTURE_PIXELS))
+    return {"blank": False, "png_b64": base64.b64encode(png).decode("ascii")}
+
+
+def _wrapped(jpeg: bytes, info: JpegInfo) -> bytes:
+    scale = 1000 / max(info.width, info.height)
+    width, height = max(1.0, info.width * scale), max(1.0, info.height * scale)
+    colours = "DeviceGray" if info.components == 1 else "DeviceRGB"
+    drawing = f"q {width:.2f} 0 0 {height:.2f} 0 0 cm /I Do Q".encode()
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width:.2f} {height:.2f}] /Rotate {info.turn}"
+        " /Contents 4 0 R /Resources << /XObject << /I 5 0 R >> >> >>".encode(),
+        b"<< /Length %d >>\nstream\n" % len(drawing) + drawing + b"\nendstream",
+        f"<< /Type /XObject /Subtype /Image /Width {info.width} /Height {info.height} /ColorSpace "
+        f"/{colours} /BitsPerComponent 8 /Filter /DCTDecode /Length {len(jpeg)} >>\nstream\n"
+        .encode() + jpeg + b"\nendstream",
+    ]  # fmt: skip
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 6\n0000000000 65535 f \n"
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref
+    return bytes(out)
 
 
 def _probe(home: str) -> dict[str, str]:
@@ -181,6 +270,7 @@ def _probe(home: str) -> dict[str, str]:
         subprocess.run([program, *extra], check=True, capture_output=True, timeout=10, env={})  # noqa: S603
 
     attempt("run_pdftotext", lambda: run(str(PDFTOTEXT), "-v"))
+    attempt("run_pdftoppm", lambda: run(str(PDFTOPPM), "-v"))
     attempt("run_other_program", lambda: run("/usr/bin/id"))
     attempt("run_shell", lambda: run("/bin/sh", "-c", "true"))
     attempt("tcp", lambda: socket.create_connection(("127.0.0.1", 5432), timeout=1))
@@ -214,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
             memory_mib=args.memory_mib,
             cpu_seconds=args.cpu_seconds,
             max_tasks=args.max_tasks,
-            executables=[PDFTOTEXT, LOADER] if args.format == "pdf" else [],
+            executables=[PROGRAMS[args.format], LOADER] if args.format in PROGRAMS else [],
         )
     except (ConfinementError, OSError, ValueError):
         return _emit({"ok": False, "error": "confinement_failed"})
@@ -225,11 +315,16 @@ def main(argv: list[str] | None = None) -> int:
         message = json.loads(raw)
         data = base64.b64decode(message["data_b64"], validate=True)
         max_chars = int(message["max_chars"])
+        page = int(message.get("page", 1))
     except (ValueError, KeyError, TypeError):
         return _emit({"ok": False, "error": "bad_input"})
-    if len(data) > MAX_INPUT_BYTES or not 0 < max_chars <= 200_000:
+    if len(data) > MAX_INPUT_BYTES or not 0 < max_chars <= 200_000 or not 0 < page <= MAX_PAGES:
         return _emit({"ok": False, "error": "bad_input"})
     try:
+        if args.format == "pdf-page":
+            return _emit({"ok": True, "result": _page(data, workdir, page)})
+        if args.format == "jpeg":
+            return _emit({"ok": True, "result": _photo(data, workdir)})
         if args.format == "pdf":
             found = _pdf(data, workdir)
         else:
@@ -244,6 +339,15 @@ def main(argv: list[str] | None = None) -> int:
     found["words"] = _words(text)
     found["truncated"] = len(text) > max_chars
     found["text"] = text[:max_chars]
+    if "pages" in found:
+        if message.get("by_page") is True:  # the pages instead of the joined text, same limit
+            left, cut = max_chars, []
+            for body in found["pages"][:MAX_PAGES]:
+                cut.append(body[:left])
+                left -= len(cut[-1])
+            found["pages"], found["text"] = cut, ""
+        else:
+            del found["pages"]
     return _emit({"ok": True, "result": found})
 
 

@@ -94,7 +94,9 @@ gpu = true
 [analyze_document]
 service = "tests/services/test_f1_documents.py"
 hardware = "tests/services/test_f1_documents_device.py"
+browser = "console/tests/workspace.spec.ts"
 hardware_on = "2026-12-24"
+changed_since = "ADR-0049: JPEG scans and scanned PDF pages have only met a scripted model"
 note = "only a scanned page uses the model"
 gpu = true
 

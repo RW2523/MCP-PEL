@@ -440,3 +440,7 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   when the synthetic person reaches the limit.
 - A confined step started without a systemd scope counts all of this user's processes. Never judge such a
   failure while another suite is running: repeat it on a quiet machine first.
+- A job that can call a model belongs in a pool with `uses_gpu = true`, also when only some of its inputs need
+  one; `tests/unit/test_heat_guard.py` names the jobs that may run without the guard.
+- `pdftoppm` can decode a JPEG without an image library: wrap it in a one-page PDF (`DCTDecode`) and use `/Rotate`
+  for the EXIF orientation. Its PNG passes `sanitize_png`.

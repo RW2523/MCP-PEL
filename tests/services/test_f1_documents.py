@@ -17,10 +17,11 @@ import pytest
 from pel_core.adapters.manifests import load_manifest
 from pel_core.adapters.ollama import MANIFEST, OllamaAdapter
 from pel_core.gateway.app import build_real_gateway
-from pel_core.media import DOCX, PDF, XLSX
+from pel_core.media import DOCX, JPEG, PDF, XLSX, sanitize_jpeg, sanitize_png
 from pel_core.settings import Settings
 from pel_core.vector import QdrantStore
 from tests.doctools import docx, pdf, xlsx
+from tests.jpegtools import BASELINE, SECRET, exif, scanned_pdf, with_segments
 from tests.pngtools import solid
 from tests.services.conftest import LiveReal, Tokens, serve
 from tests.services.test_p5_documents import (  # noqa: F401 (fixtures)
@@ -145,6 +146,96 @@ def test_a_scan_is_read_by_the_model_and_says_so(
         stored(live_scan, token, "image/png", solid(32, 32, (240, 240, 240)), label="L3"),
     )
     assert (l3["state"], l3.get("error_code")) == ("failed", "label_not_readable")
+
+
+def _watch(model: FakeOllama, monkeypatch: pytest.MonkeyPatch) -> list[bytes]:
+    """The pictures the (fake) vision model is shown, in order."""
+    shown: list[bytes] = []
+    answer = FakeOllama.__call__
+
+    def look(self: FakeOllama, request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/api/chat":
+            for message in json.loads(request.content)["messages"]:
+                shown.extend(base64.b64decode(i) for i in message.get("images", ()))
+        return answer(self, request)
+
+    monkeypatch.setattr(FakeOllama, "__call__", look)
+    return shown
+
+
+def test_a_photo_of_a_page_is_read_from_a_picture_made_here(
+    live_scan: LiveReal,
+    tokens: Tokens,
+    ollama: FakeOllama,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shown = _watch(ollama, monkeypatch)
+    token = tokens.password("pel-test-runner", "analyst-a")
+    ollama.answer = {"text": "INVOICE 42"}
+    photo = with_segments(BASELINE, exif(6))
+    found = analyze(live_scan, token, stored(live_scan, token, JPEG, photo))["result"]
+    assert (found["format"], found["text"], found["model_read"]) == ("scan", "INVOICE 42", True)
+    assert (found["model_read_pages"], found["unread_pages"]) == (1, 0)
+    _, info = sanitize_png(shown[0])  # a clean PNG, turned upright; never the JPEG itself
+    assert (info.width, len(shown)) == (1600, 1)
+    l3 = analyze(live_scan, token, stored(live_scan, token, JPEG, photo, label="L3"))
+    assert (l3["state"], l3.get("error_code"), len(shown)) == ("failed", "label_not_readable", 1)
+    assert store(live_scan, token, JPEG, BASELINE[:200]).get("isError") is True
+
+
+def test_a_stored_photo_has_lost_its_place_and_device(live_scan: LiveReal, tokens: Tokens) -> None:
+    token = tokens.password("pel-test-runner", "analyst-a")
+    photo = with_segments(BASELINE, exif(6))
+    result = store(live_scan, token, JPEG, photo)["structuredContent"]
+    clean, _ = sanitize_jpeg(photo)
+    assert SECRET in photo
+    assert SECRET not in clean
+    assert result["size_bytes"] == len(clean)
+
+
+def test_the_scanned_pages_of_a_pdf_are_read_and_the_rest_is_kept(
+    live_scan: LiveReal,
+    tokens: Tokens,
+    ollama: FakeOllama,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shown = _watch(ollama, monkeypatch)
+    token = tokens.password("pel-test-runner", "analyst-a")
+    ollama.answer = {"text": "Scanned words"}
+    mixed = stored(
+        live_scan, token, PDF, scanned_pdf(["Typed first", BASELINE, None, "Typed last"])
+    )
+    found = analyze(live_scan, token, mixed)["result"]
+    assert (found["format"], found["units"]) == ("pdf", 4)
+    assert found["text"] == "Typed first\n\nScanned words\n\nTyped last"
+    assert (found["model_read"], found["model_read_pages"], found["unread_pages"]) == (True, 1, 0)
+    assert (found["words"], found["truncated"]) == (6, False)
+    assert len(shown) == 1  # the blank page was not shown
+    # The same file above L2: counts only, and no page is shown to a model.
+    secret = stored(live_scan, token, PDF, scanned_pdf(["Typed", BASELINE]), label="L3")
+    l3 = analyze(live_scan, token, secret)["result"]
+    assert (l3["text"], l3["model_read"], l3["unread_pages"], len(shown)) == (None, False, 1, 1)
+
+
+def test_a_long_scan_stops_at_ten_pages_and_says_what_is_missing(
+    live_scan: LiveReal,
+    tokens: Tokens,
+    ollama: FakeOllama,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shown = _watch(ollama, monkeypatch)
+    token = tokens.password("pel-test-runner", "analyst-a")
+    ollama.answer = {"text": "Page"}
+    long = stored(live_scan, token, PDF, scanned_pdf([BASELINE] * 12))
+    found = analyze(live_scan, token, long)["result"]
+    assert (found["model_read_pages"], found["unread_pages"], found["truncated"]) == (10, 2, True)
+    assert len(shown) == 10
+    ollama.answer = "not the agreed answer"
+    unusable = analyze(live_scan, token, stored(live_scan, token, PDF, scanned_pdf([BASELINE])))
+    assert (unusable["state"], unusable["error_code"]) == ("failed", "unusable_model_output")
+    partly = stored(live_scan, token, PDF, scanned_pdf(["Typed", BASELINE]))
+    found = analyze(live_scan, token, partly)["result"]
+    assert (found["text"], found["model_read"], found["unread_pages"]) == ("Typed", False, 1)
 
 
 def test_another_persons_file_cannot_be_analyzed(live_docs: LiveReal, tokens: Tokens) -> None:  # noqa: F811

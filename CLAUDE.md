@@ -350,3 +350,6 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   `automation/targets/`; an action is judged by the *effect* the controller reports, never by the agent's words;
   starting and every consequential action need their own digest-bound approval; only a person starts a session.
   A real controller, and `execute_browser_task` as an external effect, are the owner's decisions (N2, N3).
+- ADR-0049 (2026-12-29): JPEG is stored rebuilt (`pel_core.media.jpeg`), never decoded in the gateway; a model sees
+  only PNGs drawn in the confined step (`draw_page`); at most 10 textless PDF pages per job, the rest reported as
+  `unread_pages`; scanned text is not indexed. A job that can call a model goes in a `uses_gpu` pool.

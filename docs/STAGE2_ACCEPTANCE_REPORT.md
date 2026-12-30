@@ -19,7 +19,7 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | Phase | Built | Strongest evidence | Open |
 |---|---|---|---|
 | Stage 1 (ADR-0032) | yes | hardware-verified on `276ae08` | the Mac check, then the `v0.3.0` tag (owner) |
-| F1 essentials, emergency stop, documents | yes | hardware-verified where a model is used | JPEG scans; scanned PDFs without text |
+| F1 essentials, emergency stop, documents | yes | hardware-verified where a model is used | JPEG scans and scanned PDFs ([ADR-0049](ADR/0049-jpeg-scans-and-scanned-pdfs.md)): service- and browser-tested, scripted model; the real one is open |
 | F2 TensorRT-LLM | yes | hardware-verified, measured | cannot serve Qwen4 or Qwen3.6 (upstream) |
 | W1, W2 workspace, conversations | yes | browser-tested; chat hardware-verified | real devices |
 | W3 graph and GraphRAG | yes | hardware-verified **before** relations needed evidence; since then service- and browser-tested | re-run with Qwen4; PEL-Bench scoring |

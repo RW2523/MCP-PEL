@@ -25,12 +25,14 @@ type Job = { job_id: string; state: string; attempts: number; result?: unknown; 
 const FINISHED = new Set(["succeeded", "failed", "canceled", "timed_out"]);
 const TYPES: Record<string, string> = {
   txt: "text/plain", md: "text/plain", pdf: "application/pdf", png: "image/png",
+  jpeg: "image/jpeg", jpg: "image/jpeg",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 const SHORT: Record<string, string> = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k.toUpperCase()]));
-const DOCUMENT_TYPES = new Set(Object.values(TYPES).filter((t) => t !== "image/png"));
+const PICTURES = new Set(["image/png", "image/jpeg"]);
+const DOCUMENT_TYPES = new Set(Object.values(TYPES).filter((t) => !PICTURES.has(t)));
 const button = "rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800";
 const primary = "rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50";
 const field = "rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
@@ -97,11 +99,11 @@ function Files({ version, onIndexed }: { version: number; onIndexed: () => void 
   const upload = async (file: File | undefined) => {
     if (!file) return;
     const type = file.type && Object.values(TYPES).includes(file.type) ? file.type : TYPES[file.name.split(".").pop()?.toLowerCase() ?? ""];
-    if (!type) return setMessage("This file type is not supported: use text, PDF, Word, Excel, PowerPoint or PNG.");
+    if (!type) return setMessage("This file type is not supported: use text, PDF, Word, Excel, PowerPoint, PNG or JPEG.");
     if (file.size > 4_400_000) return setMessage("This file is larger than 4.4 MB.");
     setMessage("Uploading…");
     try {
-      await tool("store_artifact", { media_type: type, content_base64: await base64(file), label: type === "image/png" ? "L2" : label });
+      await tool("store_artifact", { media_type: type, content_base64: await base64(file), label: PICTURES.has(type) ? "L2" : label });
       setMessage(`Stored ${file.name}.`);
       load();
     } catch (e) {
@@ -115,9 +117,9 @@ function Files({ version, onIndexed }: { version: number; onIndexed: () => void 
       (e: unknown) => setMessage(describe(e)),
     ).finally(() => mark(a.artifact_id, null));
   };
-  const analyze = (a: Artifact) => {
+  const analyze = (a: Artifact, describePicture = false) => {
     mark(a.artifact_id, "queued");
-    const run = a.media_type === "image/png"
+    const run = describePicture
       ? runJob<Record<string, unknown>>("analyze_image", { artifact_id: a.artifact_id, task: "describe" }, (s) => mark(a.artifact_id, s))
       : runJob<Record<string, unknown>>("analyze_document", { artifact_id: a.artifact_id }, (s) => mark(a.artifact_id, s));
     run.then(setSummary, (e: unknown) => setMessage(describe(e))).finally(() => mark(a.artifact_id, null));
@@ -140,7 +142,7 @@ function Files({ version, onIndexed }: { version: number; onIndexed: () => void 
         </label>
         <label className={`${primary} cursor-pointer`}>
           Upload a file
-          <input type="file" className="sr-only" accept=".txt,.md,.pdf,.docx,.xlsx,.pptx,.png" onChange={(e) => void upload(e.target.files?.[0])} />
+          <input type="file" className="sr-only" accept=".txt,.md,.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg" onChange={(e) => void upload(e.target.files?.[0])} />
         </label>
         <a href="../viewer/" className="text-sm text-indigo-700 underline dark:text-indigo-300">Open or download in the managed viewer</a>
       </div>
@@ -162,8 +164,11 @@ function Files({ version, onIndexed }: { version: number; onIndexed: () => void 
                   {(a.media_type === "text/plain" || DOCUMENT_TYPES.has(a.media_type)) && a.label !== "L3" && (
                     <button type="button" className={button} onClick={() => index(a)}>Make searchable</button>
                   )}
-                  {(a.media_type === "image/png" || (DOCUMENT_TYPES.has(a.media_type) && a.media_type !== "text/plain")) && a.label !== "L3" && (
-                    <button type="button" className={button} onClick={() => analyze(a)}>Analyze</button>
+                  {a.media_type === "image/png" && a.label !== "L3" && (
+                    <button type="button" className={button} onClick={() => analyze(a, true)}>Analyze</button>
+                  )}
+                  {a.media_type !== "text/plain" && (PICTURES.has(a.media_type) || DOCUMENT_TYPES.has(a.media_type)) && a.label !== "L3" && (
+                    <button type="button" className={button} onClick={() => analyze(a)}>{PICTURES.has(a.media_type) ? "Read text" : "Analyze"}</button>
                   )}
                   <button type="button" className={`${button} text-rose-800 dark:text-rose-200`} onClick={() => remove(a)}>Delete</button>
                 </>
@@ -175,6 +180,8 @@ function Files({ version, onIndexed }: { version: number; onIndexed: () => void 
       {summary && (
         <div className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
           <p className="mb-1 text-xs font-semibold">Analysis</p>
+          {summary.model_read === true && <p className="mb-1 text-xs">A local model read this from a picture. It can contain mistakes: check important details.</p>}
+          {typeof summary.unread_pages === "number" && summary.unread_pages > 0 && <p className="mb-1 text-xs">Pages without readable text, left out: {summary.unread_pages}.</p>}
           {typeof summary.text === "string" && <Markdown text={summary.text} />}
           {typeof summary.description === "string" && <Markdown text={summary.description} />}
           <p className="text-xs text-slate-500">

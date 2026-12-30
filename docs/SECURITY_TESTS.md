@@ -268,6 +268,17 @@ Each test fails on the code before the fix.
 | Drafts inert | the gateway never reads `adapters/drafts/`; a draft's placeholders never certify | the same |
 | Adapter behaviour | refusal without a grant, of an unknown operation and while stopped; cancellation honoured | the same, `tests/contract` |
 
+## Added with ADR-0049: scans (2026-12-29)
+
+| Attack or failure | Expected | Test |
+|---|---|---|
+| A photo carries its place, device, thumbnail, comment or data after its end | dropped before it is stored; the viewer serves the rebuilt file | `unit/test_jpeg_media.py`, `services/test_p8_viewer.py` |
+| Malformed, oversized, CMYK, lossless or many-scan JPEG | refused when stored | `unit/test_jpeg_media.py` |
+| The drawing step tries another program, a shell, a socket or a private file | blocked; only `pdftoppm` runs, and only for these two formats | `unit/test_f1_document_extract.py`, `security/test_test_only_code_paths.py` |
+| An L3 photo or scanned PDF | no page is shown to a model | `services/test_f1_documents.py` |
+| A very long scan | stops at 10 pages and says how many are unread | `services/test_f1_documents.py` |
+| A model job outside the heat guard | none: every unguarded job is named | `unit/test_heat_guard.py` |
+
 ## Added in NOCA step N1 (2026-12-29, ADR-0048)
 
 The target is simulated: these test MCP-PEL's rules, not NOCA.

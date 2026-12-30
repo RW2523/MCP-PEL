@@ -44,7 +44,7 @@ Interfaces: MCP (`/mcp`), the workspace (`/workspace`), the managed viewer (`/vi
 | Authorized model fallback | verified | Qwen3.6 fallback planner; reviewed workflow fallbacks (E7) |
 | Emergency stop | implemented (F1) | one flag (migration 0025): claims and schedules refuse, jobs cancelled, models stopped, only read-only tools answer; only `pelctl resume` lifts it |
 | Permission revocation | verified | grants, devices, in-flight work, stored results (ADR-0032) |
-| Secure multi-format file ingestion | verified (F1) | PDF, DOCX, XLSX checked on upload and read in a confined step (PDF via `pdftotext`, device-verified); PNG scans read by Qwen4; JPEG and scanned PDFs without text still missing |
+| Secure multi-format file ingestion | verified (F1) | PDF, DOCX, XLSX checked on upload and read in a confined step (PDF via `pdftotext`, device-verified); PNG scans read by Qwen4 (device-verified); JPEG scans and scanned PDF pages service-tested with a scripted model (ADR-0049) |
 | Data lineage tracking | implemented (F1) | `pel.lineage_edges` per finished job (migration 0027) and a console view; a person-facing view belongs to W2 |
 | Planner cancellation and deadlines | implemented | per-capability deadlines (R2); a model call is not cancellable mid-request |
 | Real resource forecasting | verified | E7 (ADR-0026) |
@@ -59,7 +59,7 @@ Interfaces: MCP (`/mcp`), the workspace (`/workspace`), the managed viewer (`/vi
 | list_models | implemented (F1) | reviewed model list kept equal to the deployment by a test |
 | get_model_status | implemented (F1) | the lifecycle outlook |
 | generate_embeddings | verified (F1) | the caller's own text only; device-verified with nomic-embed-text |
-| analyze_document | verified (F1) | PDF, DOCX, XLSX, PPTX in a confined step; PNG scans by the vision model (device-verified) |
+| analyze_document | verified (F1) | PDF, DOCX, XLSX, PPTX in a confined step; PNG scans by the vision model (device-verified); JPEG and scanned PDF pages scripted model only (ADR-0049) |
 | request_access | implemented (F1) | a pending row (migration 0024); the owner decides with `pelctl` |
 | get_access_status | implemented (F1) | the caller's own requests |
 | get_my_permissions | implemented (F1) | resolved identity, grant expiry and tools |
@@ -162,7 +162,7 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | Phase | State |
 |---|---|
 | Stage 1 (ADR-0032) | validated on `276ae08` except the Mac check, which the owner runs later; the `v0.3.0` tag waits for it (extended report section 14) |
-| F1 | **built and tested** on branch `stage2-f1` (ADR-0033); device-verified: scans, PDFs, embeddings. Still open in F1: the K3s reboot check (owner), JPEG scans and scanned PDFs (moved to W3) |
+| F1 | **built and tested** on branch `stage2-f1` (ADR-0033); device-verified: scans, PDFs, embeddings. Still open in F1: the K3s reboot check (owner); JPEG scans and scanned PDFs are built (ADR-0049), the run with the real model waits for the cooling check |
 | F2 | **built and device-verified** on branch `stage2-f1` (ADR-0034): TensorRT-LLM, the common text operation, measured selection, four tools. Measured: not faster than vLLM on the same model except first token and memory |
 | W1 | **built and tested** on branch `stage2-f1` (ADR-0035): services 9, browser 6, unit 13; the tailnet path waits for the owner |
 | W2 | **built and tested** (ADR-0036) |

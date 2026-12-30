@@ -600,6 +600,16 @@ function App() {
     );
   }, []);
   useEffect(start, [start]);
+  // The connection was lost while the page was still loading: try again when it returns.
+  useEffect(() => {
+    if (gate !== "offline") return;
+    const timer = window.setInterval(start, 20_000);
+    window.addEventListener("online", start);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", start);
+    };
+  }, [gate, start]);
   useEffect(() => {
     applyPreferences(preferences);
   }, [preferences]);

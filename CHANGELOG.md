@@ -3,6 +3,14 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: JPEG scans and scanned PDFs (2026-12-29, ADR-0049)
+
+- `store_artifact` takes JPEG. The file is rebuilt without its place, device and other metadata (migration 0038).
+- `analyze_document` 0.2.0 reads JPEG scans and up to 10 PDF pages without text, and reports
+  `model_read_pages` and `unread_pages`. Tested with a scripted model; not yet with the real one.
+- Fixed: a workspace page that lost the network while loading did not recover when it returned.
+- Fixed: a scan, or a workflow's model step, could load the GPU while the heat guard was holding other work.
+
 ## Unreleased, branch `stage2-f1`: NOCA step N1, simulated (2026-12-29, ADR-0048)
 
 - Browser tasks on reviewed targets (`PEL_ENABLE_AUTOMATION`, off by default): actions judged by their

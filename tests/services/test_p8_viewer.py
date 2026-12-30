@@ -15,7 +15,9 @@ import pytest
 from sqlalchemy import Engine, text
 
 from pel_core.gateway.app import build_real_gateway
+from pel_core.media import sanitize_jpeg
 from pel_core.settings import Settings
+from tests.jpegtools import BASELINE, SECRET, exif, with_segments
 from tests.pngtools import solid
 from tests.services.conftest import LiveReal, Tokens, serve
 from tests.services.test_p8_console import audit_count, tokens_for
@@ -76,6 +78,21 @@ def test_a_person_sees_their_own_image_and_the_read_is_audited(
     assert shown.headers["cache-control"] == "no-store"
     assert shown.content[:8] == b"\x89PNG\r\n\x1a\n"
     assert audit_count(app_engine, "user-analyst-a", "view_artifact", "allowed") == before + 1
+
+
+def test_a_photo_is_shown_without_its_metadata(
+    live_viewer: LiveReal, tokens: Tokens, identities: dict[str, Any]
+) -> None:
+    """ADR-0049: what the viewer serves is the rebuilt file."""
+    token = tokens.password("pel-test-runner", "analyst-a")
+    artifact = store(live_viewer, token, with_segments(BASELINE, exif(6)), "image/jpeg")
+    analyst = Person(live_viewer, identities, "analyst-a")
+    shown = analyst.get(f"/api/artifacts/{artifact}/content")
+    assert shown.headers["content-type"] == "image/jpeg"
+    assert shown.content == sanitize_jpeg(with_segments(BASELINE, exif(6)))[0]
+    assert SECRET not in shown.content
+    saved = analyst.get(f"/api/artifacts/{artifact}/content?download=1")
+    assert ".jpg" in saved.headers["content-disposition"]
 
 
 def test_nobody_else_sees_it(

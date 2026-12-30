@@ -108,7 +108,18 @@ def test_the_hottest_thermal_zone_is_read(tmp_path: Path) -> None:
 def test_only_gpu_pools_are_guarded() -> None:
     pools = load_pools(Path("pools/worker_pools_v1.toml"), JOB_CAPABILITIES)
     gpu = {name for name, spec in pools.pools.items() if spec.uses_gpu}
-    assert gpu == {"llm", "embeddings", "vision", "agent"}
+    assert gpu == {"llm", "embeddings", "vision", "ocr", "agent", "analytics"}
+
+
+def test_every_job_that_can_call_a_model_is_guarded() -> None:
+    """ADR-0049: ``analyze_document`` ran in the CPU pool and ``run_workflow`` in an unguarded
+    one, so a scan or a workflow step could load the GPU while everything else was held."""
+    pools = load_pools(Path("pools/worker_pools_v1.toml"), JOB_CAPABILITIES)
+    without_a_model = {"apply_code_change", "send_agent_notification", "execute_browser_task",
+                       "mock_long_task"}  # fmt: skip
+    unguarded = {name for name, spec in pools.capabilities.items()
+                 if not pools.pools[spec.pool].uses_gpu}  # fmt: skip
+    assert unguarded == without_a_model
 
 
 def test_the_gateway_builds_the_guard_from_settings() -> None:

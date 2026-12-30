@@ -2,9 +2,11 @@
 
 - ``analyze_document`` reads one of the caller's own stored files. PDF, Word, Excel and
   PowerPoint files are read in a confined step (``pel_core.sandbox.document_extract``: no network,
-  only ``pdftotext`` may run, and only for a PDF). A PNG scan is transcribed by the local vision
-  model with a fixed prompt, and the result says ``model_read``. The text comes back only for
-  labels up to L2; an L3 file gives its counts only, and an L3 scan is never shown to a model.
+  only ``pdftotext`` may run, and only for a PDF). A PNG or JPEG scan is transcribed by the local
+  vision model with a fixed prompt, and the result says ``model_read``. So are the pages of a PDF
+  that hold no text (ADR-0049), at most ``MAX_SCAN_PAGES``: a second confined step draws each as a
+  picture, blank ones are skipped, and pages left unread are counted. The text comes back only
+  for labels up to L2; an L3 file gives its counts only, and none of it is shown to a model.
 - ``generate_embeddings`` embeds text the caller sent in the same request (the host already has
   it) with the local embedding model. Vectors of anything stored on the Spark never leave.
 """
@@ -23,9 +25,9 @@ from pel_core.adapters import AdapterCanceled, AdapterRefused
 from pel_core.adapters.lifecycle import NotReady
 from pel_core.jobs.inference import RETRY_LATER, TEXT_APP, TEXT_MODEL
 from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed
-from pel_core.media import DOCUMENT_FORMATS
+from pel_core.media import DOCUMENT_FORMATS, JPEG, PDF, SCANS, MediaRefused, sanitize_png
 from pel_core.models import EMBEDDING_MODEL
-from pel_core.sandbox.runner import SandboxFailed, run_confined
+from pel_core.sandbox.runner import MAX_OUTPUT_BYTES, SandboxFailed, run_confined
 from pel_core.sandbox.scope import user_scopes_available
 from pel_core.schemas import Contract
 
@@ -44,6 +46,14 @@ MAX_TEXT_CHARS = 20_000
 WORK_ROOT = Path.home() / ".local/share/mcp-pel/work/extract"
 EXTRACT_MEMORY_MIB, EXTRACT_CPU_SECONDS, EXTRACT_TASKS, EXTRACT_TIMEOUT = 1024, 120, 16, 150.0
 EMBED_BATCH = 16
+MAX_SCAN_PAGES = 10
+"""PDF pages without text that one job shows to the vision model."""
+PAGE_FAILURES = frozenset({"unusable_model_output", "extract_unreadable_page",
+                           "extract_pdf_timeout", "extract_bad_picture",
+                           "extract_output_too_large"})  # fmt: skip
+"""What may go wrong with one page; anything else ends the job."""
+PICTURE_OUTPUT_BYTES = 11 * 1024 * 1024
+"""One drawn page, base64 inside JSON; the model step takes at most 12 million characters."""
 SCAN_PROMPT = (
     "Transcribe all text visible in this scanned page, in reading order, exactly as written. "
     "Reply with one JSON object only."
@@ -66,22 +76,45 @@ def _transcription_schema() -> dict[str, Any]:
 
 
 def extract_document(
-    media_type: str, data: bytes, *, max_chars: int, should_cancel: Callable[[], bool]
-) -> dict[str, Any]:
+    media_type: str, data: bytes, *, max_chars: int, should_cancel: Callable[[], bool],
+    by_page: bool = False,
+) -> dict[str, Any]:  # fmt: skip
     """Read a stored PDF, DOCX, XLSX or PPTX in a confined step. Raises HandlerFailed."""
     kind = DOCUMENT_FORMATS.get(media_type)
     if kind is None:
         raise HandlerFailed("unsupported_format")
+    return _confined(kind, data, should_cancel, max_chars=max_chars, by_page=by_page)
+
+
+def draw_page(
+    kind: str, data: bytes, should_cancel: Callable[[], bool], page: int = 1
+) -> bytes | None:
+    """One PDF page (``pdf-page``) or a photo (``jpeg``) as a clean PNG, drawn in a confined
+    step; None for a blank page. Raises HandlerFailed."""
+    drawn = _confined(kind, data, should_cancel, max_output=PICTURE_OUTPUT_BYTES, page=page)
+    if drawn.get("blank") is True:
+        return None
+    try:
+        picture, _ = sanitize_png(base64.b64decode(str(drawn.get("png_b64")), validate=True))
+    except (MediaRefused, ValueError):
+        raise HandlerFailed("extract_bad_picture") from None
+    return picture
+
+
+def _confined(
+    kind: str, data: bytes, should_cancel: Callable[[], bool], *, max_chars: int = 1,
+    max_output: int = MAX_OUTPUT_BYTES, **message: Any,
+) -> dict[str, Any]:  # fmt: skip
     if not user_scopes_available():
         raise HandlerFailed("isolation_unavailable")  # never read a file without the caps
     WORK_ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
         return run_confined(
             ["pel_core.sandbox.document_extract", "--format", kind],
-            {"data_b64": base64.b64encode(data).decode("ascii"), "max_chars": max_chars},
+            {"data_b64": base64.b64encode(data).decode("ascii"), "max_chars": max_chars, **message},
             work_root=WORK_ROOT, memory_mib=EXTRACT_MEMORY_MIB, cpu_seconds=EXTRACT_CPU_SECONDS,
             max_tasks=EXTRACT_TASKS, cgroup=True, timeout_seconds=EXTRACT_TIMEOUT,
-            should_cancel=should_cancel, cancel_grace_seconds=2.0,
+            max_output=max_output, should_cancel=should_cancel, cancel_grace_seconds=2.0,
         )  # fmt: skip
     except SandboxFailed as failed:
         if str(failed) == "canceled":
@@ -146,17 +179,24 @@ class AnalyzeDocument(_ModelSteps):
         artifact_id = str(job.request["artifact_id"])
         record = self._artifacts.describe(ctx, artifact_id)
         if record is None or (
-            record.media_type not in DOCUMENT_FORMATS and record.media_type != "image/png"
+            record.media_type not in DOCUMENT_FORMATS and record.media_type not in SCANS
         ):
             raise HandlerFailed("artifact_not_found")
         data = self._artifacts.read(ctx, artifact_id)  # owner-scoped, digest checked
         if data is None:
             raise HandlerFailed("artifact_not_found")
         shows_text = record.label in TEXT_LABELS
-        if record.media_type == "image/png":
+        found: dict[str, Any]
+        if record.media_type in SCANS:
             if not shows_text:
                 raise HandlerFailed("label_not_readable")  # an L3 scan is never shown to a model
-            found = self._transcribe(job, grant, should_cancel, data)
+            if record.media_type == JPEG:  # the model gets a picture drawn here, never the file
+                data = draw_page("jpeg", data, should_cancel) or b""
+            text = self._transcribe(job, grant, should_cancel, data)
+            found = {"unit_kind": "pages", "units": 1, "words": len(text.split()), "text": text,
+                     "model_read_pages": 1}  # fmt: skip
+        elif record.media_type == PDF:
+            found = self._pdf(job, grant, should_cancel, data, may_show=shows_text)
         else:
             found = extract_document(record.media_type, data, max_chars=MAX_TEXT_CHARS,
                                      should_cancel=should_cancel)  # fmt: skip
@@ -172,13 +212,51 @@ class AnalyzeDocument(_ModelSteps):
             else [],
             "text": text if shows_text else None,
             "truncated": bool(found.get("truncated", False)),
-            "model_read": record.media_type == "image/png",
+            "model_read": int(found.get("model_read_pages", 0)) > 0,
+            "model_read_pages": int(found.get("model_read_pages", 0)),
+            "unread_pages": int(found.get("unread_pages", 0)),
             "label": record.label,
+        }  # fmt: skip
+
+    def _pdf(
+        self, job: Job, grant: SignedGrant, should_cancel: Callable[[], bool], data: bytes,
+        *, may_show: bool,
+    ) -> dict[str, Any]:  # fmt: skip
+        """A PDF's own text, and the vision model's reading of the pages that have none."""
+        found = extract_document(PDF, data, max_chars=MAX_TEXT_CHARS, should_cancel=should_cancel,
+                                 by_page=True)  # fmt: skip
+        pages = [str(p) for p in found.get("pages", [])]
+        textless = [int(n) for n in found.get("textless", []) if 0 < int(n) <= len(pages)]
+        has_model = self._lifecycle is not None and self._lifecycle.has(self._app)
+        wanted = textless[:MAX_SCAN_PAGES] if may_show and has_model else []
+        read, unusable = 0, 0
+        for number in wanted:
+            try:
+                picture = draw_page("pdf-page", data, should_cancel, number)
+                if picture is None:
+                    continue  # blank: there is nothing to read
+                pages[number - 1] = self._transcribe(job, grant, should_cancel, picture)
+            except HandlerFailed as failed:
+                if str(failed) not in PAGE_FAILURES:
+                    raise
+                unusable += 1  # one bad page does not lose the others
+                continue
+            read += 1
+            found["words"] = int(found["words"]) + len(pages[number - 1].split())
+        if unusable and not read and len(textless) == len(pages):
+            raise HandlerFailed("unusable_model_output")  # nothing at all could be read
+        text = "\n\n".join(p.strip() for p in pages if p.strip())
+        left_out = len(textless) - len(wanted)
+        return {
+            **found, "text": text[:MAX_TEXT_CHARS], "model_read_pages": read,
+            "unread_pages": left_out + unusable,
+            "truncated": bool(found["truncated"]) or len(text) > MAX_TEXT_CHARS
+            or len(textless) > MAX_SCAN_PAGES,
         }  # fmt: skip
 
     def _transcribe(
         self, job: Job, grant: SignedGrant, should_cancel: Callable[[], bool], data: bytes
-    ) -> dict[str, Any]:
+    ) -> str:
         reply = self._call(job, grant, should_cancel, "ollama.chat", {
             "model": TEXT_MODEL,
             "messages": [
@@ -194,9 +272,7 @@ class AnalyzeDocument(_ModelSteps):
                                                 strict=False)  # fmt: skip
         except (ValueError, ValidationError):
             raise HandlerFailed("unusable_model_output") from None
-        words = len(read.text.split())
-        return {"unit_kind": "pages", "units": 1, "words": words, "tables": 0, "headings": [],
-                "text": read.text, "truncated": False}  # fmt: skip
+        return read.text
 
 
 class GenerateEmbeddings(_ModelSteps):
