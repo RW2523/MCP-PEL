@@ -59,6 +59,7 @@ JOB_POLICY_NAMES = {
     "generate_embeddings": "generate_embeddings",
     "benchmark_model": "benchmark_model",  # F2 (ADR-0034)
     "evaluate_model": "evaluate_model",
+    "execute_browser_task": "execute_browser_task",  # ADR-0048
 }
 """Which public capability's policy governs each internal job capability (for grants)."""
 READABLE = frozenset({*DOCUMENT_FORMATS, "image/png"})
@@ -367,6 +368,23 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
             "ended": str(result["ended"]),
             **{k: None if v is None else int(v) for k, v in latency.items()},
         }
+    if capability == "execute_browser_task":  # ADR-0048: kinds and outcomes, no page content
+        said = result.get("answer")
+        return {
+            "target": str(result["target"]),
+            "simulated": bool(result["simulated"]),
+            "ended": str(result["ended"]),
+            "answer": None if said is None else str(said)[:800],
+            "grounded": bool(result["grounded"]),
+            "label": str(result["label"]),
+            "steps": int(result["steps"]),
+            "actions": list[JsonValue](
+                {"n": int(a["n"]), "action": str(a["action"]), "effect": str(a["effect"]),
+                 "outcome": str(a["outcome"])}
+                for a in result["actions"][:50]
+            ),
+            "screenshots": list[JsonValue](str(s) for s in result["screenshots"][:8]),
+        }  # fmt: skip
     if capability == "send_agent_notification":
         return {
             "sent": bool(result["sent"]),

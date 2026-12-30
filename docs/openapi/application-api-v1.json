@@ -2837,6 +2837,8 @@
           "workflow",
           "code_change",
           "notification",
+          "browser_task",
+          "browser_action",
           "other"
          ]
         },

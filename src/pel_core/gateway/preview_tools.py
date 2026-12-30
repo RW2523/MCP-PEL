@@ -28,6 +28,7 @@ Payload = dict[str, JsonValue]
 APPROVAL_TOOLS = {
     "send_agent_notification": "needed_unless_standing",
     "apply_code_change": "needed",
+    "execute_browser_task": "needed",
 }
 """Tools that never run without a person's approval of the exact content (ADR-0023, ADR-0027)."""
 LEDGER_TOOLS = frozenset({"compute_privately", "compare_privately"})

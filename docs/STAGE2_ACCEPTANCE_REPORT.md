@@ -25,7 +25,7 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | W3 graph and GraphRAG | yes | hardware-verified **before** relations needed evidence; since then service- and browser-tested | re-run with Qwen4; PEL-Bench scoring |
 | W3 video | text to video at 832x480 | hardware-verified | video from an image and 720p: no run has finished |
 | W4 automation screen | yes | browser-tested | – |
-| W4 NOCA | **no** | plan only ([NOCA_PLAN.md](NOCA_PLAN.md)) | owner decisions, then the GPU |
+| W4 NOCA | step N1 only (2026-12-29) | rules, approvals and screen service- and browser-tested with a **simulated** target ([ADR-0048](ADR/0048-computer-automation-contract.md)) | NOCA itself: owner decisions, then the GPU |
 | W5 mobile and live | all but the microphone | browser-tested, fake camera; live vision itself hardware-verified in E4 | real phones; the microphone |
 | W6 validation | yes, on the Spark | browser- and service-tested ([report](W6_WORKSPACE_VALIDATION.md)) | Safari, real Mac, iPhone, Android |
 | Application API AP1–AP4 | all but automation and voice routes | service-tested against its published schemas; browser-tested with a sample application | real models; the tailnet (owner) |
@@ -40,7 +40,7 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | TensorRT-LLM | **met** |
 | Knowledge graph and GraphRAG | **met in function**; must be re-verified on the hardware after ADR-0046 |
 | Video generation | **partly met**: text to video at 480p |
-| NVIDIA NOCA | **not met**: planned |
+| NVIDIA NOCA | **not met**: the rules around it are built (N1); NOCA is not installed |
 | Speech and voice | **not met**: not started |
 | Video analysis | **not met**: not started |
 

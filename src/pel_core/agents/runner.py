@@ -699,7 +699,7 @@ class AgentRunner:
         return _Call(call_id, COMPUTE, "succeeded", label, {"result": {"value": outcome.value}})
 
 
-def _numbers(text: str) -> set[str]:
+def numbers(text: str) -> set[str]:
     return {m.rstrip(",").replace(",", "") for m in _NUMBER.findall(text)}
 
 
@@ -709,5 +709,5 @@ def unsupported(answer: str, calls: list[_Call], goal: str) -> tuple[str, ...]:
     facts = " ".join(
         json.dumps(c.result, sort_keys=True, default=str) for c in calls if c.outcome == "succeeded"
     )
-    known = _numbers(facts) | _numbers(goal)
-    return tuple(sorted(_numbers(answer) - known))
+    known = numbers(facts) | numbers(goal)
+    return tuple(sorted(numbers(answer) - known))

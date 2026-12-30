@@ -59,6 +59,8 @@ from pel_core.approvals import ApprovalStore
 from pel_core.artifacts import ArtifactStore
 from pel_core.audit import AuditLog
 from pel_core.audit.postgres import PostgresAuditLog
+from pel_core.automation.session import EXECUTE_BROWSER_TASK, AutomationSessions, BrowserTask
+from pel_core.automation.targets import AutomationTarget, TargetError, load_targets
 from pel_core.bridge.config import load_servers
 from pel_core.budgets import DiskGuard
 from pel_core.clock import Clock, utc_now
@@ -74,6 +76,7 @@ from pel_core.forecast import Forecast
 from pel_core.gateway.access_tools import AccessTools
 from pel_core.gateway.agent_tools import AgentTools, CodeAccess
 from pel_core.gateway.artifact_tools import ArtifactTools
+from pel_core.gateway.automation_tools import AutomationTools
 from pel_core.gateway.backend_tools import BackendTools
 from pel_core.gateway.bridge_tools import BridgeTools
 from pel_core.gateway.document_tools import DocumentTools
@@ -155,6 +158,7 @@ from pel_core.registry.analysis import (
     GENERATE_EMBEDDINGS,
 )
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES, LIST_ARTIFACTS
+from pel_core.registry.automation import AUTOMATION_CAPABILITIES, BROWSER_TASK_RESULT
 from pel_core.registry.backends import (
     BACKEND_CAPABILITIES,
     BENCHMARK_MODEL,
@@ -400,6 +404,9 @@ class RealGateway:
     sandbox: AgentSandbox | None = None
     repositories: Mapping[str, CodeRepository] = field(default_factory=dict)
     """Repositories the coder profile may copy (E3, ADR-0023)."""
+    automation: Mapping[str, AutomationTarget] = field(default_factory=dict)
+    automation_sessions: AutomationSessions | None = None
+    """Computer automation (ADR-0048): reviewed targets and the running sessions' progress."""
     frames: LiveFrames | None = None
     """Live vision frame slots (E4, ADR-0024), shared by the viewer and the session jobs."""
     schedules: bool = False
@@ -452,6 +459,15 @@ class RealGateway:
             handlers[ANALYZE_DOCUMENT_JOB] = AnalyzeDocument(
                 self.lifecycle, self.artifacts, self.owners
             )
+        if self.automation and self.automation_sessions and self.artifacts is not None:
+            handlers[EXECUTE_BROWSER_TASK] = BrowserTask(
+                targets=self.automation, owners=self.owners,
+                approvals=ApprovalStore(self.app_engine, self.clock), artifacts=self.artifacts,
+                permits=self.service.permits, sessions=self.automation_sessions,
+                record=lambda ctx, capability, outcome: self.service.record_step(
+                    ctx, capability, outcome
+                ),
+            )  # fmt: skip
         if self.lifecycle is None:
             return handlers
         if any(self.lifecycle.has(app) for app in SUITE_APPS):  # F2 (ADR-0034)
@@ -546,7 +562,8 @@ class RealGateway:
             # nor apply a change: that needs a person's approval (ADR-0023).
             leaf = {
                 k: v for k, v in handlers.items()
-                if k not in {RUN_WORKFLOW, RUN_AGENT, ASK, APPLY_CODE_CHANGE}
+                if k not in {RUN_WORKFLOW, RUN_AGENT, ASK, APPLY_CODE_CHANGE,
+                             EXECUTE_BROWSER_TASK}
             }  # fmt: skip
             handlers[RUN_AGENT] = AgentRunner(
                 profiles=self.agents,
@@ -1097,6 +1114,27 @@ def build_real_gateway(
             extra_tools[PROPOSE_MEETING_TIMES.name] = MeetingTools(
                 egress, extractor, owner.calendar_user, clock
             ).propose_meeting_times
+    automation: dict[str, AutomationTarget] = {}
+    automation_sessions = None
+    if settings.enable_automation:  # ADR-0048: reviewed targets only, simulated for now
+        try:
+            automation = load_targets(settings.automation_dir)
+            longest = max((t.longest_seconds for t in automation.values()), default=0)
+            if pools.deadline_for(EXECUTE_BROWSER_TASK) < longest:
+                raise TargetError("the job deadline is shorter than a target's limits")
+        except TargetError as error:
+            if app_state is not None:
+                app_state.release_control()
+            app_engine.dispose()
+            query_engine.dispose()
+            raise StartupError(f"cannot enable automation: {error}") from None
+    if automation:
+        automation_sessions = AutomationSessions()
+        automation_tools = AutomationTools(
+            job_tools, automation, ApprovalStore(app_engine, clock), automation_sessions
+        )
+        capabilities = (*capabilities, *AUTOMATION_CAPABILITIES)
+        extra_tools |= {c.name: getattr(automation_tools, c.name) for c in AUTOMATION_CAPABILITIES}
     # E7 (ADR-0026): what to expect before starting a job tool, measured and rounded.
     forecast = Forecast(
         app_engine, clock, lifecycle=lifecycle, pools=pools, gpu_temperature=_gpu_temperature()
@@ -1173,6 +1211,8 @@ def build_real_gateway(
         extra_results += [INDEX_RESULT, SEARCH_RESULT, ANSWER_RESULT, *KNOWLEDGE_RESULTS]
     if any(c.name == "generate_video" for c in capabilities):
         extra_results.append(VIDEO_RESULT)
+    if automation:
+        extra_results.append(BROWSER_TASK_RESULT)
     if templates:
         extra_results.append(workflow_result_schema(templates))
     if frames is not None:
@@ -1346,6 +1386,8 @@ def build_real_gateway(
         sandbox=sandbox if profiles else None,
         repositories=repositories if profiles else {},
         frames=frames,
+        automation=automation,
+        automation_sessions=automation_sessions,
         schedules=bool(schedulable),
         forecast=forecast,
         notifier=notifier,

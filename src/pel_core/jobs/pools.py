@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 PoolName = Literal[
     "llm", "embeddings", "ocr", "vision", "audio", "video", "analytics", "training", "agent",
-    "simulation", "cpu",
+    "simulation", "cpu", "automation",
 ]  # fmt: skip
 POOL_NAMES: tuple[str, ...] = PoolName.__args__  # type: ignore[attr-defined]
 JOB_CAPABILITIES: frozenset[str] = frozenset({
@@ -34,6 +34,7 @@ JOB_CAPABILITIES: frozenset[str] = frozenset({
     "build_knowledge_graph", "answer_from_graph",  # W3 (ADR-0037)
     "generate_structured_output",  # ADR-0047
     "generate_video", "generate_video_from_image",  # W3 (ADR-0038)
+    "execute_browser_task",  # NOCA step N1 (ADR-0048)
 })  # fmt: skip
 """Every capability that runs as a durable job. A test pins it to the handlers' constants."""
 DEFAULT_POOL = "cpu"

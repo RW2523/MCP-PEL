@@ -172,6 +172,11 @@ class Settings(BaseSettings):
     """Live artifact bytes the whole store may hold (E1.3, ADR-0020)."""
 
     policy_dir: Path = Path("policies")
+    enable_automation: bool = False
+    """Real mode: computer automation on the reviewed targets in ``automation_dir`` (ADR-0048).
+    Only the simulated target exists; nothing here controls a real computer."""
+    automation_dir: Path = Path("automation/targets")
+
     enable_bridge: bool = False
     """D1 (ADR-0043): expose the tools of the reviewed downstream MCP servers in ``bridge_dir``
     (each confined, no network, authorized and audited like any tool)."""

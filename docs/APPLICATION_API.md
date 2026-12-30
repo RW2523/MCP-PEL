@@ -102,6 +102,8 @@ refused, or whether the tool exists.
 | `access_requests:write` | `request_access` |
 | `egress:read` | `propose_meeting_times`, `read_news_feeds` |
 | `egress:write` | `send_agent_notification` |
+| `automation:read` | `get_computer_session`, `list_automation_targets` |
+| `automation:write` | `execute_browser_task`, `stop_computer_session` |
 | `workflows:read` | `list_workflows`, `validate_workflow` |
 | `workflows:write` | `run_workflow` |
 | `agents:read` | `list_agents` |

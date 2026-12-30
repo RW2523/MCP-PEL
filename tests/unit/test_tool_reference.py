@@ -25,6 +25,8 @@ EVERY_TOOL = {
     "export_knowledge_graph", "generate_structured_output",  # ADR-0046, ADR-0047
     "generate_video", "generate_video_from_image", "list_video_workflows",  # W3 (ADR-0038)
     "list_my_jobs", "list_my_approvals",  # W4 (ADR-0039)
+    "list_automation_targets", "execute_browser_task", "get_computer_session",  # N1 (ADR-0048)
+    "stop_computer_session",
 }  # fmt: skip
 
 

@@ -341,3 +341,23 @@ service = "tests/services/test_e5a_schedules.py"
 
 [cancel_schedule]
 service = "tests/services/test_e5a_schedules.py"
+
+# NOCA step N1 (ADR-0048): the target is simulated; nothing here is evidence about NOCA or a browser.
+[list_automation_targets]
+service = "tests/services/test_n1_automation.py"
+
+[execute_browser_task]
+offline = "tests/unit/test_automation_session.py"
+service = "tests/services/test_n1_automation.py"
+browser = "console/tests/workspace.spec.ts"
+note = "simulated target only"
+
+[get_computer_session]
+service = "tests/services/test_n1_automation.py"
+browser = "console/tests/workspace.spec.ts"
+note = "simulated target only"
+
+[stop_computer_session]
+service = "tests/services/test_n1_automation.py"
+browser = "console/tests/workspace.spec.ts"
+note = "simulated target only"

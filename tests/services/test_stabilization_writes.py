@@ -30,6 +30,7 @@ from pel_core.registry.access import access_capabilities
 from pel_core.registry.agents import apply_code_change_capability
 from pel_core.registry.analysis import ANALYSIS_CAPABILITIES, EMBEDDING_CAPABILITIES
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
+from pel_core.registry.automation import AUTOMATION_CAPABILITIES
 from pel_core.registry.backends import BACKEND_CAPABILITIES, SUITE_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
@@ -163,6 +164,7 @@ def test_every_write_capability_is_covered_by_the_write_permit() -> None:
         *BACKEND_CAPABILITIES,
         *SUITE_CAPABILITIES,
         *KNOWLEDGE_CAPABILITIES,  # W3 (ADR-0037): two graph jobs, one read-only query
+        *AUTOMATION_CAPABILITIES,  # N1 (ADR-0048): start and stop a browser task
         *VIDEO_CAPABILITIES,  # W3 (ADR-0038): two video jobs, one read-only listing
     )
     writes = {d.name for d in definitions if d.side_effect is not SideEffectClass.NONE}

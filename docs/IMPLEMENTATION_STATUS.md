@@ -137,12 +137,12 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 
 ## Next unfinished task
 
-Updated 2026-12-27. What each tool is, and the evidence for it: [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.md).
+Updated 2026-12-29. What each tool is, and the evidence for it: [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.md).
 The whole picture: [STAGE2_ACCEPTANCE_REPORT.md](STAGE2_ACCEPTANCE_REPORT.md).
 
 | Can start | Task |
 |---|---|
-| Now, no GPU, nothing from the owner | NOCA step N1 (contract, reviewed targets, approvals, a synthetic controller): [NOCA_PLAN.md](NOCA_PLAN.md) |
+| Now, no GPU, nothing from the owner | F1 leftovers: JPEG scans and scanned PDFs without text (the code; reading them needs the vision model) |
 | After the cooling check | Re-run the graph, document and video device tests; first runs of `generate_structured_output`, `generate_video_from_image` and 720p; score graph answers in PEL-Bench; then A1 (speech and voice, video analysis; downloads to approve) |
 | With the owner | Stage 1 Mac check, then `v0.3.0`; phone checks; NOCA target and downloads; the application API on the tailnet; K3s reboot check; calendar link; image refreshes; disk encryption; independent review |
 
@@ -190,7 +190,8 @@ the owner's cooling check.
 
 | Stage 2, 24 to 27 December | State |
 |---|---|
-| W4 Automation screen (ADR-0039) | built, browser-tested; NOCA planned |
+| W4 Automation screen (ADR-0039) | built, browser-tested |
+| NOCA step N1 (ADR-0048) | **built** with a simulated target: reviewed target files, effects judged by rule, an approval to start and one for each submission, screenshots as private files, the Browser tasks card; migration 0037. Service- and browser-tested. NOCA is not installed; no real computer is controlled |
 | D1 SDK, importer, bridge, preview, cache (ADR-0040 to ADR-0043) | built, tested with synthetic servers and files; third-party servers need approval |
 | W5 mobile and live (ADR-0044) | built, browser-tested with a fake camera; microphone waits for A1 |
 | W6 validation | done on the Spark; real devices open |

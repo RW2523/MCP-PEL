@@ -9,7 +9,8 @@ References: ``"$input.<name>"`` or ``"$node.<id>.<path>"`` as a whole argument v
 ``{{input.<name>}}`` / ``{{node.<id>.<path>}}`` inside text. A path may use ``[*]`` for every item
 of an array. A node may reference only inputs and nodes it depends on.
 
-The validator refuses: duplicate or bad ids; unknown capabilities; more than MAX_NODES nodes or
+The validator refuses: duplicate or bad ids; unknown capabilities; tools
+only a person may start; more than MAX_NODES nodes or
 more than MAX_DEPTH levels; cycles; edges to unknown nodes; references to undeclared inputs or to
 nodes that are not dependencies; whole-value references whose type (from the source capability's
 output schema) does not fit the target's input schema; fallbacks that would see data their primary
@@ -34,6 +35,8 @@ MAX_DEPTH = 4
 LABEL_ORDER = ("L0", "L1", "L2", "L3", "L4")
 RELEASABLE = "L2"
 TRANSFORMS = {"format_text"}
+PERSON_ONLY = frozenset({"execute_browser_task", "stop_computer_session"})
+"""Only a person starts or stops an automation session (ADR-0048)."""
 """Built-in deterministic transforms: no model, no data access, no permission of their own."""
 OUTPUT_LABELS = {
     "compute_privately": "L1",
@@ -213,6 +216,8 @@ def validate_template(
     for node in template.nodes:
         if node.capability not in capabilities and node.capability not in TRANSFORMS:
             raise TemplateError("unknown_capability")
+        if node.capability in PERSON_ONLY:
+            raise TemplateError("person_only")
         definition = capabilities.get(node.capability)
         if (
             definition is not None

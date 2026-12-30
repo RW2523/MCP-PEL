@@ -16,7 +16,7 @@ evidence and a proposed resolution are named); *deferred* = deferred by the owne
 ## 1. Authoritative capability inventory
 
 The one list is [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.md), generated from the code with the evidence for
-each tool: **62 MCP tools** on 2026-12-27. Earlier counts in dated reports were right for their day: 36 at
+each tool: **66 MCP tools** on 2026-12-29. Earlier counts in dated reports were right for their day: 36 at
 `v0.2.0`, 60 before ADR-0046 and ADR-0047 added one each ("38", once said in conversation, was a mistake).
 `make docs` and `tests/unit/test_capability_inventory.py` fail if the list or its evidence drifts.
 
@@ -104,7 +104,7 @@ Interfaces: MCP (`/mcp`), the workspace (`/workspace`), the managed viewer (`/vi
 
 | Requirement | Class | Gap |
 |---|---|---|
-| NOCA adapter behind OpenShell, isolated target environment, capabilities, approvals, screenshots policy, workspace view | missing (planned) | [NOCA_PLAN.md](NOCA_PLAN.md): read, not installed. On a Linux operator, NOCA's managed set-up cannot complete a Linux target; stand-alone ARM64 controllers can be used. Waits for the owner's choice of target and downloads, and for a local vision model with tool calls (GPU) |
+| NOCA adapter behind OpenShell, isolated target environment, capabilities, approvals, screenshots policy, workspace view | partial: rules, approvals and screen built (N1, ADR-0048) with a **simulated** target; NOCA missing | [NOCA_PLAN.md](NOCA_PLAN.md): read, not installed. On a Linux operator, NOCA's managed set-up cannot complete a Linux target; stand-alone ARM64 controllers can be used. Waits for the owner's choice of target and downloads, and for a local vision model with tool calls (GPU) |
 
 ### A1: speech, voice, video and advanced capabilities (sections 14, 15)
 
@@ -167,7 +167,7 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | W1 | **built and tested** on branch `stage2-f1` (ADR-0035): services 9, browser 6, unit 13; the tailnet path waits for the owner |
 | W2 | **built and tested** (ADR-0036) |
 | W3 | **built**; graph device-verified, video at 480p device-verified (ADR-0037, ADR-0038); 720p and image-to-video wait for the cooling check |
-| W4 | **built and tested** except NOCA (ADR-0039); NOCA waits for owner decisions |
+| W4 | **built and tested** except NOCA (ADR-0039); NOCA step N1 built with a simulated target (ADR-0048), the rest waits for owner decisions |
 | W5 | **built and tested** except the microphone (ADR-0044); the microphone waits for A1 |
 | W6 | **validated on the Spark** (2026-12-27, `docs/W6_WORKSPACE_VALIDATION.md`): eight defects fixed with regression tests; real Mac and phone browsers are R1 |
 | A1 | started: `generate_structured_output` built (2026-12-27). Speech, voice and video analysis need model downloads and the GPU (cooling check); `invoke_private_api` needs the owner to name the APIs |

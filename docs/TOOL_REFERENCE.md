@@ -612,6 +612,50 @@ Propose up to 10 free meeting slots from your own calendar (read-only, its priva
 - Input: `duration_minutes`? (one of 15, 30, 45, 60, 90, 120); `days_ahead`? (integer); `day_start`? (string); `day_end`? (string); `timezone`? (string); `weekdays_only`? (boolean).
 - Output: `result` (object).
 
+## Computer automation (simulated target)
+
+Enabled by: `PEL_ENABLE_AUTOMATION` and a reviewed file in `automation/targets/` (ADR-0048).
+
+### `list_automation_targets` (0.1.0)
+
+The reviewed targets a browser task may use: sites, what is allowed without asking, what needs an approval, and limits. A target marked simulated is not a real computer.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: computer_automation_v1 (allow_execution).
+- Input: none.
+- Output: `targets` (array).
+
+### `execute_browser_task` (0.1.0)
+
+Run one task in the browser of a reviewed target. Starting needs the owner's approval of the exact task; call again once approved. Every submission or other consequential action then stops for its own approval. Prefer a direct tool when one can do the task.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: computer_automation_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `target` (string); `task` (string).
+- Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `simulated` (boolean).
+
+### `get_computer_session` (0.1.0)
+
+Progress of your automation session: its steps, the approval it waits for, the ids of its screenshots (opened in the managed viewer only) and, once finished, the result.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: computer_automation_v1 (allow_execution).
+- Input: `session_id` (string).
+- Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `error_code` (string/null); `progress` (object); `result` (object).
+
+### `stop_computer_session` (0.1.0)
+
+Stop your automation session. What it already did on the target is not undone.
+
+- Kind: write, destructive. Hints: readOnly=False, destructive=True, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: computer_automation_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `session_id` (string).
+- Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …).
+
 ## Bridged MCP servers
 
 Enabled by: `PEL_ENABLE_BRIDGE`, a reviewed file in `bridge/servers/` and a Cedar permit per tool (ADR-0043).

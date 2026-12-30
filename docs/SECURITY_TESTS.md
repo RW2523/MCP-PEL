@@ -268,6 +268,22 @@ Each test fails on the code before the fix.
 | Drafts inert | the gateway never reads `adapters/drafts/`; a draft's placeholders never certify | the same |
 | Adapter behaviour | refusal without a grant, of an unknown operation and while stopped; cancellation honoured | the same, `tests/contract` |
 
+## Added in NOCA step N1 (2026-12-29, ADR-0048)
+
+The target is simulated: these test MCP-PEL's rules, not NOCA.
+
+| Attack or failure | Expected | Test |
+|---|---|---|
+| A target file allows a submission in advance, a command, a wildcard site or a real controller | the gateway does not start | `unit/test_automation_contract.py` |
+| Look-alike, redirected or odd addresses | refused; landing elsewhere ends the session and its text is dropped | `unit/test_automation_contract.py`, `unit/test_automation_session.py` |
+| A page tells the agent to download, send or leave the site | refused each time, the session ends, the owner is not asked | both, and `services/test_n1_automation.py` |
+| The agent describes a submission as harmless, or proposes something outside the schema | judged by the element's effect; malformed is refused and counted | `unit/test_automation_contract.py` |
+| The page changes after the owner approved it | the action is not done | `unit/test_automation_session.py` |
+| Grant, permission or session lost while waiting for approval | it ends before acting; the target is reset | `unit/test_automation_session.py` |
+| An invented number in the answer | the answer is withheld | `unit/test_automation_session.py` |
+| Someone else's session; an agent or workflow starting one | looks like none; refused | `services/test_n1_automation.py`, `unit/test_automation_contract.py` |
+| The workspace decides an approval | it has no such control | `console/tests/workspace.spec.ts` |
+
 ## Added with ADR-0046 and ADR-0047 (2026-12-27)
 
 | Family | Control | Test |

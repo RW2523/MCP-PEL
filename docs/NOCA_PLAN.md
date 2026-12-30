@@ -1,6 +1,7 @@
-# NVIDIA NOCA: plan (mandatory, not built)
+# NVIDIA NOCA: plan (mandatory, not installed)
 
-Status: **planned, waiting for the owner** (2026-12-27). Nothing is downloaded or installed. NOCA stays a
+Status (2026-12-29): **step N1 is built** with a simulated target ([ADR-0048](ADR/0048-computer-automation-contract.md)); N2 to N5
+wait for the owner. NOCA itself is not downloaded or installed, and no real computer is controlled. NOCA stays a
 mandatory requirement (`docs/PRODUCT_COMPLETION_REQUIREMENTS.md` section 9, phase W4).
 
 Sources read: the NOCA README, v0.0.2 release page, and the overview, requirements, inference,
@@ -61,9 +62,9 @@ registered target** → checked result.
 
 | Step | Needs | GPU |
 |---|---|---|
-| N1 Contract, target files, policies, approvals and a **synthetic controller** written here; the workspace screen | nothing new: can be built now | no |
-| N2 Pinned downloads with checksums (command-line tool, ARM64 controllers, agent image, OpenShell v0.1.4) | your approval of each download | no |
-| N3 The target with its firewall, a least-privilege user and our TLS certificates | your choice below; a VM needs `sudo` | no |
+| N1 Contract, target files, policies, approvals and a **synthetic controller** written here; the workspace screen | **done** 2026-12-29 (ADR-0048) | no |
+| N2 Pinned downloads with checksums (command-line tool, ARM64 controllers, agent image, OpenShell v0.1.4). Then show that **every** NOCA action reaches our contract, not only those NOCA calls consequential | your approval of each download | no |
+| N3 The target with its firewall, a least-privilege user and our TLS certificates. A browser task becomes an *external effect*, which today only notifications may be | your choice below; a VM needs `sudo` | no |
 | N4 Local vision model with tool calls, measured | cooling check | yes |
 | N5 End-to-end browser and desktop tasks on synthetic pages, escape and injection tests, the validation report | N1–N4 | yes |
 

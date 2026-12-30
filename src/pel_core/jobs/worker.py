@@ -36,6 +36,7 @@ JOB_MEMORY_MIB = {
     "vision_session": 128, "send_agent_notification": 32,
     "analyze_document": 1024,  # F1: the confined reader's own memory cap (EXTRACT_MEMORY_MIB)
     "generate_embeddings": 64,
+    "execute_browser_task": 64,
     "benchmark_model": 128, "evaluate_model": 128,  # F2: four confined steps at once at most
 }  # fmt: skip
 """Memory each job reserves for itself (estimates until measured on this Spark). An

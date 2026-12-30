@@ -1,5 +1,5 @@
 id = "private_writes_v1"
-version = 3
+version = 4
 effect = "permit"
 description = """People may create, change and delete their own private state on the Spark: submit \
 jobs, store and delete artifacts, index and delete documents, run workflows and agents, apply \
@@ -18,5 +18,6 @@ capabilities = [
   "schedule_task", "cancel_schedule", "extract_presentation", "send_agent_notification",
   "request_access", "analyze_document", "generate_embeddings",
   "benchmark_model", "evaluate_model",
+  "execute_browser_task", "stop_computer_session",
 ]
 recipient_profiles = ["external_safe"]

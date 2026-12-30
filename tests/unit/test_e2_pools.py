@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from pel_core.agents.runner import RUN_AGENT
+from pel_core.automation.session import EXECUTE_BROWSER_TASK
 from pel_core.coding.apply import APPLY_CODE_CHANGE
 from pel_core.gateway.job_tools import MOCK_CAPABILITY
 from pel_core.jobs.analysis import ANALYZE_DOCUMENT, GENERATE_EMBEDDINGS
@@ -36,7 +37,7 @@ def test_the_job_list_is_every_handler_capability() -> None:
         VISION_SESSION, SEND_NOTIFICATION, ANALYZE_DOCUMENT, GENERATE_EMBEDDINGS,
         BENCHMARK_MODEL, EVALUATE_MODEL, BUILD_KNOWLEDGE_GRAPH, ANSWER_FROM_GRAPH,
         GENERATE_STRUCTURED,
-        GENERATE_VIDEO, GENERATE_VIDEO_FROM_IMAGE,
+        GENERATE_VIDEO, GENERATE_VIDEO_FROM_IMAGE, EXECUTE_BROWSER_TASK,
     } == JOB_CAPABILITIES  # fmt: skip
 
 

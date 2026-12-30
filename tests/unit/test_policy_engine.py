@@ -57,6 +57,7 @@ def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: Poli
         "baseline_agents_no_data_v1",
         "baseline_unenrolled_device_v1",
         "capability_discovery_v1",
+        "computer_automation_v1",  # N1 (ADR-0048)
         "document_analysis_v1",  # F1 (ADR-0033)
         "egress_tools_v1",
         "financial_predicates_v1",

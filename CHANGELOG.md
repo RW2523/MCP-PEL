@@ -3,6 +3,14 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: NOCA step N1, simulated (2026-12-29, ADR-0048)
+
+- Browser tasks on reviewed targets (`PEL_ENABLE_AUTOMATION`, off by default): actions judged by their
+  effect, one approval to start and one for every submission, screenshots only in the managed viewer.
+- The only target is **simulated**. NOCA is not installed and no real computer is controlled.
+- Tools: 66 (was 62). Migration 0037 adds the `automation` worker pool.
+- Fixed: a database test left a saved note behind on every run until the test person's limit was reached.
+
 ## Unreleased, branch `stage2-f1`: dependency scan repeated (2026-12-29)
 
 - All 164 locked packages (58 Python, 106 npm) checked against OSV: no known advisory.

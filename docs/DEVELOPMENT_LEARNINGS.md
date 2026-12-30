@@ -435,5 +435,8 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   action it guards (`workspace_conversations`), not under the scope name, or the audit write fails.
 - A client for MCP-PEL's own applications is made with `pel_core.loopback.client` only: the library's
   default reads `/etc/ssl` and proxy settings, and a confined step may read neither.
+- A new worker pool also needs a migration: `pel.jobs.pool` has a CHECK list (0037 is the example).
+- A services test that adds rows under a per-person limit (notes, files) must delete them, or a later suite fails
+  when the synthetic person reaches the limit.
 - A confined step started without a systemd scope counts all of this user's processes. Never judge such a
   failure while another suite is running: repeat it on a quiet machine first.

@@ -181,6 +181,7 @@ def main() -> int:
             "enable_workspace": True,
             "enable_documents": True,  # W3: the Knowledge screen
             "enable_app_api": True,  # AP4: the sample application signs in and calls it
+            "enable_automation": True,  # N1: browser tasks on the simulated target
             "enable_mock_jobs": True,  # its job steps use the test job, never a model
             "policy_dir": ROOT / "policies",
         }
@@ -219,12 +220,13 @@ def main() -> int:
 
     # A harness stopped by the previous run may have left its live session unfinished (running
     # until its lease runs out, holding the vision pool's one slot): settle the synthetic
-    # analyst's leftovers first, so this run's session is the one that runs.
+    # people's leftovers first, so this run's session is the one that runs.
     settle = make_engine(settings, "migrator", pool_size=1)
     with settle.begin() as db:
         db.execute(text(
             "UPDATE pel.jobs SET state = 'canceled', lease_owner = NULL, lease_expires_at = NULL "
-            "WHERE capability = 'vision_session' AND user_id = 'user-analyst-a' AND state NOT IN "
+            "WHERE capability IN ('vision_session', 'execute_browser_task') "
+            "AND user_id IN ('user-analyst-a', 'user-employee-a') AND state NOT IN "
             "('succeeded', 'failed', 'canceled', 'timed_out')"))  # fmt: skip
     settle.dispose()
     vision = _mcp(f"http://127.0.0.1:{settings.port}/mcp", token, "start_vision_session",

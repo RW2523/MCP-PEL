@@ -1,5 +1,5 @@
 // Automation (W4, ADR-0039): a person's agents and the coder, reviewed workflows with previews,
-// schedules, their job history, the approvals they wait for, and recent updates. Every action is
+// browser tasks (ADR-0048), schedules, their job history, the approvals they wait for, and recent updates. Every action is
 // one tool call through the workspace's relay, so the gateway decides it under the same policies
 // as an MCP host. Approvals are decided by the owner (pelctl or the console), never here; raw
 // diffs and files open in the managed viewer.
@@ -19,6 +19,13 @@ type Approval = { approval_id: string; kind: string; subject: string | null; sta
 type Access = { request_id: string; purpose: string; minutes: number; status: string; requested_at: string; expires_at: string; decided_at: string | null; grant_id: string | null };
 type Job = { job_id: string; state: string; result?: unknown; error_code?: string };
 type Change = { change_id: string; base_commit: string; diff_sha256: string; artifact_id: string; files: number; added: number; removed: number };
+type Target = { target: string; display_name: string; description: string; simulated: boolean; sites: string[]; allowed: string[]; needs_approval: string[]; max_steps: number; max_minutes: number };
+type BrowserAction = { n: number; action: string; effect: string; outcome: string };
+type ComputerSession = {
+  session_id: string; state: string; error_code: string | null;
+  progress: { target: string; simulated: boolean; step: number; max_steps: number; seconds_left: number | null; waiting: { approval_id: string; effect: string; seconds: number } | null; actions: BrowserAction[]; screenshots: string[] } | null;
+  result: { target: string; simulated: boolean; ended: string; answer: string | null; grounded: boolean; label: string; steps: number; actions: BrowserAction[]; screenshots: string[] } | null;
+};
 type AgentResult = {
   profile: string; answer: string | null; stopped: string; turns: number; repository?: string | null;
   change_status?: string | null; change?: Change | null; steps: { id: string; tool: string; outcome: string; label: string | null }[];
@@ -169,6 +176,116 @@ function Agents({ tools, onApproval }: { tools: Set<string>; onApproval: () => v
             </div>
           )}
           {result.change_status && result.change_status !== "proposed" && <p className="text-xs text-slate-500">Change: {result.change_status.replaceAll("_", " ")}.</p>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// --- computer automation (ADR-0048) ----------------------------------------------------------
+
+const words = (list: string[]) => list.map((w) => w.replaceAll("_", " ")).join(", ");
+
+/** One browser task on a reviewed target. It shows the approvals the session waits for and never
+ * decides one; screenshots open in the managed viewer only. */
+function BrowserTasks({ jobs, onApproval }: { jobs: MyJob[] | null; onApproval: () => void }) {
+  const [targets, setTargets] = useState<Target[] | null>(null);
+  const [chosen, setChosen] = useState("");
+  const [task, setTask] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [session, setSession] = useState<ComputerSession | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    tool<{ targets: Target[] }>("list_automation_targets").then(
+      (r) => { setTargets(r.targets); setChosen((c) => c || r.targets[0]?.target || ""); },
+      (e: unknown) => setMessage(describe(e)),
+    );
+  }, []);
+  // A session that is still running (started here earlier, or on another screen) is picked up.
+  const running = (jobs ?? []).find((j) => j.tool === "execute_browser_task" && !FINISHED.has(j.state))?.job_id;
+  useEffect(() => { if (running) setOpen((o) => o ?? running); }, [running]);
+  const waiting = session?.progress?.waiting?.approval_id;
+  useEffect(() => { if (waiting) onApproval(); }, [waiting, onApproval]);
+  useEffect(() => {
+    if (open === null) return;
+    let live = true;
+    let timer = 0;
+    const look = () => {
+      tool<ComputerSession>("get_computer_session", { session_id: open }).then(
+        (s) => {
+          if (!live) return;
+          setSession(s);
+          if (!FINISHED.has(s.state)) timer = window.setTimeout(look, 2000);
+        },
+        (e: unknown) => { if (live) { setSession(null); setMessage(describe(e)); } },
+      );
+    };
+    look();
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [open]);
+  const target = targets?.find((t) => t.target === chosen);
+  const busy = session !== null && !FINISHED.has(session.state);
+  const start = () => {
+    if (!task.trim() || !chosen) return;
+    setMessage(null);
+    tool<{ session_id: string }>("execute_browser_task", { target: chosen, task: task.trim() }).then(
+      (r) => { setSession(null); setOpen(r.session_id); },
+      failed(setMessage, onApproval),
+    );
+  };
+  const stop = () => { if (open) tool("stop_computer_session", { session_id: open }).then(() => setMessage("Stopping."), (e: unknown) => setMessage(describe(e))); };
+  const shown = session?.result ?? session?.progress ?? null;
+  return (
+    <Card title="Browser tasks">
+      {targets === null ? <p className="text-sm">{message ?? "Loading…"}</p> : targets.length === 0 ? <p className="text-sm text-slate-500">No target is registered.</p> : (
+        <>
+          <div className="grid gap-2">
+            <select aria-label="Target" value={chosen} onChange={(e) => setChosen(e.target.value)} className={field}>
+              {targets.map((t) => <option key={t.target} value={t.target}>{t.display_name}</option>)}
+            </select>
+            <textarea aria-label="Browser task" value={task} maxLength={1000} rows={2} onChange={(e) => setTask(e.target.value)}
+              placeholder="For example: read the meal policy" className={field} />
+          </div>
+          {target && (
+            <div className="mt-2 space-y-1 text-xs text-slate-500">
+              {target.simulated && <p><Pill tone="amber">simulated</Pill> A made-up web site for testing. No real computer or browser is controlled.</p>}
+              <p>{target.description}</p>
+              <p>Sites: {target.sites.join(", ")}. Without asking: {words(target.allowed)}. Each time with the owner's approval: {words(target.needs_approval) || "nothing"}. Everything else is refused. At most {target.max_steps} steps, {target.max_minutes} minutes.</p>
+            </div>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" className={primary} onClick={start} disabled={busy}>Start browser task</button>
+            {busy && <button type="button" className={button} onClick={stop}>Stop session</button>}
+          </div>
+        </>
+      )}
+      {message && targets !== null && <p role="status" className="mt-2 text-sm">{message}</p>}
+      {session && (
+        <div className="mt-3 space-y-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700" aria-label="Browser session">
+          <p className="flex flex-wrap gap-1 text-xs">
+            <Pill tone={toneOf(session.state)}>{session.state.replaceAll("_", " ")}</Pill>
+            {shown?.simulated && <Pill tone="amber">simulated</Pill>}
+            {shown && <Pill>{shown.target}</Pill>}
+            {session.progress && <Pill>step {session.progress.step} of {session.progress.max_steps}</Pill>}
+            {session.progress?.seconds_left != null && <Pill>{Math.ceil(session.progress.seconds_left / 60)} min left</Pill>}
+            {session.result && <Pill>{session.result.ended.replaceAll("_", " ")}</Pill>}
+          </p>
+          {session.progress?.waiting && (
+            <p role="status"><Pill tone="amber">waiting for the owner</Pill> The next action ({session.progress.waiting.effect.replaceAll("_", " ")}) needs approval {session.progress.waiting.approval_id}. The owner decides it with pelctl or the console, not here.</p>
+          )}
+          {session.error_code && <p>Stopped: {session.error_code.replaceAll("_", " ")}.</p>}
+          {session.result?.answer && <p>{session.result.answer}</p>}
+          {session.result && !session.result.grounded && session.result.ended === "finished" && <p>The answer was withheld: it has a number that is not on any page the session read.</p>}
+          {shown && shown.actions.length > 0 && (
+            <ol className="space-y-1 text-xs" aria-label="Actions">
+              {shown.actions.map((a, i) => (
+                <li key={i}>{a.n}. {a.action} ({a.effect.replaceAll("_", " ")}) <Pill tone={a.outcome === "done" ? "green" : "red"}>{a.outcome.replaceAll("_", " ")}</Pill></li>
+              ))}
+            </ol>
+          )}
+          {shown && shown.screenshots.length > 0 && (
+            <p className="text-xs">{shown.screenshots.length} {shown.screenshots.length === 1 ? "screenshot" : "screenshots"}, kept for an hour: <a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">open in the managed viewer</a> ({shown.screenshots.map(short).join(", ")}).</p>
+          )}
         </div>
       )}
     </Card>
@@ -423,6 +540,7 @@ export function Automation({ tools, jobs, refreshJobs }: { tools: Set<string>; j
       </Card>
       {tools.has("list_agents") && <Agents tools={tools} onApproval={refresh} />}
       {tools.has("list_workflows") && <Workflows tools={tools} onScheduled={() => setVersion((v) => v + 1)} onApproval={refresh} />}
+      {tools.has("execute_browser_task") && <BrowserTasks jobs={jobs} onApproval={refresh} />}
       {tools.has("list_schedules") && <Schedules version={version} />}
       {tools.has("list_my_jobs") && <History jobs={jobs} onChanged={refresh} />}
       {(tools.has("list_my_approvals") || tools.has("get_access_status")) && <Approvals approvals={approvals} access={access} tools={tools} onChanged={refresh} />}

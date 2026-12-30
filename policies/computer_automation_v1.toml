@@ -1,0 +1,10 @@
+id = "computer_automation_v1"
+version = 1
+effect = "permit"
+description = """People may list reviewed automation targets and run, read and stop their own \
+sessions on them. This permits no action by itself: starting needs an approval of the exact task, \
+and every consequential action needs its own approval (ADR-0048)."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee"]
+capabilities = ["list_automation_targets", "execute_browser_task", "get_computer_session", "stop_computer_session"]
+recipient_profiles = ["external_safe"]

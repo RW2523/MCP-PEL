@@ -23,6 +23,7 @@ from pel_core.registry.access import access_capabilities
 from pel_core.registry.agents import agent_capabilities, apply_code_change_capability
 from pel_core.registry.analysis import ANALYSIS_CAPABILITIES, EMBEDDING_CAPABILITIES
 from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
+from pel_core.registry.automation import AUTOMATION_CAPABILITIES
 from pel_core.registry.backends import BACKEND_CAPABILITIES, SUITE_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
@@ -77,7 +78,8 @@ SETTINGS_SHOWN = (
     "strict_local", "orchestrator", "isolate_adapter_steps", "agent_sandbox",
     "enable_local_inference", "enable_documents", "enable_image_generation", "enable_viewer",
     "enable_workspace", "enable_app_api",
-    "enable_live_vision", "enable_agents", "enable_egress", "enable_mock_jobs", "min_free_disk_mib",
+    "enable_live_vision", "enable_agents", "enable_egress", "enable_automation",
+    "enable_mock_jobs", "min_free_disk_mib",
 )  # fmt: skip
 """Non-secret settings the console shows. Never a path to a secret, a URL or a key."""
 
@@ -124,6 +126,9 @@ def base_groups(root: Path = REPO) -> list[Group]:
         ("Egress: news, notifications, calendar",
          "`PEL_ENABLE_EGRESS`; the chat and calendar from the owner egress file (ADR-0027)",
          (news_capability(feeds), SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES)),
+        ("Computer automation (simulated target)",
+         "`PEL_ENABLE_AUTOMATION` and a reviewed file in `automation/targets/` (ADR-0048)",
+         AUTOMATION_CAPABILITIES),
         ("Bridged MCP servers", "`PEL_ENABLE_BRIDGE`, a reviewed file in `bridge/servers/` and a "
          "Cedar permit per tool (ADR-0043)",
          tuple(t.capability() for server in load_servers(root / "bridge" / "servers").values()
@@ -181,6 +186,7 @@ SCOPE_GROUPS = {
     "Coder changes": "coder_changes", "Presentations": "presentations",
     "Self-service": "self_service", "Access requests": "access_requests",
     "Egress: news, notifications, calendar": "egress", "Bridged MCP servers": "bridged_servers",
+    "Computer automation (simulated target)": "automation",
     "Workflows": "workflows", "Agents": "agents", "Resource estimates": "resource_estimates",
     "Schedules": "schedules",
 }  # fmt: skip

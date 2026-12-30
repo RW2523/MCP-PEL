@@ -297,7 +297,8 @@ LIST_MY_JOBS = CapabilityDefinition(
     side_effect=SideEffectClass.NONE,
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )
-APPROVAL_KINDS = ["workflow", "code_change", "notification", "other"]
+APPROVAL_KINDS = ["workflow", "code_change", "notification", "browser_task", "browser_action",
+                  "other"]  # fmt: skip
 APPROVAL_STATES = ["pending", "approved", "denied", "expired", "used"]
 LIST_MY_APPROVALS = CapabilityDefinition(
     name="list_my_approvals",

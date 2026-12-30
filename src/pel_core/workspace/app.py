@@ -98,6 +98,9 @@ WORKSPACE_TOOLS = frozenset({
     # W5 (ADR-0044): live sessions; frames still come only from the managed viewer
     "start_vision_session", "get_vision_observations", "update_vision_session",
     "stop_vision_session",
+    # ADR-0048: browser tasks; approvals are shown here and decided elsewhere
+    "list_automation_targets", "execute_browser_task", "get_computer_session",
+    "stop_computer_session",
 })  # fmt: skip
 """Tools the Knowledge screen calls by name (W3, ADR-0037), each through ``GatewayService.call``
 under the person's context, exactly as an MCP host would: the gateway decides each call. Any other

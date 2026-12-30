@@ -42,6 +42,13 @@ workers = 2
 max_running = 2
 max_queued = 256
 
+# NOCA step N1 (ADR-0048): one automation session at a time. It may wait for a person, so it has a
+# pool of its own.
+[pools.automation]
+workers = 1
+max_running = 1
+max_queued = 8
+
 [capabilities]
 # deadline_seconds: from submission to the end of the job, longer than the application's own
 # step timeout plus a cold start (remediation R2). replay_after_worker_loss: re-run after a lost
@@ -74,6 +81,8 @@ run_agent = { pool = "agent", priority = 4, deadline_seconds = 2400 }
 apply_code_change = { pool = "cpu", priority = 6, deadline_seconds = 300 }
 # E5b (ADR-0027): one approved message to the owner's own chat, through the egress gateway.
 send_agent_notification = { pool = "cpu", priority = 6, deadline_seconds = 300 }
+# ADR-0048: working time plus the time spent waiting for approvals; never re-run.
+execute_browser_task = { pool = "automation", priority = 5, deadline_seconds = 1500 }
 run_workflow = { pool = "analytics", priority = 5, deadline_seconds = 1800 }
 mock_long_task = { pool = "cpu", priority = 5, deadline_seconds = 600, replay_after_worker_loss = true }
 # F1 (ADR-0033): reading a stored file (a confined step; a scan uses the vision model) and

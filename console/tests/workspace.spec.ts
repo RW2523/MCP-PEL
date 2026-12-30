@@ -394,6 +394,62 @@ test("a person previews a reviewed workflow, sees it wait for approval, and foll
   expect(refused).toBe(403); // the relay needs the CSRF token, even for a listing
 });
 
+test("a browser task waits for the owner twice, never decides here, and can be stopped", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const consoleUrl = (JSON.parse(readFileSync(".harness/fixture.json", "utf8")) as { console: string }).console;
+  const owner = await (await browser.newContext()).newPage();
+  await owner.goto(`${consoleUrl}/`);
+  await owner.getByRole("link", { name: "Sign in" }).click();
+  await owner.locator("#username").fill("operator-a");
+  await owner.locator("#password").fill(identities.passwords["operator-a"] ?? "");
+  await owner.locator("#kc-login").click();
+  await owner.waitForURL(`${consoleUrl}/`);
+  const approve = async (id: string, shows: string): Promise<void> => {
+    await owner.reload();
+    await owner.getByRole("button", { name: "Approvals" }).click();
+    const row = owner.locator(`tr[data-approval="${id}"]`);
+    await expect(row).toContainText(shows); // the owner reads exactly what will happen
+    await row.getByRole("button", { name: "Approve" }).click();
+    await expect(owner.getByRole("status")).toHaveText("Request approved.");
+  };
+
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Automation" }).click();
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "Browser tasks" }) });
+  await expect(card.getByText("No real computer or browser is controlled", { exact: false })).toBeVisible();
+  const run = Math.random().toString(36).replace(/[^a-z]/g, "");
+  const begin = async (task: string): Promise<void> => {
+    await card.getByLabel("Browser task").fill(task);
+    const asked = page.waitForResponse((r) => r.url().endsWith("/tools/execute_browser_task"));
+    await card.getByRole("button", { name: "Start browser task" }).click();
+    const { error, review_id: id } = (await (await asked).json()) as { error: string; review_id: string };
+    expect(error).toBe("approval_required");
+    await approve(id, task);
+    await card.getByRole("button", { name: "Start browser task" }).click();
+  };
+
+  await begin(`File a claim for 35 (${run})`);
+  const session = card.getByLabel("Browser session");
+  const held = session.getByRole("status").filter({ hasText: "waiting for the owner" });
+  await expect(held).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: /approve/i })).toHaveCount(0); // shown, never decided here
+  const id = /apr-[0-9a-f]{32}/.exec((await held.textContent()) ?? "")?.[0] ?? "";
+  await expect(page.getByRole("listitem").filter({ hasText: "browser action: submit" }).filter({ hasText: "pending" }).first()).toBeVisible();
+  await approve(id, "Team lunch");
+  await expect(session.getByText("Claim 1 received for 35.")).toBeVisible({ timeout: 15_000 });
+  await expect(session.getByText("simulated", { exact: true })).toBeVisible();
+  await expect(session.getByRole("link", { name: "open in the managed viewer" })).toBeVisible();
+  await expect(card.locator("img")).toHaveCount(0);
+
+  await begin(`File a claim for 8 (${run})`);
+  await expect(held).toBeVisible({ timeout: 15_000 });
+  await page.reload(); // the running session is picked up again
+  await page.getByRole("link", { name: "Automation" }).click();
+  await expect(held).toBeVisible({ timeout: 15_000 });
+  await card.getByRole("button", { name: "Stop session" }).click();
+  await expect(session.getByText("canceled", { exact: true })).toBeVisible({ timeout: 15_000 });
+});
+
 // --- W6 workspace validation ----------------------------------------------------------------
 
 const SCREENS = [

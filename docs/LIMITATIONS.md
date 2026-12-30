@@ -11,7 +11,9 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11).
 - **No independent security review.** The blueprint requires one before any sensitive use.
 - **Synthetic data only.** Nothing has been run on real private data, by design.
-- **Not built yet:** NOCA computer automation ([NOCA_PLAN.md](NOCA_PLAN.md)); speech and voice with the workspace
+- **Simulated only:** browser tasks (`PEL_ENABLE_AUTOMATION`) run on a made-up site with a scripted agent, no AI model
+  and no browser. They prove the rules and approvals, not NOCA (ADR-0048).
+- **Not built yet:** NOCA computer automation itself ([NOCA_PLAN.md](NOCA_PLAN.md)); speech and voice with the workspace
   microphone; video analysis; `invoke_private_api`. All stay mandatory.
 - **Built, but never run with the real model:** `generate_structured_output`, `generate_video_from_image`, video at
   720p, and the graph tools since relations need evidence (ADR-0046). GPU work is paused until the Spark's

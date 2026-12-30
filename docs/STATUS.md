@@ -1,7 +1,19 @@
 # Status
 
-Last updated 2026-12-27 (Stage 2, ADR-0046 and ADR-0047). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-29 (Stage 2, NOCA step N1, ADR-0048). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
+
+## NOCA step N1: computer automation with a simulated target (2026-12-29, ADR-0048)
+
+| What | Command and result | Label |
+|---|---|---|
+| Migration 0037 (`automation` pool) | upgraded, downgraded to 0036, upgraded | applied to this Spark's database |
+| Target files, judging by effect, the session loop | `test_automation_contract.py` and `test_automation_session.py`: 80 passed | offline, scripted agent |
+| Real sign-in, Cedar, approvals, jobs, audit | `tests/services/test_n1_automation.py`: 6 passed | service-tested, **simulated target** |
+| The Browser tasks card, with the owner approving in the console | `console/tests/workspace.spec.ts` | browser-tested, **simulated target** |
+| Full suites on this Spark | offline 1987; browser 36 passed; services 505 of 506, the last one (a list the new tools were missing from) passed after its fix | scripted models |
+
+Not run, and not claimed: NOCA, a real browser or desktop, a model choosing the actions.
 
 ## GitHub checks and the client for local applications (2026-12-27)
 
@@ -799,7 +811,7 @@ Labels: `proposed` · `mock-tested` · `service-tested` · `device-verified` · 
 | Unsloth | `submit_training_job` | P7 | **deferred** (owner skipped training) |
 | Model Optimizer | `quantize_model` | P7 | **deferred** (owner skipped quantization) |
 | txt2kg | `build_knowledge_graph` | P7 | **deferred** (Qdrant + Ollama cover the need, lighter and faster) |
-| NVIDIA NOCA | desktop/browser automation | later | proposed (no task needs GUI automation yet) |
+| NVIDIA NOCA | desktop/browser automation | W4 | proposed; the rules around it are built with a simulated target (N1, ADR-0048) |
 | Every other entry in blueprint sections 19–20 | — | unscheduled | proposed (inventory only) |
 
 ## P1 verification

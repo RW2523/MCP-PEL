@@ -345,3 +345,8 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - `make test-parallel` runs the whole offline suite in under a minute; three files run alone in it, because
   they look at every process of this user. Services and browser suites share ports and the database: never
   in parallel.
+- NOCA step N1 (2026-12-29, ADR-0048): computer automation is built around a **simulated** target only
+  (`pel_core.automation`, `PEL_ENABLE_AUTOMATION`, off by default). Targets are reviewed files in
+  `automation/targets/`; an action is judged by the *effect* the controller reports, never by the agent's words;
+  starting and every consequential action need their own digest-bound approval; only a person starts a session.
+  A real controller, and `execute_browser_task` as an external effect, are the owner's decisions (N2, N3).

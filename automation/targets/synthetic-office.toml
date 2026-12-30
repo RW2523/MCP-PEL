@@ -1,0 +1,16 @@
+id = "synthetic-office"
+version = 1
+display_name = "Simulated expenses site"
+description = "A small made-up expenses website with a scripted agent. No real computer, browser, network or AI model."
+controller = "synthetic"
+kinds = ["browser"]
+sites = ["expenses.synthetic.test"]
+start_url = "https://expenses.synthetic.test/"
+# Effects allowed without asking. Only open, read, type, screenshot and navigate can ever be here.
+allow = ["open", "read", "type", "screenshot", "navigate"]
+# Effects that stop for a person's approval of that exact action. Anything not named is refused.
+approve = ["submit"]
+label = "L2"
+max_steps = 20
+max_minutes = 10
+approval_wait_minutes = 10

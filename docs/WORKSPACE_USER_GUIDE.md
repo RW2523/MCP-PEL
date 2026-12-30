@@ -71,6 +71,8 @@ opens in the viewer.
 - **Agents** work toward a goal in several steps, each within your permissions. The coding agent proposes a
   change; it is applied only after the owner approves exactly that change, as a local branch, never pushed.
 - **Workflows** are reviewed step-by-step tasks. Some wait for an approval.
+- **Browser tasks** run on a target the owner registered. The owner approves the start, and then every submission.
+  You see each step and can stop it. Today the only target is **simulated**: no real computer is controlled.
 - **Schedules** repeat a task. They stop when your grant ends.
 - **Job history** shows your jobs from every device.
 - **Approvals and access**: what is waiting for the owner, and *Ask for access* with a reason. Approvals are

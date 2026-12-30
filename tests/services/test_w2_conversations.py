@@ -182,6 +182,12 @@ def test_text_messages_carry_the_conversation_and_opted_in_notes_as_context(
     assert shown["state"] == "succeeded", shown
     assert shown["result"]["text"] == "12 x 17 = 204"
 
+    def forget() -> None:  # a person keeps at most 20 notes: this run's or an earlier one's
+        for item in ok(person.get("/api/v1/memory"))["items"]:
+            if item["body"] == "Synthetic note: answer briefly":
+                ok(person.request("DELETE", f"/api/v1/memory/{item['id']}"))
+
+    forget()
     ok(person.request("POST", "/api/v1/memory", {"body": "Synthetic note: answer briefly"}), 201)
     settle(person, send(person, cid, "And twice that?", "text")["answer"]["id"])
     prompt = ollama.chats[-1]["messages"][-1]["content"]
@@ -194,6 +200,7 @@ def test_text_messages_carry_the_conversation_and_opted_in_notes_as_context(
     settle(person, send(person, cid, "Once more?", "text")["answer"]["id"])
     assert "Synthetic note: answer briefly" in ollama.chats[-1]["messages"][-1]["content"]
     ok(person.request("PUT", "/api/v1/preferences", {**prefs, "memory_enabled": False}))
+    forget()
 
 
 def test_people_never_see_or_change_one_anothers_conversations(

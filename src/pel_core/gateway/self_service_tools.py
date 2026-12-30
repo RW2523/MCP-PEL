@@ -105,7 +105,8 @@ _MY_JOBS = text(
 _MY_APPROVALS = text(
     """
     SELECT id, scope->>'action' AS action, scope->>'workflow' AS workflow,
-           scope->>'repository' AS repository, requested_at, expires_at, decision, decided_at,
+           scope->>'repository' AS repository, scope->>'target' AS target,
+           scope->>'effect' AS effect, requested_at, expires_at, decision, decided_at,
            used_at, uses, max_uses
     FROM pel.approvals
     WHERE tenant_id = :t AND user_id = :u AND agent_id IS NOT DISTINCT FROM :a
@@ -243,6 +244,10 @@ class SelfServiceTools:
                 kind, subject = "workflow", r.workflow
             elif r.action == "apply_code_change":
                 kind, subject = "code_change", r.repository
+            elif r.action == "execute_browser_task":
+                kind, subject = "browser_task", r.target
+            elif r.action == "automation_action":
+                kind, subject = "browser_action", r.effect
             elif r.action == "send_agent_notification":
                 kind, subject = "notification", "owner_chat"
             else:

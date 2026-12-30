@@ -29,7 +29,7 @@ reviewed and must not be used with real private data yet. See
 | `generate_video` | Short local videos (Wan 2.2) at 832x480 |
 | `estimate_job_resources` | A measured, rounded forecast of whether a job can run now; it never admits anything |
 
-62 tools in all: the [capability inventory](docs/CAPABILITY_INVENTORY.md) lists each with the evidence for it
+66 tools in all: the [capability inventory](docs/CAPABILITY_INVENTORY.md) lists each with the evidence for it
 (mock, service, browser or hardware), and the [tool reference](docs/TOOL_REFERENCE.md) what it takes and returns.
 One is a test tool that is off in production.
 
