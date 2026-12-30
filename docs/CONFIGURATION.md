@@ -59,6 +59,7 @@ The bind address is always 127.0.0.1 and is not a setting.
 | `PEL_ORCHESTRATOR` | `standalone` | Where applications run (E6, ADR-0028): `standalone` (Docker) or `k3s` (the owner-installed, locked-down K3s; an app without a reviewed K3s profile keeps Docker). In `k3s` the gateway refuses to start unless K3s is ready and its credential owner-only; no fallback |
 | `PEL_K3S_APPS_KUBECONFIG`, `PEL_K3S_OBSERVER_KUBECONFIG` | `~/.config/mcp-pel/k3s/apps.kubeconfig`, `…/observer.kubeconfig` | The gateway's narrow K3s identity and the console's read-only one, written by `deploy/k3s/install.sh` (mode 600) |
 | `PEL_POOL_FILE` | `pools/worker_pools_v1.toml` | Reviewed worker pools and job priorities (E2, ADR-0021); an invalid file refuses to start. Replaces `PEL_WORKER_COUNT`, which is now refused |
+| `PEL_ENABLE_AUTOMATION`, `PEL_AUTOMATION_DIR` | off, `automation/targets` | Browser tasks on the reviewed targets (ADR-0048). Only a **simulated** target exists; no real computer is controlled |
 | `PEL_ENABLE_BRIDGE`, `PEL_BRIDGE_DIR` | off, `bridge/servers` | Expose the tools of the reviewed downstream MCP servers (ADR-0043); each tool still needs a Cedar permit |
 | `PEL_EXECUTION_CACHE` | on | An identical request by the same person under the same grant, roles, purpose, policy, models and data reuses a recent result (ADR-0041; per capability, `reuse_seconds` in the pool file) |
 | `PEL_HEAT_GUARD` | on | GPU pools wait while the Spark is hot and stop before it overheats (`pel_core.system.heat`) |
