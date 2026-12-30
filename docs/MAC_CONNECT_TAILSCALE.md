@@ -1,6 +1,6 @@
 # Connecting a Mac over Tailscale HTTPS (P2.8)
 
-Status: **on since 2026-12-21**; a Mac with Claude Code passed over it on 2026-12-21 and 2026-12-23. This
+Status: **on since 2026-12-21**; a Mac with Claude Code passed over it on 2026-12-21, 2026-12-23 and 2026-12-30. This
 page is the one-time set-up on the Spark. For using it from a Mac or a phone, see
 [CONNECTING.md](CONNECTING.md).
 

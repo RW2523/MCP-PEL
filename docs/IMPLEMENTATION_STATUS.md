@@ -144,7 +144,7 @@ The whole picture: [STAGE2_ACCEPTANCE_REPORT.md](STAGE2_ACCEPTANCE_REPORT.md).
 |---|---|
 | Now, no GPU, nothing from the owner | No mandatory item is left that can start without the GPU, a download or a decision |
 | After the cooling check | Re-run the video device test; first runs of `generate_video_from_image` and 720p; score graph answers in PEL-Bench; then A1 (speech and voice, video analysis; downloads to approve) |
-| With the owner | Stage 1 Mac check, then `v0.3.0`; phone checks; NOCA target and downloads; the application API on the tailnet; K3s reboot check; calendar link; image refreshes; disk encryption; independent review |
+| With the owner | the `v0.3.0` tag (Mac check passed 2026-12-30); phone checks; NOCA target and downloads; the application API on the tailnet; K3s reboot check; calendar link; image refreshes; disk encryption; independent review |
 
 ### History, 2026-12-21
 

@@ -495,3 +495,12 @@ have been given a prompt or the Qdrant key. The confinement was not loosened.
 
 Confinement exists for Linux ARM64 only and refuses elsewhere, by design. The bridge tests now skip there
 like the other confinement tests. They run on GitHub's ARM64 machine and on the Spark.
+
+## A cold model looks stuck to an MCP host (open, 2026-12-30)
+
+- `ask` with a cold Qwen4 took 142 s, 139 s of it starting the model. `get_job_status` said only `running`, so Claude
+  Code stopped waiting before the answer was ready.
+- `estimate_job_resources` said about 1 second: its history is the last 7 days of jobs in the same database, and 876
+  of 878 were test jobs with a scripted model.
+- Workaround: ask the host for the result again; it is kept. Proposed fix: tell the job's owner that its model is
+  starting, and leave test clients and cold starts out of the typical time.

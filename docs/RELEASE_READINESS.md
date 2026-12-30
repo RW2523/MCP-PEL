@@ -14,7 +14,7 @@ be offered as ready for private data until the last two are.
 | 1 | Done 2026-12-27 (owner's OK): this branch is merged, and `main` passes its checks on both of GitHub's machines, ARM64 included (`29e470a`) | none | preview |
 | 2 | Switch on GitHub's private vulnerability reporting (repository settings, Security). It is off | owner | preview |
 | 3 | Done 2026-12-29 (owner's OK): all 164 locked packages scanned, the newer npm ones included; no known advisory ([VULNERABILITY_SCAN.md](VULNERABILITY_SCAN.md)). Repeat it when a lock changes | none | preview |
-| 4 | Finish the Stage 1 Mac check, and tag | owner | preview |
+| 4 | Tag (the Mac check passed on 2026-12-30) | owner | preview |
 | 5 | Refresh the container images with fixable critical findings (R58), then repeat the hardware tests | owner's OK, GPU | real use |
 | 6 | Independent security review, and encryption at rest | owner | real use |
 

@@ -18,7 +18,7 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 
 | Phase | Built | Strongest evidence | Open |
 |---|---|---|---|
-| Stage 1 (ADR-0032) | yes | hardware-verified on `276ae08` | the Mac check, then the `v0.3.0` tag (owner) |
+| Stage 1 (ADR-0032) | yes | hardware-verified on `276ae08` | Mac check passed on `85fdb02` (2026-12-30); the `v0.3.0` tag (owner) |
 | F1 essentials, emergency stop, documents | yes | hardware-verified where a model is used | JPEG scans and scanned PDFs ([ADR-0049](ADR/0049-jpeg-scans-and-scanned-pdfs.md)): hardware-verified on clean synthetic pages (2026-12-29) |
 | F2 TensorRT-LLM | yes | hardware-verified, measured | cannot serve Qwen4 or Qwen3.6 (upstream) |
 | W1, W2 workspace, conversations | yes | browser-tested; chat hardware-verified | real devices |
@@ -94,7 +94,7 @@ trusted.
 **From the owner**
 
 1. The cooling check. It blocks most of what follows.
-2. The Stage 1 Mac check, then permission for the `v0.3.0` tag.
+2. Permission for the `v0.3.0` tag (the Mac check passed on 2026-12-30, on `85fdb02`).
 3. Phone and Mac checks: the table at the end of [CONNECTING.md](CONNECTING.md).
 4. NOCA: which target, and approval of its downloads ([NOCA_PLAN.md](NOCA_PLAN.md)).
 5. Speech models: approval of each download, named with its size and licence first.

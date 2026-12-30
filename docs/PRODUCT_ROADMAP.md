@@ -161,7 +161,7 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 
 | Phase | State |
 |---|---|
-| Stage 1 (ADR-0032) | validated on `276ae08` except the Mac check, which the owner runs later; the `v0.3.0` tag waits for it (extended report section 14) |
+| Stage 1 (ADR-0032) | validated on `276ae08`; the Mac check passed later, on `85fdb02` (2026-12-30, docs/STATUS.md); the `v0.3.0` tag is the owner's decision |
 | F1 | **built and tested** on branch `stage2-f1` (ADR-0033); device-verified: scans, PDFs, embeddings. Still open in F1: the K3s reboot check (owner); JPEG scans and scanned PDFs are built and device-verified (ADR-0049) |
 | F2 | **built and device-verified** on branch `stage2-f1` (ADR-0034): TensorRT-LLM, the common text operation, measured selection, four tools. Measured: not faster than vLLM on the same model except first token and memory |
 | W1 | **built and tested** on branch `stage2-f1` (ADR-0035): services 9, browser 6, unit 13; the tailnet path waits for the owner |

@@ -237,7 +237,7 @@ that no offline test calls the tool by name; its parts usually have offline test
 
 | Part | Strongest evidence | Not checked |
 |---|---|---|
-| MCP endpoint | hardware-verified with Claude Code on a Mac (2026-12-21, 2026-12-23) | the Mac check after the later security changes; other desktop hosts |
+| MCP endpoint | hardware-verified with Claude Code on a Mac (2026-12-21, 2026-12-23, 2026-12-30) | other desktop hosts |
 | Workspace and viewer | browser-tested (Chromium, four screen sizes) | real Mac, iPhone and Android browsers |
 | Application API | browser-tested end to end with the sample application; every operation service-tested against its published schema | from another machine; with the real models |
 | MCP bridge, OpenAPI importer, adapter SDK | service- or mock-tested with synthetic servers and files | any third-party server or application |

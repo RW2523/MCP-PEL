@@ -3,6 +3,23 @@
 Last updated 2026-12-29 (Stage 2, JPEG scans and scanned PDFs, ADR-0049). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
+
+## Mac check with a real MCP host (2026-12-30, `85fdb02`)
+
+The owner ran Claude Code on their Mac over Tailscale, signed in as the synthetic `user-analyst-a`, with a 60-minute
+grant from `pelctl`. Image, video, agent and live-vision tools were off. Audit records 153321 to 153332.
+
+| Step | What the Mac saw | Spark evidence |
+|---|---|---|
+| List my tools | 45 tools | allowed |
+| Average salary, engineering | one number and a receipt | allowed; `pelctl verify-receipt`: verifies |
+| Average salary, legal | `RELEASE_DENIED`, no reason given | denied, `group_too_small` |
+| Every salary row, through `ask` | **no answer**: the host stopped waiting after about 2.5 minutes | job succeeded after 142 s (139 s model start), `not_permitted`, no steps, nothing released |
+| Integrity afterwards | - | `pelctl verify-audit`: intact, 153,298 records |
+
+**Passed** for access and release rules. Usability problem found: see KNOWN_ISSUES, "A cold model looks stuck".
+The host's and macOS's versions were not recorded. The workspace in a Mac browser was not reported.
+
 ## JPEG scans and scanned PDFs (2026-12-29, ADR-0049)
 
 | What | Command and result | Label |
