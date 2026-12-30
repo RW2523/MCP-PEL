@@ -401,6 +401,11 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   zone; settings `PEL_HEAT_*`. It only reads; it never changes fans, clocks or power. With
   today's cooling a video will be stopped within about ten seconds: that is intended until the
   owner's cooling check is done.
+- **Re-measured 2026-12-29, after the owner's cooling check: not solved.** Text generation on MCP-PEL's Ollama
+  (Qwen4), only 43-45 W: 10 s reached 66 °C (board), 30 s 78 °C, and a longer run passed 85 °C after about a minute,
+  still rising, when the test stopped itself (GPU 76 °C, no clock limits reported). Loading the model alone took
+  the board to 77 °C at 15 W. The Spark had not been switched off since 20:18 that evening. Video draws about
+  twice the power, so it was not run. GPU work stays paused. The kernel reports no fan speed here.
 
 ## W4 (2026-12-24)
 
