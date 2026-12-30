@@ -1,7 +1,7 @@
 # ADR-0049: JPEG scans and scanned PDFs
 
-Status: accepted (owner: "Yes, build it", 2026-12-29). Tested with a **scripted** vision model. Not yet run
-with the real one: GPU work waits for the cooling check. Completes what ADR-0033 left open.
+Status: accepted (owner: "Yes, build it", 2026-12-29). Run on the GB10 with the
+real Qwen4 the same evening, on synthetic pages. Completes what ADR-0033 left open.
 
 ## Context
 
@@ -23,8 +23,13 @@ untrusted pictures, and the model should not receive a stranger's file as it is.
 4. **The result says what happened:** `model_read`, `model_read_pages` and `unread_pages`. Pages over the limit,
    pages the model failed on, and all of them when no vision model is configured, count as unread. If the
    model was tried on a PDF that has no text at all and read none of it, the job fails.
-5. **Labels as before.** Nothing above L2 is shown to a model: an L3 photo is refused and an L3 PDF gives counts.
-6. **The heat guard covers it.** `analyze_document` ran in the CPU pool, which is not guarded, so a scan could
+   An answer without a letter or a digit counts as unread, and `NO TEXT` as a page without words.
+5. **The model answers in plain text, not in JSON.** ADR-0033 made it fill a JSON object. On its first real scanned
+   PDF, Qwen4 then returned `:[` for a clean three-line page, every time, and the page counted as read. In plain
+   text it read that page and seven others without a mistake (243 of 243 words). The text goes nowhere but the
+   result, so a format protects nothing here. An answer that hits the 4,000-token limit is marked `truncated`.
+6. **Labels as before.** Nothing above L2 is shown to a model: an L3 photo is refused and an L3 PDF gives counts.
+7. **The heat guard covers it.** `analyze_document` ran in the CPU pool, which is not guarded, so a scan could
    load the GPU while the Spark was too hot. It now has its own guarded pool, `ocr`, separate from `vision` so
    that a live session or a video does not hold it up. `run_workflow` had the same gap (its steps call the
    models), so its pool is guarded too. A test names every job that runs unguarded.

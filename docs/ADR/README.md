@@ -52,7 +52,7 @@ the implementer.
 | [0043](0043-d1-mcp-bridge.md) | D1 MCP server bridge | Accepted (owner, 2026-12-26) |
 | [0044](0044-w5-mobile-and-live-interaction.md) | W5 mobile and live interaction | Accepted (owner, 2026-12-27); microphone blocked on A1 |
 | [0045](0045-private-application-api.md) | Private application API | Decisions accepted (owner, 2026-12-27); AP1–AP4 built |
-| [0046](0046-relation-evidence-contradictions-export.md) | Graph relations need evidence; contradictions, cut-offs, export | Accepted (2026-12-27); recall on the GB10 unmeasured |
-| [0047](0047-structured-output.md) | `generate_structured_output` | Accepted (2026-12-27); not run on the GB10 |
+| [0046](0046-relation-evidence-contradictions-export.md) | Graph relations need evidence; contradictions, cut-offs, export | Accepted (2026-12-27); run on the GB10 (2026-12-29), recall measured on one short text only |
+| [0047](0047-structured-output.md) | `generate_structured_output` | Accepted (2026-12-27); three examples run on the GB10 (2026-12-29) |
 | [0048](0048-computer-automation-contract.md) | Computer automation: targets, effects, two approvals (NOCA step N1) | Accepted (2026-12-29); simulated target only |
-| [0049](0049-jpeg-scans-and-scanned-pdfs.md) | JPEG scans and scanned PDFs | Accepted (2026-12-29); scripted vision model only |
+| [0049](0049-jpeg-scans-and-scanned-pdfs.md) | JPEG scans and scanned PDFs | Accepted (2026-12-29); run on the GB10 |

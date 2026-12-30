@@ -15,13 +15,13 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   and no browser. They prove the rules and approvals, not NOCA (ADR-0048).
 - **Not built yet:** NOCA computer automation itself ([NOCA_PLAN.md](NOCA_PLAN.md)); speech and voice with the workspace
   microphone; video analysis; `invoke_private_api`. All stay mandatory.
-- **Built, but never run with the real model:** `generate_structured_output`, `generate_video_from_image`, video at
-  720p, and the graph tools since relations need evidence (ADR-0046). GPU work is paused until the Spark's
-  cooling is fixed: it froze three times under load.
+- **Built, but never run with the real model:** `generate_video_from_image` and video at 720p. **Long GPU work is
+  paused**: the Spark froze three times under load, and on 2026-12-29 two minutes of text still took the board to
+  85 °C. Structured output and the graph tools have run with the real model on a few short synthetic texts only.
   Training, quantization pipelines, Isaac Sim and multi-Spark stay deferred by the owner. NVFP4
   model variants were not approved (step C).
-- **Documents (F1, ADR-0049):** JPEG scans and scanned PDF pages are tested with a scripted model only, not yet
-  the real one. At most 10 pages without text are read per PDF; the rest are counted as unread. Text from a
+- **Documents (F1, ADR-0049):** JPEG scans and scanned PDF pages are read by the real model on clean synthetic
+  pages; handwriting, poor photos and long scans are untested. At most 10 pages without text are read per PDF; the rest are counted as unread. Text from a
   scan is model-read and may be wrong. Scanned pages cannot be searched or used in a graph.
 - **TensorRT-LLM (F2):** serves one model, Qwen3-8B FP8 (7 of 12 exact answers on the fixed
   suite against Qwen4's 11). TensorRT-LLM 1.3.0rc13 cannot serve the Qwen4 or Qwen3.6 models, so

@@ -28,6 +28,7 @@ expressions, references and combinators can make a validator slow or reach elsew
 ## Consequences
 
 - A valid shape is not a true content. The description and the guides say so.
-- Tested with a scripted model only. How often Qwen4 fits a schema, and how long it takes, needs a run on
-  the GB10 (waits for the cooling check).
+- On the GB10 (2026-12-29) Qwen4 fitted three small schemas at the first attempt with the right facts, in 1 to 2 s
+  once loaded. Three examples are not a success rate; PEL-Bench has no suite for this yet.
+- A forced format can spoil the content: with one, Qwen4 returned nonsense for a page it reads well (ADR-0049).
 - Tests: `tests/unit/test_structured_output.py`, `tests/services/test_structured_output.py`.

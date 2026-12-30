@@ -76,7 +76,9 @@ gpu = true
 [generate_structured_output]
 offline = "tests/unit/test_structured_output.py"
 service = "tests/services/test_structured_output.py"
-note = "never run with the real model"
+hardware = "tests/services/test_structured_output_device.py"
+hardware_on = "2026-12-29"
+note = "three small examples with the real model"
 gpu = true
 
 [analyze_image]
@@ -93,10 +95,9 @@ gpu = true
 
 [analyze_document]
 service = "tests/services/test_f1_documents.py"
-hardware = "tests/services/test_f1_documents_device.py"
+hardware = "tests/services/test_scans_device.py"
 browser = "console/tests/workspace.spec.ts"
-hardware_on = "2026-12-24"
-changed_since = "ADR-0049: JPEG scans and scanned PDF pages have only met a scripted model"
+hardware_on = "2026-12-29"
 note = "only a scanned page uses the model"
 gpu = true
 
@@ -185,23 +186,20 @@ service = "tests/services/test_w3_video.py"
 service = "tests/services/test_w3_knowledge_graph.py"
 browser = "console/tests/workspace.spec.ts"
 hardware = "tests/services/test_w3_knowledge_device.py"
-hardware_on = "2026-12-24"
-changed_since = "ADR-0046: relations need evidence, and the extraction prompt changed"
+hardware_on = "2026-12-29"
 gpu = true
 
 [query_knowledge_graph]
 service = "tests/services/test_w3_knowledge_graph.py"
 browser = "console/tests/workspace.spec.ts"
 hardware = "tests/services/test_w3_knowledge_device.py"
-hardware_on = "2026-12-24"
-changed_since = "ADR-0046: relations need evidence, and the extraction prompt changed"
+hardware_on = "2026-12-29"
 
 [answer_from_graph]
 service = "tests/services/test_w3_knowledge_graph.py"
 browser = "console/tests/workspace.spec.ts"
 hardware = "tests/services/test_w3_knowledge_device.py"
-hardware_on = "2026-12-24"
-changed_since = "ADR-0046: relations need evidence, and the extraction prompt changed"
+hardware_on = "2026-12-29"
 gpu = true
 
 [export_knowledge_graph]

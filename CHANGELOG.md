@@ -7,7 +7,10 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
 
 - `store_artifact` takes JPEG. The file is rebuilt without its place, device and other metadata (migration 0038).
 - `analyze_document` 0.2.0 reads JPEG scans and up to 10 PDF pages without text, and reports
-  `model_read_pages` and `unread_pages`. Tested with a scripted model; not yet with the real one.
+  `model_read_pages` and `unread_pages`. Run with the real model on the DGX Spark.
+- Fixed: the vision model was made to answer in JSON and returned nonsense for some clean pages, which counted
+  as read. It now answers in plain text, and an answer without letters or digits counts as unread.
+- First runs with the real model: structured output, and graphs since relations need evidence.
 - Fixed: a workspace page that lost the network while loading did not recover when it returned.
 - Fixed: a scan, or a workflow's model step, could load the GPU while the heat guard was holding other work.
 

@@ -131,7 +131,7 @@ def test_a_scan_is_read_by_the_model_and_says_so(
     ollama: FakeOllama,  # noqa: F811
 ) -> None:
     token = tokens.password("pel-test-runner", "analyst-a")
-    ollama.answer = {"text": "Receipt: taxi 32 euros"}
+    ollama.answer = "Receipt: taxi 32 euros"
     body = analyze(
         live_scan, token, stored(live_scan, token, "image/png", solid(32, 32, (240, 240, 240)))
     )
@@ -171,7 +171,7 @@ def test_a_photo_of_a_page_is_read_from_a_picture_made_here(
 ) -> None:
     shown = _watch(ollama, monkeypatch)
     token = tokens.password("pel-test-runner", "analyst-a")
-    ollama.answer = {"text": "INVOICE 42"}
+    ollama.answer = "INVOICE 42"
     photo = with_segments(BASELINE, exif(6))
     found = analyze(live_scan, token, stored(live_scan, token, JPEG, photo))["result"]
     assert (found["format"], found["text"], found["model_read"]) == ("scan", "INVOICE 42", True)
@@ -201,7 +201,7 @@ def test_the_scanned_pages_of_a_pdf_are_read_and_the_rest_is_kept(
 ) -> None:
     shown = _watch(ollama, monkeypatch)
     token = tokens.password("pel-test-runner", "analyst-a")
-    ollama.answer = {"text": "Scanned words"}
+    ollama.answer = "Scanned words"
     mixed = stored(
         live_scan, token, PDF, scanned_pdf(["Typed first", BASELINE, None, "Typed last"])
     )
@@ -225,12 +225,12 @@ def test_a_long_scan_stops_at_ten_pages_and_says_what_is_missing(
 ) -> None:
     shown = _watch(ollama, monkeypatch)
     token = tokens.password("pel-test-runner", "analyst-a")
-    ollama.answer = {"text": "Page"}
+    ollama.answer = "Page"
     long = stored(live_scan, token, PDF, scanned_pdf([BASELINE] * 12))
     found = analyze(live_scan, token, long)["result"]
     assert (found["model_read_pages"], found["unread_pages"], found["truncated"]) == (10, 2, True)
     assert len(shown) == 10
-    ollama.answer = "not the agreed answer"
+    ollama.answer = ":["  # what the real model answered when made to use JSON
     unusable = analyze(live_scan, token, stored(live_scan, token, PDF, scanned_pdf([BASELINE])))
     assert (unusable["state"], unusable["error_code"]) == ("failed", "unusable_model_output")
     partly = stored(live_scan, token, PDF, scanned_pdf(["Typed", BASELINE]))

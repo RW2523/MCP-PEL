@@ -13,7 +13,17 @@ Last updated 2026-12-29 (Stage 2, JPEG scans and scanned PDFs, ADR-0049). P0–P
 | Upload and "Read text" in the workspace; recovery after a connection lost while loading (failed on the old page) | `console/tests/workspace.spec.ts` | browser-tested, **scripted vision model** |
 | Full suites on this Spark | offline 2029; services 511; browser 38 passed | scripted models |
 
-Not run, and not claimed: the real vision model on a JPEG or a scanned PDF page (cooling hold).
+Then with the real Qwen4 on this Spark, below 70 °C (late 2026-12-29):
+
+| What | Command and result | Label |
+|---|---|---|
+| First run | the photo was right; the scanned PDF page came back as `:[` and counted as read | **failed**, then fixed: plain text instead of forced JSON |
+| Photo and scanned PDF | `test_scans_device.py`: 1 passed | device-verified, synthetic pages |
+| Structured output | `test_structured_output_device.py`: 1 passed | device-verified, three examples |
+| Graph with evidence, graph answers | `test_w3_knowledge_device.py`: 1 passed | device-verified, one short text |
+| PNG scan, planted instruction, PDF, embeddings | `test_f1_documents_device.py`: 1 passed | device-verified |
+
+Not run: video, long jobs (the Spark still overheats, see KNOWN_ISSUES).
 
 ## NOCA step N1: computer automation with a simulated target (2026-12-29, ADR-0048)
 

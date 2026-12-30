@@ -8,8 +8,8 @@ hardware-verified are defined in [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.
 
 **Stage 2 is not complete, and is not accepted as complete.** Everything that can be built without the GPU
 or an owner decision is built and tested. Mandatory parts are still missing: NOCA, speech and voice, and
-video analysis. Several built parts have never run with the real model, because GPU work is paused after the
-Spark froze three times under load.
+video analysis. Video from an image and 720p have never run with the real model, because long GPU work is
+paused: the Spark froze three times under load and still runs hot (measured 2026-12-29).
 
 What exists is a working private workspace, application API and knowledge graph on one policy-checked path.
 It is **not ready for real private data**: the disk is not encrypted and no independent review has been done.
@@ -19,10 +19,10 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | Phase | Built | Strongest evidence | Open |
 |---|---|---|---|
 | Stage 1 (ADR-0032) | yes | hardware-verified on `276ae08` | the Mac check, then the `v0.3.0` tag (owner) |
-| F1 essentials, emergency stop, documents | yes | hardware-verified where a model is used | JPEG scans and scanned PDFs ([ADR-0049](ADR/0049-jpeg-scans-and-scanned-pdfs.md)): service- and browser-tested, scripted model; the real one is open |
+| F1 essentials, emergency stop, documents | yes | hardware-verified where a model is used | JPEG scans and scanned PDFs ([ADR-0049](ADR/0049-jpeg-scans-and-scanned-pdfs.md)): hardware-verified on clean synthetic pages (2026-12-29) |
 | F2 TensorRT-LLM | yes | hardware-verified, measured | cannot serve Qwen4 or Qwen3.6 (upstream) |
 | W1, W2 workspace, conversations | yes | browser-tested; chat hardware-verified | real devices |
-| W3 graph and GraphRAG | yes | hardware-verified **before** relations needed evidence; since then service- and browser-tested | re-run with Qwen4; PEL-Bench scoring |
+| W3 graph and GraphRAG | yes | hardware-verified, again after relations needed evidence (2026-12-29) | PEL-Bench scoring |
 | W3 video | text to video at 832x480 | hardware-verified | video from an image and 720p: no run has finished |
 | W4 automation screen | yes | browser-tested | – |
 | W4 NOCA | step N1 only (2026-12-29) | rules, approvals and screen service- and browser-tested with a **simulated** target ([ADR-0048](ADR/0048-computer-automation-contract.md)) | NOCA itself: owner decisions, then the GPU |
@@ -30,7 +30,7 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | W6 validation | yes, on the Spark | browser- and service-tested ([report](W6_WORKSPACE_VALIDATION.md)) | Safari, real Mac, iPhone, Android |
 | Application API AP1–AP4 | all but automation and voice routes | service-tested against its published schemas; browser-tested with a sample application | real models; the tailnet (owner) |
 | D1 SDK, importer, bridge, preview, cache | yes | service- and mock-tested with synthetic servers and files | third-party servers (owner); device certification (GPU) |
-| A1 | `generate_structured_output` only | service-tested, scripted model | speech, voice, video analysis, `invoke_private_api` |
+| A1 | `generate_structured_output` only | hardware-verified on three examples (2026-12-29) | speech, voice, video analysis, `invoke_private_api` |
 | R1 | documents | – | device checks, GPU runs, final validation on one revision |
 
 ## 3. Mandatory requirements
@@ -38,7 +38,7 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | Requirement | State |
 |---|---|
 | TensorRT-LLM | **met** |
-| Knowledge graph and GraphRAG | **met in function**; must be re-verified on the hardware after ADR-0046 |
+| Knowledge graph and GraphRAG | **met in function**; re-verified on the hardware after ADR-0046 (2026-12-29), one short text |
 | Video generation | **partly met**: text to video at 480p |
 | NVIDIA NOCA | **not met**: the rules around it are built (N1); NOCA is not installed |
 | Speech and voice | **not met**: not started |
@@ -100,9 +100,11 @@ trusted.
 5. Speech models: approval of each download, named with its size and licence first.
 6. Disk encryption, an independent security review, image refreshes, the K3s reboot check, the calendar link.
 
-**After the cooling check, in this order:** one short, watched GPU run; the full device suite; graph and
-structured-output quality with Qwen4; video from an image, then 720p; then A1. The device suite also covers the
-new client for local applications, which has not yet called a real model.
+**Done 2026-12-29:** short, watched GPU runs (scans, structured output, the graph, embeddings), also the first
+real model calls through the new client for local applications.
+
+**When the Spark stays cool under load, in this order:** the full device suite; graph and structured-output quality
+on more text; video from an image, then 720p; then A1.
 
 **Final acceptance** needs every suite on one revision in Docker and K3s, the device checks, and either NOCA, voice and
 video analysis built, or the owner's decision to change those requirements.

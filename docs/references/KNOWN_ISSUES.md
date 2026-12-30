@@ -341,7 +341,10 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 ## F1 (2026-12-24)
 
 - **Resolved in code 2026-12-29 (ADR-0049): scans were PNG only**, and a scanned PDF gave empty text. JPEG
-  photos and up to 10 scanned pages per PDF are now read, so far with a scripted model only.
+  photos and up to 10 scanned pages per PDF are now read, by the real model on synthetic pages.
+- **A forced JSON format can break Qwen4 on a picture** (Ollama 0.40.25, 2026-12-29): with `format` set it answered
+  `{"text":":["}` for a clean page, every time; without it the same page was read perfectly. Page reading no longer
+  uses a format. `analyze_image` and live vision still do; no such failure was seen there.
 - **Model-read text can be wrong.** A scan's transcription comes from Qwen4 and says
   `model_read`; it is never treated as exact.
 - **PDFs need poppler's `pdftotext`** at `/usr/bin/pdftotext` (DGX OS has poppler 24.02), and

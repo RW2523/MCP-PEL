@@ -40,8 +40,8 @@ without saying so (`KNOWN_ISSUES.md`).
 ## Consequences
 
 - **Recall falls.** True facts phrased across sentences, with pronouns or in unusual order are dropped.
-  How many real documents lose is unmeasured: the extraction prompt now asks for the text's own words,
-  and that needs a run with Qwen4 on the GB10 (waits for the cooling check).
+  On the GB10 (2026-12-29) Qwen4 kept 7 relations from a short synthetic text that states 9, and 3 proposals were
+  dropped. How many real documents lose is still unmeasured.
 - The word lists are English. In other languages names and relation words are still checked, but
   denials, conditions and opposites are not recognised.
 - An exported file outlives the document's deletion (it is the owner's file, with its own expiry).

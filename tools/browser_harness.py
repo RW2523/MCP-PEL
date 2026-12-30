@@ -117,8 +117,8 @@ def _fake_vision(request: httpx2.Request) -> httpx2.Response:
         answer = json.dumps({"triples": GRAPH_TRIPLES if "Maria Lopez" in said else []})
     elif "citations" in required:  # cited answers (documents and graphs)
         answer = json.dumps({"answer": "Maria Lopez works for Acme Corp [1].", "citations": [1]})
-    elif required == ["text"]:  # a scanned page (ADR-0049)
-        answer = json.dumps({"text": "INVOICE 42"})
+    elif "scanned page" in said:  # a photo of a page (ADR-0049)
+        answer = "INVOICE 42"
     elif any(m.get("images") for m in sent.get("messages", [])):
         answer = json.dumps(OBSERVATION)
     else:

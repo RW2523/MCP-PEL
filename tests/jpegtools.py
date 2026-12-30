@@ -9,6 +9,8 @@ import base64
 import struct
 import zlib
 
+from pel_core.media import sanitize_jpeg
+
 BASELINE = base64.b64decode(  # 232 x 300, the words near the top
     "/9j/4AAQSkZJRgABAQEAGwAbAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkS"  # pragma: allowlist secret
     "Ew8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJ"  # pragma: allowlist secret
@@ -98,7 +100,7 @@ def with_segments(jpeg: bytes, *segments: bytes) -> bytes:
 
 
 def scanned_pdf(pages: list[bytes | str | None]) -> bytes:
-    """A PDF whose pages are a picture (JPEG bytes, 232 x 300), a line of text, or empty."""
+    """A PDF whose pages are a picture (JPEG bytes), a line of text, or empty."""
     objects: list[bytes] = [b"<< /Type /Catalog /Pages 2 0 R >>", b"", b""]
     objects[2] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
     kids = []
@@ -119,9 +121,11 @@ def scanned_pdf(pages: list[bytes | str | None]) -> bytes:
         )
         objects.append(b"<< /Length %d >>\nstream\n" % len(drawing) + drawing + b"\nendstream")
         if isinstance(page, bytes):
+            _, info = sanitize_jpeg(page)
             objects.append(
-                b"<< /Type /XObject /Subtype /Image /Width 232 /Height 300 /ColorSpace /DeviceRGB "
-                b"/BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n" % len(page)
+                b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB "
+                b"/BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n"
+                % (info.width, info.height, len(page))
                 + page + b"\nendstream"
             )  # fmt: skip
     objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>".encode()

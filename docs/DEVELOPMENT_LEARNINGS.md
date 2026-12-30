@@ -444,3 +444,5 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   one; `tests/unit/test_heat_guard.py` names the jobs that may run without the guard.
 - `pdftoppm` can decode a JPEG without an image library: wrap it in a one-page PDF (`DCTDecode`) and use `/Rotate`
   for the EXIF orientation. Its PNG passes `sanitize_png`.
+- A forced output format can spoil what a vision model reads (ADR-0049). Use one only when code needs the structure,
+  and compare with and without it on real pages; a scripted model cannot show this.

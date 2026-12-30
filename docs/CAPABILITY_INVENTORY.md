@@ -25,11 +25,11 @@ that no offline test calls the tool by name; its parts usually have offline test
 
 | Strongest evidence for the tool as it is now | Tools |
 |---|---|
-| hardware-verified | 29 |
-| browser-tested | 17 |
-| service-tested | 20 |
+| hardware-verified | 34 |
+| browser-tested | 13 |
+| service-tested | 19 |
 
-**Waiting for a run on the GPU** (after the cooling check): `generate_structured_output`, `analyze_document`, `generate_video_from_image`, `build_knowledge_graph`, `answer_from_graph`, `get_vision_observations`, `update_vision_session`.
+**Waiting for a run on the GPU** (after the cooling check): `generate_video_from_image`, `get_vision_observations`, `update_vision_session`.
 
 ## Private data
 
@@ -66,19 +66,18 @@ that no offline test calls the tool by name; its parts usually have offline test
 | Tool | Kind | Mock | Service | Browser | Hardware | Strongest now |
 |---|---|---|---|---|---|---|
 | `generate_text` 0.1.0 | write | [yes](../tests/unit/test_f2_backends.py) | [yes](../tests/services/test_p4_generate_text.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-24](../tests/services/test_f2_backends_device.py) | hardware-verified |
-| `generate_structured_output` 0.1.0 | write | [yes](../tests/unit/test_structured_output.py) | [yes](../tests/services/test_structured_output.py) | – | **no** | service-tested |
+| `generate_structured_output` 0.1.0 | write | [yes](../tests/unit/test_structured_output.py) | [yes](../tests/services/test_structured_output.py) | – | [2026-12-29](../tests/services/test_structured_output_device.py) | hardware-verified |
 | `analyze_image` 0.1.0 | write | – | [yes](../tests/services/test_p5_vision.py) | – | [2026-12-24](../tests/services/test_p5_vision_device.py) | hardware-verified |
 | `generate_embeddings` 0.1.0 | write | – | [yes](../tests/services/test_f1_documents.py) | – | [2026-12-24](../tests/services/test_f1_documents_device.py) | hardware-verified |
 
-- `generate_structured_output`: never run with the real model.
+- `generate_structured_output`: three small examples with the real model.
 
 ## Document analysis
 
 | Tool | Kind | Mock | Service | Browser | Hardware | Strongest now |
 |---|---|---|---|---|---|---|
-| `analyze_document` 0.2.0 | write | – | [yes](../tests/services/test_f1_documents.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-24](../tests/services/test_f1_documents_device.py), **earlier version** | browser-tested |
+| `analyze_document` 0.2.0 | write | – | [yes](../tests/services/test_f1_documents.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-29](../tests/services/test_scans_device.py) | hardware-verified |
 
-- `analyze_document`: changed after its hardware run. ADR-0049: JPEG scans and scanned PDF pages have only met a scripted model.
 - `analyze_document`: only a scanned page uses the model.
 
 ## Planner (Qwen4 on vLLM)
@@ -127,14 +126,10 @@ that no offline test calls the tool by name; its parts usually have offline test
 
 | Tool | Kind | Mock | Service | Browser | Hardware | Strongest now |
 |---|---|---|---|---|---|---|
-| `build_knowledge_graph` 0.2.0 | write | – | [yes](../tests/services/test_w3_knowledge_graph.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-24](../tests/services/test_w3_knowledge_device.py), **earlier version** | browser-tested |
-| `query_knowledge_graph` 0.2.0 | read-only | – | [yes](../tests/services/test_w3_knowledge_graph.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-24](../tests/services/test_w3_knowledge_device.py), **earlier version** | browser-tested |
-| `answer_from_graph` 0.2.0 | write | – | [yes](../tests/services/test_w3_knowledge_graph.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-24](../tests/services/test_w3_knowledge_device.py), **earlier version** | browser-tested |
+| `build_knowledge_graph` 0.2.0 | write | – | [yes](../tests/services/test_w3_knowledge_graph.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-29](../tests/services/test_w3_knowledge_device.py) | hardware-verified |
+| `query_knowledge_graph` 0.2.0 | read-only | – | [yes](../tests/services/test_w3_knowledge_graph.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-29](../tests/services/test_w3_knowledge_device.py) | hardware-verified |
+| `answer_from_graph` 0.2.0 | write | – | [yes](../tests/services/test_w3_knowledge_graph.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-29](../tests/services/test_w3_knowledge_device.py) | hardware-verified |
 | `export_knowledge_graph` 0.1.0 | write | – | [yes](../tests/services/test_w3_knowledge_graph.py) | [yes](../console/tests/workspace.spec.ts) | – | browser-tested |
-
-- `build_knowledge_graph`: changed after its hardware run. ADR-0046: relations need evidence, and the extraction prompt changed.
-- `query_knowledge_graph`: changed after its hardware run. ADR-0046: relations need evidence, and the extraction prompt changed.
-- `answer_from_graph`: changed after its hardware run. ADR-0046: relations need evidence, and the extraction prompt changed.
 
 ## Live vision
 

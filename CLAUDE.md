@@ -353,3 +353,6 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - ADR-0049 (2026-12-29): JPEG is stored rebuilt (`pel_core.media.jpeg`), never decoded in the gateway; a model sees
   only PNGs drawn in the confined step (`draw_page`); at most 10 textless PDF pages per job, the rest reported as
   `unread_pages`; scanned text is not indexed. A job that can call a model goes in a `uses_gpu` pool.
+- Page reading asks the vision model for plain text, never a JSON `format` (Qwen4 returned nonsense with one,
+  ADR-0049). Cooling is **not solved** (2026-12-29: two minutes of text took the board to 85 °C): short, watched GPU
+  tests only, one at a time, stopping at 85 °C; no video or full device suite until the owner says so.

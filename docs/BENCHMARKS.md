@@ -333,6 +333,21 @@ confined steps (`make spark-smoke` includes it).
 | A two-page PDF through the confined `pdftotext` step | 0.4 s |
 | Embeddings of two short texts (nomic-embed-text, loaded on demand) | 9.5 s |
 
+## Scans, structured output and the graph with Qwen4 (2026-12-29, this Spark)
+
+`test_scans_device.py`, `test_structured_output_device.py`, `test_w3_knowledge_device.py`, one at a time because the
+Spark runs hot; the board stayed at or below 70 °C.
+
+| What | Result |
+|---|---|
+| A photo of a page (JPEG, sideways), including the cold start | 113 s, every word right |
+| A 3-page PDF with one scanned page, model warm | 3 s |
+| Eight synthetic pages, plain text answer | 243 of 243 words; 24 dense lines in 5.6 s, short pages about 2 s |
+| The same pages, forced JSON answer | nonsense on one page, seven right |
+| Three small JSON schemas | all fitted at the first attempt, facts right; 1 to 2 s once loaded |
+| A graph from a 9-fact text | 7 relations kept, 3 proposals dropped; 88 s with the cold start |
+| Two graph answers | both right and grounded, about 7 s |
+
 ## F2 inference backends (2026-12-24, this Spark)
 
 `tools/measure_backends.py` (bare servers, the same fixed prompts of `pel-inference-suite-v1`,
