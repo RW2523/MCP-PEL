@@ -42,13 +42,15 @@ CAPABILITY_APPS: dict[str, str | None] = {
     "ask": PLANNER_APP, "run_agent": PLANNER_APP, "generate_image": IMAGE_APP,
     "run_workflow": None, "mock_long_task": None, "apply_code_change": None,
     "execute_browser_task": None,
+    "transcribe_audio": None, "generate_audio": None, "voice_session": None,  # confined steps
     "generate_embeddings": TEXT_APP,
     "analyze_document": None,  # a confined reader; only scans need the vision model
     # F2 (ADR-0034): the backend is the caller's argument; the outlook shows the default one.
     "benchmark_model": TEXT_APP, "evaluate_model": TEXT_APP,
 }  # fmt: skip
 """Which application a job of each kind needs (None: no model application)."""
-TOOL_JOBS = {"submit_mock_task": "mock_long_task", "start_vision_session": "vision_session"}
+TOOL_JOBS = {"submit_mock_task": "mock_long_task", "start_vision_session": "vision_session",
+             "start_voice_session": "voice_session"}  # fmt: skip
 """Public tool names whose job capability differs."""
 MIN_SAMPLES = 5
 HISTORY_DAYS = 7

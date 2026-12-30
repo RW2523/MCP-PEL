@@ -60,6 +60,9 @@ JOB_POLICY_NAMES = {
     "benchmark_model": "benchmark_model",  # F2 (ADR-0034)
     "evaluate_model": "evaluate_model",
     "execute_browser_task": "execute_browser_task",  # ADR-0048
+    "transcribe_audio": "transcribe_audio",  # A1 speech (ADR-0050)
+    "generate_audio": "generate_audio",
+    "voice_session": "start_voice_session",
 }
 """Which public capability's policy governs each internal job capability (for grants)."""
 READABLE = frozenset({*DOCUMENT_FORMATS, *SCANS})
@@ -474,6 +477,19 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
             "unread_pages": int(result.get("unread_pages", 0)),
             "label": str(result["label"]),
         }
+    if capability == "transcribe_audio":  # A1 (ADR-0050): labels up to L2, set by the job
+        return {
+            "artifact_id": str(result["artifact_id"]), "text": str(result["text"])[:20_000],
+            "truncated": bool(result["truncated"]),
+            "duration_seconds": float(result["duration_seconds"]), "label": str(result["label"]),
+        }  # fmt: skip
+    if capability == "generate_audio":
+        return {
+            "artifact_id": str(result["artifact_id"]), "voice": str(result["voice"]),
+            "duration_seconds": float(result["duration_seconds"]),
+        }  # fmt: skip
+    if capability == "voice_session":  # how long it was used; never a word of it
+        return {"turns": int(result["turns"]), "ended": str(result["ended"])}
     if capability == "generate_embeddings":  # vectors of the caller's own text only
         return {
             "model": str(result["model"]),

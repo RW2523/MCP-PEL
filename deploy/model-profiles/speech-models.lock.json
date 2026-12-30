@@ -1,0 +1,63 @@
+{
+  "engine": {
+    "sherpa-onnx": "2.0.4",
+    "license": "Apache-2.0; the wheel contains espeak-ng code (GPL-3.0-or-later). Installed from PyPI by uv.lock hashes, never redistributed by MCP-PEL, loaded only in the confined speech step"
+  },
+  "models": {
+    "parakeet-tdt-0.6b-v3-int8": {
+      "source": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 (revision 1b9656b62082); ONNX int8 export of nvidia/parakeet-tdt-0.6b-v3",
+      "license": "CC-BY-4.0 (credit: NVIDIA)",
+      "files": {
+        "encoder.int8.onnx": {
+          "bytes": 653312901,
+          "sha256": "75746d7d8c3c386eb12e4a853f97bc821c577f2635aba078777ed3466c5dfd2f"
+        },
+        "decoder.int8.onnx": {
+          "bytes": 11845274,
+          "sha256": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"
+        },
+        "joiner.int8.onnx": {
+          "bytes": 6355277,
+          "sha256": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"
+        },
+        "tokens.txt": {
+          "bytes": 93939,
+          "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
+        }
+      },
+      "folders": {}
+    },
+    "kokoro-multi-lang-v1_0": {
+      "source": "https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0 (revision 8da34122463e); ONNX export of hexgrad/Kokoro-82M v1.0",
+      "license": "Apache-2.0 (LICENSE in the folder); espeak-ng-data: GPL-3.0-or-later, from espeak-ng",
+      "files": {
+        "model.onnx": {
+          "bytes": 325560556,
+          "sha256": "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11"
+        },
+        "voices.bin": {
+          "bytes": 28200960,
+          "sha256": "1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29"
+        },
+        "tokens.txt": {
+          "bytes": 687,
+          "sha256": "6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425"
+        },
+        "lexicon-us-en.txt": {
+          "bytes": 5956885,
+          "sha256": "7daaab53a181be9885b853a8582bf1838186317e5dadacbcef9c426d6fa0da14"
+        },
+        "lexicon-gb-en.txt": {
+          "bytes": 6366635,
+          "sha256": "c4cbb37316f62210dff52718a7afcaae24f50c032cc75ab47ae67b831d1049e7"
+        }
+      },
+      "folders": {
+        "espeak-ng-data": {
+          "sha256": "1c2ec0747e40d30f8f123b65c93dcba64f2404195b3344ed614df41237df8332",
+          "files": 355
+        }
+      }
+    }
+  }
+}

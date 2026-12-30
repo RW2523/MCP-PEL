@@ -99,9 +99,9 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
             probe = source[source.index("def _probe(") : source.index("\ndef _load(")]
             source = source.replace(probe, "")
             assert "--probe" in source
-        if name == "sandbox/document_extract.py":
-            # F1 (ADR-0033): the confined reader's own test-only probe (``--probe``) imports
-            # socket to prove the step reaches nothing. Only there.
+        if name in ("sandbox/document_extract.py", "sandbox/speech_step.py"):
+            # F1 (ADR-0033) and A1 (ADR-0050): the confined step's own test-only probe
+            # (``--probe``) imports socket to prove the step reaches nothing. Only there.
             probe = source[source.index("def _probe(") : source.index("\ndef main(")]
             source = source.replace(probe, "")
             assert "--probe" in source
@@ -276,7 +276,15 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
 
     assert CONFINED_MODULES == ("pel_core.sandbox.executor", "pel_core.sandbox.adapter_executor",
                                 "pel_core.sandbox.document_extract",
+                                "pel_core.sandbox.speech_step",
                                 "pel_core.sandbox.bridge_step")  # fmt: skip
+    # A1 (ADR-0050): the speech step has no network and may run no program, and nothing else in
+    # MCP-PEL loads the native speech library.
+    speech = (SRC / "sandbox" / "speech_step.py").read_text()
+    assert "connect_ports" not in speech
+    assert "executables" not in speech
+    loaders = [p.name for p in SRC.rglob("*.py") if "import sherpa_onnx" in p.read_text()]
+    assert loaders == ["speech_step.py"]
     # D1 (ADR-0043): the bridge step has no network (no connect ports) and may run only the
     # Python interpreter and its loader, for MCP-PEL's own server modules only.
     bridge = (SRC / "sandbox" / "bridge_step.py").read_text()

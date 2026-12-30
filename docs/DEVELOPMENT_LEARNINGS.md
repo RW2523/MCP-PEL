@@ -448,3 +448,11 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   and compare with and without it on real pages; a scripted model cannot show this.
 - Tests share the owner's database: anything measured from it must leave the test clients out (`TEST_CLIENTS`).
 - Identical unfinished requests share one job, also across tests: give each services test its own words.
+- Look inside a native wheel for bundled code before trusting its licence field (`strings`, then the upstream build files).
+- A browser converts any sound file to WAV for free (`OfflineAudioContext`); nothing on the Spark has to decode MP3.
+- Record at the microphone's own rate and resample afterwards: Firefox refuses a microphone in a 16 kHz audio context.
+- `pel_core.sandbox.runner` and `pel_core.jobs` import each other: import `pel_core.jobs` first in a script or test.
+- A processor-only model heats the same board: its pool needs `heat_guard = true`.
+- Policy descriptions have a length limit; one that is too long fails the whole policy set, in every test.
+- Never run the offline suite beside the services suite: its clean-up tests look at every process of this user and can end
+  the other suite's running step (`bad_output`). The browser, services and offline suites run one after the other.

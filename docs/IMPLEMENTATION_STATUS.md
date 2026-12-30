@@ -137,13 +137,13 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 
 ## Next unfinished task
 
-Updated 2026-12-29. What each tool is, and the evidence for it: [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.md).
+Updated 2026-12-30. What each tool is, and the evidence for it: [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.md).
 The whole picture: [STAGE2_ACCEPTANCE_REPORT.md](STAGE2_ACCEPTANCE_REPORT.md).
 
 | Can start | Task |
 |---|---|
 | Now, no GPU, nothing from the owner | No mandatory item is left that can start without the GPU, a download or a decision |
-| After the cooling check | Re-run the video device test; first runs of `generate_video_from_image` and 720p; score graph answers in PEL-Bench; then A1 (speech and voice, video analysis; downloads to approve) |
+| After the cooling check | Re-run the video device test; first runs of `generate_video_from_image` and 720p; score graph answers in PEL-Bench; then video analysis (A1) |
 | With the owner | phone checks; NOCA target and downloads; the application API on the tailnet; K3s reboot check; calendar link; image refreshes; disk encryption; independent review |
 
 ### History, 2026-12-21
@@ -194,10 +194,11 @@ the owner's cooling check.
 | NOCA step N1 (ADR-0048) | **built** with a simulated target: reviewed target files, effects judged by rule, an approval to start and one for each submission, screenshots as private files, the Browser tasks card; migration 0037. Service- and browser-tested. NOCA is not installed; no real computer is controlled |
 | ADR-0049 JPEG scans and scanned PDFs | built; service- and browser-tested; read correctly by the real Qwen4 after a fix (2026-12-29); the `ocr` pool puts them, and workflows, behind the heat guard; migration 0038 |
 | D1 SDK, importer, bridge, preview, cache (ADR-0040 to ADR-0043) | built, tested with synthetic servers and files; third-party servers need approval |
-| W5 mobile and live (ADR-0044) | built, browser-tested with a fake camera; microphone waits for A1 |
+| W5 mobile and live (ADR-0044) | built, browser-tested with a fake camera |
 | W6 validation | done on the Spark; real devices open |
 | AP1–AP4 application API (ADR-0045) | built; service- and browser-tested; on the Spark only |
 | ADR-0046 graph evidence, contradictions, cut-offs, export | built; service- and browser-tested; run with the real Qwen4 (2026-12-29) |
+| A1 speech and voice (ADR-0050) | **built**: `transcribe_audio`, `generate_audio`, voice sessions with the workspace microphone; migration 0039. Service- and browser-tested (fake microphone); the real models run on the Spark's processor. Streaming and full duplex are not built |
 | ADR-0047 `generate_structured_output` | built; service-tested; three examples right with the real Qwen4 (2026-12-29) |
 
 Waiting on the owner: whether agents should default to the confined backend. To use the coder on

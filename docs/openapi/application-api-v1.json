@@ -1322,6 +1322,108 @@
      }
     }
    },
+   "generate_audio_input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "text"
+    ],
+    "properties": {
+     "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+     },
+     "voice": {
+      "type": "string",
+      "enum": [
+       "gb_emma",
+       "gb_george",
+       "us_heart",
+       "us_michael"
+      ]
+     },
+     "speed_percent": {
+      "type": "integer",
+      "minimum": 70,
+      "maximum": 130
+     },
+     "wait_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20
+     }
+    }
+   },
+   "generate_audio_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "job_id",
+     "state",
+     "attempts"
+    ],
+    "properties": {
+     "job_id": {
+      "type": "string",
+      "pattern": "^job-[0-9a-f]{32}$"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "queued",
+       "running",
+       "retry_wait",
+       "cancel_requested",
+       "succeeded",
+       "failed",
+       "canceled",
+       "timed_out"
+      ]
+     },
+     "attempts": {
+      "type": "integer"
+     },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
+     },
+     "error_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "artifact_id",
+       "voice",
+       "duration_seconds"
+      ],
+      "properties": {
+       "artifact_id": {
+        "type": "string",
+        "pattern": "^art-[0-9a-f]{32}$"
+       },
+       "voice": {
+        "type": "string",
+        "enum": [
+         "gb_emma",
+         "gb_george",
+         "us_heart",
+         "us_michael"
+        ]
+       },
+       "duration_seconds": {
+        "type": "number",
+        "minimum": 0
+       }
+      }
+     }
+    }
+   },
    "generate_video_from_image_input": {
     "type": "object",
     "additionalProperties": false,
@@ -2590,6 +2692,7 @@
           "application/pdf",
           "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "audio/wav",
           "video/mp4"
          ]
         },
@@ -2800,7 +2903,9 @@
           "Qwen4-35B-A3B-FP8",
           "Qwen3.6-35B-A3B-FP8",
           "DreamShaper_8_pruned",
-          "Wan2.2-TI2V-5B"
+          "Wan2.2-TI2V-5B",
+          "parakeet-tdt-0.6b-v3-int8",
+          "kokoro-82m-v1.0"
          ]
         },
         "application": {
@@ -2810,11 +2915,14 @@
         "kind": {
          "type": "string",
          "enum": [
-          "text_and_vision",
           "embedding",
+          "image",
           "planner",
           "planner_fallback",
-          "image"
+          "speech_to_text",
+          "text_and_vision",
+          "text_to_speech",
+          "video"
          ]
         },
         "licence": {
@@ -3507,7 +3615,8 @@
        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
        "application/pdf",
        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+       "audio/wav"
       ]
      },
      "content_base64": {
@@ -3556,6 +3665,7 @@
        "application/pdf",
        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+       "audio/wav",
        "video/mp4"
       ]
      },
@@ -3576,6 +3686,101 @@
      "expires_at": {
       "type": "string",
       "format": "date-time"
+     }
+    }
+   },
+   "transcribe_audio_input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "artifact_id"
+    ],
+    "properties": {
+     "artifact_id": {
+      "type": "string",
+      "pattern": "^art-[0-9a-f]{32}$"
+     },
+     "wait_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20
+     }
+    }
+   },
+   "transcribe_audio_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "job_id",
+     "state",
+     "attempts"
+    ],
+    "properties": {
+     "job_id": {
+      "type": "string",
+      "pattern": "^job-[0-9a-f]{32}$"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "queued",
+       "running",
+       "retry_wait",
+       "cancel_requested",
+       "succeeded",
+       "failed",
+       "canceled",
+       "timed_out"
+      ]
+     },
+     "attempts": {
+      "type": "integer"
+     },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
+     },
+     "error_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "artifact_id",
+       "text",
+       "truncated",
+       "duration_seconds",
+       "label"
+      ],
+      "properties": {
+       "artifact_id": {
+        "type": "string",
+        "pattern": "^art-[0-9a-f]{32}$"
+       },
+       "text": {
+        "type": "string",
+        "maxLength": 20000
+       },
+       "truncated": {
+        "type": "boolean"
+       },
+       "duration_seconds": {
+        "type": "number",
+        "minimum": 0
+       },
+       "label": {
+        "type": "string",
+        "enum": [
+         "L0",
+         "L1",
+         "L2"
+        ]
+       }
+      }
      }
     }
    }
@@ -4180,7 +4385,7 @@
     "tags": [
      "Private files"
     ],
-    "summary": "Store a PNG or JPEG image, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and get an opaque handle. Files are checked, images stripped of metadata; contents never come back over MCP.",
+    "summary": "Store a PNG or JPEG image, a WAV recording, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and get an opaque handle. Files are checked, metadata removed; contents never come back over MCP.",
     "x-pel-scope": "private_files:write",
     "parameters": [],
     "requestBody": {
@@ -7074,6 +7279,119 @@
     }
    }
   },
+  "/speech": {
+   "post": {
+    "operationId": "generate_audio",
+    "tags": [
+     "Speech"
+    ],
+    "summary": "Speak a text you send in English with a local stock voice. The WAV file is stored privately; you get its handle, and it plays in the managed viewer.",
+    "x-pel-scope": "speech:write",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/generate_audio_input"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/generate_audio_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "`too_large`: refused before it was read.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/tools/{name}": {
    "post": {
     "operationId": "any_tool",
@@ -7120,6 +7438,119 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ToolOutput"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "`too_large`: refused before it was read.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/transcriptions": {
+   "post": {
+    "operationId": "transcribe_audio",
+    "tags": [
+     "Speech"
+    ],
+    "summary": "Write down the speech in one of your stored WAV recordings (labels up to L2), with a local model for 25 European languages, English included. It may mishear; an empty text means no speech was found.",
+    "x-pel-scope": "speech:write",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/transcribe_audio_input"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/transcribe_audio_output"
         }
        }
       }

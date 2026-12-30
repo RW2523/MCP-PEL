@@ -43,7 +43,12 @@ IMAGE_LICENCES = {
 """Licences of the images' main software, as their projects publish them (reviewed when pinned)."""
 
 
-REVIEWED_LICENCES = {"cedarpy": "Apache-2.0"}
+REVIEWED_LICENCES = {
+    "cedarpy": "Apache-2.0",
+    # ADR-0050: Apache-2.0 code; the wheels also contain espeak-ng (GPL-3.0-or-later).
+    "sherpa-onnx": "Apache-2.0 AND GPL-3.0-or-later",
+    "sherpa-onnx-core": "Apache-2.0 AND GPL-3.0-or-later",
+}
 """Packages whose metadata names no licence: read from the licence file they install."""
 
 
@@ -159,6 +164,16 @@ def model_components() -> list[dict[str, Any]]:
                     "version": model["sha256"][:12],
                     "hashes": [{"alg": "SHA-256", "content": model["sha256"]}],
                     "licenses": [{"expression": "Apache-2.0"}]})  # fmt: skip
+    speech = json.loads((ROOT / "deploy/model-profiles/speech-models.lock.json").read_text())
+    licences = {"parakeet-tdt-0.6b-v3-int8": "CC-BY-4.0",
+                "kokoro-multi-lang-v1_0": "Apache-2.0 AND GPL-3.0-or-later"}  # fmt: skip
+    for model, entry in sorted(speech["models"].items()):  # A1 (ADR-0050)
+        for name, pin in sorted(entry["files"].items()):
+            if name.endswith((".onnx", ".bin")):
+                out.append({"type": "machine-learning-model", "name": f"speech/{model}/{name}",
+                            "version": pin["sha256"][:12],
+                            "hashes": [{"alg": "SHA-256", "content": pin["sha256"]}],
+                            "licenses": [{"expression": licences[model]}]})  # fmt: skip
     for profile in sorted((ROOT / "deploy/model-profiles").glob("qwen*.sh")):
         text = profile.read_text()
         revision = re.search(r"revision `?([0-9a-f]{8,40})", text)

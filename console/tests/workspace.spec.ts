@@ -582,3 +582,112 @@ test("an answer whose model is still loading says so instead of looking stuck", 
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Delete" }).click();
 });
+
+// --- A1 voice (ADR-0050) ---------------------------------------------------------------------
+
+test("a person talks, sees their words sent as a message, hears the answer and stops the session", async ({ page }) => {
+  // Count what the page opens and plays; Chromium's fake microphone supplies the sound.
+  await page.addInitScript(() => {
+    const w = window as unknown as { mics: MediaStreamTrack[]; played: number };
+    w.mics = [];
+    w.played = 0;
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      const stream = await open(c);
+      w.mics.push(...stream.getTracks());
+      return stream;
+    };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...a: Parameters<typeof start>) {
+      if (!(this.context instanceof OfflineAudioContext)) w.played += 1;
+      return start.apply(this, a);
+    };
+  });
+  const mics = () => page.evaluate(() => (window as unknown as { mics: MediaStreamTrack[] }).mics.map((t) => `${t.kind} ${t.readyState}`));
+  const played = () => page.evaluate(() => (window as unknown as { played: number }).played);
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Chat" }).click();
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByLabel("Voice session length").selectOption("2");
+  await page.getByRole("button", { name: "Start voice" }).click();
+  await expect(page.getByRole("button", { name: "Talk", exact: true })).toBeVisible({ timeout: 20_000 });
+  const indicator = page.getByRole("group", { name: "Voice session" });
+  await expect(indicator).toContainText(/Voice [01]:\d\d/);
+  expect(await mics()).toEqual([]); // starting a session opens no microphone
+
+  await page.getByRole("button", { name: "Talk", exact: true }).click();
+  await expect(page.getByText("Microphone on", { exact: false })).toBeVisible();
+  expect(await mics()).toEqual(["audio live"]);
+  await page.waitForTimeout(1200);
+  await page.getByRole("button", { name: "Done talking" }).click();
+  await expect.poll(mics).toEqual(["audio ended"]);
+  await expect(page.getByText("Synthetic: summarise my fruit").last()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("article", { name: "Answer" }).getByRole("heading", { name: "Synthetic summary" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Stop speaking" })).toBeVisible({ timeout: 15_000 });
+  expect(await played()).toBe(1);
+
+  // Talking interrupts the answer. Unchecked, the words wait in the box for the person.
+  await page.getByRole("button", { name: "Talk", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Stop speaking" })).toHaveCount(0);
+  await expect(page.getByText("Microphone on", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect.poll(mics).toEqual(["audio ended", "audio ended"]);
+  await page.getByLabel("Send my words right away").uncheck();
+  await page.getByRole("button", { name: "Talk", exact: true }).click();
+  await page.waitForTimeout(1000);
+  await page.getByRole("button", { name: "Done talking" }).click();
+  await expect(page.getByLabel("Message")).toHaveValue("Synthetic: summarise my fruit");
+  await expect(page.getByRole("article", { name: "Answer" })).toHaveCount(1); // nothing was sent
+
+  // Leaving the page turns the microphone off at once.
+  await page.getByRole("button", { name: "Talk", exact: true }).click();
+  await expect(page.getByText("Microphone on", { exact: false })).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(async () => (await mics()).at(-1)).toBe("audio ended");
+  await page.evaluate(() => {
+    delete (document as unknown as { visibilityState?: string }).visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+
+  // The indicator is on every screen, and stops the session from there.
+  await page.goto(`${base()}/#/home`);
+  await expect(indicator).toBeVisible();
+  await indicator.getByRole("button", { name: "Stop" }).click();
+  await expect(indicator).toHaveCount(0, { timeout: 15_000 });
+  const stored = await page.evaluate(() => [window.localStorage.length, window.sessionStorage.length]);
+  expect(stored).toEqual([0, 0]);
+});
+
+test("a sound file is converted here, written down, and a text is read aloud into a private file", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Knowledge" }).click();
+  // One second of an 8 kHz two-channel WAV with a name hidden in it.
+  const sound = Buffer.alloc(32_000);
+  for (let i = 0; i < 16_000; i++) sound.writeInt16LE(Math.round(6000 * Math.sin(i / 9)), i * 2);
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0); head.writeUInt32LE(36 + sound.length + 16, 4); head.write("WAVEfmt ", 8);
+  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(2, 22); head.writeUInt32LE(8000, 24);
+  head.writeUInt32LE(32_000, 28); head.writeUInt16LE(4, 32); head.writeUInt16LE(16, 34); head.write("data", 36); head.writeUInt32LE(sound.length, 40);
+  const name = Buffer.from("LIST\x08\0\0\0JaneDoe\0", "latin1");
+  await page.locator("input[type=file]").first().setInputFiles({ name: "note.wav", mimeType: "audio/wav", buffer: Buffer.concat([head, sound, name]) });
+  await expect(page.getByText("Stored note.wav.")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Write down" }).first().click();
+  await expect(page.getByText("A local model wrote down this recording", { exact: false })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Synthetic: summarise my fruit")).toBeVisible();
+  await page.locator("input[type=file]").first().setInputFiles({ name: "broken.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not sound") });
+  await expect(page.getByText("This browser cannot read that sound file.")).toBeVisible();
+
+  await page.getByLabel("Text to read aloud").fill("The meeting is on Tuesday.");
+  await page.getByRole("button", { name: "Make sound file" }).click();
+  await expect(page.getByText("Made 3 seconds of sound", { exact: false })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Sound", { exact: true }).first()).toBeVisible();
+  page.on("dialog", (d) => void d.accept());
+  while (await page.getByRole("button", { name: "Delete" }).count() > 0) {
+    const before = await page.getByRole("button", { name: "Delete" }).count();
+    await page.getByRole("button", { name: "Delete" }).first().click();
+    await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(before - 1);
+  }
+});

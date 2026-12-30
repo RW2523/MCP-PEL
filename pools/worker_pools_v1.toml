@@ -59,6 +59,23 @@ workers = 1
 max_running = 1
 max_queued = 8
 
+# A1 speech (ADR-0050): confined steps on the processor (4 threads each), no GPU, but the heat
+# guard covers them. Voice sessions have a pool of their own, so that a person talking never waits
+# behind a long recording.
+[pools.audio]
+heat_guard = true
+workers = 1
+max_running = 1
+max_queued = 32
+min_free_mib = 4096
+
+[pools.voice]
+heat_guard = true
+workers = 2
+max_running = 2
+max_queued = 8
+min_free_mib = 4096
+
 [capabilities]
 # deadline_seconds: from submission to the end of the job, longer than the application's own
 # step timeout plus a cold start (remediation R2). replay_after_worker_loss: re-run after a lost
@@ -103,3 +120,8 @@ generate_embeddings = { pool = "embeddings", priority = 6, deadline_seconds = 90
 # F2 (ADR-0034): the fixed synthetic suites; bulk work behind people's questions; no effects.
 benchmark_model = { pool = "llm", priority = 2, deadline_seconds = 1800, replay_after_worker_loss = true }
 evaluate_model = { pool = "llm", priority = 2, deadline_seconds = 1800, replay_after_worker_loss = true }
+# A1 speech (ADR-0050). Writing down a recording only reads; speaking stores a file; a session holds
+# one of the voice pool's two slots for at most 10 minutes.
+transcribe_audio = { pool = "audio", priority = 5, deadline_seconds = 900, replay_after_worker_loss = true, reuse_seconds = 3600 }
+generate_audio = { pool = "audio", priority = 5, deadline_seconds = 900 }
+voice_session = { pool = "voice", priority = 6, deadline_seconds = 900 }

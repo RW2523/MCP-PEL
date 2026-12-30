@@ -45,7 +45,7 @@ be offered as ready for private data until the last two are.
 - "Tested with synthetic data on one DGX Spark"; per tool, the evidence in the capability inventory.
 
 It must **not** claim: ready for private data, independently reviewed, guaranteed free of leaks, supported on other
-hardware, tested on phones, or that computer automation, voice or video analysis exist.
+hardware, tested on phones, or that computer automation, streaming voice or video analysis exist.
 
 ## Suggested order
 

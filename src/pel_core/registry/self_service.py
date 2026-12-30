@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pel_core.models import MODEL_IDS
+from pel_core.models import MODEL_IDS, MODELS
 from pel_core.registry.jobs import _closed
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 
@@ -171,8 +171,7 @@ _MODEL = _closed(
     {
         "id": {"type": "string", "enum": list(MODEL_IDS)},
         "application": ID,
-        "kind": {"type": "string", "enum": ["text_and_vision", "embedding", "planner",
-                                             "planner_fallback", "image"]},
+        "kind": {"type": "string", "enum": sorted({m.kind for m in MODELS})},
         "licence": {"type": "string", "maxLength": 80},
         "support": {"type": "string", "enum": ["proposed", "mock-tested", "device-verified",
                                                 "unsupported", "deferred"]},

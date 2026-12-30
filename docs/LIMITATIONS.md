@@ -1,4 +1,4 @@
-# Known limitations (updated 2026-12-27)
+# Known limitations (updated 2026-12-30)
 
 What MCP-PEL does not do, or does not yet prove. The threat model's own limits are in
 [THREAT_MODEL.md](../THREAT_MODEL.md); open test cases are in
@@ -13,8 +13,7 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 - **Synthetic data only.** Nothing has been run on real private data, by design.
 - **Simulated only:** browser tasks (`PEL_ENABLE_AUTOMATION`) run on a made-up site with a scripted agent, no AI model
   and no browser. They prove the rules and approvals, not NOCA (ADR-0048).
-- **Not built yet:** NOCA computer automation itself ([NOCA_PLAN.md](NOCA_PLAN.md)); speech and voice with the workspace
-  microphone; video analysis; `invoke_private_api`. All stay mandatory.
+- **Not built yet:** NOCA computer automation itself ([NOCA_PLAN.md](NOCA_PLAN.md)); video analysis; `invoke_private_api`. All stay mandatory.
 - **Built, but never run with the real model:** `generate_video_from_image` and video at 720p. **Long GPU work is
   paused**: the Spark froze three times under load, and on 2026-12-29 two minutes of text still took the board to
   85 °C. Structured output and the graph tools have run with the real model on a few short synthetic texts only.
@@ -23,6 +22,9 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 - **Documents (F1, ADR-0049):** JPEG scans and scanned PDF pages are read by the real model on clean synthetic
   pages; handwriting, poor photos and long scans are untested. At most 10 pages without text are read per PDF; the rest are counted as unread. Text from a
   scan is model-read and may be wrong. Scanned pages cannot be searched or used in a graph.
+- **Speech and voice (ADR-0050):** one turn at a time; no streaming, no full duplex, no spoken notices. Tested with
+  synthetic voices and a browser's fake microphone, never with a person, noise, an accent or a phone. It can mishear
+  names and numbers. Speaking is English only. Spoken words reach what a chat message reaches, nothing more.
 - **TensorRT-LLM (F2):** serves one model, Qwen3-8B FP8 (7 of 12 exact answers on the fixed
   suite against Qwen4's 11). TensorRT-LLM 1.3.0rc13 cannot serve the Qwen4 or Qwen3.6 models, so
   the planner stays on vLLM. `generate_text`'s `speed` preference follows measurements and mostly

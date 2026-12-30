@@ -22,6 +22,7 @@ import subprocess
 import sys
 import threading
 import time
+from array import array
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -38,7 +39,9 @@ from pel_core.clock import utc_now
 from pel_core.console.server import build_console
 from pel_core.db.engine import make_engine
 from pel_core.gateway.app import build_real_gateway
+from pel_core.media import build_wav, check_wav
 from pel_core.settings import Settings
+from pel_core.speech.engine import Spoken, Transcript
 
 ROOT = Path(__file__).resolve().parents[1]
 HOSTILE = "<script>alert('xss')</script><img src=x onerror=alert(1)>"
@@ -128,6 +131,19 @@ def _fake_vision(request: httpx2.Request) -> httpx2.Response:
     return httpx2.Response(200, content="\n".join(json.dumps(x) for x in lines).encode())
 
 
+class _Speech:
+    """A stand-in for the local speech models (A1): any recording says the same words, and any
+    text becomes a short tone. The page, the session and the message path are the real ones."""
+
+    def transcribe(self, wav: bytes, should_cancel: Any) -> Transcript:
+        seconds = check_wav(wav)[1].seconds
+        return Transcript("Synthetic: summarise my fruit", round(seconds, 1), False)
+
+    def speak(self, text: str, voice: str, speed_percent: int, should_cancel: Any) -> Spoken:
+        wave = (int(3000 * math.sin(i / 6)) for i in range(24_000 * 3))
+        return Spoken(build_wav(array("h", wave).tobytes(), 24_000), 3.0)
+
+
 def _vision_adapter() -> OllamaAdapter:
     manifest = load_manifest(MANIFEST)
     small = manifest.resources.model_copy(update={"memory_gib": 1.0, "peak_memory_gib": 1.0})
@@ -183,13 +199,15 @@ def main() -> int:
             "enable_workspace": True,
             "enable_documents": True,  # W3: the Knowledge screen
             "enable_app_api": True,  # AP4: the sample application signs in and calls it
+            "enable_speech": True,  # A1: voice in a conversation and sound files
             "enable_automation": True,  # N1: browser tasks on the simulated target
             "enable_mock_jobs": True,  # its job steps use the test job, never a model
             "policy_dir": ROOT / "policies",
         }
     )
     identities = json.loads((settings.secrets_dir / "dev-identities.json").read_text())
-    gateway = build_real_gateway(settings, adapters={"ollama": _vision_adapter()})
+    gateway = build_real_gateway(settings, adapters={"ollama": _vision_adapter()},
+                                 speech=_Speech())  # fmt: skip
     gateway.start_worker(poll_seconds=0.2)  # runs the live vision session job
     console = build_console(settings)
     servers = [_serve(gateway.app, settings.port)]
@@ -227,7 +245,7 @@ def main() -> int:
     with settle.begin() as db:
         db.execute(text(
             "UPDATE pel.jobs SET state = 'canceled', lease_owner = NULL, lease_expires_at = NULL "
-            "WHERE capability IN ('vision_session', 'execute_browser_task') "
+            "WHERE capability IN ('vision_session', 'voice_session', 'execute_browser_task') "
             "AND user_id IN ('user-analyst-a', 'user-employee-a') AND state NOT IN "
             "('succeeded', 'failed', 'canceled', 'timed_out')"))  # fmt: skip
     settle.dispose()

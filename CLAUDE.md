@@ -360,3 +360,8 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   unreleased sign-in fix (NOCA pull request 238, `docs/NOCA_PLAN.md`); wait for a release that contains it.
 - A running job reports `waiting_for: "model_start"` (`LifecycleManager.waits_for_start`); a new job tool's output
   schema needs `WAITING_SCHEMA`. A new automated-test client goes in `pel_core.forecast.TEST_CLIENTS`.
+- A1 speech and voice (2026-12-30, ADR-0050): a library in a confined step on the processor, no server, no GPU
+  (`pel_core.speech`, `PEL_ENABLE_SPEECH`, off by default). A voice session only turns sound into words and words into
+  sound; words are sent as an ordinary message, so never give the voice path a tool call or an approval. Only
+  `console/src/workspace/sound.ts` may open the microphone. sherpa-onnx's wheel contains GPL-3.0 code: keep it in the
+  `speech` dependency group. No voice cloning. A processor-only model pool sets `heat_guard`.

@@ -29,6 +29,7 @@ import {
 import { Chat } from "./chat";
 import { Automation } from "./automation";
 import { Knowledge } from "./knowledge";
+import { VoiceIndicator, useVoiceSession } from "./voice";
 import { Live, clock, liveSessions, useCountdown, type LiveState } from "./live";
 import "./workspace.css";
 
@@ -560,6 +561,7 @@ function App() {
   const [more, setMore] = useState(false);
   const jobsAllowed = toolNames.has("list_my_jobs");
   const [jobs, refreshJobs] = useMyJobs(gate === "ready" && jobsAllowed);
+  const voice = useVoiceSession(gate === "ready" && session?.voice ? jobs : null, refreshJobs);
   useFinishedNotice(jobs, preferences.notify_finished);
 
   // W6: any request that finds the session ended closes the page at once and forgets what it
@@ -724,6 +726,7 @@ function App() {
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 dark:border-slate-800">
           <h1 className="text-lg font-semibold">{TITLES[section]}</h1>
           <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+            {voice && <VoiceIndicator voice={voice} onChanged={refreshJobs} />}
             {running.map((j) => <LiveIndicator key={j.job_id} job={j} onChanged={refreshJobs} />)}
             <span aria-live="polite"><ConnectionPill connection={connection} status={status} /></span>
             <button type="button" onClick={signOut} className="rounded-lg border border-slate-300 px-3 py-1 text-sm dark:border-slate-700">
@@ -736,7 +739,7 @@ function App() {
           {section === "home" && <Home session={session} status={status} tools={tools} connection={connection} jobs={jobsAllowed ? jobs : null} />}
           {section === "tools" && <Tools tools={tools} error={toolsError} />}
           {section === "models" && <Models />}
-          {section === "chat" && <Chat preference={preferences.text_preference} />}
+          {section === "chat" && <Chat preference={preferences.text_preference} voice={session.voice ? { session: voice, refresh: refreshJobs } : null} />}
           {section === "knowledge" && <Knowledge tools={toolNames} />}
           {section === "automation" && tools !== null && <Automation tools={toolNames} jobs={jobsAllowed ? jobs : []} refreshJobs={refreshJobs} />}
           {section === "live" && <Live jobs={jobsAllowed ? jobs : []} refreshJobs={refreshJobs} />}

@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 PoolName = Literal[
     "llm", "embeddings", "ocr", "vision", "audio", "video", "analytics", "training", "agent",
-    "simulation", "cpu", "automation",
+    "simulation", "cpu", "automation", "voice",
 ]  # fmt: skip
 POOL_NAMES: tuple[str, ...] = PoolName.__args__  # type: ignore[attr-defined]
 JOB_CAPABILITIES: frozenset[str] = frozenset({
@@ -35,6 +35,7 @@ JOB_CAPABILITIES: frozenset[str] = frozenset({
     "generate_structured_output",  # ADR-0047
     "generate_video", "generate_video_from_image",  # W3 (ADR-0038)
     "execute_browser_task",  # NOCA step N1 (ADR-0048)
+    "transcribe_audio", "generate_audio", "voice_session",  # A1 speech (ADR-0050)
 })  # fmt: skip
 """Every capability that runs as a durable job. A test pins it to the handlers' constants."""
 DEFAULT_POOL = "cpu"
@@ -61,6 +62,13 @@ class PoolSpec(_Strict):
     uses_gpu: bool = False
     """Its jobs run on the GPU: they wait while the Spark is hot and stop before it overheats
     (heat guard, ``pel_core.system.heat``)."""
+    heat_guard: bool = False
+    """The same guard for a pool that runs a model on the processor (speech, ADR-0050): the whole
+    board gets hot, whichever part does the work."""
+
+    @property
+    def guarded(self) -> bool:
+        return self.uses_gpu or self.heat_guard
 
 
 class CapabilitySpec(_Strict):

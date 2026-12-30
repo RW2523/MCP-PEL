@@ -87,6 +87,7 @@ from pel_core.gateway.preview_tools import PreviewTools
 from pel_core.gateway.schedule_tools import ScheduleTools
 from pel_core.gateway.self_service_tools import PostgresSources, SelfServiceTools
 from pel_core.gateway.service import GatewayService
+from pel_core.gateway.speech_tools import SpeechTools
 from pel_core.gateway.vision_tools import VisionTools
 from pel_core.gateway.workflow_tools import WorkflowTools
 from pel_core.guard import ReleaseGuard
@@ -126,6 +127,7 @@ from pel_core.jobs.knowledge import (
 )
 from pel_core.jobs.pools import JOB_CAPABILITIES as POOLED_CAPABILITIES
 from pel_core.jobs.pools import PoolError, load_pools
+from pel_core.jobs.speech import GENERATE_AUDIO, TRANSCRIBE_AUDIO, GenerateAudio, TranscribeAudio
 from pel_core.jobs.store import JobLimits
 from pel_core.jobs.structured import GENERATE_STRUCTURED, GenerateStructured
 from pel_core.jobs.video import GENERATE_VIDEO, GENERATE_VIDEO_FROM_IMAGE, GenerateVideo
@@ -200,6 +202,13 @@ from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
 from pel_core.registry.schedules import schedule_capabilities
 from pel_core.registry.self_service import SELF_SERVICE_CAPABILITIES
+from pel_core.registry.speech import (
+    AUDIO_CAPABILITIES,
+    AUDIO_RESULT,
+    TRANSCRIPT_RESULT,
+    VOICE_CAPABILITIES,
+    VOICE_SESSION_RESULT,
+)
 from pel_core.registry.video import VIDEO_CAPABILITIES, VIDEO_RESULT
 from pel_core.registry.workflows import workflow_capabilities, workflow_result_schema
 from pel_core.resources import DEFAULT_HEADROOM_MIB, ResourceLedger, meminfo_mib
@@ -216,6 +225,9 @@ from pel_core.schemas import CapabilityDefinition, TrustedContext
 from pel_core.schemas._base import stable_json
 from pel_core.secrets import SecretFileError, check_owner_only, read_secret
 from pel_core.settings import PelMode, Settings, require_test_mode
+from pel_core.speech.engine import Speech, SpeechEngine
+from pel_core.speech.live import MAX_MINUTES as VOICE_MAX_MINUTES
+from pel_core.speech.live import VOICE_SESSION, LiveVoice, VoiceSession
 from pel_core.synthetic import generate
 from pel_core.system import SystemProbe
 from pel_core.system.commands import CommandRunner
@@ -409,6 +421,9 @@ class RealGateway:
     """Computer automation (ADR-0048): reviewed targets and the running sessions' progress."""
     frames: LiveFrames | None = None
     """Live vision frame slots (E4, ADR-0024), shared by the viewer and the session jobs."""
+    speech: Speech | None = None
+    voice: LiveVoice | None = None
+    """Local speech and the voice sessions in memory (A1, ADR-0050)."""
     schedules: bool = False
     """Scheduled tasks are on (E5a, ADR-0025): housekeeping fires due runs."""
     forecast: Forecast | None = None
@@ -459,6 +474,11 @@ class RealGateway:
             handlers[ANALYZE_DOCUMENT_JOB] = AnalyzeDocument(
                 self.lifecycle, self.artifacts, self.owners
             )
+        if self.speech is not None and self.artifacts is not None:  # A1 (ADR-0050)
+            handlers[TRANSCRIBE_AUDIO] = TranscribeAudio(self.speech, self.artifacts, self.owners)
+            handlers[GENERATE_AUDIO] = GenerateAudio(self.speech, self.artifacts, self.owners)
+            if self.voice is not None:
+                handlers[VOICE_SESSION] = VoiceSession(self.speech, self.owners, self.voice)
         if self.automation and self.automation_sessions and self.artifacts is not None:
             handlers[EXECUTE_BROWSER_TASK] = BrowserTask(
                 targets=self.automation, owners=self.owners,
@@ -583,9 +603,9 @@ class RealGateway:
             )
 
         def worker(
-            name: str, pool: str | None = None, min_free_mib: int = 0, uses_gpu: bool = False
+            name: str, pool: str | None = None, min_free_mib: int = 0, guarded: bool = False
         ) -> Worker:
-            heat = self.heat if uses_gpu else None
+            heat = self.heat if guarded else None
             return Worker(
                 self.jobs,
                 name,
@@ -614,7 +634,7 @@ class RealGateway:
                     control.add(f"{name}-{index}", name, index)
                     make = functools.partial(
                         worker, f"{worker_id}-{name}-{index}", name, spec.min_free_mib,
-                        spec.uses_gpu,
+                        spec.guarded,
                     )  # fmt: skip
                     makers.append((f"{name}-{index}", make))
             poll_seconds = max(poll_seconds, POOL_POLL_SECONDS)
@@ -829,6 +849,7 @@ def build_real_gateway(
     keys: IssuerKeys | None = None,
     adapters: Mapping[str, ApplicationAdapter] | None = None,
     vectors: QdrantStore | None = None,
+    speech: Speech | None = None,
     sandbox: AgentSandbox | None = None,
     egress_network: tuple[Resolver, Fetch] | None = None,
 ) -> RealGateway:
@@ -881,6 +902,17 @@ def build_real_gateway(
         app_engine.dispose()
         query_engine.dispose()
         raise StartupError("invalid worker pool file: vision_session deadline is too short")
+    if pools.deadline_for(VOICE_SESSION) < VOICE_MAX_MINUTES * 60 + 60:
+        app_engine.dispose()
+        query_engine.dispose()
+        raise StartupError("invalid worker pool file: voice_session deadline is too short")
+    if settings.enable_speech and speech is None:
+        engine_files = SpeechEngine()
+        if not engine_files.installed():
+            app_engine.dispose()
+            query_engine.dispose()
+            raise StartupError("speech is on, but its reviewed model files are not installed")
+        speech = engine_files
     disk = DiskGuard(settings.artifact_dir.parent, settings.min_free_disk_mib)
     incidents = Incidents(app_engine, clock)
 
@@ -1065,6 +1097,17 @@ def build_real_gateway(
     capabilities = (*capabilities, *ANALYSIS_CAPABILITIES)  # confined readers (F1, ADR-0033)
     # E5b (ADR-0027): the egress gateway, off unless switched on.
     extra_tools: dict[str, Any] = {}
+    voice: LiveVoice | None = None
+    if settings.enable_speech:  # A1 (ADR-0050): confined steps on the processor
+        speech_tools = SpeechTools(job_tools, artifact_store)
+        capabilities = (*capabilities, *AUDIO_CAPABILITIES)
+        extra_tools[TRANSCRIBE_AUDIO] = speech_tools.transcribe_audio
+        extra_tools[GENERATE_AUDIO] = speech_tools.generate_audio
+        if settings.enable_workspace:  # a person's microphone opens only in the workspace
+            voice = LiveVoice()
+            capabilities = (*capabilities, *VOICE_CAPABILITIES)
+            extra_tools["start_voice_session"] = speech_tools.start_voice_session
+            extra_tools["stop_voice_session"] = speech_tools.stop_voice_session
     backend_tools: BackendTools | None = None
     if lifecycle is not None:  # F2 (ADR-0034): the local inference backends and their suites
         job_tools.waits_for_start = lifecycle.waits_for_start
@@ -1218,6 +1261,10 @@ def build_real_gateway(
         extra_results.append(workflow_result_schema(templates))
     if frames is not None:
         extra_results.append(VISION_SESSION_RESULT)
+    if settings.enable_speech:
+        extra_results += [TRANSCRIPT_RESULT, AUDIO_RESULT]
+    if voice is not None:
+        extra_results.append(VOICE_SESSION_RESULT)
     # The ask result names every result shape a planned step can release (final stabilization).
     ask_results = [LIST_ARTIFACTS.output_schema]
     if documents is not None:
@@ -1335,7 +1382,7 @@ def build_real_gateway(
                 settings, clock, keys=keys, resolver=resolver, service=service, policy=engine,
                 preferences=PostgresPreferences(app_engine, clock),
                 audit=PostgresAuditLog(app_engine),
-                conversations=PostgresConversations(app_engine, clock),
+                conversations=PostgresConversations(app_engine, clock), voice=voice,
             )  # fmt: skip
         except Exception as error:
             if app_state is not None:
@@ -1387,6 +1434,8 @@ def build_real_gateway(
         sandbox=sandbox if profiles else None,
         repositories=repositories if profiles else {},
         frames=frames,
+        speech=speech if settings.enable_speech else None,
+        voice=voice,
         automation=automation,
         automation_sessions=automation_sessions,
         schedules=bool(schedulable),

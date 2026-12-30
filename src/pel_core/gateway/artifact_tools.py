@@ -19,11 +19,13 @@ from pel_core.media import (
     JPEG,
     PDF,
     PPTX,
+    WAV,
     XLSX,
     MediaRefused,
     check_document,
     check_pptx,
     check_text,
+    check_wav,
     sanitize_jpeg,
     sanitize_png,
 )
@@ -42,6 +44,7 @@ class StoreRequest(Contract):
         "application/pdf",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "audio/wav",
     ]
     content_base64: Annotated[str, Field(min_length=4, max_length=MAX_UPLOAD_BASE64)]
     label: Literal["L1", "L2", "L3"] = "L2"
@@ -85,6 +88,8 @@ class ArtifactTools:
                 data, _ = sanitize_png(data)
             elif request.media_type == JPEG:
                 data, _ = sanitize_jpeg(data)  # without its metadata (ADR-0049)
+            elif request.media_type == WAV:
+                data, _ = check_wav(data)  # the sound only (ADR-0050)
             elif request.media_type == PPTX:
                 check_pptx(data)  # as a zip only; parsed only in the sandbox (ADR-0025)
             elif request.media_type in (PDF, DOCX, XLSX):

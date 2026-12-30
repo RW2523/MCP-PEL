@@ -28,9 +28,10 @@ def _third_party_imports() -> set[str]:
 
 
 def _declared() -> dict[str, str]:
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    file = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     pins: dict[str, str] = {}
-    for spec in project["dependencies"]:
+    # The speech group is not a dependency of the package (GPL parts in its wheel, ADR-0050).
+    for spec in [*file["project"]["dependencies"], *file["dependency-groups"]["speech"]]:
         name, _, version = spec.partition("==")
         pins[name.split("[")[0].lower()] = version
     return pins

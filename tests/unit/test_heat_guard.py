@@ -109,6 +109,8 @@ def test_only_gpu_pools_are_guarded() -> None:
     pools = load_pools(Path("pools/worker_pools_v1.toml"), JOB_CAPABILITIES)
     gpu = {name for name, spec in pools.pools.items() if spec.uses_gpu}
     assert gpu == {"llm", "embeddings", "vision", "ocr", "agent", "analytics"}
+    # ADR-0050: speech runs on the processor, which heats the same board.
+    assert {n for n, s in pools.pools.items() if s.guarded} - gpu == {"audio", "voice"}
 
 
 def test_every_job_that_can_call_a_model_is_guarded() -> None:
@@ -118,7 +120,7 @@ def test_every_job_that_can_call_a_model_is_guarded() -> None:
     without_a_model = {"apply_code_change", "send_agent_notification", "execute_browser_task",
                        "mock_long_task"}  # fmt: skip
     unguarded = {name for name, spec in pools.capabilities.items()
-                 if not pools.pools[spec.pool].uses_gpu}  # fmt: skip
+                 if not pools.pools[spec.pool].guarded}  # fmt: skip
     assert unguarded == without_a_model
 
 

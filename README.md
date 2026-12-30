@@ -27,9 +27,11 @@ reviewed and must not be used with real private data yet. See
 | `build_knowledge_graph`, `query_knowledge_graph`, `answer_from_graph`, `export_knowledge_graph` | Facts from your documents, each with the sentence that states it; contradictions pointed out; answers cited |
 | `generate_structured_output` | Text into one JSON object in your own schema, checked by code |
 | `generate_video` | Short local videos (Wan 2.2) at 832x480 |
+| `transcribe_audio`, `generate_audio` | Recordings written down and text spoken, by local models on the processor |
+| `start_voice_session`, `stop_voice_session` | Talk in a workspace conversation: your words become an ordinary message, answers are read aloud, no sound is kept |
 | `estimate_job_resources` | A measured, rounded forecast of whether a job can run now; it never admits anything |
 
-66 tools in all: the [capability inventory](docs/CAPABILITY_INVENTORY.md) lists each with the evidence for it
+70 tools in all: the [capability inventory](docs/CAPABILITY_INVENTORY.md) lists each with the evidence for it
 (mock, service, browser or hardware), and the [tool reference](docs/TOOL_REFERENCE.md) what it takes and returns.
 One is a test tool that is off in production.
 

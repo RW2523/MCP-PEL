@@ -7,8 +7,8 @@ hardware-verified are defined in [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.
 ## 1. Verdict
 
 **Stage 2 is not complete, and is not accepted as complete.** Everything that can be built without the GPU
-or an owner decision is built and tested. Mandatory parts are still missing: NOCA, speech and voice, and
-video analysis. Video from an image and 720p have never run with the real model, because long GPU work is
+or an owner decision is built and tested. Mandatory parts are still missing: NOCA and
+video analysis. Speech and voice were built on 2026-12-30, turn by turn, not streaming. Video from an image and 720p have never run with the real model, because long GPU work is
 paused: the Spark froze three times under load and still runs hot (measured 2026-12-29).
 
 What exists is a working private workspace, application API and knowledge graph on one policy-checked path.
@@ -26,11 +26,11 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | W3 video | text to video at 832x480 | hardware-verified | video from an image and 720p: no run has finished |
 | W4 automation screen | yes | browser-tested | – |
 | W4 NOCA | step N1 only (2026-12-29) | rules, approvals and screen service- and browser-tested with a **simulated** target ([ADR-0048](ADR/0048-computer-automation-contract.md)) | NOCA itself: owner decisions, then the GPU |
-| W5 mobile and live | all but the microphone | browser-tested, fake camera; live vision itself hardware-verified in E4 | real phones; the microphone |
+| W5 mobile and live | yes; microphone since 2026-12-30 ([ADR-0050](ADR/0050-speech-and-voice.md)) | browser-tested, fake camera and microphone; live vision itself hardware-verified in E4 | real phones |
 | W6 validation | yes, on the Spark | browser- and service-tested ([report](W6_WORKSPACE_VALIDATION.md)) | Safari, real Mac, iPhone, Android |
 | Application API AP1–AP4 | all but automation and voice routes | service-tested against its published schemas; browser-tested with a sample application | real models; the tailnet (owner) |
 | D1 SDK, importer, bridge, preview, cache | yes | service- and mock-tested with synthetic servers and files | third-party servers (owner); device certification (GPU) |
-| A1 | `generate_structured_output` only | hardware-verified on three examples (2026-12-29) | speech, voice, video analysis, `invoke_private_api` |
+| A1 | `generate_structured_output`; speech and voice (2026-12-30) | hardware-verified on a few synthetic examples | streaming and full-duplex voice, a real person's voice, video analysis, `invoke_private_api` |
 | R1 | documents | – | device checks, GPU runs, final validation on one revision |
 
 ## 3. Mandatory requirements
@@ -41,7 +41,7 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | Knowledge graph and GraphRAG | **met in function**; re-verified on the hardware after ADR-0046 (2026-12-29), one short text |
 | Video generation | **partly met**: text to video at 480p |
 | NVIDIA NOCA | **not met**: the rules around it are built (N1); NOCA is not installed |
-| Speech and voice | **not met**: not started |
+| Speech and voice | **partly met** (2026-12-30): files and turn-based conversation, real models on the Spark; streaming, full duplex and spoken notices are not built |
 | Video analysis | **not met**: not started |
 
 None is dropped or deferred.
@@ -97,14 +97,14 @@ trusted.
 2. Done 2026-12-30: the Mac check, and the `v0.3.0` tag on `85fdb02`.
 3. Phone and Mac checks: the table at the end of [CONNECTING.md](CONNECTING.md).
 4. NOCA: which target, and approval of its downloads ([NOCA_PLAN.md](NOCA_PLAN.md)).
-5. Speech models: approval of each download, named with its size and licence first.
+5. Done 2026-12-30: the three speech downloads.
 6. Disk encryption, an independent security review, image refreshes, the K3s reboot check, the calendar link.
 
 **Done 2026-12-29:** short, watched GPU runs (scans, structured output, the graph, embeddings), also the first
 real model calls through the new client for local applications.
 
 **When the Spark stays cool under load, in this order:** the full device suite; graph and structured-output quality
-on more text; video from an image, then 720p; then A1.
+on more text; video from an image, then 720p; then video analysis.
 
-**Final acceptance** needs every suite on one revision in Docker and K3s, the device checks, and either NOCA, voice and
+**Final acceptance** needs every suite on one revision in Docker and K3s, the device checks, and either NOCA and
 video analysis built, or the owner's decision to change those requirements.

@@ -12,6 +12,7 @@ from pel_core.identity.tokens import JwtVerifier
 from pel_core.policy import CedarPolicyEngine
 from pel_core.secrets import read_secret
 from pel_core.settings import Settings
+from pel_core.speech.live import LiveVoice
 from pel_core.viewer.server import tailnet_origin
 from pel_core.web.session import OidcClient, Resolver, SessionStore, Transport
 from pel_core.web.signin import HostSignIn, SignIn
@@ -20,6 +21,7 @@ from pel_core.workspace.chat import ChatApi
 from pel_core.workspace.conversations import ConversationStore
 from pel_core.workspace.manager import ConversationManager
 from pel_core.workspace.preferences import PreferenceStore
+from pel_core.workspace.voice import VoiceApi
 
 CLIENT_ID = "pel-workspace"
 STATIC_DIR = Path(__file__).resolve().parents[3] / "console" / "dist"
@@ -46,6 +48,7 @@ def build_workspace(
     oidc_transport: Transport | None = None,
     static_dir: Path | None = STATIC_DIR,
     conversations: ConversationStore | None = None,
+    voice: LiveVoice | None = None,
 ) -> Workspace:
     issuer = str(settings.issuer_url).rstrip("/")
     internal = str(settings.issuer_keys_url or settings.issuer_url).rstrip("/")
@@ -87,6 +90,7 @@ def build_workspace(
     workspace = Workspace(
         signin=signin, service=service, policy=policy, preferences=preferences, audit=audit,
         groups=tool_groups(), clock=clock, static_dir=static_dir,
+        voice=VoiceApi(voice, service, audit, clock) if voice is not None else None,
     )  # fmt: skip
     if conversations is not None:  # W2 (ADR-0036): conversations on the same call path
         manager = ConversationManager(

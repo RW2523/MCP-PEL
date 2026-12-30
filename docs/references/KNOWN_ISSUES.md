@@ -506,3 +506,11 @@ like the other confinement tests. They run on GitHub's ARM64 machine and on the 
   until people have run at least five such jobs in seven days.
 - A host may still stop waiting on its own. The answer is kept: ask for the job's result again.
 - Not yet watched on a real cold start from a Mac.
+
+## Speech (2026-12-30, ADR-0050)
+
+- The sherpa-onnx wheels contain espeak-ng (GPL-3.0-or-later) although their metadata says Apache-2.0. Kept out of the
+  package's dependencies; check the licence before shipping a bundle.
+- A recording is cut into windows of at most 30 seconds at quiet moments. Where there is none, a word at the cut can be
+  repeated ("March 3. 3rd").
+- Numbers may come back as digits or words ("10 o'clock", "ten o'clock").

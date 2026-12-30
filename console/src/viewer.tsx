@@ -25,6 +25,7 @@ const IMAGES = new Set(["image/png", "image/jpeg"]);
 function kindOf(mediaType: string): string {
   if (IMAGES.has(mediaType)) return "Image";
   if (mediaType === "video/mp4") return "Video";
+  if (mediaType === "audio/wav") return "Sound";
   if (mediaType === PPTX) return "Presentation";
   return "Text";
 }
@@ -46,7 +47,7 @@ function Content({ artifact }: { artifact: Artifact }) {
   useEffect(() => {
     setText(null);
     setError(null);
-    if (IMAGES.has(artifact.media_type) || artifact.media_type === "video/mp4") return;
+    if (IMAGES.has(artifact.media_type) || artifact.media_type === "video/mp4" || artifact.media_type === "audio/wav") return;
     fetch(url, { credentials: "same-origin", cache: "no-store" }).then(
       async (r) => (r.ok ? setText(await r.text()) : setError(describe(new ApiError(r.status, "content")))),
       () => setError("The server could not be reached."),
@@ -69,6 +70,13 @@ function Content({ artifact }: { artifact: Artifact }) {
     return (
       <>
         <video className="artifact" src={url} controls playsInline preload="metadata" aria-label={`Video ${artifact.artifact_id}`} />
+        {save}
+      </>
+    );
+  if (artifact.media_type === "audio/wav")
+    return (
+      <>
+        <audio src={url} controls preload="metadata" aria-label={`Sound ${artifact.artifact_id}`} />
         {save}
       </>
     );

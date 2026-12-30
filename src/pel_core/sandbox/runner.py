@@ -104,6 +104,7 @@ CONFINED_MODULES = (
     "pel_core.sandbox.executor",
     "pel_core.sandbox.adapter_executor",
     "pel_core.sandbox.document_extract",  # F1: PDF, DOCX, XLSX, PPTX, no network
+    "pel_core.sandbox.speech_step",  # A1 (ADR-0050): speech, no network
     "pel_core.sandbox.bridge_step",  # D1 (ADR-0043): one bridged MCP call, no network
 )
 """The only modules ``run_confined`` starts: each confines itself before reading its input."""

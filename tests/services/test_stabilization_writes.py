@@ -46,6 +46,7 @@ from pel_core.registry.knowledge import KNOWLEDGE_CAPABILITIES
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.schedules import schedule_capabilities
+from pel_core.registry.speech import SPEECH_CAPABILITIES
 from pel_core.registry.video import VIDEO_CAPABILITIES
 from pel_core.schemas import CapabilityDefinition, SideEffectClass
 from pel_core.settings import Settings
@@ -165,7 +166,8 @@ def test_every_write_capability_is_covered_by_the_write_permit() -> None:
         *SUITE_CAPABILITIES,
         *KNOWLEDGE_CAPABILITIES,  # W3 (ADR-0037): two graph jobs, one read-only query
         *AUTOMATION_CAPABILITIES,  # N1 (ADR-0048): start and stop a browser task
-        *VIDEO_CAPABILITIES,  # W3 (ADR-0038): two video jobs, one read-only listing
+        *VIDEO_CAPABILITIES,
+        *SPEECH_CAPABILITIES,  # W3 (ADR-0038): two video jobs, one read-only listing
     )
     writes = {d.name for d in definitions if d.side_effect is not SideEffectClass.NONE}
     writes |= {"run_workflow", "run_agent"}  # built from templates and profiles at start-up

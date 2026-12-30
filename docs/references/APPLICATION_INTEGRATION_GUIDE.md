@@ -322,3 +322,13 @@ MCP-PEL's v0.1.12; the target must be isolated from the Spark and from EchoMind 
 Multipass, a sudo install, or a separate machine); the model must be local (Qwen4 on vLLM through
 the `local` provider), never the cloud default; every action goes through the gateway's
 authorization and an approval bound to the task.
+
+## Speech: sherpa-onnx, Parakeet, Kokoro (A1, device-verified 2026-12-30, ADR-0050)
+
+- **Upstream:** https://github.com/k2-fsa/sherpa-onnx (2.0.4); models from `csukuangfj` on Hugging Face at the revisions in
+  `deploy/model-profiles/speech-models.lock.json`.
+- **Shape:** a library, not an application: no adapter, port, health check or lifecycle. `pel_core.speech.engine` starts
+  one confined step per piece of work.
+- **Needs:** up to 1.8 GiB of memory and four threads per step; no GPU, no numpy.
+- **Calls used:** `OfflineRecognizer.from_transducer(model_type="nemo_transducer")` and `OfflineTts` with the Kokoro config.
+- **Tests:** `tests/unit/test_a1_speech.py`, `tests/services/test_a1_speech.py`, `tests/services/test_a1_speech_device.py`.

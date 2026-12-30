@@ -17,11 +17,12 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, cast
 from pydantic import Field, JsonValue
 from sqlalchemy import Engine, text
 
+from pel_core.adapters.contracts import SupportLabel
 from pel_core.clock import utc_now
 from pel_core.errors import PelError
 from pel_core.forecast import CAPABILITY_APPS, TOOL_JOBS, Forecast
 from pel_core.guard import parse_arguments
-from pel_core.models import MODELS, model
+from pel_core.models import MODELS, SPEECH_APP, model
 from pel_core.policy.engine import PolicyEngine
 from pel_core.receipts import SignedReceipt, verify_receipt
 from pel_core.registry.builtin import COMPARE_PRIVATELY, COMPUTE_PRIVATELY
@@ -192,6 +193,10 @@ class MemorySources:
 
 def _time(value: datetime | None) -> str | None:
     return None if value is None else value.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+SPEECH_SUPPORT = SupportLabel.DEVICE_VERIFIED
+"""``tests/services/test_a1_speech_device.py`` on this Spark (ADR-0050)."""
 
 
 class SelfServiceTools:
@@ -381,7 +386,10 @@ class SelfServiceTools:
         found = []
         for entry in MODELS:
             tools = [t for t in entry.tools if t in visible]
-            if tools and self._lifecycle is not None and self._lifecycle.has(entry.application):
+            if entry.application == SPEECH_APP:  # its tools exist only where it is installed
+                if tools:
+                    found.append((entry, tools))
+            elif tools and self._lifecycle is not None and self._lifecycle.has(entry.application):
                 found.append((entry, tools))
         return found
 
@@ -389,9 +397,12 @@ class SelfServiceTools:
         parse_arguments(_NoArguments, arguments)
         listed: list[JsonValue] = []
         for entry, tools in self._models(ctx):
-            if self._lifecycle is None:  # _models lists nothing without one
-                break
-            support = self._lifecycle.adapter(entry.application).manifest().support
+            if entry.application == SPEECH_APP:
+                support = SPEECH_SUPPORT
+            elif self._lifecycle is None:  # _models lists no application without one
+                continue
+            else:
+                support = self._lifecycle.adapter(entry.application).manifest().support
             listed.append({
                 "id": entry.id, "application": entry.application, "kind": entry.kind,
                 "licence": entry.licence, "support": support.value,
@@ -405,6 +416,9 @@ class SelfServiceTools:
         if entry is None:
             raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT)
         mine = {e.id for e, _ in self._models(ctx)}
+        if entry.id in mine and entry.application == SPEECH_APP:  # loaded by each step (~1 s)
+            return {"model": entry.id, "application": entry.application, "state": "ready",
+                    "reason": "loaded_when_used"}  # fmt: skip
         if entry.id not in mine or self._lifecycle is None:
             return {"model": entry.id, "application": None, "state": "unavailable",
                     "reason": "not_found"}  # fmt: skip

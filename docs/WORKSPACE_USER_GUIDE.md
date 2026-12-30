@@ -87,7 +87,24 @@ opens in the viewer.
 Choose how often a picture is taken and for how long (at most 10 minutes), **Start session**, then **Open
 camera**. The camera opens in the viewer, only when you press *Start camera* there. Pictures are used and
 forgotten, never saved. A red mark with the time left shows on every page; it has a stop button. The camera
-turns off when you leave the page. The microphone is never used; voice is not built yet.
+turns off when you leave the page. A camera session never uses the
+microphone.
+
+## Talking in a conversation
+
+If the owner has switched voice on, a conversation has **Start voice** under the message box.
+
+1. Choose how long the session may last (1 to 10 minutes) and a voice for the answers. Press **Start voice**.
+2. Press **Talk**, speak, press **Done talking**. The microphone is on only between the two, at most 55 seconds.
+3. Your words appear and are sent like a typed message. Untick **Send my words right away** to correct them first.
+4. The answer is shown and read aloud. **Talk** interrupts it.
+
+The red **Voice** sign with the time left is on every screen; **Stop** there ends the session. It also ends after two
+quiet minutes. The sound is never stored. The Spark can mishear names and numbers: read your words. Answers are
+spoken in English.
+
+Under **Knowledge** you can upload a recording (up to about 2 minutes 15 seconds) and press **Write down**, or let a text
+be read into a private sound file, which plays in the managed viewer.
 
 ## Settings and Sessions
 

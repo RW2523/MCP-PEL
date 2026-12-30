@@ -3,6 +3,16 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: speech and voice (2026-12-30, ADR-0050)
+
+- `transcribe_audio`, `generate_audio` and voice sessions in the workspace (`PEL_ENABLE_SPEECH`, off by default).
+  Local models on the processor, no GPU. A spoken request is sent as an ordinary message.
+- `store_artifact` takes WAV recordings, rebuilt without anything but the sound. The viewer plays them.
+- Fixed: `list_models` failed when video generation was on.
+- The heat guard also covers speech. Migration 0039. Tools: 70 (was 66).
+- New dependency group `speech` (sherpa-onnx 2.0.4). Its wheel contains GPL-3.0 code: see the ADR before
+  redistributing a build.
+
 ## Unreleased, branch `stage2-f1`: a loading model no longer looks stuck (2026-12-30)
 
 - A job's status says `waiting_for: "model_start"` while its local model loads (`get_job_status` 0.2.0 and every

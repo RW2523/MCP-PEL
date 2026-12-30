@@ -17,6 +17,7 @@ from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClas
 # list of 32 left out the workflow, agent, coder and forecast tools).
 ALL = tuple(d for _, _, definitions in all_groups()[0] for d in definitions)
 DESTRUCTIVE = {"delete_artifact", "delete_document", "cancel_job", "stop_vision_session",
+               "stop_voice_session",
                "stop_computer_session", "cancel_schedule"}  # fmt: skip
 OPEN_WORLD = {
     "read_news_feeds",
@@ -56,5 +57,5 @@ def test_a_read_cannot_be_declared_destructive() -> None:
 
 
 def test_every_tool_is_covered() -> None:
-    assert len({d.name for d in ALL}) == len(ALL) == 66
-    # TOOL_REFERENCE.md (F2 +4, W3 +6, W4 +2, ADR-0046 +1, ADR-0047 +1)
+    assert len({d.name for d in ALL}) == len(ALL) == 70
+    # TOOL_REFERENCE.md (F2 +4, W3 +6, W4 +2, ADR-0046 +1, ADR-0047 +1, A1 speech +4)

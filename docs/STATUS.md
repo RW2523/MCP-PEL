@@ -1,9 +1,23 @@
 # Status
 
-Last updated 2026-12-29 (Stage 2, JPEG scans and scanned PDFs, ADR-0049). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-30 (Stage 2, speech and voice, ADR-0050). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
 
+
+## Speech and voice (2026-12-30, ADR-0050)
+
+| What | Command and result | Label |
+|---|---|---|
+| Downloads | sherpa-onnx 2.0.4, Parakeet v3 int8, Kokoro v1.0; hashes equal to the publisher's list | on this Spark |
+| Migration 0039 (`audio/wav`, pool `voice`) | upgraded, downgraded to 0038, upgraded | applied to this Spark's database |
+| Offline suite | `make test-parallel`: 2,079 passed | service logic; the confined speech step for real, without models |
+| Services suite | `pytest -m services`: 518 passed, 1 failed; the failed one (`test_a_running_job_stops_when_its_grant_ends`) passed 3 of 3 alone | service-tested, **stand-in speech models**. The offline suite ran beside it, which disturbs steps |
+| Browser suite | 41 passed, two new: a spoken message, and sound files | browser-tested, Chromium's **fake microphone**, stand-in models |
+| Real models | `test_a1_speech_device.py`: 1 passed. A sentence spoken by two voices and written down again without a mistake; silence gives no words | device-verified, processor only, synthetic voices |
+
+Not run: a person's voice, noise, accents, a phone, Safari or Firefox; long recordings through the gateway.
+Found on the way: `list_models` would have failed with video switched on (its kinds lacked `video`); fixed.
 
 ## A loading model no longer looks stuck (2026-12-30, after `v0.3.0`)
 
@@ -149,7 +163,7 @@ Not run: real Mac, iPhone and Android browsers (R1); the real models (cooling ho
 | Phone layout, Live screen, indicator, notifications, viewer camera release and phone layout | `console/node_modules/.bin/playwright test`: 30 passed (Chromium at 390×844, fake camera) | tested in a browser on this Spark |
 | Offline suite | `make test`: 1743 passed | offline |
 | Full services suite | `make test-services`: 462 passed, 1 failed (`test_w3_knowledge_graph`: fails on `aa44d52` too; earlier runs' graphs share its names and push its relations past the 120-relation cap; the test now deletes the person's earlier graph documents first and the file passes 5/5 twice) | tested against PostgreSQL and Keycloak |
-| A real phone; the real vision model behind the Live screen; the microphone | not run (R1; cooling check; A1) | **not verified** |
+| A real phone; the real vision model behind the Live screen | not run (R1; cooling check) | **not verified** |
 
 ## D1 MCP server bridge (2026-12-26, ADR-0043)
 

@@ -88,6 +88,8 @@ def test_real_answers_match_the_published_document(
         "graphs/query",
         "graphs/answer",
         "graphs/export",
+        "transcriptions",
+        "speech",
         "video-jobs",
         "access-requests",
     ):

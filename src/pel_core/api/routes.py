@@ -62,6 +62,8 @@ ROUTES = (
     ToolRoute("video-jobs", "POST",
               lambda a: "generate_video_from_image" if "artifact_id" in a else "generate_video",
               body=True, tag="Video", tools=("generate_video", "generate_video_from_image")),
+    ToolRoute("transcriptions", "POST", "transcribe_audio", body=True, tag="Speech"),
+    ToolRoute("speech", "POST", "generate_audio", body=True, tag="Speech"),
     ToolRoute("approvals", "GET", "list_my_approvals", tag="Approvals and access"),
     ToolRoute("access-requests", "GET", "get_access_status", tag="Approvals and access"),
     ToolRoute("access-requests", "POST", "request_access", body=True, tag="Approvals and access"),

@@ -392,3 +392,14 @@ dense 8B model. Selection follows these numbers per request.
 | 832×480, 73 frames (3.04 s), 24 fps, 20 steps | gateway, worker, confined step | 85 s including ComfyUI start | up to 26.1 GiB |
 | 1280×704, 121 frames (5 s), 24 fps | not yet measured (the run was cut off by a reboot) | — | — |
 
+## Speech on the processor (2026-12-30, four threads, confined step, ADR-0050)
+
+| Work | Time | Peak memory |
+|---|---|---|
+| Write down 6.5 s of speech | 1.5–1.7 s | about 1,040 MiB |
+| Write down 125.5 s | 3.5 s | 1,716 MiB |
+| Speak a text of 6.5 s | 2.5 s | 581 MiB |
+| Speak 2,000 characters (125.5 s) | 23.7 s | 728 MiB |
+| One voice turn through the workspace, a 4.2 s sentence | written down in 1.6 s, spoken in 2.3 s | – |
+
+About one second of each is loading the model. Synthetic voices only; accuracy on people is not measured.

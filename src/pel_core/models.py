@@ -23,11 +23,15 @@ class LocalModel:
     id: str
     application: str
     kind: str
-    """``text_and_vision``, ``embedding``, ``planner``, ``planner_fallback`` or ``image``."""
+    """``text_and_vision``, ``embedding``, ``planner``, ``planner_fallback``, ``image``,
+    ``video``, ``speech_to_text`` or ``text_to_speech``."""
     tools: tuple[str, ...]
     """The MCP tools that use this model. A person sees the model only if they may use one."""
     licence: str
 
+
+SPEECH_APP = "sherpa-onnx"
+"""A library inside a confined step, not an application MCP-PEL starts (ADR-0050)."""
 
 EMBEDDING_MODEL = "nomic-embed-text:latest"
 
@@ -47,6 +51,11 @@ MODELS: tuple[LocalModel, ...] = (
                "other (SD 1.5 derivative; inferred CreativeML OpenRAIL-M)"),
     LocalModel("Wan2.2-TI2V-5B", IMAGE_APP, "video",
                ("generate_video", "generate_video_from_image"), "Apache-2.0"),
+    # A1 speech (ADR-0050): loaded by each confined step; no server, no lifecycle.
+    LocalModel("parakeet-tdt-0.6b-v3-int8", SPEECH_APP, "speech_to_text",
+               ("transcribe_audio", "start_voice_session"), "CC-BY-4.0 (NVIDIA)"),
+    LocalModel("kokoro-82m-v1.0", SPEECH_APP, "text_to_speech",
+               ("generate_audio", "start_voice_session"), "Apache-2.0"),
 )  # fmt: skip
 
 MODEL_IDS = tuple(m.id for m in MODELS)

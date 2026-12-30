@@ -45,6 +45,7 @@ from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, HostSignIn, SignIn, error, json_response
 from pel_core.workspace.chat import ChatApi
 from pel_core.workspace.preferences import Preferences, PreferenceStore
+from pel_core.workspace.voice import VoiceApi
 
 SESSION_COOKIE = "pel_workspace_session"
 STATE_COOKIE = "pel_workspace_state"
@@ -61,7 +62,12 @@ PAGE_HEADERS = {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), display-capture=()",
 }
 """The page: scripts, styles, its manifest and its service worker from itself only; no camera,
-microphone or location in W1."""
+location or screen. The microphone opens only where voice sessions are on (``VOICE_HEADERS``)."""
+VOICE_HEADERS = {
+    **PAGE_HEADERS,
+    "Permissions-Policy": "camera=(), microphone=(self), geolocation=(), display-capture=()",
+}
+"""ADR-0050: this page itself may ask the person for their microphone; no frame or other site."""
 WORKER_HEADERS = {
     **SECURITY_HEADERS,
     "Content-Type": "text/javascript; charset=utf-8",
@@ -99,6 +105,8 @@ WORKSPACE_TOOLS = frozenset({
     "start_vision_session", "get_vision_observations", "update_vision_session",
     "stop_vision_session",
     # ADR-0048: browser tasks; approvals are shown here and decided elsewhere
+    # A1 (ADR-0050): recordings, spoken text and the voice session's lifetime
+    "transcribe_audio", "generate_audio", "start_voice_session", "stop_voice_session",
     "list_automation_targets", "execute_browser_task", "get_computer_session",
     "stop_computer_session",
 })  # fmt: skip
@@ -168,6 +176,8 @@ class Workspace:
     rate: RateLimit = field(default_factory=RateLimit)
     chat: ChatApi | None = None
     """Conversations, projects and memory (W2, ADR-0036)."""
+    voice: VoiceApi | None = None
+    """The microphone's side of a voice session (A1, ADR-0050)."""
 
     @property
     def sessions(self) -> SessionStore:
@@ -232,6 +242,7 @@ class Workspace:
             "user_id": ctx.user_id, "roles": sorted(ctx.roles), "device_id": ctx.device_id,
             "device_enrolled": ctx.device_enrolled, "purpose": ctx.purpose,
             "csrf": session.csrf, "sections": sections, "api_version": "v1", "modes": modes,
+            "voice": self.voice is not None and "start_voice_session" in visible,
             "memory_allowed": self.chat is not None and self.chat.memory_allowed(ctx),
         })  # fmt: skip
 
@@ -356,7 +367,7 @@ class Workspace:
         if page is None or not page.is_file():
             return Response("workspace UI not built: run make console-build\n",
                             media_type="text/plain", headers=SECURITY_HEADERS)  # fmt: skip
-        return FileResponse(page, headers=PAGE_HEADERS)
+        return FileResponse(page, headers=PAGE_HEADERS if self.voice is None else VOICE_HEADERS)
 
     def _file(self, served: str) -> Callable[[Request], Awaitable[Response]]:
         name, headers = STATIC_FILES[served]
@@ -412,6 +423,8 @@ class Workspace:
                             methods=["POST"]))  # fmt: skip
         if self.chat is not None:
             routes += self.chat.routes(api, read, write, self._limited)
+        if self.voice is not None:
+            routes += self.voice.routes(api, read, write, self._limited)
         routes += [Route(f"/{served}", self._file(served)) for served in STATIC_FILES]
         if self.static_dir is not None and (self.static_dir / "assets").is_dir():
             routes.append(Mount("/assets", StaticFiles(directory=self.static_dir / "assets")))

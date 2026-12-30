@@ -47,6 +47,7 @@ MediaType = Literal[
     "application/pdf",  # F1 (ADR-0033): read only in a confined step
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "audio/wav",  # A1 (ADR-0050): rebuilt without anything but the sound
     "video/mp4",  # W3 (ADR-0038): made by MCP-PEL's ComfyUI only, never uploaded
 ]
 Label = Literal["L0", "L1", "L2", "L3", "L4"]

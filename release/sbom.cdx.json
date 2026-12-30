@@ -837,6 +837,40 @@
     {
       "licenses": [
         {
+          "expression": "Apache-2.0 AND GPL-3.0-or-later"
+        }
+      ],
+      "name": "sherpa-onnx",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "python"
+        }
+      ],
+      "purl": "pkg:pypi/sherpa-onnx@2.0.4",
+      "type": "library",
+      "version": "2.0.4"
+    },
+    {
+      "licenses": [
+        {
+          "expression": "Apache-2.0 AND GPL-3.0-or-later"
+        }
+      ],
+      "name": "sherpa-onnx-core",
+      "properties": [
+        {
+          "name": "mcp-pel:ecosystem",
+          "value": "python"
+        }
+      ],
+      "purl": "pkg:pypi/sherpa-onnx-core@2.0.4",
+      "type": "library",
+      "version": "2.0.4"
+    },
+    {
+      "licenses": [
+        {
           "expression": "MIT"
         }
       ],
@@ -3761,6 +3795,86 @@
       "name": "comfyui/vae/wan2.2_vae.safetensors",
       "type": "machine-learning-model",
       "version": "e40321bd36b9"
+    },
+    {
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0 AND GPL-3.0-or-later"
+        }
+      ],
+      "name": "speech/kokoro-multi-lang-v1_0/model.onnx",
+      "type": "machine-learning-model",
+      "version": "b40f62b166ac"
+    },
+    {
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0 AND GPL-3.0-or-later"
+        }
+      ],
+      "name": "speech/kokoro-multi-lang-v1_0/voices.bin",
+      "type": "machine-learning-model",
+      "version": "1c5a5b983d3d"
+    },
+    {
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "CC-BY-4.0"
+        }
+      ],
+      "name": "speech/parakeet-tdt-0.6b-v3-int8/decoder.int8.onnx",
+      "type": "machine-learning-model",
+      "version": "0222a8614729"
+    },
+    {
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "75746d7d8c3c386eb12e4a853f97bc821c577f2635aba078777ed3466c5dfd2f"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "CC-BY-4.0"
+        }
+      ],
+      "name": "speech/parakeet-tdt-0.6b-v3-int8/encoder.int8.onnx",
+      "type": "machine-learning-model",
+      "version": "75746d7d8c3c"
+    },
+    {
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "CC-BY-4.0"
+        }
+      ],
+      "name": "speech/parakeet-tdt-0.6b-v3-int8/joiner.int8.onnx",
+      "type": "machine-learning-model",
+      "version": "cbd02f3696e9"
     },
     {
       "licenses": [

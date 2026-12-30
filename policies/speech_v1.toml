@@ -1,0 +1,11 @@
+id = "speech_v1"
+version = 1
+effect = "permit"
+description = """People may have their own recordings (up to L2) written down, have text they send \
+spoken with a stock voice, and hold a voice session in their own workspace. Local, confined, no \
+network. What is said is sent as an ordinary message and gets every check a typed one does \
+(ADR-0050)."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin", "developer"]
+capabilities = ["transcribe_audio", "generate_audio", "start_voice_session", "stop_voice_session"]
+recipient_profiles = ["external_safe"]

@@ -1,7 +1,7 @@
 // Live sessions (W5, ADR-0044): a person starts, changes and stops their own live vision sessions
 // here, each one gateway call through the workspace's relay. The camera itself only ever opens in
-// the managed viewer (ADR-0024): this page has no camera and no microphone, and its
-// Permissions-Policy denies both. A session ends at its lifetime, on Stop, when the grant ends or
+// the managed viewer (ADR-0024): this page has no camera, and its Permissions-Policy denies it.
+// (Its microphone belongs to voice sessions in Chat: voice.tsx, ADR-0050.) A session ends at its lifetime, on Stop, when the grant ends or
 // is revoked, or on the owner's emergency stop.
 
 import { useCallback, useEffect, useState } from "react";
@@ -151,7 +151,7 @@ export function Live({ jobs, refreshJobs }: { jobs: MyJob[] | null; refreshJobs:
           <li>At the time you chose (at most 10 minutes), or when you press Stop here, in the viewer or from your assistant.</li>
           <li>When your access ends or is withdrawn, checked every few seconds, or when the owner stops all work.</li>
           <li>The viewer turns the camera off when you leave its page or lock your phone; the session keeps its time until it ends.</li>
-          <li>Nothing here or in the viewer ever uses your microphone.</li>
+          <li>A camera session never uses your microphone. That opens only in Chat, in a voice session, while you talk.</li>
         </ul>
       </Card>
     </div>

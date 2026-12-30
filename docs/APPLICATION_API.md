@@ -95,6 +95,7 @@ refused, or whether the tool exists.
 | `knowledge_graph:write` | `answer_from_graph`, `build_knowledge_graph`, `export_knowledge_graph` |
 | `live_vision:read` | `get_vision_observations` |
 | `live_vision:write` | `start_vision_session`, `stop_vision_session`, `update_vision_session` |
+| `speech:write` | `generate_audio`, `start_voice_session`, `stop_voice_session`, `transcribe_audio` |
 | `coder_changes:write` | `apply_code_change` |
 | `presentations:write` | `extract_presentation` |
 | `self_service:read` | `get_disclosure_status`, `get_model_status`, `get_my_permissions`, `get_system_status`, `list_models`, `list_my_approvals`, `list_my_jobs`, `preview_execution`, `verify_receipt` |
@@ -156,7 +157,7 @@ All paths are under `/api/v1`.
 | Method and path | What it does | Scope |
 |---|---|---|
 | `GET artifacts` | List your stored artifacts: handles and metadata only | `private_files:read` |
-| `POST artifacts` | Store a PNG or JPEG image, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and get an opaque handle | `private_files:write` |
+| `POST artifacts` | Store a PNG or JPEG image, a WAV recording, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and get an opaque handle | `private_files:write` |
 | `DELETE artifacts/{artifact_id}` | Delete one of your stored artifacts | `private_files:write` |
 
 ### Discovery
@@ -200,6 +201,13 @@ All paths are under `/api/v1`.
 | `POST jobs/{job_id}/cancel` | Cancel one of your jobs | `jobs:write` |
 | `GET jobs/{job_id}/result` | The result of one of your finished jobs | `jobs:read` |
 
+### Speech
+
+| Method and path | What it does | Scope |
+|---|---|---|
+| `POST speech` | Speak a text you send in English with a local stock voice | `speech:write` |
+| `POST transcriptions` | Write down the speech in one of your stored WAV recordings (labels up to L2), with a local model for 25 European languages, English included | `speech:write` |
+
 ### Video
 
 | Method and path | What it does | Scope |
@@ -210,8 +218,9 @@ All paths are under `/api/v1`.
 <!-- /generated:endpoints -->
 
 Private files show their details only. Their contents open in the managed viewer, never here.
-Approvals can be seen, not decided. Computer automation and voice sessions are planned and have no
-routes yet.
+Approvals can be seen, not decided. Computer automation has no routes yet. Voice
+sessions work only in the workspace, where the person sees that the microphone is on; an application can
+have a stored recording written down or a text spoken.
 
 ## 5. Conventions
 

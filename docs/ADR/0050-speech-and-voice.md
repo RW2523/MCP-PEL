@@ -1,0 +1,57 @@
+# ADR-0050: Speech and voice
+
+Status: accepted (owner: "Yes, download them", 2026-12-30). Run on the DGX Spark with the real models the same
+day, on synthetic sentences. No person's voice has been tested.
+
+## Context
+
+Speech and voice are mandatory (A1). The owner's rule: "Voice instructions must follow exactly the same
+permission, approval and disclosure controls as text instructions", and microphone sessions "must have explicit
+lifetimes, visible indicators and termination rules". The GPU still runs hot, so speech should not need it.
+
+## Decision
+
+1. **Three downloads, all approved and pinned** (`deploy/model-profiles/speech-models.lock.json`, `uv.lock`):
+
+   | Part | Use | Licence | Size |
+   |---|---|---|---|
+   | sherpa-onnx 2.0.4 | runs both models | Apache-2.0, **contains espeak-ng code (GPL-3.0-or-later)** | about 30 MB |
+   | Parakeet TDT 0.6B v3, int8 | speech to text, 25 European languages | CC-BY-4.0, credit NVIDIA | 672 MB |
+   | Kokoro 82M v1.0 | text to speech, English | Apache-2.0; its espeak-ng data is GPL-3.0-or-later | 354 MB |
+
+   Because of the GPL parts the library is a separate `uv` dependency group, not a dependency of the `mcp-pel`
+   package. Only the confined speech step loads it, and MCP-PEL redistributes none of it. Anyone who ships a
+   built image or bundle with it must meet the GPL for that bundle.
+2. **A library in a confined step, not a server** (`pel_core.sandbox.speech_step`). Each step loads its model (about one
+   second), does one piece of work and ends. It has no network, can run no program, can read only the model files and
+   has the usual kernel caps. It uses four processor threads and no GPU. The files' hashes are checked before use; a
+   changed file fails closed.
+3. **Sound is plain WAV only.** `check_wav` accepts 16-bit PCM and rebuilds the file from its samples, so names and
+   notes inside it are dropped. The Spark decodes no compressed sound: the browser converts MP3, M4A and others.
+4. **Four tools** (`PEL_ENABLE_SPEECH`, off by default): `transcribe_audio` and `generate_audio` for private files (labels
+   up to L2; sound plays only in the managed viewer), `start_voice_session` and `stop_voice_session` for the workspace.
+   Four stock voices. There is no voice cloning and no input for a sample of someone's voice.
+5. **A voice session can only turn sound into words and words into sound.** The page shows the words and sends them as
+   an ordinary message. So a spoken request takes the same path as a typed one: policy, approvals, release guard and
+   ledger. Nothing in the voice path can call a tool or decide an approval.
+6. **Lifetimes and indicators.** A session lasts 1 to 10 minutes, ends after 2 minutes without a turn, and ends when the
+   grant ends or is revoked (checked before every turn and every five seconds), on Stop and on the emergency stop. The
+   microphone is on only between "Talk" and "Done talking" (at most 55 seconds), and is released when the page is
+   hidden. A red indicator with the time left and Stop is on every workspace screen.
+7. **Nothing said is kept.** Sound and words of a turn stay in memory until it is answered. The job stores the number of
+   turns and why it ended; the audit record has no content. What a person sends as a message is stored like any message.
+8. **Speech has its own pools** (`audio`, `voice`; migration 0039) and the heat guard covers them: the processor heats the
+   same board.
+
+## Not built
+
+- Streaming recognition and synthesis, and full duplex. They need another model and measurements.
+- Separate voice commands for workflows and coding agents. Spoken words reach what a typed chat message reaches.
+- Spoken "task finished" notices. Compressed sound through MCP or the API. Languages other than English for speaking.
+
+## Consequences
+
+- A turn costs about 1.6 s to write down and 2.3 s to speak a sentence, most of it loading the model. Keeping a model
+  loaded would be faster, but would need a long-lived process that holds what people say.
+- Recognition can be wrong, so the page shows the words. "Send my words right away" can be switched off to correct them.
+- `store_artifact` takes about 4.4 MB: 2 minutes 15 seconds of sound at 16 kHz.

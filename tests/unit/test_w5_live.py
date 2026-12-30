@@ -112,14 +112,20 @@ def _code(path: Any) -> str:
     return re.sub(r"^\s*//.*$", "", path.read_text(), flags=re.MULTILINE)  # not comments
 
 
-def test_the_workspace_never_opens_a_camera_or_microphone_and_never_uses_web_push() -> None:
+def test_the_workspace_opens_no_camera_one_microphone_and_never_uses_web_push() -> None:
     from tests.unit.test_w1_workspace import REPO
 
     for path in (REPO / "console" / "src" / "workspace").glob("*.ts*"):
         code = _code(path)
+        if path.name == "sound.ts":  # A1 (ADR-0050): the one place that opens the microphone
+            assert code.count("navigator.mediaDevices.getUserMedia(") == 1
+            assert "video: false" in code
+            code = code.replace("navigator.mediaDevices.getUserMedia(", "")
         for banned in ("getUserMedia", "mediaDevices", "pushManager", "PushManager",
                        "getDisplayMedia", "audio: true"):  # fmt: skip
             assert banned not in code, (path.name, banned)
+    voice = _code(REPO / "console" / "src" / "workspace" / "voice.tsx")
+    assert '"visibilitychange"' in voice  # the microphone goes off when the page is hidden
     viewer = _code(REPO / "console" / "src" / "viewer.tsx")
     assert viewer.count("getUserMedia(") == 1
     assert "audio: false" in viewer

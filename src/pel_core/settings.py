@@ -111,6 +111,10 @@ class Settings(BaseSettings):
     """Real mode, with local inference and the viewer: live vision sessions (E4, ADR-0024). The
     person's browser posts camera frames to the managed viewer; frames stay in memory only."""
 
+    enable_speech: bool = False
+    """Real mode: transcribe_audio, generate_audio and, with the workspace, voice sessions (A1,
+    ADR-0050). Local models on the processor in confined steps; needs the reviewed speech files."""
+
     enable_agents: bool = False
     """Real mode, with the planner: run_agent, reviewed agent profiles whose calculations run in
     MCP-PEL's OpenShell sandbox (P7). Needs the OpenShell gateway user service running."""

@@ -33,6 +33,16 @@ dev = [
     "ruff==0.17.8",
 ]
 
+# Speech (ADR-0050). Not a dependency of the package: the wheel statically links espeak-ng
+# (GPL-3.0), and only the confined speech step ever imports it.
+speech = [
+    "sherpa-onnx==2.0.4",
+    "sherpa-onnx-core==2.0.4",
+]
+
+[tool.uv]
+default-groups = ["dev", "speech"]
+
 [project.scripts]
 pelctl = "pel_core.cli:main"
 
@@ -93,4 +103,9 @@ warn_required_dynamic_aliases = true
 [[tool.mypy.overrides]]
 # Used only in tests, to check our hand-written JSON Schemas. It ships no type information.
 module = ["jsonschema", "jsonschema.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Native speech library, loaded only inside the confined speech step (ADR-0050); no type stubs.
+module = ["sherpa_onnx"]
 ignore_missing_imports = true

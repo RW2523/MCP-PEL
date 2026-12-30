@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 
 import { api, describe, type ChatMessage, type ConversationSummary, type Mode, type Project } from "./api";
 import { Markdown } from "./markdown";
+import { Talk, type VoiceTools } from "./voice";
 
 const RUNNING = new Set(["queued", "running", "retry_wait", "cancel_requested"]);
 const LIMITS: Record<Mode, number> = { auto: 2000, text: 8000 };
@@ -232,13 +233,23 @@ function Answer({ message, onCancel, onRetry }: { message: ChatMessage; onCancel
   );
 }
 
+/** What a finished answer says aloud: only text the page already shows for it. */
+function wordsOf(m: ChatMessage): string {
+  if (m.state !== "succeeded") return m.state === "canceled" ? "" : "That did not work. The details are on the screen.";
+  const result = m.result as Partial<AskResult & TextResult> | undefined;
+  if (typeof result?.text === "string") return result.text;
+  if (typeof result?.answer === "string") return result.answer;
+  const texts = (result?.results ?? []).map((r) => r.output.text).filter((t): t is string => typeof t === "string");
+  return texts.length > 0 ? texts.join("\n") : "The result is on the screen.";
+}
+
 // --- the conversation ---------------------------------------------------------------------
 
 type Shown = { id: string; title: string; project_id: string | null; messages: ChatMessage[]; earlier: number };
 type Preview = { permitted: boolean; approval: string | null; advice: string | null; runs_as_job: boolean | null; arguments_valid: boolean | null };
 
-function Conversation({ id, modes, preference, projects, onChanged, onDeleted }: {
-  id: string; modes: Mode[]; preference: "quality" | "speed"; projects: Project[];
+function Conversation({ id, modes, preference, projects, voice, onChanged, onDeleted }: {
+  id: string; voice: VoiceTools | null; modes: Mode[]; preference: "quality" | "speed"; projects: Project[];
   onChanged: () => void; onDeleted: () => void;
 }) {
   const [shown, setShown] = useState<Shown | null>(null);
@@ -283,8 +294,10 @@ function Conversation({ id, modes, preference, projects, onChanged, onDeleted }:
   // W6: a send whose reply was lost (a dropped connection) is sent again with the same key, so
   // the server answers with the message it already has instead of starting a second job.
   const attempt = useRef<{ key: string; sent: string } | null>(null);
-  const send = () => {
-    const body = draft.trim();
+  const [aloud, setAloud] = useState<string | null>(null); // the answer to speak when it is ready
+  const send = (words?: string) => {
+    const body = (words ?? draft).trim();
+    if (sending && words !== undefined) setDraft((d) => (d ? `${d} ${words}` : words)); // never lost
     if (!body || sending) return;
     setSending(true);
     setPreview(null);
@@ -296,13 +309,23 @@ function Conversation({ id, modes, preference, projects, onChanged, onDeleted }:
     }).then(
       (sent) => {
         attempt.current = null;
-        setDraft("");
+        if (words === undefined) setDraft("");
+        else setAloud(sent.answer.id);
         setShown((s) => (s ? { ...s, messages: [...s.messages.filter((m) => m.id !== sent.message.id), sent.message, sent.answer] } : s));
         onChanged();
       },
-      (e: unknown) => setError(describe(e)),
+      (e: unknown) => { setError(describe(e)); if (words !== undefined) setDraft((d) => (d ? d : words)); },
     ).finally(() => setSending(false));
   };
+  // Spoken words become an ordinary message (ADR-0050): the same request a typed one makes.
+  const latestSend = useRef(send);
+  latestSend.current = send;
+  const heard = useCallback((words: string, now: boolean) => {
+    if (now) latestSend.current(words.slice(0, 2000));
+    else setDraft((d) => (d ? `${d} ${words}` : words).slice(0, 2000));
+  }, []);
+  const answered = shown?.messages.find((m) => m.id === aloud && !RUNNING.has(m.state ?? "queued"));
+  const say = useMemo(() => (answered ? { key: answered.id, text: wordsOf(answered) } : null), [answered]);
   const showPreview = () =>
     api.post<Preview>("preview", { body: draft, mode, preference: mode === "text" ? speed : undefined }).then(setPreview, (e: unknown) => setError(describe(e)));
   const cancel = (mid: string) =>
@@ -406,11 +429,12 @@ function Conversation({ id, modes, preference, projects, onChanged, onDeleted }:
           <span className="text-xs text-slate-500">{draft.length}/{limit}</span>
           <span className="flex-1" />
           <button type="button" onClick={showPreview} className={buttonStyle}>Preview</button>
-          <button type="button" onClick={send} disabled={sending || !draft.trim()}
+          <button type="button" onClick={() => send()} disabled={sending || !draft.trim()}
             className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50">
             {sending ? "Sending…" : "Send"}
           </button>
         </div>
+        {voice && <Talk voice={voice} onWords={heard} say={say} />}
         {preview && (
           <p role="status" className="mt-2 text-xs text-slate-600 dark:text-slate-300">
             {preview.permitted ? "You may run this." : "You may not run this."}
@@ -436,7 +460,7 @@ function chosenFromHash(): string | null {
   return m?.[1] ?? null;
 }
 
-export function Chat({ preference }: { preference: "quality" | "speed" }) {
+export function Chat({ preference, voice }: { preference: "quality" | "speed"; voice: VoiceTools | null }) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -529,7 +553,7 @@ export function Chat({ preference }: { preference: "quality" | "speed" }) {
         {chosen ? (
           <>
             <button type="button" onClick={() => open(null)} className={`${buttonStyle} mb-3 lg:hidden`}>← Conversations</button>
-            <Conversation key={chosen} id={chosen} modes={listing.modes} preference={preference} projects={listing.projects}
+            <Conversation key={chosen} id={chosen} modes={listing.modes} preference={preference} projects={listing.projects} voice={voice}
               onChanged={load} onDeleted={() => { open(null); load(); }} />
           </>
         ) : (

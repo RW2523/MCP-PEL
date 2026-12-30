@@ -89,5 +89,4 @@ on every device, and they are decided with `pelctl` or the console only, as in A
   the person's context.
 - Notifications reach the person only while a workspace page is open on that device; the
   Telegram notifications of ADR-0027 remain the way to be told when nothing is open.
-- Blocked: the microphone and voice sessions (A1: speech-model download and GPU, after the cooling
-  check). Not verified: a real phone (R1) and the real vision model behind the Live screen (GPU).
+- The microphone and voice sessions came with A1 on 2026-12-30 ([ADR-0050](0050-speech-and-voice.md)). Not verified: a real phone (R1) and the real vision model behind the Live screen (GPU).

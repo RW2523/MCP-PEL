@@ -47,6 +47,7 @@ Each is off until its switch is set (see `.env.example`). Downloads need the own
 | `PEL_ENABLE_DOCUMENTS` | nothing more (Qdrant is in the stack) | ADR-0013 |
 | `PEL_ENABLE_IMAGE_GENERATION` | ComfyUI build and DreamShaper 8 (2 GB) | `deploy/comfyui/`, ADR-0014 |
 | `PEL_ENABLE_AGENTS` | OpenShell 0.1.12 binaries (about 92 MB) and three images (about 36 MB) | `deploy/openshell/`, ADR-0017 |
+| `PEL_ENABLE_SPEECH` | Parakeet (672 MB) and Kokoro (354 MB) in `~/.local/share/mcp-pel/models/speech/`, checked against `deploy/model-profiles/speech-models.lock.json` | ADR-0050 |
 | `PEL_ENABLE_VIEWER` | nothing more | ADR-0018 |
 
 For OpenShell, after downloading and checking the files named in

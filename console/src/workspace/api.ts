@@ -25,26 +25,26 @@ export function setCsrf(token: string | null): void {
 
 type Method = "GET" | "PUT" | "POST" | "PATCH" | "DELETE";
 
-async function call<T>(method: Method, path: string, body?: unknown): Promise<T> {
+async function send(method: Method, path: string, body?: unknown): Promise<Response> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (method !== "GET") {
-    headers["Content-Type"] = "application/json";
+    headers["Content-Type"] = body instanceof Blob ? body.type : "application/json";
     if (csrf !== null) headers["X-PEL-CSRF"] = csrf;
   }
   const init: RequestInit = { method, headers, credentials: "same-origin", cache: "no-store" };
-  if (body !== undefined) init.body = JSON.stringify(body);
+  if (body !== undefined) init.body = body instanceof Blob ? body : JSON.stringify(body);
   let response: Response;
   try {
     response = await fetch(path, init);
   } catch {
     throw new ApiError(0, "unreachable");
   }
-  const data: unknown = await response.json().catch(() => ({}));
   if (response.status === 401) {
     csrf = null;
     window.dispatchEvent(new Event(SIGNED_OUT));
   }
   if (!response.ok) {
+    const data: unknown = await response.json().catch(() => ({}));
     const code =
       typeof data === "object" && data !== null && "error" in data
         ? String((data as { error: unknown }).error)
@@ -53,7 +53,11 @@ async function call<T>(method: Method, path: string, body?: unknown): Promise<T>
       typeof data === "object" && data !== null && "review_id" in data ? String((data as { review_id: unknown }).review_id) : null;
     throw new ApiError(response.status, code, review);
   }
-  return data as T;
+  return response;
+}
+
+async function call<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  return (await (await send(method, path, body)).json().catch(() => ({}))) as T;
 }
 
 export const api = {
@@ -62,6 +66,10 @@ export const api = {
   post: <T>(path: string, body: unknown) => call<T>("POST", `api/v1/${path}`, body),
   patch: <T>(path: string, body: unknown) => call<T>("PATCH", `api/v1/${path}`, body),
   remove: <T>(path: string) => call<T>("DELETE", `api/v1/${path}`),
+  /** One recording of a voice session (A1): the WAV itself as the body. */
+  sound: <T>(path: string, wav: Blob) => call<T>("POST", `api/v1/${path}`, wav),
+  /** One spoken answer (A1): text in, WAV out, kept only in this page's memory. */
+  speech: async (path: string, body: unknown): Promise<ArrayBuffer> => (await send("POST", `api/v1/${path}`, body)).arrayBuffer(),
   signOut: () => call<{ signed_out: boolean }>("POST", "auth/logout", {}),
 };
 
@@ -89,6 +97,7 @@ export type Session = {
   api_version: string;
   modes: Mode[];
   memory_allowed: boolean;
+  voice: boolean;
 };
 
 export type Status = {

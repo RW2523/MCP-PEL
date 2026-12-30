@@ -74,3 +74,8 @@ to 94 °C within 10 s of load (about 90 W). Since 2026-12-26 the gateway's heat 
 work at 80 °C and stops it at 90 °C (`pel_core.system.heat`). Idle on 2026-12-26 01:50: GPU
 57 °C, zones 56–60 °C, 12 W.
 \n
+
+## Speech on the processor (measured 2026-12-30, ADR-0050)
+
+sherpa-onnx 2.0.4 (ARM64 wheel, CPU), Parakeet TDT 0.6B v3 int8 and Kokoro 82M v1.0: **verified** through the gateway.
+The hottest sensor stayed at or below 67 °C. Times are in [BENCHMARKS.md](../BENCHMARKS.md).

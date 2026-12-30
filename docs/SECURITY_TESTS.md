@@ -6,6 +6,7 @@ the real PostgreSQL and Keycloak (`make test-services`), **D** device, on this S
 (`make spark-smoke`), **B** browser (`make test-browser`). Paths are relative to `tests/`;
 `console/tests/roles.spec.ts` holds the browser tests.
 
+
 ## 1. Transport and identity
 
 | Case | Tests | Tier |
@@ -267,6 +268,17 @@ Each test fails on the code before the fix.
 | Registration | a job tool missing from any registration place, an unknown tool or an undeclared release format fails certification | the same, `make docs` |
 | Drafts inert | the gateway never reads `adapters/drafts/`; a draft's placeholders never certify | the same |
 | Adapter behaviour | refusal without a grant, of an unknown operation and while stopped; cancellation honoured | the same, `tests/contract` |
+
+## Added with A1: speech and voice (2026-12-30, ADR-0050)
+
+| Rule | Test |
+|---|---|
+| Only plain sound is stored; names inside the file are dropped; compressed, cut or padded files are refused | `unit/test_a1_speech.py` |
+| The speech step has no network, runs no program, reads only its models; changed model files are not used | `unit/test_a1_speech.py`, `security/test_test_only_code_paths.py` |
+| Someone else's recording or session looks like none; L3 is never given to a model | `services/test_a1_speech.py` |
+| A withdrawn grant ends the session before the next word reaches a model | `services/test_a1_speech.py`, `unit/test_a1_speech.py` |
+| No word heard or spoken is in the job, the audit log or our logs | `services/test_a1_speech.py` |
+| One place in the workspace opens the microphone; it is off before Talk, after Done and when the page is hidden | `unit/test_w5_live.py`, `console/tests/workspace.spec.ts` |
 
 ## Added with ADR-0049: scans (2026-12-29)
 

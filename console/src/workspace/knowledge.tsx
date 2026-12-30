@@ -8,6 +8,8 @@ import type { ReactNode } from "react";
 
 import { ApiError, api, describe } from "./api";
 import { Markdown } from "./markdown";
+import { MAX_WAV_BYTES, fileToWav } from "./sound";
+import { VOICE_NAMES } from "./voice";
 
 type Artifact = { artifact_id: string; media_type: string; size_bytes: number; label: string; expires_at: string };
 type Document = { document_id: string; label: string; owned: boolean; chunks: number; shared_roles: string[] };
@@ -30,7 +32,8 @@ const TYPES: Record<string, string> = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
-const SHORT: Record<string, string> = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k.toUpperCase()]));
+const SOUNDS = new Set(["wav", "mp3", "m4a", "aac", "ogg", "opus", "flac", "webm"]);
+const SHORT: Record<string, string> = { ...Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k.toUpperCase()])), "audio/wav": "Sound" };
 const PICTURES = new Set(["image/png", "image/jpeg"]);
 const DOCUMENT_TYPES = new Set(Object.values(TYPES).filter((t) => !PICTURES.has(t)));
 const button = "rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800";
@@ -70,7 +73,7 @@ function short(id: string): string {
   return `${id.slice(0, 8)}…${id.slice(-4)}`;
 }
 
-function base64(file: File): Promise<string> {
+function base64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
@@ -81,7 +84,7 @@ function base64(file: File): Promise<string> {
 
 // --- files --------------------------------------------------------------------------------
 
-function Files({ version, onIndexed }: { version: number; onIndexed: () => void }) {
+function Files({ version, onIndexed, sound }: { version: number; onIndexed: () => void; sound: boolean }) {
   const [files, setFiles] = useState<Artifact[] | null>(null);
   const [label, setLabel] = useState("L2");
   const [busy, setBusy] = useState<Record<string, string>>({});
@@ -100,6 +103,22 @@ function Files({ version, onIndexed }: { version: number; onIndexed: () => void 
 
   const upload = async (file: File | undefined) => {
     if (!file) return;
+    const ending = file.name.split(".").pop()?.toLowerCase() ?? "";
+    if (sound && SOUNDS.has(ending)) {
+      // Converted here to the one plain format the Spark accepts (ADR-0050): nothing decodes it there.
+      if (file.size > 30_000_000) return setMessage("This recording is larger than 30 MB.");
+      setMessage("Preparing the recording…");
+      try {
+        const wav = await fileToWav(file);
+        if (wav.size > MAX_WAV_BYTES) return setMessage("This recording is longer than about 2 minutes 15 seconds. Cut it into parts.");
+        await tool("store_artifact", { media_type: "audio/wav", content_base64: await base64(wav), label });
+        setMessage(`Stored ${file.name}.`);
+        load();
+      } catch (e) {
+        setMessage(e instanceof ApiError ? describe(e) : "This browser cannot read that sound file.");
+      }
+      return;
+    }
     const type = file.type && Object.values(TYPES).includes(file.type) ? file.type : TYPES[file.name.split(".").pop()?.toLowerCase() ?? ""];
     if (!type) return setMessage("This file type is not supported: use text, PDF, Word, Excel, PowerPoint, PNG or JPEG.");
     if (file.size > 4_400_000) return setMessage("This file is larger than 4.4 MB.");
@@ -126,6 +145,12 @@ function Files({ version, onIndexed }: { version: number; onIndexed: () => void 
       : runJob<Record<string, unknown>>("analyze_document", { artifact_id: a.artifact_id }, (s) => mark(a.artifact_id, s));
     run.then(setSummary, (e: unknown) => setMessage(describe(e))).finally(() => mark(a.artifact_id, null));
   };
+  const transcribe = (a: Artifact) => {
+    mark(a.artifact_id, "queued");
+    runJob<Record<string, unknown>>("transcribe_audio", { artifact_id: a.artifact_id }, (s) => mark(a.artifact_id, s)).then(
+      (r) => setSummary({ ...r, text: r.text ? r.text : "No speech was found.", heard: true }), (e: unknown) => setMessage(describe(e)),
+    ).finally(() => mark(a.artifact_id, null));
+  };
   const remove = (a: Artifact) => {
     if (!window.confirm("Delete this file from the Spark? This cannot be undone.")) return;
     tool("delete_artifact", { artifact_id: a.artifact_id }).then(load, (e: unknown) => setMessage(describe(e)));
@@ -144,7 +169,7 @@ function Files({ version, onIndexed }: { version: number; onIndexed: () => void 
         </label>
         <label className={`${primary} cursor-pointer`}>
           Upload a file
-          <input type="file" className="sr-only" accept=".txt,.md,.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg" onChange={(e) => void upload(e.target.files?.[0])} />
+          <input type="file" className="sr-only" accept={`.txt,.md,.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg${sound ? [...SOUNDS].map((s) => `,.${s}`).join("") : ""}`} onChange={(e) => void upload(e.target.files?.[0])} />
         </label>
         <a href="../viewer/" className="text-sm text-indigo-700 underline dark:text-indigo-300">Open or download in the managed viewer</a>
       </div>
@@ -166,6 +191,9 @@ function Files({ version, onIndexed }: { version: number; onIndexed: () => void 
                   {(a.media_type === "text/plain" || DOCUMENT_TYPES.has(a.media_type)) && a.label !== "L3" && (
                     <button type="button" className={button} onClick={() => index(a)}>Make searchable</button>
                   )}
+                  {sound && a.media_type === "audio/wav" && a.label !== "L3" && (
+                    <button type="button" className={button} onClick={() => transcribe(a)}>Write down</button>
+                  )}
                   {a.media_type === "image/png" && a.label !== "L3" && (
                     <button type="button" className={button} onClick={() => analyze(a, true)}>Analyze</button>
                   )}
@@ -182,6 +210,7 @@ function Files({ version, onIndexed }: { version: number; onIndexed: () => void 
       {summary && (
         <div className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
           <p className="mb-1 text-xs font-semibold">Analysis</p>
+          {summary.heard === true && <p className="mb-1 text-xs">A local model wrote down this recording. It can mishear: check names and numbers.</p>}
           {summary.model_read === true && <p className="mb-1 text-xs">A local model read this from a picture. It can contain mistakes: check important details.</p>}
           {typeof summary.unread_pages === "number" && summary.unread_pages > 0 && <p className="mb-1 text-xs">Pages without readable text, left out: {summary.unread_pages}.</p>}
           {typeof summary.text === "string" && <Markdown text={summary.text} />}
@@ -521,6 +550,36 @@ function Images() {
   );
 }
 
+/** A text spoken with a stock voice, stored as a private WAV file (A1, ADR-0050). */
+function Speech({ onMade }: { onMade: () => void }) {
+  const [text, setText] = useState("");
+  const [voice, setVoice] = useState("us_heart");
+  const [state, setState] = useState<string | null>(null);
+  const [message, setMessage] = useState<ReactNode>(null);
+  const go = () => {
+    setMessage(null); setState("queued");
+    runJob<{ artifact_id: string; duration_seconds: number }>("generate_audio", { text: text.trim(), voice }, setState).then(
+      (r) => {
+        setMessage(<>Made {Math.round(r.duration_seconds)} seconds of sound, <code>{short(r.artifact_id)}</code>, stored privately. <a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">Play it in the managed viewer</a>.</>);
+        onMade();
+      },
+      (e: unknown) => setMessage(describe(e)),
+    ).finally(() => setState(null));
+  };
+  return (
+    <Card title="Read a text aloud">
+      <textarea aria-label="Text to read aloud" value={text} maxLength={2000} rows={3} onChange={(e) => setText(e.target.value)} placeholder="English text" className={`${field} w-full`} />
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <select aria-label="Voice" value={voice} onChange={(e) => setVoice(e.target.value)} className={field}>
+          {Object.entries(VOICE_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <button type="button" className={primary} onClick={go} disabled={state !== null || !text.trim()}>{state ? `${stateWord(state)}…` : "Make sound file"}</button>
+      </div>
+      {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+    </Card>
+  );
+}
+
 type VideoMade = { artifact_id: string; width: number; height: number; frames: number; fps: number; duration_seconds: number };
 
 /** Like ``runJob``, but keeps the job id so the person can stop it. */
@@ -628,10 +687,11 @@ export function Knowledge({ tools }: { tools: Set<string> }) {
   const bump = () => setVersion((v) => v + 1);
   return (
     <div className="space-y-4">
-      {tools.has("list_artifacts") && <Files version={version} onIndexed={bump} />}
+      {tools.has("list_artifacts") && <Files version={version} onIndexed={bump} sound={tools.has("transcribe_audio")} />}
       {tools.has("list_documents") && <Documents version={version} onGraph={bump} />}
       {(tools.has("answer_from_graph") || tools.has("answer_from_documents")) && <Ask tools={tools} />}
       {tools.has("query_knowledge_graph") && <GraphExplorer version={version} />}
+      {tools.has("generate_audio") && <Speech onMade={bump} />}
       {tools.has("generate_image") && <Images />}
       {tools.has("generate_video") && <Videos tools={tools} />}
     </div>

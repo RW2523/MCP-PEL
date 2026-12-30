@@ -98,7 +98,7 @@ Enabled by: always (real mode).
 
 ### `store_artifact` (0.1.0)
 
-Store a PNG or JPEG image, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and get an opaque handle. Files are checked, images stripped of metadata; contents never come back over MCP.
+Store a PNG or JPEG image, a WAV recording, UTF-8 text, or a PDF, Word, Excel or PowerPoint file privately and get an opaque handle. Files are checked, metadata removed; contents never come back over MCP.
 
 - Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
 - Release formats: summary.
@@ -432,6 +432,50 @@ Stop your live vision session; its frames and observations are dropped.
 - Input: `session_id` (string).
 - Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …).
 
+## Speech and voice
+
+Enabled by: `PEL_ENABLE_SPEECH` and the reviewed speech files; voice sessions also need `PEL_ENABLE_WORKSPACE` (ADR-0050).
+
+### `transcribe_audio` (0.1.0)
+
+Write down the speech in one of your stored WAV recordings (labels up to L2), with a local model for 25 European languages, English included. It may mishear; an empty text means no speech was found.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: private_writes_v1 (authorize_effect); speech_v1 (allow_execution).
+- Input: `artifact_id` (string); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
+
+### `generate_audio` (0.1.0)
+
+Speak a text you send in English with a local stock voice. The WAV file is stored privately; you get its handle, and it plays in the managed viewer.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: private_writes_v1 (authorize_effect); speech_v1 (allow_execution).
+- Input: `text` (string); `voice`? (one of gb_emma, gb_george, us_heart, us_michael); `speed_percent`? (integer); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
+
+### `start_voice_session` (0.1.0)
+
+Start a voice session of at most 10 minutes: the person opens a conversation in the workspace, talks, sees the words and hears the answers. Sound stays in memory on the Spark. Spoken requests get exactly the checks typed ones do.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: private_writes_v1 (authorize_effect); speech_v1 (allow_execution).
+- Input: `minutes`? (integer); `voice`? (one of gb_emma, gb_george, us_heart, us_michael).
+- Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `workspace_path` (string).
+
+### `stop_voice_session` (0.1.0)
+
+Stop your voice session; the workspace turns the microphone off.
+
+- Kind: write, destructive. Hints: readOnly=False, destructive=True, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: private_writes_v1 (authorize_effect); speech_v1 (allow_execution).
+- Input: `session_id` (string).
+- Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …).
+
 ## Coder changes
 
 Enabled by: agents on, a coder profile and a repository registry (ADR-0023).
@@ -511,8 +555,8 @@ Whether one local model you may use is ready, would need a cold start, or cannot
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
 - Release formats: summary.
 - Permitted by: self_service_v1 (allow_execution).
-- Input: `model` (one of qwen4:35b-a3b, nomic-embed-text:latest, Qwen4-35B-A3B-FP8, Qwen3.6-35B-A3B-FP8, DreamShaper_8_pruned, Wan2.2-TI2V-5B).
-- Output: `model` (one of qwen4:35b-a3b, nomic-embed-text:latest, Qwen4-35B-A3B-FP8, Qwen3.6-35B-A3B-FP8, DreamShaper_8_pruned, Wan2.2-TI2V-5B); `application` (string/null); `state` (one of ready, cold, unavailable); `reason` (string).
+- Input: `model` (one of qwen4:35b-a3b, nomic-embed-text:latest, Qwen4-35B-A3B-FP8, Qwen3.6-35B-A3B-FP8, DreamShaper_8_pruned, Wan2.2-TI2V-5B, …).
+- Output: `model` (one of qwen4:35b-a3b, nomic-embed-text:latest, Qwen4-35B-A3B-FP8, Qwen3.6-35B-A3B-FP8, DreamShaper_8_pruned, Wan2.2-TI2V-5B, …); `application` (string/null); `state` (one of ready, cold, unavailable); `reason` (string).
 
 ### `get_system_status` (0.1.0)
 

@@ -233,6 +233,30 @@ hardware = "tests/services/test_e4_live_vision_device.py"
 hardware_on = "2026-12-24"
 gpu = true
 
+[transcribe_audio]
+service = "tests/services/test_a1_speech.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_a1_speech_device.py"
+hardware_on = "2026-12-30"
+
+[generate_audio]
+service = "tests/services/test_a1_speech.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_a1_speech_device.py"
+hardware_on = "2026-12-30"
+
+[start_voice_session]
+service = "tests/services/test_a1_speech.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_a1_speech_device.py"
+hardware_on = "2026-12-30"
+
+[stop_voice_session]
+service = "tests/services/test_a1_speech.py"
+browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_a1_speech_device.py"
+hardware_on = "2026-12-30"
+
 [apply_code_change]
 service = "tests/services/test_e3_coder.py"
 hardware = "tests/services/test_e3_coder_device.py"
