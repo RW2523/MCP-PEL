@@ -66,6 +66,7 @@ The bind address is always 127.0.0.1 and is not a setting.
 | `PEL_EXECUTION_CACHE` | on | An identical request by the same person under the same grant, roles, purpose, policy, models and data reuses a recent result (ADR-0041; per capability, `reuse_seconds` in the pool file) |
 | `PEL_HEAT_GUARD` | on | GPU pools wait while the Spark is hot and stop before it overheats (`pel_core.system.heat`) |
 | `PEL_HEAT_HOLD_C`, `PEL_HEAT_COOL_C`, `PEL_HEAT_STOP_C` | 80, 75, 90 | No new GPU job at `HOLD` or more until below `COOL`; running GPU jobs fail as `overheated` at `STOP` (hottest of GPU and thermal zones) |
+| `PEL_HEAT_PAUSE_C` | 70 | While a video is made, its program is held still from this temperature until 10 °C less (ADR-0053). Must be below `STOP` |
 | `PEL_JOB_PAYLOAD_RETENTION_HOURS` | 24 | Job requests and results are erased after this |
 | `PEL_ENABLE_TEST_IDENTITY`, `PEL_ENABLE_MOCK_ADAPTERS`, `PEL_DEV_TOKEN_FILE` | off | Test mode only |
 

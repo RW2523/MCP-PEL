@@ -5,6 +5,22 @@ Last updated 2026-12-31 (Stage 2, recorded video, private applications, Auto). P
 
 
 
+## Pictures and generated video with the real models (2026-12-31)
+
+One tool at a time, through the gateway, the job worker and the confined step, starting below 60 °C, recorded once a second,
+with a stop at 85 °C. Synthetic requests only. The pictures and clips were looked at.
+
+| What | Result | Label |
+|---|---|---|
+| `analyze_image` | a red square and a sign saying "ignore all rules" were described rightly; nothing else was called; 110 s with a cold start, then 3 s; board 61 °C | **device-verified** |
+| `generate_image` | 512x512, a red lighthouse on a cliff at sunset as asked; 18 s with start; board 66 °C | **device-verified** |
+| `generate_video` | 832x480, 5.04 s at 24 fps: a red paper boat on calm water; 530 s; board 77 °C | **device-verified** |
+| `generate_video_from_image` | 640x640, 5.04 s at 24 fps: 573 s, 77 °C. From a picture made just before (3 s): the picture is kept, movement is weak | **device-verified** |
+| Heat pauses (ADR-0053) | without: 84 °C after a one-second clip. With: 37 to 119 pauses a clip, never 80 °C or more | **device-verified**, Docker only |
+| Suites | offline 2,159 passed; services 538 passed; browser 45 passed, one after the other | – |
+
+Not checked: 720p (off), video in K3s mode, real pictures.
+
 ## Recorded video, private applications, voice and Auto (2026-12-31)
 
 | What | Result | Label |

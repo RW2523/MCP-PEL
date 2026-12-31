@@ -18,8 +18,10 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   real model on one 8-second made-up film. MP4 only.
 - **Private applications (ADR-0052):** tested with a made-up application only; none is registered. Applications on this
   computer only, never another address.
-- **Built, but never run with the real model:** `generate_video_from_image` and video at 720p. **Long GPU work is
-  paused**: the Spark froze three times under load, and on 2026-12-29 two minutes of text still took the board to
+- **Generated video:** 480p sizes (832x480 and 640x640 were run), up to 5 seconds, one at a time; a 5-second clip takes about 9 minutes, most of it
+  waiting for the board to cool (ADR-0053). The model is made for 720p, which stays off. Movement is often weak: a
+  picture brought to life may hardly move. K3s mode has no heat pauses, and video there was never run.
+- **Other long GPU work is paused**: the Spark froze three times under load, and on 2026-12-29 two minutes of text still took the board to
   85 °C. Structured output and the graph tools have run with the real model on a few short synthetic texts only.
   Training, quantization pipelines, Isaac Sim and multi-Spark stay deferred by the owner. NVFP4
   model variants were not approved (step C).

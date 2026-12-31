@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 
@@ -25,7 +26,9 @@ def running() -> bool:
     return "mcp-pel-comfyui" in out.split()
 
 
-def test_one_private_image_on_the_gpu(real_settings: Settings, tokens: Tokens) -> None:
+def test_one_private_image_on_the_gpu(
+    real_settings: Settings, tokens: Tokens, tmp_path: Path
+) -> None:
     assert not running(), "stop mcp-pel-comfyui first; this test owns its lifecycle"
     gateway = build_real_gateway(real_settings, adapters={"comfyui": ComfyUIAdapter()})
     server = serve(gateway, real_settings)
@@ -59,6 +62,8 @@ def test_one_private_image_on_the_gpu(real_settings: Settings, tokens: Tokens) -
         assert gateway.artifacts is not None
         data = gateway.artifacts.read(who(), result["artifact_id"])  # the owner can read it
         assert data is not None
+        (tmp_path / "image.png").write_bytes(data)  # to look at by hand
+        print(tmp_path / "image.png")
         _, info = sanitize_png(data)
         assert (info.width, info.height, info.dropped_chunks) == (512, 512, 0)
         assert gateway.artifacts.read(who("user-employee-a"), result["artifact_id"]) is None

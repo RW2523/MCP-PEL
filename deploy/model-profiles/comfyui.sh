@@ -63,6 +63,7 @@ case "${1:-}" in
       -e XDG_CACHE_HOME=/pel-comfy/cache -e TRITON_CACHE_DIR=/pel-comfy/cache/triton \
       -e TORCHINDUCTOR_CACHE_DIR=/pel-comfy/cache/torchinductor \
       -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 -e DO_NOT_TRACK=1 \
+      -e CUDA_LAUNCH_BLOCKING=1 `# nothing queued ahead, so a heat pause works at once (ADR-0053)` \
       --entrypoint sh \
       "$IMAGE" -c '
         mkdir -p /pel-comfy/home /pel-comfy/cache /pel-comfy/input /pel-comfy/output \
@@ -74,7 +75,14 @@ case "${1:-}" in
           --temp-directory /pel-comfy/temp --user-directory /pel-comfy/user' >/dev/null
     echo "started $NAME on 127.0.0.1:${PORT}"
     ;;
+  pause)  # heat pacing (ADR-0053): our own container only; its GPU work ends within a step
+    docker pause "$NAME" >/dev/null
+    ;;
+  resume)
+    docker unpause "$NAME" >/dev/null
+    ;;
   stop)
+    docker unpause "$NAME" >/dev/null 2>&1 || true  # a paused program cannot end by itself
     docker stop "$NAME" >/dev/null 2>&1 || true
     echo "stopped $NAME"
     ;;
@@ -82,5 +90,5 @@ case "${1:-}" in
     docker ps --filter "name=^${NAME}$" --format '{{.Names}} {{.Status}} {{.Ports}}'
     ;;
   *)
-    echo "usage: $0 start|stop|status" >&2; exit 2 ;;
+    echo "usage: $0 start|pause|resume|stop|status" >&2; exit 2 ;;
 esac

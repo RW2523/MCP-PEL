@@ -452,3 +452,19 @@ after. Nothing would have run in any of them.
 |---|---|
 | From request to answer, model not loaded | 106 s |
 | Board, hottest | 67 °C |
+
+## Generated video with heat pauses (2026-12-31, ADR-0053)
+
+Wan 2.2 TI2V 5B on MCP-PEL's ComfyUI, 20 steps, one run each, starting at 49 to 57 °C. Times include starting ComfyUI.
+
+| Clip | Pauses | Time | Hottest board zone |
+|---|---|---|---|
+| text, 832x480, 17 frames, no pauses | – | not noted: the test itself failed on an unclosed file | 84 °C |
+| text, 832x480, 49 frames, first settings (at least 3 s of work after a pause) | 14, 84 s | 146 s | 84 °C |
+| text, 832x480, 49 frames, final settings (at least 1 s) | 37, 115 s | 176 s | 75 °C |
+| picture, 640x640, 49 frames | 43, 146 s | 216 s | 75 °C |
+| text, 832x480, 121 frames | 103, 396 s | 530 s | 77 °C |
+| picture, 640x640, 121 frames | 119, 425 s | 573 s | 77 °C |
+
+Memory: up to 25.7 GiB in use. Movement (mean change between frames, 0 to 255): boat 2.8, lighthouse from a picture 0.5. A stronger
+negative prompt, close to the model maker's, gave 0.6 with the same seed, so the default was not changed.

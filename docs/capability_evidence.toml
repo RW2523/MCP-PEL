@@ -84,7 +84,7 @@ gpu = true
 [analyze_image]
 service = "tests/services/test_p5_vision.py"
 hardware = "tests/services/test_p5_vision_device.py"
-hardware_on = "2026-12-24"
+hardware_on = "2026-12-31"
 gpu = true
 
 [generate_embeddings]
@@ -131,7 +131,7 @@ gpu = true
 [generate_image]
 service = "tests/services/test_p5_images.py"
 hardware = "tests/services/test_p5_images_device.py"
-hardware_on = "2026-12-24"
+hardware_on = "2026-12-31"
 gpu = true
 
 [index_document]
@@ -169,14 +169,16 @@ hardware_on = "2026-12-24"
 offline = "tests/unit/test_w3_video.py"
 service = "tests/services/test_w3_video.py"
 hardware = "tests/services/test_w3_video_device.py"
-hardware_on = "2026-12-24"
-note = "832x480 only; 720p never finished on this Spark and is switched off"
+hardware_on = "2026-12-31"
+note = "832x480, up to 5 s, with heat pauses; 720p never finished on this Spark and is switched off"
 gpu = true
 
 [generate_video_from_image]
 offline = "tests/unit/test_w3_video.py"
 service = "tests/services/test_w3_video.py"
-note = "its hardware run was cut off by a reboot and never finished"
+hardware = "tests/services/test_w3_video_device.py"
+hardware_on = "2026-12-31"
+note = "640x640, up to 5 s; the picture is kept, movement is weak"
 gpu = true
 
 [list_video_workflows]

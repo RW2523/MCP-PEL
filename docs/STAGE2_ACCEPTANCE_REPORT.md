@@ -8,7 +8,7 @@ hardware-verified are defined in [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.
 
 **Stage 2 is not complete, and is not accepted as complete.** Everything that can be built without the GPU
 or an owner decision is built and tested. One mandatory part is still missing: NOCA.
-Speech and voice were built on 2026-12-30; video analysis and calls to private applications on 2026-12-31. Video from an image and 720p have never run with the real model, because long GPU work is
+Speech and voice were built on 2026-12-30; video analysis and calls to private applications on 2026-12-31. Video at 720p has never finished with the real model, because long GPU work is
 paused: the Spark froze three times under load and still runs hot (measured 2026-12-29).
 
 What exists is a working private workspace, application API and knowledge graph on one policy-checked path.
@@ -23,7 +23,7 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | F2 TensorRT-LLM | yes | hardware-verified, measured | cannot serve Qwen4 or Qwen3.6 (upstream) |
 | W1, W2 workspace, conversations | yes | browser-tested; chat hardware-verified | real devices |
 | W3 graph and GraphRAG | yes | hardware-verified, again after relations needed evidence (2026-12-29) | PEL-Bench scoring |
-| W3 video | text to video at 832x480 | hardware-verified | video from an image and 720p: no run has finished |
+| W3 video | text to video and video from a picture, 480p | hardware-verified up to 5 s with heat pauses (2026-12-31, [ADR-0053](ADR/0053-heat-pacing.md)) | 720p: no run has finished |
 | W4 automation screen | yes | browser-tested | – |
 | W4 NOCA | step N1 only (2026-12-29) | rules, approvals and screen service- and browser-tested with a **simulated** target ([ADR-0048](ADR/0048-computer-automation-contract.md)) | NOCA itself: owner decisions, then the GPU |
 | W5 mobile and live | yes; microphone since 2026-12-30 ([ADR-0050](ADR/0050-speech-and-voice.md)) | browser-tested, fake camera and microphone; live vision itself hardware-verified in E4 | real phones |
@@ -104,7 +104,7 @@ trusted.
 real model calls through the new client for local applications.
 
 **When the Spark stays cool under load, in this order:** the full device suite; graph and structured-output quality
-on more text; video from an image, then 720p; then video analysis.
+on more text; 720p.
 
 **Final acceptance** needs every suite on one revision in Docker and K3s, the device checks, and either NOCA and
 video analysis built, or the owner's decision to change those requirements.

@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     """...until every reading is below this one."""
     heat_stop_c: float = Field(default=90.0, ge=60, le=105)
     """Running GPU jobs stop at this temperature and fail as ``overheated``."""
+    heat_pause_c: float = Field(default=70.0, ge=50, le=100)
+    """While a video is made, its program is held still from this temperature until 10 °C less
+    (ADR-0053). Must be below ``heat_stop_c``."""
 
     workspace_retention_days: int = Field(default=180, ge=1, le=3650)
     """Workspace conversations untouched for this many days are deleted (W2, ADR-0036)."""

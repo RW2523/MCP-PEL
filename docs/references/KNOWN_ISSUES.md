@@ -412,6 +412,8 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **Measured again the same evening, after the owner cleaned the outside (not switched off): better, not
   solved.** The same loads from the same resting temperature: 10 s 61 °C, 30 s 71 °C, 2 minutes 85 °C on the board
   (GPU 72 °C, 45 W), still rising at the end. Loading the model 61 °C instead of 77 °C. Video was not run.
+- **Video finishes again since 2026-12-31 (ADR-0053)**: MCP-PEL holds its own ComfyUI still from 70 °C to 60 °C while a video is
+  made. Clips of 5 seconds stayed at 77 °C or below. The heat itself is not solved: without pauses one second of video reached 84 °C.
 
 ## W4 (2026-12-24)
 

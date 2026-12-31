@@ -552,7 +552,9 @@ class RealGateway:
         if self.lifecycle.has(IMAGE_APP) and self.artifacts is not None:
             handlers[GENERATE_IMAGE] = GenerateImage(self.lifecycle, self.artifacts, self.owners)
             for video in (GENERATE_VIDEO, GENERATE_VIDEO_FROM_IMAGE):  # W3 (ADR-0038)
-                handlers[video] = GenerateVideo(self.lifecycle, self.artifacts, self.owners, video)
+                handlers[video] = GenerateVideo(
+                    self.lifecycle, self.artifacts, self.owners, video, heat=self.heat
+                )
         if self.lifecycle.has(PLANNER_APP):
             handlers[ASK] = Ask(self.service, self.owners, self.lifecycle)
         return handlers
@@ -846,7 +848,10 @@ def _heat_guard(settings: Settings) -> HeatGuard | None:
     if not settings.heat_guard:
         return None
     return HeatGuard(
-        hold=settings.heat_hold_c, cool=settings.heat_cool_c, stop=settings.heat_stop_c
+        hold=settings.heat_hold_c,
+        cool=settings.heat_cool_c,
+        stop=settings.heat_stop_c,
+        pause=settings.heat_pause_c,
     )
 
 

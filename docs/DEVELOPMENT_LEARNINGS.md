@@ -476,3 +476,7 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   the rule that must hold into code.
 - Pause between model questions until the board is below about 66 °C; a benchmark without pauses reaches 85 °C.
 - Never write the current year into an expected result: a test of the coming days broke on 31 December.
+- Work too hot to run in one go can be paused: hold the container still, but also stop it from queueing GPU work ahead
+  (`CUDA_LAUNCH_BLOCKING=1`), and let it run only about a second before looking again. Three seconds were already too long.
+- A test's pretend clock must not depend on the code under test calling it: when that code gives up, the test waits forever.
+- Look at a made picture or video, not only at its size: a valid MP4 can show almost no movement.

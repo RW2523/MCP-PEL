@@ -63,10 +63,7 @@ TAIL = """## Beyond the tools
 | Requirement | State |
 |---|---|
 | NVIDIA NOCA computer automation | planned, waiting for the owner ([NOCA_PLAN.md](NOCA_PLAN.md)) |
-| `transcribe_audio`, `generate_audio`, `start_voice_session`, `stop_voice_session`, the workspace microphone | not started: needs model downloads and the GPU |
-| `analyze_video`, `process_video` | not started: needs the GPU |
-| Video at 720p; video from an image on hardware | built; no run has finished on this Spark |
-| `invoke_private_api` | not started: the owner names the internal APIs |
+| Video at 720p | built, switched off; no run has finished on this Spark |
 """  # noqa: E501 - table rows
 
 

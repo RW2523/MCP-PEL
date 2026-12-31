@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager, nullcontext
 from datetime import timedelta
 from typing import Any
 
@@ -26,6 +27,7 @@ from pel_core.jobs.store import Job
 from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed
 from pel_core.media import MediaRefused, check_mp4
 from pel_core.registry.video import SIZES
+from pel_core.system.heat import HeatGuard
 
 GENERATE_VIDEO = "generate_video"
 GENERATE_VIDEO_FROM_IMAGE = "generate_video_from_image"
@@ -53,13 +55,22 @@ def video_parameters(request: Mapping[str, Any]) -> dict[str, Any]:
 class GenerateVideo:
     def __init__(
         self, lifecycle: LifecycleManager, artifacts: ArtifactStore, owners: Owners,
-        capability: str = GENERATE_VIDEO, app_id: str = IMAGE_APP,
+        capability: str = GENERATE_VIDEO, app_id: str = IMAGE_APP, heat: HeatGuard | None = None,
     ) -> None:  # fmt: skip
         self._lifecycle = lifecycle
         self._artifacts = artifacts
         self._owners = owners
         self._capability = capability
         self._app = app_id
+        self._heat = heat
+
+    def _paced(self) -> AbstractContextManager[None]:
+        """Minutes of full GPU load overheat the Spark: hold the program still while it is hot."""
+        adapter = self._lifecycle.adapter(self._app)
+        pause, resume = getattr(adapter, "pause", None), getattr(adapter, "resume", None)
+        if self._heat is None or pause is None or resume is None:
+            return nullcontext()
+        return self._heat.pacing(pause, resume)
 
     def __call__(
         self, job: Job, should_cancel: Callable[[], bool], grant: SignedGrant
@@ -93,11 +104,12 @@ class GenerateVideo:
                 raise Deferred(f"app_{not_ready.reason}") from None
             raise HandlerFailed(f"app_{not_ready.reason}") from None
         try:
-            output = (
-                self._lifecycle.adapter(self._app)
-                .execute(operation, parameters, grant, should_cancel=should_cancel)
-                .output
-            )
+            with self._paced():
+                output = (
+                    self._lifecycle.adapter(self._app)
+                    .execute(operation, parameters, grant, should_cancel=should_cancel)
+                    .output
+                )
         except AdapterCanceled:
             raise Canceled from None
         except AdapterRefused as refused:

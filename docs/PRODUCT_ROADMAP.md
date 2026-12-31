@@ -111,7 +111,7 @@ Interfaces: MCP (`/mcp`), the workspace (`/workspace`), the managed viewer (`/vi
 | Requirement | Class | Gap |
 |---|---|---|
 | transcribe_audio, generate_audio, voice sessions | implemented (ADR-0050) | real models on the processor; heard by the owner from a Mac; full duplex judged not feasible with this design |
-| analyze_video, generate_video, generate_video_from_image, list_video_workflows, estimate_video_resources, process_video | partial | `generate_video` hardware-verified at 832x480 (ADR-0038). `generate_video_from_image` is service-tested only: its hardware run never finished (an earlier version of this row said otherwise). 720p is off until the cooling is fixed. Estimates through `estimate_job_resources`. `analyze_video` and `process_video` are built (ADR-0051, 2026-12-31): one short made-up film described correctly by the real model |
+| analyze_video, generate_video, generate_video_from_image, list_video_workflows, estimate_video_resources, process_video | partial | `generate_video` hardware-verified at 832x480 (ADR-0038). `generate_video_from_image` hardware-verified at 640x640 on 2026-12-31; both up to 5 s with heat pauses (ADR-0053). 720p is off until the cooling is fixed. Estimates through `estimate_job_resources`. `analyze_video` and `process_video` are built (ADR-0051, 2026-12-31): one short made-up film described correctly by the real model |
 | generate_structured_output | implemented (ADR-0047) | the caller's bounded JSON Schema, answers judged by code; device-verified on three examples (2026-12-29) |
 | invoke_private_api | implemented (ADR-0052) | reviewed files for applications on this Spark; service-tested with a made-up application. No real application is registered: the owner names them |
 | evaluate_model, benchmark_model | implemented (F2, ADR-0034) | MCP tools over the fixed synthetic suites, hardware-verified; PEL-Bench stays an operator tool |
@@ -166,7 +166,7 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | F2 | **built and device-verified** on branch `stage2-f1` (ADR-0034): TensorRT-LLM, the common text operation, measured selection, four tools. Measured: not faster than vLLM on the same model except first token and memory |
 | W1 | **built and tested** on branch `stage2-f1` (ADR-0035): services 9, browser 6, unit 13; the tailnet path waits for the owner |
 | W2 | **built and tested** (ADR-0036) |
-| W3 | **built**; graph device-verified, video at 480p device-verified (ADR-0037, ADR-0038); 720p and image-to-video wait for the cooling check |
+| W3 | **built**; graph device-verified, video from text and from a picture at 480p device-verified with heat pauses (ADR-0037, ADR-0038, ADR-0053); 720p waits for better cooling |
 | W4 | **built and tested** except NOCA (ADR-0039); NOCA step N1 built with a simulated target (ADR-0048), the rest waits for owner decisions |
 | W5 | **built and tested** (ADR-0044); the microphone came with A1 (ADR-0050). Real phones are R1 |
 | W6 | **validated on the Spark** (2026-12-27, `docs/W6_WORKSPACE_VALIDATION.md`): eight defects fixed with regression tests; real Mac and phone browsers are R1 |

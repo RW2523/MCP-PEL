@@ -309,6 +309,23 @@ class ComfyUIAdapter:
             [str(self._profile), "stop"], check=False, capture_output=True, timeout=120
         )
 
+    def pause(self) -> bool:
+        """Heat pacing (ADR-0053): hold MCP-PEL's own ComfyUI still. False when it cannot be
+        (not running, or K3s mode, whose profile has no pause)."""
+        return self._hold("pause")
+
+    def resume(self) -> bool:
+        return self._hold("resume")
+
+    def _hold(self, verb: str) -> bool:
+        try:
+            done = subprocess.run(  # noqa: S603 - fixed argv to a reviewed profile
+                [str(self._profile), verb], check=False, capture_output=True, timeout=15
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return done.returncode == 0
+
     def execute(
         self,
         operation: str,

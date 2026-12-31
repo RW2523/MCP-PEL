@@ -8,9 +8,12 @@ board from 64 °C to 94 °C in ten seconds, and the machine powered off after ha
 - at ``hold`` °C or more, no new GPU job starts, until everything is below ``cool`` °C again;
 - at ``stop`` °C or more, running GPU jobs are stopped and fail as ``overheated``.
 
-It only reads; it never changes fans, clocks or power. A reading that cannot be made is
-unavailable, never invented: with no reading at all the guard admits work (as before it existed)
-and says so once in the log.
+- while a video is made, its program is held still from ``pause`` °C until ``pause`` - 10 °C
+  (``pacing``, ADR-0053), so that long work finishes instead of being stopped.
+
+It never changes fans, clocks or power; pacing holds MCP-PEL's own program only. A reading that
+cannot be made is unavailable, never invented: with no reading at all the guard admits work (as
+before it existed) and says so once in the log.
 """
 
 from __future__ import annotations
@@ -18,7 +21,8 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -28,6 +32,11 @@ DEFAULT_HOLD_C = 80.0
 DEFAULT_COOL_C = 75.0
 DEFAULT_STOP_C = 90.0
 READ_EVERY_SECONDS = 2.0
+DEFAULT_PAUSE_C = 70.0
+PAUSE_SPAN_C = 10.0
+MAX_PAUSE_SECONDS = 20.0
+"""Shorter than the 30 s an HTTP request to the held program may wait for its answer."""
+RUN_AT_LEAST_SECONDS = 1.0
 
 
 def read_gpu_celsius() -> float | None:
@@ -60,6 +69,7 @@ class HeatGuard:
     hold: float = DEFAULT_HOLD_C
     cool: float = DEFAULT_COOL_C
     stop: float = DEFAULT_STOP_C
+    pause: float = DEFAULT_PAUSE_C
     read_gpu: Callable[[], float | None] = read_gpu_celsius
     read_zones: Callable[[], float | None] = read_zone_celsius
     clock: Callable[[], float] = time.monotonic
@@ -73,6 +83,8 @@ class HeatGuard:
     def __post_init__(self) -> None:
         if not self.cool < self.hold < self.stop:
             raise ValueError("heat guard needs cool < hold < stop")
+        if not self.pause < self.stop:
+            raise ValueError("heat guard needs pause < stop")
 
     def hottest(self) -> float | None:
         """The hottest reading now (cached for ``read_every`` seconds)."""
@@ -101,6 +113,53 @@ class HeatGuard:
                 return False
             self._holding = True  # nothing new starts until it has cooled
             return True
+
+    @contextmanager
+    def pacing(self, pause: Callable[[], bool], resume: Callable[[], bool],
+               tick: float = 0.25) -> Iterator[None]:  # fmt: skip
+        """Hold one program still whenever the board is hot, for as long as this block runs. It
+        always runs again afterwards. Without a reading, or when it cannot be paused, nothing is
+        held and only ``must_stop`` protects the Spark."""
+        ended = threading.Event()
+
+        def watch() -> None:
+            paused_at: float | None = None
+            ran_since = float("-inf")
+            pauses, held = 0, 0.0
+            try:
+                while not ended.wait(tick):
+                    now, celsius = self.clock(), self.read_zones()
+                    if paused_at is None:
+                        if celsius is None or celsius < self.pause:
+                            continue
+                        if now - ran_since < RUN_AT_LEAST_SECONDS:
+                            continue
+                        paused_at = now  # before asking: a half-done pause is undone as well
+                        if not pause():
+                            _logger.warning("heat guard: the program cannot be paused")
+                            return
+                        pauses += 1
+                    elif (
+                        celsius is None
+                        or celsius <= self.pause - PAUSE_SPAN_C
+                        or now - paused_at >= MAX_PAUSE_SECONDS
+                    ) and resume():
+                        held += now - paused_at
+                        paused_at, ran_since = None, now
+            finally:
+                if paused_at is not None:
+                    held += self.clock() - paused_at
+                    resume()
+                if pauses:
+                    _logger.warning("heat guard: paused %d times, %.0f s in all", pauses, held)
+
+        thread = threading.Thread(target=watch, name="pel-heat-pacing", daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            ended.set()
+            thread.join()
 
     def _refresh(self) -> float | None:
         now = self.clock()

@@ -59,3 +59,4 @@ the implementer.
 | [0050](0050-speech-and-voice.md) | Speech and voice | Accepted (2026-12-30); run on the GB10 with synthetic sentences |
 | [0051](0051-recorded-video.md) | Recorded video: rebuilt, looked at and cut in a confined step | Accepted (2026-12-31) |
 | [0052](0052-private-applications.md) | Calls to registered private applications | Accepted (2026-12-31); no real application registered |
+| [0053](0053-heat-pacing.md) | Long video work pauses while the board is hot | Accepted (2026-12-31) |

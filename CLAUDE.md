@@ -372,3 +372,5 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - The planner's instructions (`pel_core.planner.prompt.SYSTEM`) change only with a run of PEL-Bench on the real model, paused
   between questions so that the board stays cool, with thinking off as in the gateway. `settle_general` keeps questions about the
   organisation, its people or today away from the text model.
+- Heat pauses (2026-12-31, ADR-0053): video jobs hold MCP-PEL's own ComfyUI still from `PEL_HEAT_PAUSE_C` (70 °C) through
+  `HeatGuard.pacing`; keep `CUDA_LAUNCH_BLOCKING=1` in its profile. It is no safety limit: the heat guard's stop stays.

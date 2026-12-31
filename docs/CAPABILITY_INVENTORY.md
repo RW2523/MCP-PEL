@@ -25,11 +25,11 @@ that no offline test calls the tool by name; its parts usually have offline test
 
 | Strongest evidence for the tool as it is now | Tools |
 |---|---|
-| hardware-verified | 39 |
+| hardware-verified | 40 |
 | browser-tested | 14 |
-| service-tested | 21 |
+| service-tested | 20 |
 
-**Waiting for a run on the GPU** (after the cooling check): `generate_video_from_image`, `get_vision_observations`, `update_vision_session`.
+**Waiting for a run on the GPU** (after the cooling check): `get_vision_observations`, `update_vision_session`.
 
 ## Private data
 
@@ -67,7 +67,7 @@ that no offline test calls the tool by name; its parts usually have offline test
 |---|---|---|---|---|---|---|
 | `generate_text` 0.1.0 | write | [yes](../tests/unit/test_f2_backends.py) | [yes](../tests/services/test_p4_generate_text.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-24](../tests/services/test_f2_backends_device.py) | hardware-verified |
 | `generate_structured_output` 0.1.0 | write | [yes](../tests/unit/test_structured_output.py) | [yes](../tests/services/test_structured_output.py) | – | [2026-12-29](../tests/services/test_structured_output_device.py) | hardware-verified |
-| `analyze_image` 0.1.0 | write | – | [yes](../tests/services/test_p5_vision.py) | – | [2026-12-24](../tests/services/test_p5_vision_device.py) | hardware-verified |
+| `analyze_image` 0.1.0 | write | – | [yes](../tests/services/test_p5_vision.py) | – | [2026-12-31](../tests/services/test_p5_vision_device.py) | hardware-verified |
 | `generate_embeddings` 0.1.0 | write | – | [yes](../tests/services/test_f1_documents.py) | – | [2026-12-24](../tests/services/test_f1_documents_device.py) | hardware-verified |
 
 - `generate_structured_output`: three small examples with the real model.
@@ -99,7 +99,7 @@ that no offline test calls the tool by name; its parts usually have offline test
 
 | Tool | Kind | Mock | Service | Browser | Hardware | Strongest now |
 |---|---|---|---|---|---|---|
-| `generate_image` 0.1.0 | write | – | [yes](../tests/services/test_p5_images.py) | – | [2026-12-24](../tests/services/test_p5_images_device.py) | hardware-verified |
+| `generate_image` 0.1.0 | write | – | [yes](../tests/services/test_p5_images.py) | – | [2026-12-31](../tests/services/test_p5_images_device.py) | hardware-verified |
 
 ## Document search (Qdrant)
 
@@ -115,12 +115,12 @@ that no offline test calls the tool by name; its parts usually have offline test
 
 | Tool | Kind | Mock | Service | Browser | Hardware | Strongest now |
 |---|---|---|---|---|---|---|
-| `generate_video` 0.1.0 | write | [yes](../tests/unit/test_w3_video.py) | [yes](../tests/services/test_w3_video.py) | – | [2026-12-24](../tests/services/test_w3_video_device.py) | hardware-verified |
-| `generate_video_from_image` 0.1.0 | write | [yes](../tests/unit/test_w3_video.py) | [yes](../tests/services/test_w3_video.py) | – | **no** | service-tested |
+| `generate_video` 0.1.0 | write | [yes](../tests/unit/test_w3_video.py) | [yes](../tests/services/test_w3_video.py) | – | [2026-12-31](../tests/services/test_w3_video_device.py) | hardware-verified |
+| `generate_video_from_image` 0.1.0 | write | [yes](../tests/unit/test_w3_video.py) | [yes](../tests/services/test_w3_video.py) | – | [2026-12-31](../tests/services/test_w3_video_device.py) | hardware-verified |
 | `list_video_workflows` 0.1.0 | read-only | – | [yes](../tests/services/test_w3_video.py) | – | – | service-tested |
 
-- `generate_video`: 832x480 only; 720p never finished on this Spark and is switched off.
-- `generate_video_from_image`: its hardware run was cut off by a reboot and never finished.
+- `generate_video`: 832x480, up to 5 s, with heat pauses; 720p never finished on this Spark and is switched off.
+- `generate_video_from_image`: 640x640, up to 5 s; the picture is kept, movement is weak.
 
 ## Knowledge graph (PostgreSQL)
 
@@ -276,7 +276,4 @@ that no offline test calls the tool by name; its parts usually have offline test
 | Requirement | State |
 |---|---|
 | NVIDIA NOCA computer automation | planned, waiting for the owner ([NOCA_PLAN.md](NOCA_PLAN.md)) |
-| `transcribe_audio`, `generate_audio`, `start_voice_session`, `stop_voice_session`, the workspace microphone | not started: needs model downloads and the GPU |
-| `analyze_video`, `process_video` | not started: needs the GPU |
-| Video at 720p; video from an image on hardware | built; no run has finished on this Spark |
-| `invoke_private_api` | not started: the owner names the internal APIs |
+| Video at 720p | built, switched off; no run has finished on this Spark |

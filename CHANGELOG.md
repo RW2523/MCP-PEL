@@ -12,6 +12,8 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
 - Voice: your words can appear while you talk, and a finished job is said aloud.
 - Fixed: Auto now sends general questions to the text model instead of refusing them or listing its tools.
 - Tools: 74 (was 70). Pool `video`. No new package.
+- Making a video now pauses whenever the board is hot and then goes on (`PEL_HEAT_PAUSE_C`, 70 °C; ADR-0053). Both video
+  tools finish clips of up to 5 seconds at 77 °C at most; before, one second already reached 84 °C. Videos take longer.
 
 ## Unreleased, branch `stage2-f1`: speech and voice (2026-12-30, ADR-0050)
 
