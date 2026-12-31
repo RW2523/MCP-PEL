@@ -5,6 +5,21 @@ Last updated 2026-12-30 (Stage 2, speech and voice, ADR-0050). P0–P9 are built
 
 
 
+## Cooler speech from a Mac (2026-12-31 UTC, `84acade`)
+
+The owner used the workspace over Tailscale as the synthetic `user-analyst-a`, in "Text model with this conversation".
+The gateway ran with `PEL_HEAT_STOP_C=85` and the temperature was recorded once a second. No content was read.
+
+| Step | Spark evidence |
+|---|---|
+| Two spoken questions, two answers read aloud, one typed question between them | voice session from 04:25:53 UTC; `workspace_voice` allowed 4 times; three `generate_text` jobs succeeded |
+| The answers were heard | the owner reports it |
+| Heat while speaking | board **56 °C** at most, GPU 48 °C (83 °C on the board in the session before the fix) |
+| From answer ready to sound ready | about 11 s and 20 s (length of the answers not known) |
+| First answer, model not loaded | 96 s, board 65 °C while the model loaded; the next two took 3–4 s |
+
+**Passed.** Not checked: how accurate the words were, the end of the session, "Auto" (not used this time), a phone.
+
 ## Cooler speech (2026-12-30)
 
 | What | Result | Label |
@@ -13,7 +28,7 @@ Last updated 2026-12-30 (Stage 2, speech and voice, ADR-0050). P0–P9 are built
 | Regression tests | the core test fails without `stay_cool`; the device test stops at 80 °C and allows less than 70 °C | offline and device |
 | Suites | offline 2,080 passed (`make test-parallel`); services 519 passed; browser 41 passed, one after the other | stand-in speech models |
 
-Not checked: a real voice session from the Mac with the new setting.
+The real voice session from the Mac with the new setting is recorded above.
 
 ## Voice from a Mac (2026-12-30, `1892f1f`)
 

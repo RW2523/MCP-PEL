@@ -138,7 +138,7 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 - Notifications appear only while a workspace page is open on that device; there is no web push
   (it would route through Google's or Apple's push services). Telegram (ADR-0027) is the way
   to be told when nothing is open.
-- No microphone or voice session yet (A1). Approvals are shown on a phone but decided only with
+- The microphone and voice sessions came later (A1, ADR-0050). Approvals are shown on a phone but decided only with
   `pelctl` or the console (owner decision).
 - Tested with Chromium at phone size and a fake camera, not on a real phone (R1). The Live screen
   has been tested only with the fake vision model; the real model waits for the cooling check.

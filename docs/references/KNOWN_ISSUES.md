@@ -513,7 +513,12 @@ like the other confinement tests. They run on GitHub's ARM64 machine and on the 
   idle (the first note of 67 °C had missed the peak). Fewer threads did not help: two still reached 84 °C. The fast
   cores were the cause. The speech step now stays on the ten efficient cores (`stay_cool`): 53 °C for the same text and
   55 °C for the longest one (2,000 characters). It is slower: see [BENCHMARKS.md](../BENCHMARKS.md).
-  Not yet checked from a Mac in a real voice session.
+  Checked from the owner's Mac on 2026-12-31 (UTC): 56 °C at most while two answers were read aloud.
+- **A spoken answer starts late.** The whole answer is turned into sound before any of it plays: about 11 s and 20 s in
+  the owner's session. Speaking it in parts is the streaming work that is not built yet.
+- **The text model is unloaded after 10 idle minutes** (`OLLAMA_KEEP_ALIVE=10m`), and the next answer waits for it: 67–96 s
+  in four cases on 2026-12-31, against 3–4 s when it is loaded. This frees about 50 GiB. Keeping it longer is a choice for the
+  owner, because the planner needs the same memory.
 - **In Auto, three questions from the workspace got the list of tools as their answer** (`capability_question`). What was
   asked is not known here, so it may have been right. "Text model with this conversation" answers general questions.
 
