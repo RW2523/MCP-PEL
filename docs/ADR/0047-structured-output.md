@@ -32,3 +32,5 @@ expressions, references and combinators can make a validator slow or reach elsew
   once loaded. Three examples are not a success rate; PEL-Bench has no suite for this yet.
 - A forced format can spoil the content: with one, Qwen4 returned nonsense for a page it reads well (ADR-0049).
 - Tests: `tests/unit/test_structured_output.py`, `tests/services/test_structured_output.py`.
+- Since 2026-12-31 the workspace has a Structured output screen: name the fields or give your own schema, and see a form, a
+  table or JSON. It calls the same tool; browser-tested with a scripted model.

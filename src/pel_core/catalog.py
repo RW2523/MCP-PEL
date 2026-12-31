@@ -26,6 +26,7 @@ from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.automation import AUTOMATION_CAPABILITIES
 from pel_core.registry.backends import BACKEND_CAPABILITIES, SUITE_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
+from pel_core.registry.collections import COLLECTION_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
 from pel_core.registry.egress_tools import (
     PROPOSE_MEETING_TIMES,
@@ -62,7 +63,8 @@ FORECAST_TOOLS = frozenset({
     "generate_structured_output",
     "index_document", "search_documents", "answer_from_documents", "run_workflow", "run_agent",
     "start_vision_session", "analyze_document", "generate_embeddings",
-    "build_knowledge_graph", "answer_from_graph", "generate_video", "generate_video_from_image",
+    "build_knowledge_graph", "answer_from_graph", "summarize_documents", "compare_documents",
+    "generate_video", "generate_video_from_image",
     "transcribe_audio", "generate_audio", "start_voice_session",
     "analyze_video", "process_video", "invoke_private_api",
 })  # fmt: skip
@@ -111,6 +113,9 @@ def base_groups(root: Path = REPO) -> list[Group]:
          IMAGE_GENERATION_CAPABILITIES),
         ("Document search (Qdrant)", "`PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_DOCUMENTS`",
          DOCUMENT_CAPABILITIES),
+        ("Document collections, summaries and comparisons",
+         "`PEL_ENABLE_LOCAL_INFERENCE` and `PEL_ENABLE_DOCUMENTS` (ADR-0054, ADR-0056)",
+         COLLECTION_CAPABILITIES),
         ("Video generation (ComfyUI, Wan 2.2)",
          "`PEL_ENABLE_LOCAL_INFERENCE`, `PEL_ENABLE_IMAGE_GENERATION` and the Wan 2.2 files "
          "(ADR-0038)", VIDEO_CAPABILITIES),
@@ -193,6 +198,7 @@ SCOPE_GROUPS = {
     "Planner (Qwen4 on vLLM)": "planner", "Inference backends": "inference_backends",
     "Image generation (ComfyUI)": "image_generation",
     "Document search (Qdrant)": "document_search",
+    "Document collections, summaries and comparisons": "document_collections",
     "Video generation (ComfyUI, Wan 2.2)": "video_generation",
     "Knowledge graph (PostgreSQL)": "knowledge_graph", "Live vision": "live_vision",
     "Speech and voice": "speech", "Recorded video": "recorded_video",

@@ -32,6 +32,7 @@ from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.automation import AUTOMATION_CAPABILITIES
 from pel_core.registry.backends import BACKEND_CAPABILITIES, SUITE_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
+from pel_core.registry.collections import COLLECTION_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
 from pel_core.registry.egress_tools import (
     PROPOSE_MEETING_TIMES,
@@ -94,7 +95,7 @@ def _base_definitions() -> tuple[CapabilityDefinition, ...]:
         *BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES, *JOB_CAPABILITIES, *ARTIFACT_CAPABILITIES,
         *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES, *PLANNER_CAPABILITIES,
         *IMAGE_GENERATION_CAPABILITIES, *DOCUMENT_CAPABILITIES, *KNOWLEDGE_CAPABILITIES,
-        *VIDEO_CAPABILITIES,
+        *VIDEO_CAPABILITIES, *COLLECTION_CAPABILITIES,
         *LIVE_VISION_CAPABILITIES,
         *AUTOMATION_CAPABILITIES, *SPEECH_CAPABILITIES,
         *RECORDED_VIDEO_CAPABILITIES, *private_api_capabilities({}),

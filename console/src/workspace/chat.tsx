@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 
 import { api, describe, type ChatMessage, type ConversationSummary, type Mode, type Project } from "./api";
 import { Markdown } from "./markdown";
+import { follow } from "./tools";
 import { Talk, type VoiceTools } from "./voice";
 
 const RUNNING = new Set(["queued", "running", "retry_wait", "cancel_requested"]);
@@ -31,6 +32,12 @@ const INTENT_WORDS: Record<string, string> = {
   text_task: "writing",
   image_question: "an image",
   general_question: "general question",
+  graph_question: "your knowledge graphs",
+  document_review: "summary or comparison",
+  video_task: "video",
+  audio_task: "sound",
+  agent_task: "an agent",
+  workflow_task: "a workflow",
   out_of_scope: "out of scope",
   not_permitted: "not permitted",
   unavailable_now: "not available now",
@@ -128,12 +135,41 @@ type AskResult = {
   releases: Release[];
   results?: { capability: string; output: Record<string, unknown> }[];
   capabilities: string[];
+  started?: StartedJob[];
 };
+type StartedJob = { capability: string; state: "started" | "needs_approval"; job_id: string | null; review_id: string | null };
 type TextResult = { text: string; model: string; completion_tokens: number; backend?: string };
 
 function receiptOf(r: Release): string | null {
   const id = r.release?.receipt_id;
   return typeof id === "string" ? id : null;
+}
+
+/** Long work an answer started (ADR-0058): the person's own job, followed only when they ask. */
+function StartedView({ job }: { job: StartedJob }) {
+  const [state, setState] = useState<string | null>(null);
+  const [result, setResult] = useState<unknown>(null);
+  const [error, setError] = useState<string | null>(null);
+  const what = job.capability.replaceAll("_", " ");
+  if (job.job_id === null) {
+    return <p className="text-sm">{what}: waits for the owner's approval{job.review_id ? <> (request <code className="text-xs">{job.review_id}</code>)</> : null}. Nothing has started.</p>;
+  }
+  const id = job.job_id;
+  const open = () => {
+    setError(null); setState("queued");
+    follow<unknown>({ job_id: id, state: "queued" }, setState).then(setResult, (e: unknown) => setError(describe(e))).finally(() => setState(null));
+  };
+  const file = typeof result === "object" && result !== null && "artifact_id" in result;
+  return (
+    <div className="text-sm">
+      <p className="flex flex-wrap items-center gap-2">{what}: started
+        {result === null && <button type="button" className={buttonStyle} disabled={state !== null} onClick={open}>{state ? `${STATE_WORDS[state] ?? state}…` : "Show the result here"}</button>}
+      </p>
+      {error && <p role="status">{error}</p>}
+      {file && <p><a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">Open the file in the managed viewer</a></p>}
+      {result !== null && <Structured value={result} />}
+    </div>
+  );
 }
 
 function AskView({ result }: { result: AskResult }) {
@@ -150,6 +186,11 @@ function AskView({ result }: { result: AskResult }) {
             <Structured value={o.output} />
           </div>
         ),
+      )}
+      {(result.started ?? []).length > 0 && (
+        <div role="group" aria-label="Started work" className="space-y-2 rounded-xl border border-slate-200 p-2 dark:border-slate-700">
+          {(result.started ?? []).map((job, i) => <StartedView key={i} job={job} />)}
+        </div>
       )}
       {result.releases.length > 0 && (
         <div className="rounded-xl border border-slate-200 p-2 dark:border-slate-700">

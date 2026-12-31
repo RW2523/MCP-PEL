@@ -122,6 +122,11 @@ class Settings(BaseSettings):
     """Real mode, with the planner: run_agent, reviewed agent profiles whose calculations run in
     MCP-PEL's OpenShell sandbox (P7). Needs the OpenShell gateway user service running."""
 
+    planner_extended: bool = False
+    """``ask`` may also plan graph questions, document summaries and comparisons, video, audio,
+    agents and workflows (ADR-0058). Off: its instructions have not run on the real model yet
+    (PEL-Bench). Every step is authorized like a direct call either way."""
+
     enable_documents: bool = False
     """Real mode, with local inference: document search over Qdrant (P5.3). Needs the stack's
     Qdrant service and MCP-PEL's Ollama for embeddings."""

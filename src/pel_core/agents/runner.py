@@ -36,6 +36,7 @@ from pel_core.coding.apply import READ_CODE, may_use
 from pel_core.coding.changes import CHANGE_TTL, ChangeStore
 from pel_core.coding.git import Git, GitError
 from pel_core.coding.repositories import CodeRepository
+from pel_core.coding.testreport import report
 from pel_core.coding.testrun import RUNNER, chosen_pattern, summarize
 from pel_core.coding.workspace import Workspace, WorkspaceRefused
 from pel_core.errors import PelError
@@ -336,6 +337,7 @@ class AgentRunner:
         calls: list[_Call] = []
         denials = 0
         answer: str | None = None
+        tests: list[tuple[str, dict[str, Any]]] = []
         stopped = "turn_limit"
         for turn in range(profile.max_turns):
             if should_cancel():
@@ -390,6 +392,8 @@ class AgentRunner:
                             deadline,
                         )  # fmt: skip
                     calls.append(call)
+                    if tool == RUN_TESTS and call.outcome == "succeeded" and call.result:
+                        tests.append((call.id, call.result["result"]))
                     if call.outcome in ("POLICY_DENIED", "INVALID_ACTION", "PATH_REFUSED"):
                         # Reaching for secrets, .git or excluded files counts as a denial too.
                         denials += 1
@@ -406,6 +410,7 @@ class AgentRunner:
         extra: dict[str, Any] = {}
         if workspace is not None:
             extra = self._propose(self._steps.owner(job), job, workspace, releasable)
+            extra["tests"] = report(tests, releasable)
         return {
             **extra,
             "profile": profile.key,

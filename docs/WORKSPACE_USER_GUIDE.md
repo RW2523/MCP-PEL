@@ -65,7 +65,30 @@ sentence that states it. Watch for these:
 | *n proposed ... dropped* | Suggestions the text did not support. This is normal |
 
 A graph can miss facts that a document says over several sentences or with "he" and "it".
-*Save graph as file* makes a private file of your own graph.
+*Save graph as file* makes a private file of your own graph. *Delete graph* removes only the graph: the document stays and
+you can build the graph again.
+
+**Collections.** Your own named groups of documents. Only you see them, and they share nothing. Use one to search,
+summarise or compare a group together. Deleting a collection keeps its documents.
+
+**Way of searching.** Normally leave it on *Choose the way of searching for me*. The answer says how it searched and why.
+
+| Choice | Good for |
+|---|---|
+| By words | an invoice number, a code, an exact phrase |
+| By meaning | a question in other words than the document uses |
+| By the knowledge graph | who works for whom, which company owns what |
+| All of them together | everything else |
+
+**Summarise or compare.** Choose 1 to 8 documents for a summary, or 2 to 4 to compare. Each point shows the numbers of the
+passages it comes from. Points that the passages do not support are left out, and the screen says how many. It also says
+when only a part of a long document was read. Whether two documents *agree* is the model's opinion: read the passages.
+
+## Structured output
+
+Paste a text, name the fields you want (for example *vendor*, *total*, *paid*), and press **Fill the fields**. Look at the
+answer as a form, a table or JSON. The Spark checks the shape of the answer, not whether the values are right: compare
+them with your text. *Write the shape as JSON Schema* is for people who know that format.
 
 **Create an image** and **Create a video** (480p) run for a while and store the result as a private file, which
 opens in the viewer.

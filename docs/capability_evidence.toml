@@ -76,6 +76,7 @@ gpu = true
 [generate_structured_output]
 offline = "tests/unit/test_structured_output.py"
 service = "tests/services/test_structured_output.py"
+browser = "console/tests/workspace.spec.ts"
 hardware = "tests/services/test_structured_output_device.py"
 hardware_on = "2026-12-29"
 note = "three small examples with the real model"
@@ -410,3 +411,34 @@ service = "tests/services/test_private_apis.py"
 offline = "tests/unit/test_private_apis.py"
 service = "tests/services/test_private_apis.py"
 note = "against a made-up application on 127.0.0.1; no real application is registered"
+
+[create_collection]
+service = "tests/services/test_r3_collections.py"
+browser = "console/tests/workspace.spec.ts"
+
+[update_collection]
+service = "tests/services/test_r3_collections.py"
+
+[list_collections]
+service = "tests/services/test_r3_collections.py"
+browser = "console/tests/workspace.spec.ts"
+
+[delete_collection]
+service = "tests/services/test_r3_collections.py"
+browser = "console/tests/workspace.spec.ts"
+
+[summarize_documents]
+service = "tests/services/test_r3_collections.py"
+browser = "console/tests/workspace.spec.ts"
+note = "scripted model; not run with the real one (cooling)"
+gpu = true
+
+[compare_documents]
+service = "tests/services/test_r3_collections.py"
+browser = "console/tests/workspace.spec.ts"
+note = "scripted model; not run with the real one (cooling)"
+gpu = true
+
+[delete_knowledge_graph]
+service = "tests/services/test_r3_collections.py"
+browser = "console/tests/workspace.spec.ts"

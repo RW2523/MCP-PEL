@@ -39,12 +39,14 @@ _DATA_EPOCH = text(
     "  || ':' || coalesce(max(deleted_at)::text, '') FROM pel.documents WHERE tenant_id = :t),"
     " (SELECT count(*) || ':' || coalesce(max(built_at)::text, '') FROM pel.kg_graphs"
     "  WHERE tenant_id = :t),"
+    " (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM pel.collections"
+    "  WHERE tenant_id = :t),"
     " (SELECT count(*) || ':' || coalesce(max(created_at)::text, '') || ':' || count(deleted_at)"
     "  || ':' || coalesce(max(deleted_at)::text, '') || ':' || count(quarantined_at)"
     "  FROM pel.artifacts WHERE tenant_id = :t)"
 )
-"""The tenant's stored data, summarised: any document, graph or file added, deleted or
-quarantined changes it (and so every key of the tenant)."""
+"""The tenant's stored data, summarised: any document, graph, collection or
+file added, changed, deleted or quarantined changes it (and so every key of the tenant)."""
 
 
 def model_epoch(root: Path = REPO, patterns: Iterable[str] = MODEL_FILES) -> str:

@@ -30,6 +30,8 @@ EVERY_TOOL = {
     "transcribe_audio", "generate_audio", "start_voice_session", "stop_voice_session",  # A1
     "analyze_video", "process_video",  # ADR-0051
     "list_private_apis", "invoke_private_api",  # ADR-0052
+    "create_collection", "update_collection", "list_collections", "delete_collection",  # ADR-0054
+    "summarize_documents", "compare_documents", "delete_knowledge_graph",  # ADR-0056, ADR-0057
 }  # fmt: skip
 
 

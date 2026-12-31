@@ -258,14 +258,19 @@ IMAGE_GENERATION_CAPABILITIES = (GENERATE_IMAGE,)
 
 _OUTCOMES = [
     "succeeded", "POLICY_DENIED", "RELEASE_DENIED", "INVALID_SCHEMA", "TIMEOUT", "INTERNAL_ERROR",
+    "APPROVAL_REQUIRED",
 ]  # fmt: skip
 ASK_OUTCOMES = frozenset(_OUTCOMES)
 ASK_INTENTS = frozenset({
     "private_aggregate", "capability_question", "document_question", "text_task",
     "image_question", "general_question", "out_of_scope", "not_permitted", "unavailable_now",
+    # extended planner only (ADR-0058)
+    "graph_question", "document_review", "video_task", "audio_task", "agent_task", "workflow_task",
 })  # fmt: skip
 ASK_STEP_RESULTS = ("search_documents", "answer_from_documents", "list_documents",
-                    "generate_text", "analyze_image", "list_artifacts")  # fmt: skip
+                    "generate_text", "analyze_image", "list_artifacts",
+                    "query_knowledge_graph", "answer_from_graph", "list_collections",
+                    "list_agents", "list_workflows")  # fmt: skip
 ASK_MAX_RESULTS = 6
 ASK_MAX_STEPS = 12
 ASK_MAX_RELEASES = 12
@@ -328,6 +333,19 @@ def ask_result_schema(*step_outputs: dict[str, Any]) -> dict[str, Any]:
             ["capability", "output"],
         ),
     }  # fmt: skip
+    schema["properties"]["started"] = {
+        "type": "array",
+        "maxItems": 2,
+        "items": _closed(
+            {
+                "capability": {"type": "string", "maxLength": 64},
+                "state": {"type": "string", "enum": ["started", "needs_approval"]},
+                "job_id": {"anyOf": [JOB_ID_SCHEMA, {"type": "null"}]},
+                "review_id": {"type": ["string", "null"], "maxLength": 64},
+            },
+            ["capability", "state", "job_id", "review_id"],
+        ),
+    }  # long work this request started: ordinary jobs of the caller, never their results
     return schema
 
 
@@ -407,6 +425,36 @@ APPLY_RESULT: dict[str, Any] = _closed(
 AGENT_STOPPED = ["finished", "turn_limit", "time_limit", "denial_limit", "not_releasable"]
 """How an agent job ended (P7)."""
 
+TEST_REPORT: dict[str, Any] = _closed(
+    {
+        "runs": {"type": "integer", "minimum": 0},
+        "shown": {
+            "type": "array",
+            "maxItems": 5,
+            "items": _closed(
+                {
+                    "step": {"type": "string", "pattern": "^c[0-9]{1,2}$"},
+                    "outcome": {
+                        "type": "string",
+                        "enum": ["passed", "failed", "no_tests", "error", "timeout", "memory",
+                                 "crashed"],
+                    },
+                    "tests_run": {"type": "integer", "minimum": 0},
+                    "failures": {"type": "integer", "minimum": 0},
+                    "errors": {"type": "integer", "minimum": 0},
+                    "output": {"type": ["string", "null"], "maxLength": 2000},
+                    "cut": {"type": "boolean"},
+                    "removed": {"type": "integer", "minimum": 0},
+                },
+                ["step", "outcome", "tests_run", "failures", "errors", "output", "cut",
+                 "removed"],
+            ),
+        },
+    },
+    ["runs", "shown"],
+)  # fmt: skip
+"""The coder's test runs as a person sees them (ADR-0057). ``output`` is null when the
+repository's label may not leave the Spark."""
 AGENT_RESULT: dict[str, Any] = _closed(
     {
         "profile": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$"},
@@ -429,6 +477,7 @@ AGENT_RESULT: dict[str, Any] = _closed(
             "enum": ["proposed", "unchanged", "too_large", "not_stored"],
         },
         "change": {"oneOf": [{"type": "null"}, CODE_CHANGE]},
+        "tests": TEST_REPORT,
         "steps": {
             "type": "array",
             "maxItems": 24,

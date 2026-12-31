@@ -1,4 +1,4 @@
-# Known limitations (updated 2026-12-30)
+# Known limitations (updated 2026-12-31)
 
 What MCP-PEL does not do, or does not yet prove. The threat model's own limits are in
 [THREAT_MODEL.md](../THREAT_MODEL.md); open test cases are in
@@ -122,6 +122,16 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   contradictions phrased another way are not found.
 - An exported graph is the owner's own copy: deleting the document does not delete it.
 - A structured output has a valid shape, not a proven content.
+
+## Collections, retrieval, summaries and the extended planner (2026-12-31, ADR-0054 to ADR-0058)
+
+- **None of it has run with the real model.** Access rules, citations and screens are tested with scripted answers; how good
+  real summaries, comparisons and plans are is unknown.
+- Search by meaning and the full hybrid have no measured quality. `auto` prefers hybrid by reasoning, not by measurement.
+- The extended planner is off. Switched on, it would use instructions that no benchmark has judged; authorization does not
+  depend on them.
+- A summary point is checked by its words, numbers and names, not by its meaning.
+- Redaction of test output works by patterns and can miss a secret. The repository's label is the control.
 
 ## Application API (2026-12-27, ADR-0045)
 

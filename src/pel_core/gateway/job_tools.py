@@ -51,6 +51,8 @@ JOB_POLICY_NAMES = {
     "answer_from_documents": "answer_from_documents",
     "build_knowledge_graph": "build_knowledge_graph",  # W3 (ADR-0037)
     "answer_from_graph": "answer_from_graph",
+    "summarize_documents": "summarize_documents",  # ADR-0056
+    "compare_documents": "compare_documents",
     MOCK_CAPABILITY: "submit_mock_task",
     TEXT_CAPABILITY: "generate_text",
     "generate_structured_output": "generate_structured_output",  # ADR-0047
@@ -216,7 +218,24 @@ def _public_agent(result: dict[str, Any]) -> Payload:
         public["change_status"] = str(result["change_status"])
         change = result.get("change")
         public["change"] = None if change is None else _public_change(change)
+        if isinstance(result.get("tests"), dict):  # absent in results stored before ADR-0057
+            public["tests"] = _public_tests(result["tests"])
     return public
+
+
+def _public_tests(tests: dict[str, Any]) -> dict[str, JsonValue]:
+    """Counts and the redacted end of each run's output (``pel_core.coding.testreport``)."""
+    return {
+        "runs": int(tests["runs"]),
+        "shown": list[JsonValue](
+            {"step": str(t["step"]), "outcome": str(t["outcome"]),
+             "tests_run": int(t["tests_run"]), "failures": int(t["failures"]),
+             "errors": int(t["errors"]),
+             "output": None if t["output"] is None else str(t["output"])[-2000:],
+             "cut": bool(t["cut"]), "removed": int(t["removed"])}
+            for t in tests["shown"][-5:]
+        ),
+    }  # fmt: skip
 
 
 def _public_change(change: dict[str, Any]) -> dict[str, JsonValue]:
@@ -255,6 +274,54 @@ def _carried(job: Job) -> set[str]:
 def _public_result(job: Job) -> Payload:
     """Only the declared fields of a finished job's result, re-typed. Never the request."""
     return _shape(job.capability, job.result or {})
+
+
+def _retrieval(result: dict[str, Any]) -> dict[str, JsonValue]:
+    """How the passages were found (ADR-0055); left out for results stored before that."""
+    how = result.get("retrieval")
+    if not isinstance(how, dict):
+        return {}
+    return {"retrieval": {"strategy": str(how["strategy"]),
+                          "used": list[JsonValue](str(u) for u in how["used"][:3]),
+                          "reason": str(how["reason"])}}  # fmt: skip
+
+
+def _reading(capability: str, result: dict[str, Any]) -> Payload:
+    """A summary or comparison (ADR-0056): the points that held and the passages they cite."""
+
+    def cited(point: dict[str, Any], length: int) -> dict[str, JsonValue]:
+        return {"text": str(point["text"])[:length],
+                "citations": list[JsonValue](int(n) for n in point["citations"][:5])}  # fmt: skip
+
+    documents: list[JsonValue] = []
+    for d in result["documents"][:8]:
+        read: dict[str, JsonValue] = {
+            "document_id": str(d["document_id"]), "label": str(d["label"]),
+            "passages_read": int(d["passages_read"]), "passages_total": int(d["passages_total"]),
+        }  # fmt: skip
+        if capability == "summarize_documents":
+            read["points"] = list[JsonValue](cited(p, 400) for p in d["points"][:8])
+            read["dropped"] = int(d["dropped"])
+        documents.append(read)
+    shown: Payload = {
+        "documents": documents,
+        "documents_left_out": int(result["documents_left_out"]),
+        "sources": list[JsonValue](
+            {"n": int(c["n"]), "document_id": str(c["document_id"]), "chunk": int(c["chunk"]),
+             "excerpt": str(c["excerpt"])[:800]}
+            for c in result["sources"][:200]
+        ),
+    }  # fmt: skip
+    if capability == "compare_documents":
+        shown["points"] = list[JsonValue](
+            {"topic": str(p["topic"])[:120], "relation": str(p["relation"]),
+             "statements": list[JsonValue](
+                 {"document_id": str(s["document_id"]), **cited(s, 300)}
+                 for s in p["statements"][:4])}
+            for p in result["points"][:8]
+        )  # fmt: skip
+        shown["dropped"] = int(result["dropped"])
+    return shown
 
 
 def _statement(s: dict[str, Any]) -> dict[str, JsonValue]:
@@ -435,7 +502,8 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
                     "excerpt": None if r["excerpt"] is None else str(r["excerpt"])[:400],
                 }
                 for r in result.get("results", [])[:10]
-            )
+            ),
+            **_retrieval(result),
         }
     if capability == "build_knowledge_graph":
         return {key: (str(result[key]) if key == "document_id" else int(result[key]))
@@ -443,6 +511,8 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
                             "relations", "denied", "dropped") if key in result}  # fmt: skip
     if capability == "answer_from_graph":
         return _graph_answer(result)
+    if capability in ("summarize_documents", "compare_documents"):
+        return _reading(capability, result)
     if capability == "answer_from_documents":
         answer = result.get("answer")
 
@@ -462,6 +532,7 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
             "grounded": bool(result.get("grounded", False)),
             "citations": excerpts("citations"),
             "sources": excerpts("sources"),
+            **_retrieval(result),
         }
     if capability == "analyze_document":  # F1 (ADR-0033): text only up to L2, set by the job
         text = result.get("text")
@@ -542,6 +613,12 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
     return {"value": int(result["value"])}
 
 
+DIRECT_LISTINGS = frozenset(
+    {"list_collections", "query_knowledge_graph", "list_agents", "list_workflows"}
+)
+"""Direct tools the extended planner may call (ADR-0058)."""
+
+
 def _public_ask(result: dict[str, Any]) -> Payload:
     """Rebuild an ask result field by field from what the handler stored (closed schema)."""
 
@@ -583,11 +660,22 @@ def _public_ask(result: dict[str, Any]) -> Payload:
                 "capability": capability,
                 "output": {"documents": list(output["documents"])[:200]},
             }
+        if capability in DIRECT_LISTINGS:  # likewise; the egress check validates every field
+            return {"capability": capability, "output": output}
         return {"capability": capability, "output": _shape(capability, output)}
 
     answer = result.get("answer")
     intent = result.get("intent")
     pcad = result.get("pcad") or {}
+    started: list[JsonValue] = [
+        {
+            "capability": str(s["capability"])[:64],
+            "state": "started" if s["state"] == "started" else "needs_approval",
+            "job_id": None if s["job_id"] is None else str(s["job_id"]),
+            "review_id": None if s["review_id"] is None else str(s["review_id"])[:64],
+        }
+        for s in result.get("started", [])[:2]
+    ]
     chosen = str(pcad.get("chosen", "planned"))
     # Every list and string is capped here to the declared schema (R06); the gateway's egress
     # check then validates the whole result again before it leaves.
@@ -615,6 +703,7 @@ def _public_ask(result: dict[str, Any]) -> Payload:
             for r in result.get("results", [])[:ASK_MAX_RESULTS]
             if r.get("capability") in ASK_STEP_RESULTS
         ],
+        **({"started": started} if started else {}),
     }
 
 
@@ -645,6 +734,9 @@ class JobTools:
         self.owner_is_live: Callable[[TrustedContext, Job], bool] | None = None
         """Set by the gateway: whether the registry still knows the caller, the client and the
         job's grant as valid at this moment (a call may have waited for its job)."""
+        self.reads_repository: Callable[[TrustedContext, str], bool] = lambda ctx, name: False
+        """Set where a coder exists: whether the caller may read a repository's code now. A
+        stored coder result holds a diff and test output, so it follows that permission."""
         self.waits_for_start: Callable[[str], bool] = lambda job_id: False
         """Set by the gateway from the lifecycle: whether a job's model is still starting."""
         self.video_resolutions: tuple[str, ...] = ("480p",)
@@ -680,6 +772,10 @@ class JobTools:
         if permits(ctx, JOB_POLICY_NAMES.get(job.capability, job.capability)) is not True:
             return False
         if not all(permits(ctx, name) is not False for name in _carried(job)):
+            return False
+        repository = (job.result or {}).get("repository")
+        if (job.capability == "run_agent" and repository is not None
+                and not self.reads_repository(ctx, str(repository))):  # fmt: skip
             return False
         return self.owner_is_live is None or self.owner_is_live(ctx, job)
 

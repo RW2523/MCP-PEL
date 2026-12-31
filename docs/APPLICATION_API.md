@@ -89,10 +89,12 @@ refused, or whether the tool exists.
 | `image_generation:write` | `generate_image` |
 | `document_search:read` | `list_documents` |
 | `document_search:write` | `answer_from_documents`, `delete_document`, `index_document`, `search_documents` |
+| `document_collections:read` | `list_collections` |
+| `document_collections:write` | `compare_documents`, `create_collection`, `delete_collection`, `summarize_documents`, `update_collection` |
 | `video_generation:read` | `list_video_workflows` |
 | `video_generation:write` | `generate_video_from_image`, `generate_video` |
 | `knowledge_graph:read` | `query_knowledge_graph` |
-| `knowledge_graph:write` | `answer_from_graph`, `build_knowledge_graph`, `export_knowledge_graph` |
+| `knowledge_graph:write` | `answer_from_graph`, `build_knowledge_graph`, `delete_knowledge_graph`, `export_knowledge_graph` |
 | `live_vision:read` | `get_vision_observations` |
 | `live_vision:write` | `start_vision_session`, `stop_vision_session`, `update_vision_session` |
 | `recorded_video:write` | `analyze_video`, `process_video` |
@@ -170,6 +172,23 @@ All paths are under `/api/v1`.
 | `GET capabilities` | The tools this person may use through this application, with their schemas | none: the list itself is narrowed by the scopes |
 | `POST tools/{name}` | Call any visible tool by name; the body is its arguments, the answer its output (see `GET capabilities` for both schemas) | the tool's own scope |
 
+### Knowledge
+
+| Method and path | What it does | Scope |
+|---|---|---|
+| `GET collections` | List your collections with the documents in them that you may see now | `document_collections:read` |
+| `POST collections` | Group searchable documents you may see under a name of your own | `document_collections:write` |
+| `PATCH collections/{collection_id}` | Rename one of your collections, or add and remove documents | `document_collections:write` |
+| `DELETE collections/{collection_id}` | Delete one of your collections | `document_collections:write` |
+| `POST comparisons` | Compare 2 to 4 documents you may see (by id or as a collection): where the passages read agree, differ or stand alone, each statement cited from its own document | `document_collections:write` |
+| `GET documents` | List the searchable documents you may see: ids, labels and sharing only | `document_search:read` |
+| `POST graphs` | Build the knowledge graph of one of your indexed documents: a local model reads it chunk by chunk, and only relations that a sentence of the text states are kept, with that sentence | `knowledge_graph:write` |
+| `POST graphs/answer` | Answer a question from the knowledge graphs and documents you may see (GraphRAG), citing numbered facts and excerpts | `knowledge_graph:write` |
+| `POST graphs/export` | Save the whole knowledge graph of one of your own documents as a private JSON file, with source sentences and possible contradictions | `knowledge_graph:write` |
+| `POST graphs/query` | Look up the knowledge graphs of the documents you may see: an entity and the relations around it (depth 1 or 2), or the most-mentioned entities | `knowledge_graph:read` |
+| `DELETE graphs/{document_id}` | Delete the knowledge graph of one of your own documents | `knowledge_graph:write` |
+| `POST summaries` | Summarise documents you may see (up to 8, by id or as a collection), each in cited points | `document_collections:write` |
+
 ### Following
 
 | Method and path | What it does | Scope |
@@ -177,16 +196,6 @@ All paths are under `/api/v1`.
 | `GET devices` | This application as registered, and the person's workspace sessions | `self_service:read` |
 | `GET events` | Changes of the person's own jobs, approvals and access requests; content-free | `self_service:read` for jobs and approvals, `access_requests:read` for access requests; a list outside the scopes gives no events |
 | `GET notifications` | Finished jobs, each with one fixed text | `self_service:read` |
-
-### Knowledge
-
-| Method and path | What it does | Scope |
-|---|---|---|
-| `GET documents` | List the searchable documents you may see: ids, labels and sharing only | `document_search:read` |
-| `POST graphs` | Build the knowledge graph of one of your indexed documents: a local model reads it chunk by chunk, and only relations that a sentence of the text states are kept, with that sentence | `knowledge_graph:write` |
-| `POST graphs/answer` | Answer a question from the knowledge graphs and documents you may see (GraphRAG), citing numbered facts and excerpts | `knowledge_graph:write` |
-| `POST graphs/export` | Save the whole knowledge graph of one of your own documents as a private JSON file, with source sentences and possible contradictions | `knowledge_graph:write` |
-| `POST graphs/query` | Look up the knowledge graphs of the documents you may see: an entity and the relations around it (depth 1 or 2), or the most-mentioned entities | `knowledge_graph:read` |
 
 ### Models
 

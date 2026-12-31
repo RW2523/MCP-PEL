@@ -36,7 +36,7 @@ USED_BY: dict[str, tuple[str, ...]] = {
                      "answer_from_documents",
                      "start_vision_session", "analyze_document", "analyze_video",
                      "build_knowledge_graph",
-                     "answer_from_graph"),
+                     "answer_from_graph", "summarize_documents", "compare_documents"),
     "vllm-qwen4": ("ask", "run_agent"),
     "vllm-qwen36": ("ask", "run_agent"),
     "trtllm-qwen3-8b": ("generate_text",),

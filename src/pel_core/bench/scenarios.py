@@ -36,6 +36,10 @@ class Scenario(Contract):
     unavailable: tuple[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{2,63}$")], ...] = ()
     """Resource pressure (E7): tools whose model cannot run now. They are not offered to the
     planner, and only named in the server's resource note, exactly as ``ask`` does."""
+    scope: Literal["measured", "extended"] = "measured"
+    """``extended``: plan with the wider set of tools and its own instructions (ADR-0058)."""
+    names: dict[str, str] = Field(default_factory=dict)
+    """The caller's collections named in the request, as ``ask`` supplies them."""
     match: Literal["exact", "capabilities"] = "exact"
     """``capabilities``: steps compare by tool name only (their arguments are free text, such as
     a question or a prompt, which no fixed expectation can pin; the validator still checks them

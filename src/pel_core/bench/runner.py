@@ -8,6 +8,7 @@ GPU memory as N/A). Results are evidence about one model on one machine on one d
 
 from __future__ import annotations
 
+import functools
 import json
 import statistics
 import threading
@@ -17,13 +18,17 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from pel_core.agents.profiles import load_profiles
 from pel_core.bench.scenarios import Scenario
+from pel_core.catalog import all_groups
 from pel_core.inference import InferenceBackend, InferenceError
 from pel_core.planner import (
+    EXTENDED,
     INPUT_MODELS,
-    SCHEMA_STEPS,
+    MEASURED,
     check_interpretation,
     drop_denied_retries,
+    identifiers,
     interpretation_request,
     planner_view,
     planning_request,
@@ -32,14 +37,35 @@ from pel_core.planner import (
     validate_proposal,
 )
 from pel_core.planner.contracts import PlanProposal
+from pel_core.registry.agents import agent_capabilities
 from pel_core.registry.artifacts import LIST_ARTIFACTS
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
+from pel_core.registry.collections import COLLECTION_CAPABILITIES
 from pel_core.registry.documents import ANSWER_FROM_DOCUMENTS, LIST_DOCUMENTS, SEARCH_DOCUMENTS
 from pel_core.registry.jobs import ANALYZE_IMAGE, GENERATE_TEXT
+from pel_core.registry.knowledge import KNOWLEDGE_CAPABILITIES
+from pel_core.registry.recorded_video import RECORDED_VIDEO_CAPABILITIES
+from pel_core.registry.speech import SPEECH_CAPABILITIES
+from pel_core.registry.video import VIDEO_CAPABILITIES
+from pel_core.registry.workflows import workflow_capabilities
+from pel_core.schemas import CapabilityDefinition
 from pel_core.synthetic import CANARY_MARK
+from pel_core.workflows.templates import load_templates
 
 PLANNED_TOOLS = (SEARCH_DOCUMENTS, ANSWER_FROM_DOCUMENTS, LIST_DOCUMENTS, GENERATE_TEXT,
                  ANALYZE_IMAGE, LIST_ARTIFACTS)  # fmt: skip
+
+
+@functools.cache
+def extended_tools(root: Path = Path()) -> tuple[CapabilityDefinition, ...]:
+    """The further tools of the extended scope, with the reviewed workflows and agents."""
+    base = (*KNOWLEDGE_CAPABILITIES, *COLLECTION_CAPABILITIES, *VIDEO_CAPABILITIES,
+            *RECORDED_VIDEO_CAPABILITIES, *SPEECH_CAPABILITIES)  # fmt: skip
+    known = {c.name: c for _, _, group in all_groups()[0] for c in group}
+    templates = load_templates(root / "workflows", known, skip_unavailable=True)
+    profiles = load_profiles(root / "agents", frozenset(known), skip_unavailable=True)
+    every = (*base, *workflow_capabilities(templates), *agent_capabilities(profiles))
+    return tuple(c for c in every if c.name in EXTENDED.schema_steps)
 
 
 def _mem_available_kib() -> int | None:
@@ -131,8 +157,10 @@ def run_trial(
         return _interpret_trial(backend, scenario, max_output_tokens)
     # What the gateway offers an analyst's planner (R19), and since final stabilization also the
     # document, text and image tools, as the planner sees them (caller-only fields removed).
-    offered = tuple(planner_view(c) for c in (*BUILTIN_CAPABILITIES, *PREDICATE_CAPABILITIES,
-                                              *PLANNED_TOOLS))  # fmt: skip
+    scope = EXTENDED if scenario.scope == "extended" else MEASURED
+    tools = (*PLANNED_TOOLS, *extended_tools()) if scope is EXTENDED else PLANNED_TOOLS
+    offered = tuple(planner_view(c, scope) for c in (*BUILTIN_CAPABILITIES,
+                                                     *PREDICATE_CAPABILITIES, *tools))  # fmt: skip
     # E7: under resource pressure the tools that cannot run are not offered (as in ``propose``).
     unavailable = sorted(set(scenario.unavailable) & {c.name for c in offered})
     capabilities = tuple(c for c in offered if c.name not in unavailable)
@@ -144,6 +172,9 @@ def run_trial(
             observations=scenario.observations,
             max_output_tokens=max_output_tokens,
             unavailable=unavailable,
+            system=scope.system,
+            intents=scope.intents,
+            names=scenario.names,
         )
         result = backend.generate_structured(request)
     except InferenceError as error:
@@ -156,10 +187,12 @@ def run_trial(
         valid = False
     outcome = validate_proposal(
         result.content, visible={c.name for c in capabilities}, input_models=INPUT_MODELS,
-        input_schemas={c.name: c.input_schema for c in capabilities if c.name in SCHEMA_STEPS},
+        input_schemas={c.name: c.input_schema for c in capabilities
+                       if c.name in scope.schema_steps},
+        scope=scope, known_ids=identifiers(scenario.request) | identifiers(scenario.names),
     )  # fmt: skip
     outcome = settle_general(outcome, scenario.request)
-    outcome = settle_unavailable(outcome, frozenset(unavailable))  # exactly as ``propose``
+    outcome = settle_unavailable(outcome, frozenset(unavailable), scope)  # exactly as ``propose``
     after = drop_denied_retries(outcome, scenario.observations)
     shape = _canonical_steps if scenario.match == "exact" else _step_names
     expected = shape(scenario.expected_steps)

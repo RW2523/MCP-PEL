@@ -120,6 +120,22 @@ def _fake_vision(request: httpx2.Request) -> httpx2.Response:
         answer = json.dumps({"triples": GRAPH_TRIPLES if "Maria Lopez" in said else []})
     elif "citations" in required:  # cited answers (documents and graphs)
         answer = json.dumps({"answer": "Maria Lopez works for Acme Corp [1].", "citations": [1]})
+    elif "points" in required and "relation" in json.dumps(shape):  # a comparison (ADR-0056)
+        answer = json.dumps({"points": [{"topic": "Hotel limit", "relation": "different",
+                                         "statements": [
+            {"document": 1, "text": "The hotel limit is 180 euros.", "citations": [1]},
+            {"document": 2, "text": "The hotel limit is 150 euros.", "citations": [2]},
+        ]}]})  # fmt: skip
+    elif "points" in required:  # a summary: the second point is not in the text and is dropped
+        answer = json.dumps({"points": [
+            {"text": "The hotel limit is 180 euros per night.", "citations": [1]},
+            {"text": "The hotel limit is 999 euros per night.", "citations": [1]}]})  # fmt: skip
+    elif "records" in required or "vendor" in required:  # structured output (ADR-0047)
+        rows = [
+            {"vendor": "Synthetic <b>Oy</b>", "total": 42, "paid": True},
+            {"vendor": "Example Ltd", "total": 7, "paid": None},
+        ]
+        answer = json.dumps({"records": rows} if "records" in required else rows[0])
     elif "scanned page" in said:  # a photo of a page (ADR-0049)
         answer = "INVOICE 42"
     elif "picture from a video" in said:  # recorded video (ADR-0051)
@@ -239,6 +255,9 @@ def main() -> int:
     # Graphs of earlier test runs share the synthetic names and would come first in an answer.
     for old in _mcp(mcp, token, "query_knowledge_graph", {})["graphs"]:
         _mcp(mcp, token, "delete_document", {"document_id": old["document_id"]})
+
+    for group in _mcp(mcp, token, "list_collections", {})["collections"]:
+        _mcp(mcp, token, "delete_collection", {"collection_id": group["collection_id"]})
 
     # A harness stopped by the previous run may have left its live session unfinished (running
     # until its lease runs out, holding the vision pool's one slot): settle the synthetic

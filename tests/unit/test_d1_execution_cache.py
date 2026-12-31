@@ -12,7 +12,7 @@ from pel_core.jobs.pools import JOB_CAPABILITIES, CapabilitySpec, load_pools
 ROOT = Path(__file__).resolve().parents[2]
 REUSED = {"transcribe_audio", "generate_structured_output", "generate_text",
           "answer_from_documents",
-          "answer_from_graph", "search_documents",
+          "answer_from_graph", "search_documents", "summarize_documents", "compare_documents",
           "analyze_image", "analyze_document", "analyze_video", "generate_embeddings"}  # fmt: skip
 
 

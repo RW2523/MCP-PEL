@@ -3,6 +3,17 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: the six planned parts that were missing (2026-12-31)
+
+- Collections: your own named groups of documents. They share nothing and give nobody access (ADR-0054).
+- Search by words, by meaning, by the knowledge graph or all together; the answer says which was used and why (ADR-0055).
+- `summarize_documents` and `compare_documents`: every point cites its passages; one that they do not support is dropped (ADR-0056).
+- `delete_knowledge_graph`; the coder's test runs with their output, private-looking parts removed (ADR-0057).
+- Auto can also plan graphs, summaries, video, sound, agents and workflows. **Off by default** (`PEL_PLANNER_EXTENDED`) until it
+  has been measured with the real model (ADR-0058).
+- Workspace: Collections, Summarise or compare, Structured output (form, table, JSON), test runs, started work in a chat.
+- Tools: 81 (was 74). Migration 0040. No new package. Nothing ran on the GPU.
+
 ## Unreleased, branch `stage2-f1`: fixes from a full code review (2026-12-31)
 
 - About 20 defects fixed, each first reproduced by a test that fails on the earlier code. List, parts and tests:

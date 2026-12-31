@@ -94,7 +94,11 @@ WORKSPACE_TOOLS = frozenset({
     "store_artifact", "list_artifacts", "delete_artifact", "analyze_document",
     "index_document", "list_documents", "delete_document", "search_documents",
     "answer_from_documents", "build_knowledge_graph", "query_knowledge_graph", "answer_from_graph",
-    "export_knowledge_graph",
+    "export_knowledge_graph", "delete_knowledge_graph",
+    # ADR-0054, ADR-0056: the person's collections, cited summaries and comparisons
+    "create_collection", "update_collection", "list_collections", "delete_collection",
+    "summarize_documents", "compare_documents",
+    "generate_structured_output",  # ADR-0047: the Structured screen
     "analyze_image", "generate_image", "get_job_status", "get_job_result", "cancel_job",
     "generate_video", "generate_video_from_image", "list_video_workflows",  # ADR-0038
     # W4 (ADR-0039): agents, the coder, workflows, schedules, history, approvals, access
@@ -235,6 +239,8 @@ class Workspace:
             sections.insert(2, "models")
         if visible & set(KNOWLEDGE_TOOLS):
             sections.insert(1, "knowledge")
+        if "generate_structured_output" in visible:
+            sections.insert(sections.index("tools"), "structured")  # ADR-0047
         if visible & {"list_my_jobs", "list_agents", "list_workflows"}:
             sections.insert(sections.index("tools"), "automation")  # W4 (ADR-0039)
         if "start_vision_session" in visible:

@@ -68,6 +68,10 @@ class AgentTools:
         self._jobs = jobs
         self._profiles = profiles
         self._code = code
+        if code is not None:
+            jobs.reads_repository = lambda ctx, name: may_use(
+                code.policy, code.repositories.get(name), ctx, "run_agent", READ_CODE
+            )
 
     def run_agent(self, ctx: TrustedContext, arguments: Any) -> Payload:
         request = parse_arguments(RunRequest, arguments, max_bytes=8_000)

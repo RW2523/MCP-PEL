@@ -31,6 +31,7 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | Application API AP1–AP4 | all but automation and voice routes | service-tested against its published schemas; browser-tested with a sample application | real models; the tailnet (owner) |
 | D1 SDK, importer, bridge, preview, cache | yes | service- and mock-tested with synthetic servers and files | third-party servers (owner); device certification (GPU) |
 | A1 | `generate_structured_output`; speech and voice; recorded video; `invoke_private_api` (2026-12-31) | the first three hardware-verified on a few synthetic examples; private applications service-tested with a made-up one | the newest voice features heard from a Mac; longer real films; a real application (owner) |
+| Parts found missing on 2026-12-31 (ADR-0054 to ADR-0058) | collections, summaries and comparisons, four ways of searching, extended Auto planner (off), Structured output screen, graph deletion, coder test output | service- and browser-tested with a **scripted** model; keyword and graph search measured | the real model for all of it: PEL-Bench of the extended planner, vector and hybrid quality (GPU) |
 | R1 | documents | – | device checks, GPU runs, final validation on one revision |
 
 ## 3. Mandatory requirements
@@ -46,7 +47,19 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 
 None is dropped or deferred.
 
-## 4. Test results (2026-12-27)
+## 4. Test results
+
+Latest, 2026-12-31, the commit that adds ADR-0054 to ADR-0058 (details: [STATUS.md](STATUS.md)):
+
+| Suite | Result | Notes |
+|---|---|---|
+| Offline, this Spark | 2,345 passed | |
+| Database and sign-in | 574 passed | scripted models |
+| Browser | 65 passed | Chromium, headless; scripted models |
+| Hardware | **blocked** until the cooling is solved | nothing of ADR-0054 to ADR-0058 has run with a real model |
+
+Earlier, 2026-12-27:
+
 
 | Suite | Result | Notes |
 |---|---|---|

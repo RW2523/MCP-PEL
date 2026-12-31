@@ -16,7 +16,8 @@ from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClas
 # Every tool the code can offer, as the gateway marks it (final stabilization: before, a hand-made
 # list of 32 left out the workflow, agent, coder and forecast tools).
 ALL = tuple(d for _, _, definitions in all_groups()[0] for d in definitions)
-DESTRUCTIVE = {"delete_artifact", "delete_document", "cancel_job", "stop_vision_session",
+DESTRUCTIVE = {"delete_artifact", "delete_document", "delete_collection",
+               "delete_knowledge_graph", "cancel_job", "stop_vision_session",
                "stop_voice_session",
                "stop_computer_session", "cancel_schedule"}  # fmt: skip
 OPEN_WORLD = {
@@ -57,6 +58,6 @@ def test_a_read_cannot_be_declared_destructive() -> None:
 
 
 def test_every_tool_is_covered() -> None:
-    assert len({d.name for d in ALL}) == len(ALL) == 74
+    assert len({d.name for d in ALL}) == len(ALL) == 81
     # TOOL_REFERENCE.md (F2 +4, W3 +6, W4 +2, ADR-0046 +1, ADR-0047 +1, A1 speech +4,
-    # ADR-0051 +2, ADR-0052 +2)
+    # ADR-0051 +2, ADR-0052 +2, collections, summaries and comparisons +6, graph deletion +1)

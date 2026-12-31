@@ -100,6 +100,9 @@ answer_from_documents = { pool = "llm", priority = 6, deadline_seconds = 1200, r
 # in one transaction, so a re-run after a lost worker replaces nothing half-written.
 build_knowledge_graph = { pool = "llm", priority = 3, deadline_seconds = 3600, replay_after_worker_loss = true }
 answer_from_graph = { pool = "llm", priority = 6, deadline_seconds = 1200, replay_after_worker_loss = true, reuse_seconds = 3600 }
+# ADR-0056: up to eight model calls (one per document), or one for a comparison; only reads.
+summarize_documents = { pool = "llm", priority = 5, deadline_seconds = 1800, replay_after_worker_loss = true, reuse_seconds = 3600 }
+compare_documents = { pool = "llm", priority = 5, deadline_seconds = 1200, replay_after_worker_loss = true, reuse_seconds = 3600 }
 search_documents = { pool = "embeddings", priority = 6, deadline_seconds = 1200, replay_after_worker_loss = true, reuse_seconds = 3600 }
 index_document = { pool = "embeddings", priority = 3, deadline_seconds = 1200 }
 analyze_image = { pool = "vision", priority = 5, deadline_seconds = 1200, replay_after_worker_loss = true, reuse_seconds = 3600 }

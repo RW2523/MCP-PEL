@@ -54,6 +54,14 @@ name = "answer_from_graph"
 operation = "ollama.chat"
 
 [[capabilities]]
+name = "summarize_documents"
+operation = "ollama.chat"
+
+[[capabilities]]
+name = "compare_documents"
+operation = "ollama.chat"
+
+[[capabilities]]
 name = "index_document"
 operation = "ollama.embed"
 

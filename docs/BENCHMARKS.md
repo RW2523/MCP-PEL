@@ -468,3 +468,20 @@ Wan 2.2 TI2V 5B on MCP-PEL's ComfyUI, 20 steps, one run each, starting at 49 to 
 
 Memory: up to 25.7 GiB in use. Movement (mean change between frames, 0 to 255): boat 2.8, lighthouse from a picture 0.5. A stronger
 negative prompt, close to the model maker's, gave 0.6 with the same seed, so the default was not changed.
+
+## Finding passages, without a model (2026-12-31, ADR-0055)
+
+A synthetic library and 28 questions (`src/pel_core/bench/retrieval.py`), run in PostgreSQL on the Spark by
+`tests/services/test_r3_collections.py::test_measured_quality_of_keyword_and_graph_search`. First number: the right passage is
+among the first 5. Second: MRR@10.
+
+| Questions | keyword | graph | keyword + graph |
+|---|---|---|---|
+| All 28 | 0.821 / 0.804 | 0.214 / 0.179 | 0.821 / 0.786 |
+| Exact codes | 1.0 / 1.0 | 0 | – |
+| Same words | 1.0 / 1.0 | 0 | – |
+| Other words, same meaning | 0.375 / 0.375 | 0 | – |
+| A relation | 1.0 / 0.917 | 1.0 / 0.833 | – |
+
+Search by meaning and the full hybrid need the embedding model and are **not measured** (GPU work is paused). The library is
+small and made up: these numbers compare the ways with each other, not with other products.

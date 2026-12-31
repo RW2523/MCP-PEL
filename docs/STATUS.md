@@ -1,9 +1,24 @@
 # Status
 
-Last updated 2026-12-31 (Stage 2, recorded video, private applications, Auto). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-31 (Stage 2: review fixes and the six missing planned parts). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
 
+
+## The six missing planned parts (2026-12-31)
+
+ADR-0054 to ADR-0058: collections, four ways of searching, cited summaries and comparisons, graph deletion and coder test
+output, the extended Auto planner (off) and the Structured output screen. This Spark, scripted models, **no GPU**.
+
+| What | Result |
+|---|---|
+| `make test-parallel` (offline) | 2,345 passed |
+| Services suite (PostgreSQL, Keycloak, Qdrant, Cedar) | 574 passed |
+| Browser suite (Chromium) | 65 passed |
+| Types, lint, generated documents, adapter certification | clean |
+| Earlier full runs that day | Each found something: T2 to T6 in `docs/REMEDIATION_2026-12-31.md` and one incomplete test list. All fixed, then everything ran again |
+| Quality of search by words and by graph | measured: `docs/BENCHMARKS.md` |
+| **Blocked by cooling, not run** | PEL-Bench of the extended planner; quality of search by meaning and of the full hybrid; summaries and comparisons with the real model; ComfyUI on K3s |
 
 ## Fixes from the full code review (2026-12-31)
 
@@ -12,7 +27,7 @@ About 20 defects, each reproduced first by a test that fails on `bd6dcab`: `docs
 | What | Result |
 |---|---|
 | Offline suite | 2,290 passed |
-| Services suite | 553 passed, 1 failed (a connection left open: T1). After the fix, the files that start and stop gateways passed; the full suite runs again with the next step |
+| Services suite | 553 passed, 1 failed (a connection left open: T1). After the fix, the files that start and stop gateways passed; the full suite ran again with the next step (above) |
 | Browser suite | 58 passed, 1 failed (the test matched two notices). After the correction, the whole Workspace file passed |
 | Real models, GPU, K3s cluster | **not run**: GPU work waits for better cooling |
 

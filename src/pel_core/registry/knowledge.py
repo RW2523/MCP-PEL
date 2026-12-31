@@ -7,7 +7,11 @@ from typing import Any
 from pel_core.evidence import MAX_EVIDENCE
 from pel_core.knowledge import KINDS, MAX_CONTRADICTIONS, MAX_ENTITIES, MAX_RELATIONS
 from pel_core.registry.artifacts import ARTIFACT_ID_SCHEMA
-from pel_core.registry.documents import DOCUMENT_ID_SCHEMA, _job_output
+from pel_core.registry.document_types import (
+    COLLECTION_ID_SCHEMA,
+    DOCUMENT_ID_SCHEMA,
+)
+from pel_core.registry.document_types import job_output as _job_output
 from pel_core.registry.jobs import _closed
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 
@@ -182,14 +186,18 @@ QUERY_KNOWLEDGE_GRAPH = CapabilityDefinition(
 )
 ANSWER_FROM_GRAPH = CapabilityDefinition(
     name="answer_from_graph",
-    version="0.2.0",
+    version="0.3.0",
     description=(
         "Answer a question from the knowledge graphs and documents you may see (GraphRAG), citing "
         "numbered facts and excerpts. Withheld if a citation or number cannot be traced; marked "
         "disputed if a cited fact is contradicted elsewhere. Says when facts were cut off."
     ),
     input_schema=_closed(
-        {"question": {"type": "string", "minLength": 1, "maxLength": 500}, "wait_seconds": _WAIT},
+        {
+            "question": {"type": "string", "minLength": 1, "maxLength": 500},
+            "collection_id": COLLECTION_ID_SCHEMA,
+            "wait_seconds": _WAIT,
+        },
         ["question"],
     ),
     output_schema=_job_output(GRAPH_ANSWER_RESULT),
@@ -220,7 +228,23 @@ EXPORT_KNOWLEDGE_GRAPH = CapabilityDefinition(
     side_effect=SideEffectClass.PRIVATE_WRITE,
     release_formats=frozenset({ReleaseFormat.SUMMARY}),
 )  # fmt: skip
+DELETE_KNOWLEDGE_GRAPH = CapabilityDefinition(
+    name="delete_knowledge_graph",
+    version="0.1.0",
+    description=(
+        "Delete the knowledge graph of one of your own documents. The document stays searchable, "
+        "and the graph can be built again."
+    ),
+    input_schema=_closed({"document_id": DOCUMENT_ID_SCHEMA}, ["document_id"]),
+    output_schema=_closed(
+        {"document_id": DOCUMENT_ID_SCHEMA, "deleted": {"type": "boolean", "enum": [True]}},
+        ["document_id", "deleted"],
+    ),
+    side_effect=SideEffectClass.PRIVATE_WRITE,
+    destructive=True,
+    release_formats=frozenset({ReleaseFormat.SUMMARY}),
+)
 KNOWLEDGE_CAPABILITIES = (BUILD_KNOWLEDGE_GRAPH, QUERY_KNOWLEDGE_GRAPH, ANSWER_FROM_GRAPH,
-                          EXPORT_KNOWLEDGE_GRAPH)  # fmt: skip
+                          EXPORT_KNOWLEDGE_GRAPH, DELETE_KNOWLEDGE_GRAPH)  # fmt: skip
 KNOWLEDGE_RESULTS = (BUILD_RESULT, GRAPH_ANSWER_RESULT)
 """Shapes ``get_job_result`` may return for the two knowledge jobs."""

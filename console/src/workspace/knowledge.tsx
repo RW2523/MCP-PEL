@@ -8,9 +8,10 @@ import type { ReactNode } from "react";
 
 import { ApiError, describe, tool } from "./api";
 import { Markdown } from "./markdown";
+import { Collections, Found, Reading, STRATEGIES, type Group, type Retrieval } from "./reading";
 import { VideoTools } from "./recorded";
 import { MAX_WAV_BYTES, fileToWav } from "./sound";
-import { button, field, primary, runJob, stateWord } from "./tools";
+import { button, field, primary, runJob, shared, stateWord } from "./tools";
 import { VOICE_NAMES } from "./voice";
 
 type Artifact = { artifact_id: string; media_type: string; size_bytes: number; label: string; expires_at: string };
@@ -71,7 +72,7 @@ function Files({ version, onChanged, sound, video, look }: { version: number; on
   const [message, setMessage] = useState<string | null>(null);
   const [summary, setSummary] = useState<Record<string, unknown> | null>(null);
   const load = useCallback(() => {
-    tool<{ artifacts: Artifact[] }>("list_artifacts").then((r) => setFiles(r.artifacts), (e: unknown) => setMessage(describe(e)));
+    shared<{ artifacts: Artifact[] }>("list_artifacts").then((r) => setFiles(r.artifacts), (e: unknown) => setMessage(describe(e)));
   }, []);
   useEffect(load, [load, version]);
   const mark = (id: string, state: string | null) => setBusy((b) => {
@@ -248,14 +249,14 @@ function Contradictions({ found, more }: { found: Contradiction[]; more: boolean
 
 // --- documents and graphs ------------------------------------------------------------------
 
-function Documents({ version, onGraph }: { version: number; onGraph: () => void }) {
+function Documents({ version, onGraph, canDeleteGraph }: { version: number; onGraph: () => void; canDeleteGraph: boolean }) {
   const [documents, setDocuments] = useState<Document[] | null>(null);
   const [graphs, setGraphs] = useState<Record<string, GraphInfo>>({});
   const [busy, setBusy] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const load = useCallback(() => {
-    tool<{ documents: Document[] }>("list_documents").then((r) => setDocuments(r.documents), (e: unknown) => setMessage(describe(e)));
-    tool<Graph>("query_knowledge_graph").then((g) => setGraphs(Object.fromEntries(g.graphs.map((x) => [x.document_id, x]))), () => setGraphs({}));
+    shared<{ documents: Document[] }>("list_documents").then((r) => setDocuments(r.documents), (e: unknown) => setMessage(describe(e)));
+    shared<Graph>("query_knowledge_graph").then((g) => setGraphs(Object.fromEntries(g.graphs.map((x) => [x.document_id, x]))), () => setGraphs({}));
   }, []);
   useEffect(load, [load, version]);
   const build = (d: Document) => {
@@ -272,6 +273,11 @@ function Documents({ version, onGraph }: { version: number; onGraph: () => void 
       (r) => { setMessage(`Graph saved with ${r.relations} relations as a private JSON file. Open it under Your files, in the managed viewer.`); onGraph(); },
       (e: unknown) => setMessage(describe(e)),
     );
+  };
+  const dropGraph = (d: Document) => {
+    if (!window.confirm("Delete this document's knowledge graph? The document and the file stay; you can build the graph again.")) return;
+    tool("delete_knowledge_graph", { document_id: d.document_id }).then(
+      () => { setMessage("Graph deleted. The document is still searchable."); onGraph(); }, (e: unknown) => setMessage(describe(e)));
   };
   const remove = (d: Document) => {
     if (!window.confirm("Remove this document from search? Its knowledge graph goes too; the file is kept.")) return;
@@ -299,6 +305,7 @@ function Documents({ version, onGraph }: { version: number; onGraph: () => void 
                       <>
                         <button type="button" className={button} onClick={() => build(d)}>{g ? "Rebuild graph" : "Build graph"}</button>
                         {g && !g.outdated && <button type="button" className={button} onClick={() => save(d)}>Save graph as file</button>}
+                        {g && canDeleteGraph && <button type="button" className={button} onClick={() => dropGraph(d)}>Delete graph</button>}
                         <button type="button" className={`${button} text-rose-800 dark:text-rose-200`} onClick={() => remove(d)}>Remove</button>
                       </>
                     )}
@@ -388,7 +395,7 @@ function GraphExplorer({ version }: { version: number }) {
   const look = useCallback((name: string, hops: number) => {
     asked.current = [name, hops];
     const args: Record<string, unknown> = name.trim() ? { entity: name.trim(), depth: hops } : {};
-    tool<Graph>("query_knowledge_graph", args).then(setGraph, (e: unknown) => setMessage(describe(e)));
+    shared<Graph>("query_knowledge_graph", args).then(setGraph, (e: unknown) => setMessage(describe(e)));
   }, []);
   // After a change on this screen the same question is asked again, not the whole graph.
   useEffect(() => {
@@ -447,12 +454,13 @@ type Fact = { n: number; subject: string; predicate: string; object: string; doc
 type Answered = {
   answer: string | null; grounded: boolean; citations: (Excerpt | number)[]; sources: Excerpt[]; facts?: Fact[];
   disputed?: boolean; contradictions?: Contradiction[]; truncated?: { facts: boolean; contradictions: boolean; documents: number };
+  retrieval?: Retrieval;
 };
-type Hits = { results: (Excerpt & { score: number; label: string })[] };
+type Hits = { results: (Excerpt & { score: number; label: string })[]; retrieval?: Retrieval };
 
 type How = "graph" | "documents" | "search";
 
-function Ask({ tools }: { tools: Set<string> }) {
+function Ask({ tools, version }: { tools: Set<string>; version: number }) {
   const offered: [How, string, string][] = [
     ["graph", "answer_from_graph", "Answer from the knowledge graph"],
     ["documents", "answer_from_documents", "Answer from document excerpts"],
@@ -461,6 +469,16 @@ function Ask({ tools }: { tools: Set<string> }) {
   const ways = offered.filter(([, name]) => tools.has(name));
   const [question, setQuestion] = useState("");
   const [how, setHow] = useState<How>(ways[0]?.[0] ?? "documents");
+  const [strategy, setStrategy] = useState("auto");
+  const [group, setGroup] = useState("");
+  const [groups, setGroups] = useState<Group[]>([]);
+  useEffect(() => {
+    if (!tools.has("list_collections")) return;
+    shared<{ collections: Group[] }>("list_collections").then((r) => {
+      setGroups(r.collections);
+      setGroup((g) => (r.collections.some((c) => c.collection_id === g) ? g : "")); // it may be deleted
+    }, () => undefined);
+  }, [tools, version]);
   const [state, setState] = useState<string | null>(null);
   const [answer, setAnswer] = useState<Answered | null>(null);
   const [hits, setHits] = useState<Hits | null>(null);
@@ -470,10 +488,12 @@ function Ask({ tools }: { tools: Set<string> }) {
     if (!q) return;
     setAnswer(null); setHits(null); setMessage(null); setState("queued");
     const done = () => setState(null);
+    const within = group ? { collection_id: group } : {};
+    const by = how === "graph" || strategy === "auto" ? within : { ...within, strategy };
     if (how === "search") {
-      runJob<Hits>("search_documents", { query: q }, setState).then(setHits, (e: unknown) => setMessage(describe(e))).finally(done);
+      runJob<Hits>("search_documents", { query: q, ...by }, setState).then(setHits, (e: unknown) => setMessage(describe(e))).finally(done);
     } else {
-      runJob<Answered>(how === "graph" ? "answer_from_graph" : "answer_from_documents", { question: q }, setState)
+      runJob<Answered>(how === "graph" ? "answer_from_graph" : "answer_from_documents", { question: q, ...by }, setState)
         .then(setAnswer, (e: unknown) => setMessage(describe(e))).finally(done);
     }
   };
@@ -486,6 +506,17 @@ function Ask({ tools }: { tools: Set<string> }) {
         <select aria-label="Answer from" value={how} onChange={(e) => setHow(e.target.value as How)} className={field}>
           {ways.map(([value, , words]) => <option key={value} value={value}>{words}</option>)}
         </select>
+        {groups.length > 0 && (
+          <select aria-label="Search in" value={group} onChange={(e) => setGroup(e.target.value)} className={field}>
+            <option value="">All my documents</option>
+            {groups.map((g) => <option key={g.collection_id} value={g.collection_id}>Collection: {g.name}</option>)}
+          </select>
+        )}
+        {how !== "graph" && (
+          <select aria-label="Way of searching" value={strategy} onChange={(e) => setStrategy(e.target.value)} className={field}>
+            {STRATEGIES.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
+          </select>
+        )}
         <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${stateWord(state)}…` : "Ask"}</button>
       </div>
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}
@@ -499,6 +530,7 @@ function Ask({ tools }: { tools: Set<string> }) {
           ) : (
             <p className="text-sm">No answer could be traced to your documents, so none is shown. The material found is below.</p>
           )}
+          <Found how={answer.retrieval} />
           {answer.disputed && <p role="note" className="text-sm font-semibold text-amber-800 dark:text-amber-200">Disputed: your documents also say something that contradicts this answer.</p>}
           {answer.truncated && (answer.truncated.facts || answer.truncated.documents > 0) && (
             <p role="note" className="text-xs text-amber-800 dark:text-amber-200">
@@ -517,6 +549,7 @@ function Ask({ tools }: { tools: Set<string> }) {
           </ol>
         </div>
       )}
+      {hits && <div className="mt-3"><Found how={hits.retrieval} /></div>}
       {hits && (
         <ol className="mt-3 space-y-2 text-sm">
           {hits.results.length === 0 && <li>Nothing found.</li>}
@@ -607,7 +640,7 @@ function Videos({ tools, version, onMade }: { tools: Set<string>; version: numbe
   }, [tools]);
   useEffect(() => {
     if (!tools.has("generate_video_from_image")) return;
-    tool<{ artifacts: Artifact[] }>("list_artifacts").then(
+    shared<{ artifacts: Artifact[] }>("list_artifacts").then(
       (r) => {
         const usable = r.artifacts.filter((a) => a.media_type === "image/png" && a.label !== "L3");
         setImages(usable);
@@ -682,8 +715,10 @@ export function Knowledge({ tools }: { tools: Set<string> }) {
   return (
     <div className="space-y-4">
       {tools.has("list_artifacts") && <Files version={version} onChanged={bump} sound={tools.has("transcribe_audio")} video={tools.has("process_video")} look={tools.has("analyze_video")} />}
-      {tools.has("list_documents") && <Documents version={version} onGraph={bump} />}
-      {(tools.has("answer_from_graph") || tools.has("answer_from_documents")) && <Ask tools={tools} />}
+      {tools.has("list_documents") && <Documents version={version} onGraph={bump} canDeleteGraph={tools.has("delete_knowledge_graph")} />}
+      {tools.has("create_collection") && <Collections version={version} onChanged={bump} />}
+      {(tools.has("answer_from_graph") || tools.has("answer_from_documents")) && <Ask tools={tools} version={version} />}
+      {(tools.has("summarize_documents") || tools.has("compare_documents")) && <Reading tools={tools} version={version} />}
       {tools.has("query_knowledge_graph") && <GraphExplorer version={version} />}
       {tools.has("generate_audio") && <Speech onMade={bump} />}
       {tools.has("generate_image") && <Images onMade={bump} />}

@@ -31,7 +31,7 @@ reviewed and must not be used with real private data yet. See
 | `start_voice_session`, `stop_voice_session` | Talk in a workspace conversation: your words become an ordinary message, answers are read aloud, no sound is kept |
 | `estimate_job_resources` | A measured, rounded forecast of whether a job can run now; it never admits anything |
 
-74 tools in all: the [capability inventory](docs/CAPABILITY_INVENTORY.md) lists each with the evidence for it
+81 tools in all: the [capability inventory](docs/CAPABILITY_INVENTORY.md) lists each with the evidence for it
 (mock, service, browser or hardware), and the [tool reference](docs/TOOL_REFERENCE.md) what it takes and returns.
 One is a test tool that is off in production.
 

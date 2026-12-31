@@ -46,6 +46,20 @@ async function patiently(name: "get_job_status" | "get_job_result", id: string, 
   }
 }
 
+const asked = new Map<string, Promise<unknown>>();
+
+/** A read that several cards of one screen want when it opens or changes: asked once for all that ask
+ * in the same moment. Never shared any longer, so nobody sees a list from before a change. */
+export function shared<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  const key = JSON.stringify([name, args]);
+  const running = asked.get(key);
+  if (running) return running as Promise<T>;
+  const answer = tool<T>(name, args);
+  asked.set(key, answer);
+  queueMicrotask(() => asked.delete(key));
+  return answer;
+}
+
 /** Start a job tool and follow it to the end; ``onState`` sees each state and the job's id. */
 export async function runJob<T>(name: string, args: Record<string, unknown>, onState: (state: string, job: string) => void): Promise<T> {
   let job: Job;
@@ -55,6 +69,12 @@ export async function runJob<T>(name: string, args: Record<string, unknown>, onS
     // The request may have arrived although its reply did not: never start it twice.
     throw e instanceof ApiError && [0, 502, 504].includes(e.status) ? new JobUnknown(e.status, e.code) : e;
   }
+  return follow<T>(job, onState);
+}
+
+/** Follow a job that has started, by whatever screen, to its end and return its result. */
+export async function follow<T>(started: Job, onState: (state: string, job: string) => void): Promise<T> {
+  let job = started;
   const id = job.job_id;
   const trouble = () => onState(RETRYING, id);
   onState(job.state, id);

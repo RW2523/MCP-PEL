@@ -100,4 +100,6 @@ def test_an_agents_search_arguments_are_parsed_like_a_direct_call() -> None:
     assert seen == []  # none of them reached the handler
     runner, _, _, _ = build([act("search_documents", {"query": "travel policy"})], search=search)
     runner(agent_job(), lambda: False, GRANT)
-    assert seen == [{"query": "travel policy", "top_k": 5}]  # bounded default applied
+    assert seen == [  # bounded defaults applied
+        {"query": "travel policy", "top_k": 5, "strategy": "auto", "collection_id": None}
+    ]

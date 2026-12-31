@@ -53,6 +53,11 @@ named in the table (`console/tests/workspace.spec.ts`, `roles.spec.ts`).
 | # | What was wrong | Fix | Test |
 |---|---|---|---|
 | T1 | A closed gateway went on with the rest of its housekeeping list and left a database connection open | Closing starts no further housekeeping, and waits up to 5 seconds for connections in use before closing them | `test_the_stop_does_not_wait_for_housekeeping`, `test_a_closing_gateway_waits_for_connections_still_in_use` |
+| T2 | A document search planned by Auto without a number of results ended the whole question with an internal error | The argument is optional, as the tool says | `test_a_planned_search_without_a_number_of_results_still_answers` |
+| T3 | With every feature on, the list of model backends was longer than its own schema allowed, so the gateway withheld it and the Models screen stayed empty | Room for 32 tools per backend, and a test that counts them | `test_the_list_of_backends_has_room_for_every_tool_that_uses_one` |
+| T4 | A document deleted while its knowledge graph was being built still got a graph, so facts from it stayed in the database | The write locks the document's row and writes nothing when it is gone | `test_a_document_deleted_while_its_graph_is_built_gets_no_graph` |
+| T5 | Before it was released: the new cards made the Knowledge screen ask for the same lists up to three times, so a few quick deletions met the request limit | Cards that ask for the same list at the same moment share one call; the limit is unchanged | "the Knowledge screen asks for each list once…" |
+| T6 | Before it was released: a question with an unknown code was answered from passages that shared only its ordinary words, and the search by meaning was skipped | The word search counts only when the code or quotation is really in a passage; otherwise every way is used | `tests/unit/test_r3_retrieval.py` |
 
 ## Not verified
 

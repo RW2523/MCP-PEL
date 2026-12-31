@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Sequence
-from typing import Any
+from collections.abc import Iterable, Mapping, Sequence
 
 from pydantic import ValidationError
 
@@ -17,9 +16,16 @@ from pel_core.planner.interpret import (
     interpretation_request,
 )
 from pel_core.planner.prompt import Observation, planning_request
+from pel_core.planner.scope import (
+    EXTENDED,
+    HANDOFFS,
+    MEASURED,
+    PlannerScope,
+    identifiers,
+    planner_view,
+)
 from pel_core.planner.validate import (
     INTENT_CAPABILITIES,
-    PLANNER_FORBIDDEN,
     PlanOutcome,
     Rejection,
     ValidatedStep,
@@ -39,29 +45,12 @@ INPUT_MODELS: dict[str, type[Contract]] = {
     "list_capabilities": _NoArguments,
 }
 
-SCHEMA_STEPS: frozenset[str] = frozenset({
-    "search_documents", "answer_from_documents", "list_documents", "generate_text",
-    "analyze_image", "list_artifacts",
-})  # fmt: skip
+SCHEMA_STEPS: frozenset[str] = MEASURED.schema_steps
 """Tools the planner may also use (final stabilization), checked against their own closed input
 schema with the caller-only fields removed. Each runs like a direct call: its own policy checks,
 labels, release rules and audit."""
 
 PLANNABLE: frozenset[str] = frozenset(INPUT_MODELS) | SCHEMA_STEPS
-
-
-def planner_view(definition: CapabilityDefinition) -> CapabilityDefinition:
-    """The capability as the planner sees it: without arguments only the caller may set."""
-    if definition.name not in SCHEMA_STEPS:
-        return definition
-    schema: dict[str, Any] = dict(definition.input_schema)
-    raw = schema.get("properties")
-    properties = raw if isinstance(raw, dict) else {}
-    schema["properties"] = {k: v for k, v in properties.items() if k not in PLANNER_FORBIDDEN}
-    required = schema.get("required")
-    if isinstance(required, list):
-        schema["required"] = [r for r in required if r not in PLANNER_FORBIDDEN]
-    return definition.model_copy(update={"input_schema": schema})
 
 
 def propose(
@@ -72,8 +61,12 @@ def propose(
     *,
     max_output_tokens: int = 1024,
     unavailable: Iterable[str] = (),
+    scope: PlannerScope = MEASURED,
+    names: Mapping[str, str] | None = None,
 ) -> PlanOutcome:
     """Ask the model for a plan over the caller's visible capabilities and validate it.
+
+    ``names``: the caller's own names that the request mentions, with their ids (extended scope).
 
     ``observations`` makes this a replanning round. A step identical to one that was denied is
     removed from the validated plan even if the model proposes it again: a denial is final.
@@ -81,7 +74,8 @@ def propose(
     # E7: a tool whose model cannot run now is not offered at all (deterministic), and only
     # named in a note, so the model can say so instead of guessing.
     unavailable_now = frozenset(unavailable)
-    capabilities = tuple(planner_view(c) for c in visible if c.name not in unavailable_now)
+    visible = tuple(visible)
+    capabilities = tuple(planner_view(c, scope) for c in visible if c.name not in unavailable_now)
     try:
         request = planning_request(
             user_request,
@@ -89,6 +83,9 @@ def propose(
             observations=observations,
             max_output_tokens=max_output_tokens,
             unavailable=sorted(unavailable_now & {c.name for c in visible}),
+            system=scope.system,
+            intents=scope.intents,
+            names=names,
         )
         result = backend.generate_structured(request)
     except (InferenceError, ValidationError, ValueError):
@@ -99,10 +96,14 @@ def propose(
         result.content,
         visible={c.name for c in capabilities},
         input_models=INPUT_MODELS,
-        input_schemas={c.name: c.input_schema for c in capabilities if c.name in SCHEMA_STEPS},
+        input_schemas={
+            c.name: c.input_schema for c in capabilities if c.name in scope.schema_steps
+        },
+        scope=scope,
+        known_ids=identifiers(user_request) | identifiers(names or {}),
     )
     outcome = settle_general(outcome, user_request)
-    outcome = settle_unavailable(outcome, unavailable_now & {c.name for c in visible})
+    outcome = settle_unavailable(outcome, unavailable_now & {c.name for c in visible}, scope)
     return drop_denied_retries(outcome, observations)
 
 
@@ -126,7 +127,9 @@ def settle_general(outcome: PlanOutcome, request: str) -> PlanOutcome:
     return outcome
 
 
-def settle_unavailable(outcome: PlanOutcome, unavailable: frozenset[str]) -> PlanOutcome:
+def settle_unavailable(
+    outcome: PlanOutcome, unavailable: frozenset[str], scope: PlannerScope = MEASURED
+) -> PlanOutcome:
     """E7, deterministic: ``unavailable_now`` only with a cause; and an intent every one of whose
     tools cannot run now becomes ``unavailable_now`` with no steps (PEL-Bench v5: the model said
     ``text_task`` with no steps when the text model could not run). The same when the model plans
@@ -134,7 +137,7 @@ def settle_unavailable(outcome: PlanOutcome, unavailable: frozenset[str]) -> Pla
     was refused."""
     if outcome.intent is Intent.UNAVAILABLE_NOW and not unavailable:
         return PlanOutcome(outcome.intent, (), Rejection.UNAVAILABLE_WITHOUT_CAUSE)
-    tools = INTENT_CAPABILITIES.get(outcome.intent) if outcome.intent is not None else None
+    tools = scope.intents.get(outcome.intent) if outcome.intent is not None else None
     settled = outcome.accepted or outcome.rejection is Rejection.UNKNOWN_CAPABILITY
     if settled and unavailable and tools and set(tools) <= unavailable:
         return PlanOutcome(Intent.UNAVAILABLE_NOW, (), None)
@@ -157,8 +160,11 @@ def drop_denied_retries(outcome: PlanOutcome, observations: Sequence[Observation
 
 
 __all__ = [
+    "EXTENDED",
+    "HANDOFFS",
     "INPUT_MODELS",
     "INTENT_CAPABILITIES",
+    "MEASURED",
     "PLANNABLE",
     "SCHEMA_STEPS",
     "Intent",
@@ -167,10 +173,12 @@ __all__ = [
     "PlanOutcome",
     "PlanProposal",
     "PlanStep",
+    "PlannerScope",
     "Rejection",
     "ValidatedStep",
     "check_interpretation",
     "drop_denied_retries",
+    "identifiers",
     "interpretation_request",
     "planner_view",
     "planning_request",

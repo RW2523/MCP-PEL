@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import secrets
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +59,8 @@ class FakeOllama:
         self.extractions = 0
         self.triples: list[dict[str, str]] = TRIPLES
         self.prompts: list[str] = []
+        self.meanwhile: Callable[[], object] | None = None
+        """Something that happens while the model reads, once."""
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         if request.url.path == "/api/version":
@@ -72,6 +74,9 @@ class FakeOllama:
         self.prompts.extend(m["content"] for m in body["messages"])
         if "triples" in body.get("format", {}).get("required", []):
             self.extractions += 1
+            if self.meanwhile is not None:
+                meanwhile, self.meanwhile = self.meanwhile, None
+                meanwhile()
             content: Any = {"triples": self.triples}
         else:
             content = self.answer
@@ -213,6 +218,20 @@ def test_deleting_the_document_deletes_its_graph(
         ).scalar_one()  # fmt: skip
     assert rows == 0
     assert document not in {g["document_id"] for g in query(live, token)["graphs"]}
+
+
+def test_a_document_deleted_while_its_graph_is_built_gets_no_graph(
+    live: LiveReal, tokens: Tokens, ollama: FakeOllama, app_engine: Engine
+) -> None:
+    token = tokens.password("pel-test-runner", "analyst-a")
+    document = index(live, token, REPORT)
+    ollama.meanwhile = lambda: live.call(token, "delete_document", {"document_id": document})
+    built = build(live, token, document)
+    with app_engine.connect() as db:
+        kept = db.execute(text("SELECT count(*) FROM pel.kg_entities WHERE document_id = :d"),
+                          {"d": document}).scalar_one()  # fmt: skip
+    assert kept == 0
+    assert (built["state"], built["error_code"]) == ("failed", "document_not_found")
 
 
 def test_a_graph_answer_is_cited_and_withheld_when_it_does_not_trace(

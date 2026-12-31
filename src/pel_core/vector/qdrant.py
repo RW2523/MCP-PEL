@@ -153,6 +153,34 @@ class QdrantStore:
                 raise QdrantError("filter_violated")
         return hits
 
+    def texts(self, *, tenant_id: str, document_id: str, limit: int) -> list[str] | None:
+        """The chunks of one document in order, for the keyword index of documents indexed before
+        there was one (ADR-0055). None when they are not complete."""
+        body = {
+            "filter": {
+                "must": [
+                    {"key": "tenant_id", "match": {"value": tenant_id}},
+                    {"key": "document_id", "match": {"value": document_id}},
+                ]
+            },
+            "limit": limit,
+            "with_payload": True,
+            "with_vector": False,
+        }
+        result = self._request("POST", f"/collections/{self._collection}/points/scroll", body)
+        found: dict[int, str] = {}
+        for point in (result or {}).get("points", []):
+            payload = point.get("payload") or {}
+            if (payload.get("tenant_id"), payload.get("document_id")) != (tenant_id, document_id):
+                raise QdrantError("filter_violated")
+            try:
+                found[int(payload["chunk"])] = str(payload["text"])
+            except (KeyError, TypeError, ValueError):
+                raise QdrantError("bad_response") from None
+        if sorted(found) != list(range(limit)):
+            return None
+        return [found[n] for n in range(limit)]
+
     def delete_document(self, *, tenant_id: str, document_id: str) -> None:
         body = {
             "filter": {

@@ -488,3 +488,12 @@ The target is simulated: these test MCP-PEL's rules, not NOCA.
 
 Security findings S1–S7 and their tests are in `docs/REMEDIATION_2026-12-31.md` (`tests/unit/test_r3_security.py`,
 `tests/services/test_r3_security.py`, and browser tests for sign-out and labels).
+
+## ADR-0054 to ADR-0058 (2026-12-31)
+
+- A collection gives nobody a document: `test_r3_collections.py::test_a_collection_gives_nobody_a_document_they_may_not_see`.
+- Every way of searching stays inside the visible documents; a deleted document leaves no passage: same file.
+- Unsupported points and instructions inside a document do not reach a summary: same file.
+- Test output: secrets, addresses, paths and control characters: `tests/unit/test_r3_test_report.py`.
+- The planner sees only the person's tools, cannot use an id the person did not give, starts nothing for another person's
+  document, and an approval stays an approval: `test_r3_planner_scope.py`, `test_r3_planner_extended.py`.

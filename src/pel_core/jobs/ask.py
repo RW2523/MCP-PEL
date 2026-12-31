@@ -29,15 +29,18 @@ from pel_core.jobs.store import Job
 from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed, Unavailable
 from pel_core.planner import (
     INPUT_MODELS,
-    SCHEMA_STEPS,
+    MEASURED,
     Intent,
     Observation,
+    PlannerScope,
     PlanOutcome,
+    Rejection,
     check_interpretation,
     interpretation_request,
     propose,
 )
 from pel_core.planner.pcad import rank, variants
+from pel_core.planner.scope import MAX_HANDOFFS
 from pel_core.schemas import CapabilityDefinition, ErrorCode, TrustedContext
 
 ASK = "ask"
@@ -50,7 +53,13 @@ MAX_ROUNDS = 2
 MAX_EXECUTED_STEPS = 6
 
 Outcome = Literal[
-    "succeeded", "POLICY_DENIED", "RELEASE_DENIED", "INVALID_SCHEMA", "TIMEOUT", "INTERNAL_ERROR"
+    "succeeded",
+    "POLICY_DENIED",
+    "RELEASE_DENIED",
+    "INVALID_SCHEMA",
+    "TIMEOUT",
+    "INTERNAL_ERROR",
+    "APPROVAL_REQUIRED",
 ]
 _OBSERVED: dict[ErrorCode, Outcome] = {
     ErrorCode.POLICY_DENIED: "POLICY_DENIED",
@@ -65,6 +74,13 @@ FIXED_ANSWERS = {
     Intent.UNAVAILABLE_NOW: "The local model that request needs cannot run on this Spark right "
     "now. Try again later.",
 }
+NEEDS_AN_ID = (
+    "That needs the id of a document, file or collection. Copy it from the Knowledge screen into "
+    "your request."
+)
+"""Extended scope: the tool fits, but the request names nothing it could work on."""
+NAMED_THINGS = frozenset({Intent.IMAGE_QUESTION, Intent.DOCUMENT_REVIEW, Intent.VIDEO_TASK,
+                          Intent.AUDIO_TASK})  # fmt: skip
 
 
 class Owners(Protocol):
@@ -93,12 +109,18 @@ class Service(Protocol):
 
 DATA_CAPABILITIES = frozenset({"compute_privately", "compare_privately"})
 JOB_STEPS = frozenset({"search_documents", "answer_from_documents", "generate_text",
-                       "analyze_image"})  # fmt: skip
+                       "analyze_image", "answer_from_graph"})  # fmt: skip
 """Planned steps that run as job work: inside this ask job, each under a child grant for that step
 alone (``StepRunner``), never as a nested job (which could wait on its own pool forever)."""
 MAX_RESULTS = 6
-STEP_APPS = dict.fromkeys(JOB_STEPS, (TEXT_APP,))
-"""The model application each planned job step needs (all four use MCP-PEL's Ollama)."""
+_IMAGE_APP = "comfyui"  # jobs.images.IMAGE_APP; that module imports this one
+STEP_APPS: dict[str, tuple[str, ...]] = {
+    **dict.fromkeys(JOB_STEPS, (TEXT_APP,)),
+    **dict.fromkeys(("summarize_documents", "compare_documents", "analyze_video"), (TEXT_APP,)),
+    **dict.fromkeys(("generate_video", "generate_video_from_image"), (_IMAGE_APP,)),
+}
+"""The model application each planned step needs. An agent uses the planner's own; a workflow, a
+cut and speech need none, or decide for themselves."""
 
 
 class Steps(Protocol):
@@ -199,6 +221,21 @@ class LeasedBackend:
             raise InferenceError(ErrorCode.BACKEND_UNHEALTHY) from None
 
 
+ANSWERS = frozenset({"answer_from_documents", "answer_from_graph"})
+
+
+def started_answer(started: list[dict[str, Any]]) -> str:
+    """Fixed wording for long work this request started or asked approval for (ADR-0058)."""
+    lines = []
+    for entry in started:
+        what = str(entry["capability"]).replace("_", " ")
+        if entry["state"] == "started":
+            lines.append(f"Started: {what}. It goes on by itself; follow it under Job history.")
+        else:
+            lines.append(f"Not started: {what} needs the owner's approval first.")
+    return " ".join(lines)
+
+
 def _answer_from(results: list[dict[str, Any]]) -> tuple[str | None, bool]:
     """The answer a planned document, text or image step already produced, as that tool released
     it: an answer from documents keeps its own grounding verdict (withheld unless every number and
@@ -206,7 +243,7 @@ def _answer_from(results: list[dict[str, Any]]) -> tuple[str | None, bool]:
     Listings and search excerpts carry no sentence of their own."""
     for entry in reversed(results):
         output = entry["output"]
-        if entry["capability"] == "answer_from_documents" and output.get("answer"):
+        if entry["capability"] in ANSWERS and output.get("answer"):
             return str(output["answer"])[:600], bool(output.get("grounded"))
         if entry["capability"] == "generate_text" and output.get("text"):
             return str(output["text"])[:600], False
@@ -222,11 +259,15 @@ class Ask:
         owners: Owners,
         lifecycle: LifecycleManager,
         app_id: str = PLANNER_APP,
+        scope: PlannerScope = MEASURED,
     ) -> None:
         self._service = service
         self._owners = owners
         self._lifecycle = lifecycle
         self._app = app_id
+        self._scope = scope
+        self.names: Callable[[TrustedContext, str], Mapping[str, str]] | None = None
+        """Extended scope: which of the person's own collections a request names, with ids."""
         self.steps: Steps | None = None
         """Set by the gateway: lets the planner reach documents, text and images (final
         stabilization). Without it, only the aggregate and listing tools are planned."""
@@ -263,7 +304,9 @@ class Ask:
         if ctx is None:
             raise HandlerFailed("not_authorized")
         text = str(job.request["request"])
-        plannable = set(INPUT_MODELS) | (SCHEMA_STEPS if self.steps is not None else set())
+        scope = self._scope
+        plannable = set(INPUT_MODELS) | (scope.schema_steps if self.steps is not None else set())
+        names = self.names(ctx, text) if self.names and scope.trace_identifiers else {}
         visible = tuple(c for c in self._service.visible_capabilities(ctx) if c.name in plannable)
         backend = LeasedBackend(
             self._lifecycle, self._app, grant, should_cancel, job.id, fallback=FALLBACK_APP
@@ -273,8 +316,10 @@ class Ask:
         releases: list[dict[str, Any]] = []
         results: list[dict[str, Any]] = []
         listing: list[str] = []
+        started: list[dict[str, Any]] = []
+        handed_off: list[tuple[str, dict[str, Any]]] = []
         unavailable = self._unavailable(visible)
-        outcome = propose(backend, text, visible, unavailable=unavailable)
+        outcome = propose(backend, text, visible, unavailable=unavailable, scope=scope, names=names)
         pcad = {"candidates": 1, "feasible": 0, "chosen": "planned"}
         if outcome.accepted and outcome.intent is Intent.PRIVATE_AGGREGATE and outcome.steps:
             candidates = variants(outcome, text)
@@ -299,14 +344,25 @@ class Ask:
                     raise Canceled
                 if len(observations) >= MAX_EXECUTED_STEPS:
                     break
+                payload: dict[str, Any] | None
+                if step.capability in scope.handoffs:
+                    this = (step.capability, dict(step.arguments))
+                    if this in handed_off or len(handed_off) >= MAX_HANDOFFS:
+                        continue  # a second plan never starts the same long work again
+                    handed_off.append(this)
                 try:
-                    if step.capability in JOB_STEPS and self.steps is not None:
+                    if step.capability in scope.handoffs:
+                        payload = None
+                        started.append(self._start(ctx, step.capability, step.arguments))
+                    elif step.capability in JOB_STEPS and self.steps is not None:
                         payload = self.steps.adapter_call(
                             ctx, job, step.capability, dict(step.arguments), should_cancel
                         )
                     else:
                         payload = self._service.call(ctx, step.capability, step.arguments)
                     observed: Outcome = "succeeded"
+                    if started and started[-1]["state"] == "needs_approval" and payload is None:
+                        observed = "APPROVAL_REQUIRED"
                 except PelError as error:
                     payload = None
                     observed = _OBSERVED.get(error.code, "INTERNAL_ERROR")
@@ -325,14 +381,17 @@ class Ask:
                 )
                 if payload is not None and step.capability in DATA_CAPABILITIES:
                     releases.append(payload)
-                if payload is not None and step.capability in SCHEMA_STEPS:
+                if payload is not None and step.capability in scope.schema_steps:
                     results.append({"capability": step.capability, "output": payload})
                 if payload is not None and step.capability == "list_capabilities":
                     listing = [str(c["name"]) for c in payload.get("capabilities", [])]
             if not failed or round_number == MAX_ROUNDS:
                 break
             try:
-                outcome = propose(backend, text, visible, observations, unavailable=unavailable)
+                outcome = propose(
+                    backend, text, visible, observations, unavailable=unavailable, scope=scope,
+                    names=names,
+                )  # fmt: skip
             except Deferred:
                 # Steps have run (and may have released): a requeue would replay them, so the
                 # planner's absence ends replanning instead (R49).
@@ -351,6 +410,13 @@ class Ask:
             answer, grounded = self._interpret(backend, text, values)
         elif results:
             answer, grounded = _answer_from(results)
+        elif scope.trace_identifiers and not observations and (
+            first.rejection is Rejection.UNKNOWN_IDENTIFIER
+            or (first.accepted and first.intent in NAMED_THINGS)
+        ):  # fmt: skip
+            answer, grounded = NEEDS_AN_ID, True
+        if started and answer is None:
+            answer, grounded = started_answer(started), True
         return {
             "intent": first.intent.value if first.intent is not None else None,
             "rejection": first.rejection.value if first.rejection is not None else None,
@@ -361,7 +427,22 @@ class Ask:
             "capabilities": sorted(listing),
             "pcad": pcad,
             "results": results[:MAX_RESULTS],
+            **({"started": started} if started else {}),
         }
+
+    def _start(self, ctx: TrustedContext, capability: str, arguments: Mapping[str, Any]
+               ) -> dict[str, Any]:  # fmt: skip
+        """Start long work exactly as if the person had called the tool: same permission, limits,
+        labels, approval and audit. The new job is theirs; this one does not wait for it."""
+        try:
+            job = self._service.call(ctx, capability, {**arguments, "wait_seconds": 0})
+        except PelError as error:
+            if error.code is not ErrorCode.APPROVAL_REQUIRED:
+                raise
+            return {"capability": capability, "state": "needs_approval", "job_id": None,
+                    "review_id": error.review_id}  # fmt: skip
+        return {"capability": capability, "state": "started", "job_id": str(job["job_id"]),
+                "review_id": None}  # fmt: skip
 
     @staticmethod
     def _interpret(

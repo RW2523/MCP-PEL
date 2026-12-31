@@ -33,6 +33,7 @@ from pel_core.registry.artifacts import ARTIFACT_CAPABILITIES
 from pel_core.registry.automation import AUTOMATION_CAPABILITIES
 from pel_core.registry.backends import BACKEND_CAPABILITIES, SUITE_CAPABILITIES
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
+from pel_core.registry.collections import COLLECTION_CAPABILITIES
 from pel_core.registry.documents import DOCUMENT_CAPABILITIES
 from pel_core.registry.egress_tools import SEND_AGENT_NOTIFICATION
 from pel_core.registry.jobs import (
@@ -166,6 +167,7 @@ def test_every_write_capability_is_covered_by_the_write_permit() -> None:
         # F2 (ADR-0034): the backend tools (two read-only, two suite jobs)
         *BACKEND_CAPABILITIES,
         *SUITE_CAPABILITIES,
+        *COLLECTION_CAPABILITIES,  # ADR-0054, ADR-0056
         *KNOWLEDGE_CAPABILITIES,  # W3 (ADR-0037): two graph jobs, one read-only query
         *AUTOMATION_CAPABILITIES,  # N1 (ADR-0048): start and stop a browser task
         *VIDEO_CAPABILITIES,

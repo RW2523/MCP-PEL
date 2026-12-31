@@ -69,7 +69,7 @@ def test_real_answers_match_the_published_document(
     for path in ("capabilities", "models", "inference-backends", "artifacts", "documents",
                  "jobs", "jobs?state=succeeded", "video-workflows", "approvals",
                  "access-requests", "events", "notifications", "devices", "conversations",
-                 "projects", "private-apis"):  # fmt: skip
+                 "projects", "private-apis", "collections"):  # fmt: skip
         call("GET", path)
 
     stored = call("POST", "artifacts", {
@@ -95,9 +95,18 @@ def test_real_answers_match_the_published_document(
         "speech",
         "video-jobs",
         "access-requests",
+        "collections",
+        "summaries",
+        "comparisons",
     ):
         call("POST", path, {"unexpected": 1})
     call("POST", "graphs/query", {"depth": 1})
+    made = call("POST", "collections", {"name": f"Synthetic {secrets.token_hex(4)}"})
+    group = made["collection_id"]
+    call("PATCH", f"collections/{group}", {"name": "Synthetic, renamed"},
+         at="/collections/{collection_id}")  # fmt: skip
+    call("DELETE", f"collections/{group}", at="/collections/{collection_id}")
+    call("DELETE", f"graphs/doc-{secrets.token_hex(16)}", at="/graphs/{document_id}")
 
     project = call("POST", "projects", {"name": "Synthetic"})["id"]
     call("PATCH", f"projects/{project}", {"name": "Synthetic 2"}, at="/projects/{project_id}")

@@ -34,6 +34,7 @@ TOOLS = {
     "generate_structured_output",  # ADR-0047
     "generate_video", "generate_video_from_image",  # W3 (ADR-0038)
     "analyze_video",  # ADR-0051
+    "summarize_documents", "compare_documents",  # ADR-0056
 }  # fmt: skip
 LABELS = {"proposed", "mock-tested", "device-verified", "unsupported", "deferred"}
 

@@ -200,6 +200,13 @@ class GatewayService:
                 "query_knowledge_graph",
                 "answer_from_graph",
                 "export_knowledge_graph",  # ADR-0046
+                "delete_knowledge_graph",
+                "create_collection",  # ADR-0054
+                "update_collection",
+                "list_collections",
+                "delete_collection",
+                "summarize_documents",  # ADR-0056
+                "compare_documents",
             ):
                 self._handlers[name] = _job_handler(getattr(document_tools, name))
         if artifact_tools is not None:

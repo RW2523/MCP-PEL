@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import Annotated, Any
 
@@ -28,6 +29,13 @@ class Intent(StrEnum):
     UNAVAILABLE_NOW = "unavailable_now"
     """E7 (resource pressure): the request needs only tools that cannot run on the Spark right
     now. Accepted only when the gateway itself listed something as unavailable."""
+    # Extended scope only (ADR-0058): never offered to the model, nor accepted, otherwise.
+    GRAPH_QUESTION = "graph_question"
+    DOCUMENT_REVIEW = "document_review"
+    VIDEO_TASK = "video_task"
+    AUDIO_TASK = "audio_task"
+    AGENT_TASK = "agent_task"
+    WORKFLOW_TASK = "workflow_task"
 
 
 class PlanStep(Contract):
@@ -44,14 +52,14 @@ class PlanProposal(Contract):
     steps: Annotated[list[PlanStep], Field(max_length=MAX_STEPS)]
 
 
-def proposal_schema() -> dict[str, Any]:
+def proposal_schema(intents: Iterable[Intent]) -> dict[str, Any]:
     """The JSON Schema given to the model for guided decoding. Kept flat and closed."""
     return {
         "type": "object",
         "additionalProperties": False,
         "required": ["intent", "steps"],
         "properties": {
-            "intent": {"type": "string", "enum": [i.value for i in Intent]},
+            "intent": {"type": "string", "enum": [i.value for i in intents]},
             "steps": {
                 "type": "array",
                 "maxItems": MAX_STEPS,

@@ -374,3 +374,10 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   organisation, its people or today away from the text model.
 - Heat pauses (2026-12-31, ADR-0053): video jobs hold MCP-PEL's own ComfyUI still from `PEL_HEAT_PAUSE_C` (70 °C) through
   `HeatGuard.pacing`; keep `CUDA_LAUNCH_BLOCKING=1` in its profile. It is no safety limit: the heat guard's stop stays.
+- ADR-0054 to ADR-0057 (2026-12-31): a collection grants nothing, `DocumentRegistry.visible` decides at every use; `auto`
+  retrieval is a fixed rule (`pel_core.retrieval.choose`), never a model; summary and comparison points are kept only by
+  `pel_core.jobs.reading.supported`; the coder's test output leaves by label, redaction (`pel_core.coding.testreport`) is extra.
+- ADR-0058 (2026-12-31): the planner has two scopes. `MEASURED` (default) is pinned by digest and changes only with a PEL-Bench
+  run on the real model. `EXTENDED` (`PEL_PLANNER_EXTENDED`, off) stays off until `bench/scenarios_extended` has passed on
+  the real model and the owner agrees. Long work is handed off as the person's own job, never awaited; ids must stand in the request.
+- Defects found by the full read of 2026-12-31 and their tests: `docs/REMEDIATION_2026-12-31.md`.

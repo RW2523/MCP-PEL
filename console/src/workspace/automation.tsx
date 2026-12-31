@@ -31,9 +31,10 @@ type ComputerSession = {
   progress: { target: string; simulated: boolean; step: number; max_steps: number; seconds_left: number | null; waiting: { approval_id: string; effect: string; seconds: number } | null; actions: BrowserAction[]; screenshots: string[] } | null;
   result: { target: string; simulated: boolean; ended: string; answer: string | null; grounded: boolean; label: string; steps: number; actions: BrowserAction[]; screenshots: string[] } | null;
 };
+type TestRun = { step: string; outcome: string; tests_run: number; failures: number; errors: number; output: string | null; cut: boolean; removed: number };
 type AgentResult = {
   profile: string; answer: string | null; stopped: string; turns: number; repository?: string | null;
-  change_status?: string | null; change?: Change | null; steps: { id: string; tool: string; outcome: string; label: string | null }[];
+  change_status?: string | null; change?: Change | null; tests?: { runs: number; shown: TestRun[] }; steps: { id: string; tool: string; outcome: string; label: string | null }[];
 };
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -78,6 +79,27 @@ function failed(setMessage: (m: string) => void, onApproval: () => void) {
     setMessage(describe(e));
     if (e instanceof ApiError && e.code === "approval_required") onApproval();
   };
+}
+
+/** What the coder's test runs printed: the end of each, with secrets, addresses and paths already
+ * taken out on the Spark (ADR-0057). Shown as plain text; tests can print anything. */
+function TestRuns({ tests }: { tests: { runs: number; shown: TestRun[] } }) {
+  return (
+    <div role="group" aria-label="Test runs" className="space-y-2 rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-700">
+      <p className="text-sm font-medium">Test runs{tests.runs > tests.shown.length ? `: the last ${tests.shown.length} of ${tests.runs}` : ""}</p>
+      {tests.shown.map((t, i) => (
+        <details key={i} open={i === tests.shown.length - 1}>
+          <summary className="cursor-pointer">{t.step}: <Pill tone={t.outcome === "passed" ? "green" : "red"}>{t.outcome.replaceAll("_", " ")}</Pill> {t.tests_run} tests, {t.failures} failed, {t.errors} errors</summary>
+          {t.output === null ? <p className="mt-1">The output is not shown: its label does not allow it here.</p> : (
+            <>
+              <pre className="mt-1 max-h-64 overflow-auto rounded-lg bg-slate-100 p-2 dark:bg-slate-950">{t.output || "(nothing printed)"}</pre>
+              <p className="text-slate-500">{t.cut ? "Only the end is shown. " : ""}{t.removed > 0 ? `${t.removed} part(s) that looked private were taken out.` : ""}</p>
+            </>
+          )}
+        </details>
+      ))}
+    </div>
+  );
 }
 
 function Agents({ tools, onApproval }: { tools: Set<string>; onApproval: () => void }) {
@@ -155,6 +177,7 @@ function Agents({ tools, onApproval }: { tools: Set<string>; onApproval: () => v
               </table>
             </div>
           )}
+          {result.tests && result.tests.runs > 0 && <TestRuns tests={result.tests} />}
           {result.change && (
             <div className="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
               <p className="font-medium">Proposed change: {result.change.files} files, +{result.change.added} −{result.change.removed}</p>

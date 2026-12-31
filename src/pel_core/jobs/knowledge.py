@@ -19,7 +19,7 @@ from pydantic import Field, ValidationError
 
 from pel_core.artifacts import ArtifactStore
 from pel_core.documents import EXCERPT_LABELS
-from pel_core.jobs.documents import EXCERPT_CHARS, _Base, document_chunks
+from pel_core.jobs.documents import _Base, document_chunks, excerpt
 from pel_core.jobs.grants import SignedGrant
 from pel_core.jobs.inference import TEXT_MODEL
 from pel_core.jobs.store import Job
@@ -148,11 +148,14 @@ class BuildKnowledgeGraph(_Base):
             proposed += len(extraction.triples)
             facts.extend((number, f) for f in grounded_triples(extraction, chunk))
         read = min(len(chunks), MAX_GRAPH_CHUNKS)
-        entities, relations = self._graphs.replace(
+        written = self._graphs.replace(
             document_id=document_id, tenant_id=ctx.tenant_id, model=TEXT_MODEL,
             chunks_read=read, chunks_total=len(chunks), facts=facts,
             dropped=proposed - len(facts),
         )  # fmt: skip
+        if written is None:
+            raise HandlerFailed("document_not_found")  # deleted while it was read
+        entities, relations = written
         return {"document_id": document_id, "chunks_read": read, "chunks_total": len(chunks),
                 "entities": entities, "relations": relations,
                 "denied": sum(1 for _, f in facts if f.denied),
@@ -174,15 +177,14 @@ class AnswerFromGraph(_Base):
             "disputed": False, "contradictions": [],
             "truncated": {"facts": False, "contradictions": False, "documents": 0},
         }  # fmt: skip
-        allowed = {d: v for d, v in self._registry.visible(ctx).items()
-                   if v.label in EXCERPT_LABELS}  # fmt: skip
+        allowed = {d: v for d, v in self._scope(ctx, job).items() if v.label in EXCERPT_LABELS}
         graphs = self._graphs.graphs(ctx.tenant_id, sorted(allowed))
         graphed = sorted(graphs)
         if not graphed:
             return withheld
         keys, names_cut = self._graphs.named_in(ctx.tenant_id, graphed, question)
-        hits, _ = self._search(job, grant, should_cancel, ctx, question, MAX_SOURCES)
-        hits = [h for h in hits if h.document_id in allowed][:MAX_SOURCES]
+        hits = self._find(job, grant, should_cancel, ctx, allowed, question, MAX_SOURCES).passages
+        shown = [excerpt(h.text, question) for h in hits]
         places = [(h.document_id, h.chunk) for h in hits]
         named = self._graphs.relations_around(ctx.tenant_id, graphed, keys, MAX_FACTS + 1)
         nearby = self._graphs.relations_in(ctx.tenant_id, graphed, places, MAX_FACTS + 1)
@@ -200,8 +202,8 @@ class AnswerFromGraph(_Base):
                  for n, r in enumerate(relations, start=1)]  # fmt: skip
         sources = [
             {"n": len(facts) + n, "document_id": h.document_id, "chunk": h.chunk,
-             "excerpt": h.text[:EXCERPT_CHARS]}
-            for n, h in enumerate(hits, start=1)
+             "excerpt": e}
+            for n, (h, e) in enumerate(zip(hits, shown, strict=True), start=1)
         ]  # fmt: skip
         withheld.update(
             facts=facts, sources=sources,
@@ -211,7 +213,7 @@ class AnswerFromGraph(_Base):
                 "documents": sum(1 for g in graphs.values() if g.chunks_read < g.chunks_total),
             },
         )  # fmt: skip
-        numbered = [fact_text(r) for r in relations] + [h.text[:EXCERPT_CHARS] for h in hits]
+        numbered = [fact_text(r) for r in relations] + shown
         if not numbered:
             return withheld
         listing = "\n".join(

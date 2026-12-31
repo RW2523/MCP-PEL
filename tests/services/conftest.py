@@ -221,8 +221,18 @@ def drop_collection(settings: Settings, name: str) -> None:
 
 
 @pytest.fixture
-def scratch_collection(real_settings: Settings) -> Iterator[str]:
-    """A fresh Qdrant collection name for one test, deleted afterwards."""
+def scratch_collection(real_settings: Settings, migrator: Engine) -> Iterator[str]:
+    """A fresh Qdrant collection name for one test, deleted afterwards. The documents the test
+    indexed go too: their passages are in PostgreSQL (ADR-0055), where the next test, signed in as
+    the same person, would find them."""
     name = f"pel_test_{secrets.token_hex(4)}"
+    with migrator.connect() as db:
+        started = db.execute(text("SELECT now()")).scalar_one()
     yield name
     drop_collection(real_settings, name)
+    with migrator.begin() as db:
+        mine = {"s": started}
+        db.execute(text("DELETE FROM pel.document_passages p USING pel.documents d "
+                        "WHERE d.id = p.document_id AND d.created_at >= :s"), mine)  # fmt: skip
+        db.execute(text("UPDATE pel.documents SET deleted_at = now() "
+                        "WHERE created_at >= :s AND deleted_at IS NULL"), mine)  # fmt: skip

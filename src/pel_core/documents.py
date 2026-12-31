@@ -12,7 +12,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, Engine, and_, insert, or_, select, update
+from sqlalchemy import ColumnElement, Engine, and_, insert, or_, select, text, update
 
 from pel_core.clock import Clock
 from pel_core.db.tables import documents
@@ -23,6 +23,8 @@ EXCERPT_LABELS = frozenset({"L0", "L1", "L2"})
 CHUNK_CHARS = 800
 CHUNK_OVERLAP = 100
 MAX_CHUNKS = 256
+_LEAVE_COLLECTIONS = text("DELETE FROM pel.collection_documents WHERE document_id = :d")
+_DROP_PASSAGES = text("DELETE FROM pel.document_passages WHERE document_id = :d AND tenant_id = :t")
 
 
 class DocumentRefused(ValueError):
@@ -152,4 +154,9 @@ class DocumentRegistry:
                 )
                 .values(deleted_at=self._clock())
             ).rowcount
+            if changed:
+                # In the same transaction: its text for keyword search (ADR-0055), and its place in
+                # everyone's collections (ADR-0054), which nobody could free afterwards.
+                db.execute(_DROP_PASSAGES, {"d": document_id, "t": ctx.tenant_id})
+                db.execute(_LEAVE_COLLECTIONS, {"d": document_id})
         return bool(changed)

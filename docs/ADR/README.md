@@ -60,3 +60,8 @@ the implementer.
 | [0051](0051-recorded-video.md) | Recorded video: rebuilt, looked at and cut in a confined step | Accepted (2026-12-31) |
 | [0052](0052-private-applications.md) | Calls to registered private applications | Accepted (2026-12-31); no real application registered |
 | [0053](0053-heat-pacing.md) | Long video work pauses while the board is hot | Accepted (2026-12-31) |
+| [0054](0054-document-collections.md) | Document collections | Accepted (2026-12-31) |
+| [0055](0055-retrieval-strategies.md) | Keyword, vector, graph and hybrid retrieval | Accepted (2026-12-31); vector and hybrid quality not measured yet |
+| [0056](0056-cited-summaries-and-comparisons.md) | Cited summaries and comparisons | Accepted (2026-12-31); not run with the real model |
+| [0057](0057-coder-test-output-and-graph-deletion.md) | Coder test output, and deleting a graph by itself | Accepted (2026-12-31) |
+| [0058](0058-extended-planner.md) | More tools for the Auto planner | Accepted (2026-12-31); off until measured |

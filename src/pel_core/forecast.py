@@ -38,6 +38,7 @@ CAPABILITY_APPS: dict[str, str | None] = {
     "generate_text": TEXT_APP, "analyze_image": TEXT_APP, "index_document": TEXT_APP,
     "search_documents": TEXT_APP, "answer_from_documents": TEXT_APP, "vision_session": TEXT_APP,
     "build_knowledge_graph": TEXT_APP, "answer_from_graph": TEXT_APP,  # W3 (ADR-0037)
+    "summarize_documents": TEXT_APP, "compare_documents": TEXT_APP,  # ADR-0056
     "generate_video": IMAGE_APP, "generate_video_from_image": IMAGE_APP,  # W3 (ADR-0038)
     "ask": PLANNER_APP, "run_agent": PLANNER_APP, "generate_image": IMAGE_APP,
     "run_workflow": None, "mock_long_task": None, "apply_code_change": None,

@@ -1,10 +1,14 @@
 id = "private_documents_v1"
-version = 1
+version = 2
 effect = "permit"
-description = """People may index their own text artifacts, search and get cited answers from the \
-documents they may see, list them and remove their own. Who may see a document comes from the \
-registry (owner, or a role the owner shared it with); text above L2 is never excerpted."""
+description = """People may index, list and remove their own documents, search the ones they may see, and \
+get cited answers, summaries and comparisons, also over collections of their own. Who may see a \
+document comes from the registry; text above L2 is never excerpted (ADR-0054, ADR-0056)."""
 checks = ["allow_execution"]
 roles = ["financial_analyst", "employee", "hr_admin"]
-capabilities = ["index_document", "search_documents", "answer_from_documents", "list_documents", "delete_document"]
+capabilities = [
+  "index_document", "search_documents", "answer_from_documents", "list_documents", "delete_document",
+  "create_collection", "update_collection", "list_collections", "delete_collection",
+  "summarize_documents", "compare_documents",
+]
 recipient_profiles = ["external_safe"]

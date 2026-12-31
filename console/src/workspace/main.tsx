@@ -30,15 +30,17 @@ import {
 import { Chat } from "./chat";
 import { Automation } from "./automation";
 import { Knowledge } from "./knowledge";
+import { StructuredOutput } from "./structured";
 import { VoiceIndicator, useVoiceSession } from "./voice";
 import { Live, clock, liveSessions, useCountdown, type LiveState } from "./live";
 import "./workspace.css";
 
-type Section = "home" | "chat" | "knowledge" | "automation" | "live" | "tools" | "models" | "settings" | "sessions";
+type Section = "home" | "chat" | "knowledge" | "structured" | "automation" | "live" | "tools" | "models" | "settings" | "sessions";
 const TITLES: Record<Section, string> = {
   home: "Home",
   chat: "Chat",
   knowledge: "Knowledge",
+  structured: "Structured output",
   automation: "Automation",
   live: "Live",
   tools: "Tools",
@@ -776,6 +778,7 @@ function App() {
           {section === "models" && <Models />}
           {section === "chat" && <Chat preference={preferences.text_preference} voice={session.voice ? { session: voice, refresh: refreshJobs, finished } : null} />}
           {section === "knowledge" && <Knowledge tools={toolNames} />}
+          {section === "structured" && <StructuredOutput />}
           {section === "automation" && tools !== null && <Automation tools={toolNames} jobs={jobsAllowed ? jobs : []} refreshJobs={refreshJobs} />}
           {section === "live" && <Live jobs={jobsAllowed ? jobs : []} refreshJobs={refreshJobs} />}
           {section === "settings" && (

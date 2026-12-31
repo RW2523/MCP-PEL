@@ -953,6 +953,10 @@
       "minLength": 1,
       "maxLength": 500
      },
+     "collection_id": {
+      "type": "string",
+      "pattern": "^col-[0-9a-f]{32}$"
+     },
      "wait_seconds": {
       "type": "integer",
       "minimum": 0,
@@ -1390,6 +1394,286 @@
      }
     }
    },
+   "compare_documents_input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {
+     "document_ids": {
+      "type": "array",
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+       "type": "string",
+       "pattern": "^doc-[0-9a-f]{32}$"
+      },
+      "minItems": 2
+     },
+     "collection_id": {
+      "type": "string",
+      "pattern": "^col-[0-9a-f]{32}$"
+     },
+     "about": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     },
+     "wait_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20
+     }
+    }
+   },
+   "compare_documents_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "job_id",
+     "state",
+     "attempts"
+    ],
+    "properties": {
+     "job_id": {
+      "type": "string",
+      "pattern": "^job-[0-9a-f]{32}$"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "queued",
+       "running",
+       "retry_wait",
+       "cancel_requested",
+       "succeeded",
+       "failed",
+       "canceled",
+       "timed_out"
+      ]
+     },
+     "attempts": {
+      "type": "integer"
+     },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
+     },
+     "error_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "documents",
+       "documents_left_out",
+       "points",
+       "dropped",
+       "sources"
+      ],
+      "properties": {
+       "documents": {
+        "type": "array",
+        "maxItems": 4,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "document_id",
+          "label",
+          "passages_read",
+          "passages_total"
+         ],
+         "properties": {
+          "document_id": {
+           "type": "string",
+           "pattern": "^doc-[0-9a-f]{32}$"
+          },
+          "label": {
+           "type": "string",
+           "enum": [
+            "L0",
+            "L1",
+            "L2",
+            "L3",
+            "L4"
+           ]
+          },
+          "passages_read": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "passages_total": {
+           "type": "integer",
+           "minimum": 0
+          }
+         }
+        }
+       },
+       "documents_left_out": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "points": {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "topic",
+          "relation",
+          "statements"
+         ],
+         "properties": {
+          "topic": {
+           "type": "string",
+           "maxLength": 120
+          },
+          "relation": {
+           "type": "string",
+           "enum": [
+            "same",
+            "different",
+            "one_only"
+           ]
+          },
+          "statements": {
+           "type": "array",
+           "maxItems": 4,
+           "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+             "document_id",
+             "text",
+             "citations"
+            ],
+            "properties": {
+             "document_id": {
+              "type": "string",
+              "pattern": "^doc-[0-9a-f]{32}$"
+             },
+             "text": {
+              "type": "string",
+              "maxLength": 300
+             },
+             "citations": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "items": {
+               "type": "integer"
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       "dropped": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "sources": {
+        "type": "array",
+        "maxItems": 200,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "n",
+          "document_id",
+          "chunk",
+          "excerpt"
+         ],
+         "properties": {
+          "n": {
+           "type": "integer"
+          },
+          "document_id": {
+           "type": "string",
+           "pattern": "^doc-[0-9a-f]{32}$"
+          },
+          "chunk": {
+           "type": "integer"
+          },
+          "excerpt": {
+           "type": "string",
+           "maxLength": 800
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "create_collection_input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "document_ids": {
+      "type": "array",
+      "maxItems": 200,
+      "uniqueItems": true,
+      "items": {
+       "type": "string",
+       "pattern": "^doc-[0-9a-f]{32}$"
+      }
+     }
+    }
+   },
+   "create_collection_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "collection_id",
+     "name",
+     "document_ids",
+     "unavailable",
+     "updated_at"
+    ],
+    "properties": {
+     "collection_id": {
+      "type": "string",
+      "pattern": "^col-[0-9a-f]{32}$"
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "document_ids": {
+      "type": "array",
+      "maxItems": 200,
+      "uniqueItems": true,
+      "items": {
+       "type": "string",
+       "pattern": "^doc-[0-9a-f]{32}$"
+      }
+     },
+     "unavailable": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "updated_at": {
+      "type": "string"
+     }
+    }
+   },
    "delete_artifact_output": {
     "type": "object",
     "additionalProperties": false,
@@ -1401,6 +1685,46 @@
      "artifact_id": {
       "type": "string",
       "pattern": "^art-[0-9a-f]{32}$"
+     },
+     "deleted": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     }
+    }
+   },
+   "delete_collection_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "collection_id",
+     "deleted"
+    ],
+    "properties": {
+     "collection_id": {
+      "type": "string",
+      "pattern": "^col-[0-9a-f]{32}$"
+     },
+     "deleted": {
+      "type": "boolean",
+      "enum": [
+       true
+      ]
+     }
+    }
+   },
+   "delete_knowledge_graph_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "document_id",
+     "deleted"
+    ],
+    "properties": {
+     "document_id": {
+      "type": "string",
+      "pattern": "^doc-[0-9a-f]{32}$"
      },
      "deleted": {
       "type": "boolean",
@@ -2110,15 +2434,21 @@
            "null"
           ],
           "enum": [
+           "agent_task",
+           "audio_task",
            "capability_question",
            "document_question",
+           "document_review",
            "general_question",
+           "graph_question",
            "image_question",
            "not_permitted",
            "out_of_scope",
            "private_aggregate",
            "text_task",
            "unavailable_now",
+           "video_task",
+           "workflow_task",
            null
           ]
          },
@@ -2162,7 +2492,8 @@
               "RELEASE_DENIED",
               "INVALID_SCHEMA",
               "TIMEOUT",
-              "INTERNAL_ERROR"
+              "INTERNAL_ERROR",
+              "APPROVAL_REQUIRED"
              ]
             }
            }
@@ -2375,7 +2706,12 @@
               "list_documents",
               "generate_text",
               "analyze_image",
-              "list_artifacts"
+              "list_artifacts",
+              "query_knowledge_graph",
+              "answer_from_graph",
+              "list_collections",
+              "list_agents",
+              "list_workflows"
              ]
             },
             "output": {
@@ -2453,6 +2789,51 @@
                }
               }
              ]
+            }
+           }
+          }
+         },
+         "started": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+           "type": "object",
+           "additionalProperties": false,
+           "required": [
+            "capability",
+            "state",
+            "job_id",
+            "review_id"
+           ],
+           "properties": {
+            "capability": {
+             "type": "string",
+             "maxLength": 64
+            },
+            "state": {
+             "type": "string",
+             "enum": [
+              "started",
+              "needs_approval"
+             ]
+            },
+            "job_id": {
+             "anyOf": [
+              {
+               "type": "string",
+               "pattern": "^job-[0-9a-f]{32}$"
+              },
+              {
+               "type": "null"
+              }
+             ]
+            },
+            "review_id": {
+             "type": [
+              "string",
+              "null"
+             ],
+             "maxLength": 64
             }
            }
           }
@@ -2675,6 +3056,82 @@
             }
            }
           ]
+         },
+         "tests": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "runs",
+           "shown"
+          ],
+          "properties": {
+           "runs": {
+            "type": "integer",
+            "minimum": 0
+           },
+           "shown": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+             "type": "object",
+             "additionalProperties": false,
+             "required": [
+              "step",
+              "outcome",
+              "tests_run",
+              "failures",
+              "errors",
+              "output",
+              "cut",
+              "removed"
+             ],
+             "properties": {
+              "step": {
+               "type": "string",
+               "pattern": "^c[0-9]{1,2}$"
+              },
+              "outcome": {
+               "type": "string",
+               "enum": [
+                "passed",
+                "failed",
+                "no_tests",
+                "error",
+                "timeout",
+                "memory",
+                "crashed"
+               ]
+              },
+              "tests_run": {
+               "type": "integer",
+               "minimum": 0
+              },
+              "failures": {
+               "type": "integer",
+               "minimum": 0
+              },
+              "errors": {
+               "type": "integer",
+               "minimum": 0
+              },
+              "output": {
+               "type": [
+                "string",
+                "null"
+               ],
+               "maxLength": 2000
+              },
+              "cut": {
+               "type": "boolean"
+              },
+              "removed": {
+               "type": "integer",
+               "minimum": 0
+              }
+             }
+            }
+           }
+          }
          },
          "steps": {
           "type": "array",
@@ -2998,6 +3455,57 @@
      }
     }
    },
+   "list_collections_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "collections"
+    ],
+    "properties": {
+     "collections": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "collection_id",
+        "name",
+        "document_ids",
+        "unavailable",
+        "updated_at"
+       ],
+       "properties": {
+        "collection_id": {
+         "type": "string",
+         "pattern": "^col-[0-9a-f]{32}$"
+        },
+        "name": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 80
+        },
+        "document_ids": {
+         "type": "array",
+         "maxItems": 200,
+         "uniqueItems": true,
+         "items": {
+          "type": "string",
+          "pattern": "^doc-[0-9a-f]{32}$"
+         }
+        },
+        "unavailable": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "updated_at": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   },
    "list_documents_output": {
     "type": "object",
     "additionalProperties": false,
@@ -3142,7 +3650,7 @@
         },
         "used_by": {
          "type": "array",
-         "maxItems": 8,
+         "maxItems": 32,
          "items": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]{0,47}$"
@@ -4194,6 +4702,193 @@
      }
     }
    },
+   "summarize_documents_input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [],
+    "properties": {
+     "document_ids": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+       "type": "string",
+       "pattern": "^doc-[0-9a-f]{32}$"
+      },
+      "minItems": 1
+     },
+     "collection_id": {
+      "type": "string",
+      "pattern": "^col-[0-9a-f]{32}$"
+     },
+     "about": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     },
+     "wait_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20
+     }
+    }
+   },
+   "summarize_documents_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "job_id",
+     "state",
+     "attempts"
+    ],
+    "properties": {
+     "job_id": {
+      "type": "string",
+      "pattern": "^job-[0-9a-f]{32}$"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "queued",
+       "running",
+       "retry_wait",
+       "cancel_requested",
+       "succeeded",
+       "failed",
+       "canceled",
+       "timed_out"
+      ]
+     },
+     "attempts": {
+      "type": "integer"
+     },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
+     },
+     "error_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "documents",
+       "documents_left_out",
+       "sources"
+      ],
+      "properties": {
+       "documents": {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "document_id",
+          "label",
+          "passages_read",
+          "passages_total",
+          "points",
+          "dropped"
+         ],
+         "properties": {
+          "document_id": {
+           "type": "string",
+           "pattern": "^doc-[0-9a-f]{32}$"
+          },
+          "label": {
+           "type": "string",
+           "enum": [
+            "L0",
+            "L1",
+            "L2",
+            "L3",
+            "L4"
+           ]
+          },
+          "passages_read": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "passages_total": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "points": {
+           "type": "array",
+           "maxItems": 8,
+           "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+             "text",
+             "citations"
+            ],
+            "properties": {
+             "text": {
+              "type": "string",
+              "maxLength": 400
+             },
+             "citations": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "items": {
+               "type": "integer"
+              }
+             }
+            }
+           }
+          },
+          "dropped": {
+           "type": "integer",
+           "minimum": 0
+          }
+         }
+        }
+       },
+       "documents_left_out": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "sources": {
+        "type": "array",
+        "maxItems": 200,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "n",
+          "document_id",
+          "chunk",
+          "excerpt"
+         ],
+         "properties": {
+          "n": {
+           "type": "integer"
+          },
+          "document_id": {
+           "type": "string",
+           "pattern": "^doc-[0-9a-f]{32}$"
+          },
+          "chunk": {
+           "type": "integer"
+          },
+          "excerpt": {
+           "type": "string",
+           "maxLength": 800
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
    "transcribe_audio_input": {
     "type": "object",
     "additionalProperties": false,
@@ -4286,6 +4981,80 @@
         ]
        }
       }
+     }
+    }
+   },
+   "update_collection_input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "collection_id"
+    ],
+    "properties": {
+     "collection_id": {
+      "type": "string",
+      "pattern": "^col-[0-9a-f]{32}$"
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "add_document_ids": {
+      "type": "array",
+      "maxItems": 200,
+      "uniqueItems": true,
+      "items": {
+       "type": "string",
+       "pattern": "^doc-[0-9a-f]{32}$"
+      }
+     },
+     "remove_document_ids": {
+      "type": "array",
+      "maxItems": 200,
+      "uniqueItems": true,
+      "items": {
+       "type": "string",
+       "pattern": "^doc-[0-9a-f]{32}$"
+      }
+     }
+    }
+   },
+   "update_collection_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "collection_id",
+     "name",
+     "document_ids",
+     "unavailable",
+     "updated_at"
+    ],
+    "properties": {
+     "collection_id": {
+      "type": "string",
+      "pattern": "^col-[0-9a-f]{32}$"
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "document_ids": {
+      "type": "array",
+      "maxItems": 200,
+      "uniqueItems": true,
+      "items": {
+       "type": "string",
+       "pattern": "^doc-[0-9a-f]{32}$"
+      }
+     },
+     "unavailable": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "updated_at": {
+      "type": "string"
      }
     }
    }
@@ -5131,6 +5900,545 @@
      },
      "403": {
       "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/collections": {
+   "get": {
+    "operationId": "list_collections",
+    "tags": [
+     "Knowledge"
+    ],
+    "summary": "List your collections with the documents in them that you may see now. `unavailable` counts the ones that were deleted or are no longer shared with you.",
+    "x-pel-scope": "document_collections:read",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/list_collections_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "create_collection",
+    "tags": [
+     "Knowledge"
+    ],
+    "summary": "Group searchable documents you may see under a name of your own. The collection is yours alone and gives nobody access to anything.",
+    "x-pel-scope": "document_collections:write",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/create_collection_input"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/create_collection_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "`too_large`: refused before it was read.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/collections/{collection_id}": {
+   "patch": {
+    "operationId": "update_collection",
+    "tags": [
+     "Knowledge"
+    ],
+    "summary": "Rename one of your collections, or add and remove documents.",
+    "x-pel-scope": "document_collections:write",
+    "parameters": [
+     {
+      "name": "collection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/update_collection_input"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/update_collection_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "`too_large`: refused before it was read.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "delete_collection",
+    "tags": [
+     "Knowledge"
+    ],
+    "summary": "Delete one of your collections. Its documents stay.",
+    "x-pel-scope": "document_collections:write",
+    "parameters": [
+     {
+      "name": "collection_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/delete_collection_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/comparisons": {
+   "post": {
+    "operationId": "compare_documents",
+    "tags": [
+     "Knowledge"
+    ],
+    "summary": "Compare 2 to 4 documents you may see (by id or as a collection): where the passages read agree, differ or stand alone, each statement cited from its own document. Whether two statements agree is the local model's reading of them.",
+    "x-pel-scope": "document_collections:write",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/compare_documents_input"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/compare_documents_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "`too_large`: refused before it was read.",
       "content": {
        "application/json": {
         "schema": {
@@ -6514,6 +7822,108 @@
      },
      "413": {
       "description": "`too_large`: refused before it was read.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/graphs/{document_id}": {
+   "delete": {
+    "operationId": "delete_knowledge_graph",
+    "tags": [
+     "Knowledge"
+    ],
+    "summary": "Delete the knowledge graph of one of your own documents. The document stays searchable, and the graph can be built again.",
+    "x-pel-scope": "knowledge_graph:write",
+    "parameters": [
+     {
+      "name": "document_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/delete_knowledge_graph_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
       "content": {
        "application/json": {
         "schema": {
@@ -8016,6 +9426,119 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/generate_audio_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "`too_large`: refused before it was read.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/summaries": {
+   "post": {
+    "operationId": "summarize_documents",
+    "tags": [
+     "Knowledge"
+    ],
+    "summary": "Summarise documents you may see (up to 8, by id or as a collection), each in cited points. A point whose numbers, names or words are not in its cited passages is dropped and counted. Long documents are read in part, and the answer says how much.",
+    "x-pel-scope": "document_collections:write",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/summarize_documents_input"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/summarize_documents_output"
         }
        }
       }

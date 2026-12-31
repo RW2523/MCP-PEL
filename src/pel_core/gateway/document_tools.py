@@ -1,22 +1,30 @@
-"""Handlers for the document capabilities (P5.3) and the knowledge graph (W3, ADR-0037). Long
-work (embedding, search, answers, graph builds) runs as jobs; listing, graph queries and deletion
-are direct. Ownership and sharing come from the registry, at every call."""
+"""Handlers for the document capabilities (P5.3), collections, summaries and comparisons (ADR-0054,
+ADR-0056) and the knowledge graph (W3, ADR-0037). Long work (embedding, search, answers, summaries,
+graph builds) runs as jobs; listing, collections, graph queries and deletion are direct.
+Ownership and sharing come from the registry, at every call."""
 
 from __future__ import annotations
 
 import contextlib
 import json
+from collections.abc import Collection
 from datetime import timedelta
 from typing import Annotated, Any, Literal, cast
 
 from pydantic import Field, JsonValue
 
 from pel_core.artifacts import ArtifactRefused, ArtifactStore, Label, QuotaExceeded
+from pel_core.document_collections import (
+    CollectionRefused,
+    CollectionStore,
+    DocumentCollection,
+)
 from pel_core.documents import EXCERPT_LABELS, DocumentRegistry
 from pel_core.errors import PelError
 from pel_core.gateway.job_tools import JobTools, _not_yours
 from pel_core.guard import parse_arguments
 from pel_core.jobs.knowledge import contradiction, statement
+from pel_core.jobs.reading import MAX_COMPARED, MAX_SUMMARIZED
 from pel_core.knowledge import GraphStore, contradictions
 from pel_core.schemas import Contract, ErrorCode, ReasonCode, TrustedContext
 from pel_core.vector import QdrantError, QdrantStore
@@ -31,19 +39,44 @@ class IndexRequest(Contract):
     wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
 
 
+CollectionId = Annotated[str, Field(pattern=r"^col-[0-9a-f]{32}$")]
+DocumentId = Annotated[str, Field(pattern=r"^doc-[0-9a-f]{32}$")]
+DocumentIds = Annotated[list[DocumentId], Field(max_length=200)]
+Name = Annotated[str, Field(min_length=1, max_length=80)]
+Search = Literal["auto", "keyword", "vector", "graph", "hybrid"]
+
+
 class SearchRequest(Contract):
     query: Annotated[str, Field(min_length=1, max_length=500)]
     top_k: Annotated[int, Field(ge=1, le=10)] = 5
+    strategy: Search = "auto"
+    collection_id: CollectionId | None = None
     wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
 
 
 class AnswerRequest(Contract):
     question: Annotated[str, Field(min_length=1, max_length=500)]
+    strategy: Search = "auto"
+    collection_id: CollectionId | None = None
     wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
 
 
 class DocumentRef(Contract):
     document_id: Annotated[str, Field(pattern=r"^doc-[0-9a-f]{32}$")]
+
+
+def _name(given: str) -> str:
+    """One line, single spaces, no control characters; never empty."""
+    name = " ".join("".join(c if c.isprintable() else " " for c in given).split())
+    if not name:
+        raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT)
+    return name
+
+
+def _refused(refused: CollectionRefused) -> PelError:
+    if str(refused) == "name_taken":
+        return PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT)
+    return PelError(ErrorCode.QUOTA_EXCEEDED, ReasonCode.QUOTA_EXCEEDED)
 
 
 class NoArguments(Contract):
@@ -67,17 +100,45 @@ class ExportGraphRequest(Contract):
 
 class GraphQuestion(Contract):
     question: Annotated[str, Field(min_length=1, max_length=500)]
+    collection_id: CollectionId | None = None
     wait_seconds: Annotated[int, Field(ge=0, le=20)] = 20
+
+
+class NewCollection(Contract):
+    name: Name
+    document_ids: DocumentIds = Field(default_factory=list)
+
+
+class CollectionChange(Contract):
+    collection_id: CollectionId
+    name: Name | None = None
+    add_document_ids: DocumentIds = Field(default_factory=list)
+    remove_document_ids: DocumentIds = Field(default_factory=list)
+
+
+class CollectionRef(Contract):
+    collection_id: CollectionId
+
+
+class ReadingRequest(Contract):
+    """Documents by id, or one collection; never both."""
+
+    document_ids: Annotated[list[DocumentId], Field(max_length=MAX_SUMMARIZED)] | None = None
+    collection_id: CollectionId | None = None
+    about: Annotated[str, Field(min_length=1, max_length=300)] | None = None
+    wait_seconds: Annotated[int, Field(ge=0, le=20)] = 0
 
 
 class DocumentTools:
     def __init__(
         self, jobs: JobTools, registry: DocumentRegistry, vectors: QdrantStore,
-        graphs: GraphStore | None = None, artifacts: ArtifactStore | None = None,
+        collections: CollectionStore, graphs: GraphStore | None = None,
+        artifacts: ArtifactStore | None = None,
     ) -> None:  # fmt: skip
         self._jobs = jobs
         self._registry = registry
         self._vectors = vectors
+        self._collections = collections
         self._graphs = graphs
         self._artifacts = artifacts
 
@@ -98,15 +159,20 @@ class DocumentTools:
     def search_documents(self, ctx: TrustedContext, arguments: Any) -> Payload:
         request = parse_arguments(SearchRequest, arguments, max_bytes=4_000)
         return self._jobs.submit_job(
-            ctx, "search_documents", {"query": request.query, "top_k": request.top_k},
+            ctx, "search_documents",
+            {"query": request.query, "top_k": request.top_k, "strategy": request.strategy,
+             **self._within(ctx, request.collection_id)},
             request.wait_seconds,
         )  # fmt: skip
 
     def answer_from_documents(self, ctx: TrustedContext, arguments: Any) -> Payload:
         request = parse_arguments(AnswerRequest, arguments, max_bytes=4_000)
         return self._jobs.submit_job(
-            ctx, "answer_from_documents", {"question": request.question}, request.wait_seconds
-        )
+            ctx, "answer_from_documents",
+            {"question": request.question, "strategy": request.strategy,
+             **self._within(ctx, request.collection_id)},
+            request.wait_seconds,
+        )  # fmt: skip
 
     def list_documents(self, ctx: TrustedContext, arguments: Any) -> Payload:
         parse_arguments(NoArguments, arguments)
@@ -139,6 +205,100 @@ class DocumentTools:
             self._graphs.delete(document_id)
         return {"document_id": document_id, "deleted": True}
 
+    # --- collections (ADR-0054) ---------------------------------------------------------------
+
+    def _within(self, ctx: TrustedContext, collection_id: str | None) -> dict[str, JsonValue]:
+        """The job argument for a collection, after a check that it is the caller's own. The job
+        looks it up again when it runs."""
+        if collection_id is None:
+            return {}
+        if self._collections.get(ctx, collection_id) is None:
+            raise _not_yours()
+        return {"collection_id": collection_id}
+
+    def _shown(self, ctx: TrustedContext, group: DocumentCollection,
+               visible: Collection[str]) -> Payload:  # fmt: skip
+        """A collection as its owner may see it now: ids of documents they may see, and only the
+        number of the others."""
+        seen = [d for d in group.members if d in visible]
+        return {
+            "collection_id": group.id, "name": group.name, "document_ids": list[JsonValue](seen),
+            "unavailable": len(group.members) - len(seen),
+            "updated_at": group.updated_at.isoformat().replace("+00:00", "Z"),
+        }  # fmt: skip
+
+    def _one(self, ctx: TrustedContext, collection_id: str) -> Payload:
+        group = self._collections.get(ctx, collection_id)
+        if group is None:
+            raise _not_yours()
+        return self._shown(ctx, group, self._registry.visible(ctx))
+
+    def _all_visible(self, ctx: TrustedContext, document_ids: list[str]) -> None:
+        """Only documents the person may see can be added; any other looks like none."""
+        if document_ids and not set(document_ids) <= set(self._registry.visible(ctx)):
+            raise _not_yours()
+
+    def create_collection(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        request = parse_arguments(NewCollection, arguments)
+        self._all_visible(ctx, request.document_ids)
+        try:
+            made = self._collections.create(ctx, _name(request.name), request.document_ids)
+        except CollectionRefused as refused:
+            raise _refused(refused) from None
+        return self._one(ctx, made)
+
+    def update_collection(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        request = parse_arguments(CollectionChange, arguments, max_bytes=20_000)
+        self._all_visible(ctx, request.add_document_ids)
+        try:
+            found = self._collections.change(
+                ctx, request.collection_id,
+                name=None if request.name is None else _name(request.name),
+                add=request.add_document_ids, remove=request.remove_document_ids,
+            )  # fmt: skip
+        except CollectionRefused as refused:
+            raise _refused(refused) from None
+        if not found:
+            raise _not_yours()
+        return self._one(ctx, request.collection_id)
+
+    def list_collections(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        parse_arguments(NoArguments, arguments)
+        visible = self._registry.visible(ctx)
+        groups = self._collections.mine(ctx)
+        return {"collections": list[JsonValue](self._shown(ctx, g, visible) for g in groups)}
+
+    def delete_collection(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        collection_id = parse_arguments(CollectionRef, arguments).collection_id
+        if not self._collections.delete(ctx, collection_id):
+            raise _not_yours()
+        return {"collection_id": collection_id, "deleted": True}
+
+    # --- summaries and comparisons (ADR-0056) -------------------------------------------------
+
+    def _read(self, ctx: TrustedContext, capability: str, arguments: Any, least: int,
+              most: int) -> Payload:  # fmt: skip
+        request = parse_arguments(ReadingRequest, arguments, max_bytes=4_000)
+        ids = request.document_ids
+        if (ids is None) is (request.collection_id is None):
+            raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT)
+        which: dict[str, JsonValue]
+        if ids is not None:
+            if len(set(ids)) != len(ids) or not least <= len(ids) <= most:
+                raise PelError(ErrorCode.INVALID_SCHEMA, ReasonCode.INVALID_INPUT)
+            self._all_visible(ctx, ids)
+            which = {"document_ids": list[JsonValue](ids)}
+        else:
+            which = self._within(ctx, request.collection_id)
+        about: dict[str, JsonValue] = {} if request.about is None else {"about": request.about}
+        return self._jobs.submit_job(ctx, capability, {**which, **about}, request.wait_seconds)
+
+    def summarize_documents(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        return self._read(ctx, "summarize_documents", arguments, 1, MAX_SUMMARIZED)
+
+    def compare_documents(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        return self._read(ctx, "compare_documents", arguments, 2, MAX_COMPARED)
+
     # --- knowledge graph (W3, ADR-0037) ------------------------------------------------------
 
     def build_knowledge_graph(self, ctx: TrustedContext, arguments: Any) -> Payload:
@@ -154,8 +314,10 @@ class DocumentTools:
     def answer_from_graph(self, ctx: TrustedContext, arguments: Any) -> Payload:
         request = parse_arguments(GraphQuestion, arguments, max_bytes=4_000)
         return self._jobs.submit_job(
-            ctx, "answer_from_graph", {"question": request.question}, request.wait_seconds
-        )
+            ctx, "answer_from_graph",
+            {"question": request.question, **self._within(ctx, request.collection_id)},
+            request.wait_seconds,
+        )  # fmt: skip
 
     def query_knowledge_graph(self, ctx: TrustedContext, arguments: Any) -> Payload:
         request = parse_arguments(GraphQuery, arguments, max_bytes=2_000)
@@ -189,6 +351,19 @@ class DocumentTools:
             "truncated": {"graphs": len(graphs) > 200, "entities": found.entities_cut,
                           "relations": found.relations_cut, "contradictions": disputed_cut},
         }  # fmt: skip
+
+    def delete_knowledge_graph(self, ctx: TrustedContext, arguments: Any) -> Payload:
+        """The graph only; its document stays searchable. Only the document's owner."""
+        document_id = parse_arguments(DocumentRef, arguments).document_id
+        if self._graphs is None:
+            raise PelError(ErrorCode.NOT_INSTALLED, ReasonCode.NO_MATCHING_POLICY)
+        document = self._registry.visible(ctx).get(document_id)
+        if document is None or not document.owned:
+            raise _not_yours()
+        if document_id not in self._graphs.graphs(ctx.tenant_id, [document_id]):
+            raise _not_yours()
+        self._graphs.delete(document_id)
+        return {"document_id": document_id, "deleted": True}
 
     def export_knowledge_graph(self, ctx: TrustedContext, arguments: Any) -> Payload:
         """The owner's copy of one graph, as a private file (ADR-0046). Only the document's owner:

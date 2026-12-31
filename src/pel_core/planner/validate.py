@@ -19,10 +19,17 @@ from pydantic import ValidationError
 from pel_core.errors import PelError
 from pel_core.guard import parse_arguments
 from pel_core.planner.contracts import Intent, PlanProposal
+from pel_core.planner.scope import (
+    CALLER_ONLY,
+    MAX_HANDOFFS,
+    MEASURED,
+    PlannerScope,
+    identifiers,
+)
 from pel_core.schemas import Contract
 
-PLANNER_FORBIDDEN = frozenset({"wait_seconds", "idempotency_key"})
-"""Arguments only the caller sets, never the planner (a planned step runs inside the ask job)."""
+PLANNER_FORBIDDEN = CALLER_ONLY
+INTENT_CAPABILITIES = MEASURED.intents
 
 
 class Rejection(StrEnum):
@@ -33,24 +40,8 @@ class Rejection(StrEnum):
     INTENT_STEP_MISMATCH = "intent_step_mismatch"
     DUPLICATE_STEP = "duplicate_step"
     UNAVAILABLE_WITHOUT_CAUSE = "unavailable_without_cause"
-
-
-INTENT_CAPABILITIES: dict[Intent, frozenset[str]] = {
-    Intent.PRIVATE_AGGREGATE: frozenset({"compute_privately", "compare_privately"}),
-    Intent.CAPABILITY_QUESTION: frozenset({"list_capabilities"}),
-    # Final stabilization: the planner also reaches the person's documents, the text model and
-    # their stored images; each step is still authorized and released like a direct call.
-    Intent.DOCUMENT_QUESTION: frozenset(
-        {"search_documents", "answer_from_documents", "list_documents"}
-    ),
-    Intent.TEXT_TASK: frozenset({"generate_text"}),
-    Intent.IMAGE_QUESTION: frozenset({"analyze_image", "list_artifacts"}),
-    Intent.GENERAL_QUESTION: frozenset({"generate_text"}),
-    Intent.OUT_OF_SCOPE: frozenset(),
-    Intent.NOT_PERMITTED: frozenset(),
-    Intent.UNAVAILABLE_NOW: frozenset(),
-}
-"""Which capabilities each intent's steps may use (audit D2): an intent and its steps must agree."""
+    UNKNOWN_IDENTIFIER = "unknown_identifier"
+    TOO_MANY_LONG_STEPS = "too_many_long_steps"
 
 
 @dataclass(frozen=True)
@@ -75,24 +66,27 @@ def validate_proposal(
     *,
     visible: Collection[str],
     input_models: Mapping[str, type[Contract]],
-    intent_capabilities: Mapping[Intent, Collection[str]] = INTENT_CAPABILITIES,
+    scope: PlannerScope = MEASURED,
     input_schemas: Mapping[str, Mapping[str, Any]] | None = None,
+    known_ids: Collection[str] = (),
 ) -> PlanOutcome:
     """``input_schemas``: capabilities checked against their own closed JSON input schema (the
     gateway checks the same schema again when the step runs); the planner may not set what the
-    caller controls (``PLANNER_FORBIDDEN``)."""
+    caller controls (``PLANNER_FORBIDDEN``). ``known_ids``: the ids the request itself names."""
     if not isinstance(content, Mapping):
         return PlanOutcome(None, (), Rejection.NOT_A_PROPOSAL)
     try:
         proposal = PlanProposal.model_validate(dict(content))
     except (ValidationError, TypeError, ValueError):
         return PlanOutcome(None, (), Rejection.NOT_A_PROPOSAL)
+    if proposal.intent not in scope.intents:
+        return PlanOutcome(None, (), Rejection.NOT_A_PROPOSAL)  # never offered in this scope
     if proposal.steps and proposal.intent in (
         Intent.OUT_OF_SCOPE, Intent.NOT_PERMITTED, Intent.UNAVAILABLE_NOW
     ):  # fmt: skip
         return PlanOutcome(proposal.intent, (), Rejection.STEPS_WITHOUT_ACTION_INTENT)
     steps: list[ValidatedStep] = []
-    allowed = intent_capabilities.get(proposal.intent, ())
+    allowed = scope.intents[proposal.intent]
     schemas = input_schemas or {}
     for step in proposal.steps:
         model = input_models.get(step.capability)
@@ -113,8 +107,12 @@ def validate_proposal(
                 dict(schema or {})
             ).is_valid(arguments):
                 return PlanOutcome(proposal.intent, (), Rejection.INVALID_ARGUMENTS)
+        if scope.trace_identifiers and not identifiers(arguments) <= set(known_ids):
+            return PlanOutcome(proposal.intent, (), Rejection.UNKNOWN_IDENTIFIER)
         validated = ValidatedStep(step.capability, arguments)
         if validated in steps:
             return PlanOutcome(proposal.intent, (), Rejection.DUPLICATE_STEP)
         steps.append(validated)
+    if sum(s.capability in scope.handoffs for s in steps) > MAX_HANDOFFS:
+        return PlanOutcome(proposal.intent, (), Rejection.TOO_MANY_LONG_STEPS)
     return PlanOutcome(proposal.intent, tuple(steps), None)

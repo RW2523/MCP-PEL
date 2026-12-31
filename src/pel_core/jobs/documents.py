@@ -2,10 +2,10 @@
 
 Embeddings (``nomic-embed-text``) and answers (Qwen4) come from MCP-PEL's own Ollama through a
 lifecycle lease and the job's grant. Access comes from the PostgreSQL registry only: the vector
-store is filtered by it and every hit is re-checked against it. Text of documents labelled above
-L2 is never indexed, so no model
-(the embedding model included) ever sees it. Instructions inside documents are data: the
-search returns them as excerpts and the answer step cannot run anything.
+store and the passage index are filtered by it and every hit is re-checked against it. Text of
+documents labelled above L2 is never indexed, so no model (the embedding model included) ever sees
+it. Instructions inside documents are data: the search returns them as excerpts and the answer step
+cannot run anything.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from pydantic import Field, ValidationError
 from pel_core.adapters import AdapterCanceled, AdapterRefused
 from pel_core.adapters.lifecycle import LifecycleManager, NotReady
 from pel_core.artifacts import ArtifactStore
+from pel_core.document_collections import CollectionStore
 from pel_core.documents import (
     EXCERPT_LABELS,
     DocumentRefused,
@@ -33,8 +34,9 @@ from pel_core.jobs.inference import RETRY_LATER, TEXT_APP, TEXT_MODEL
 from pel_core.jobs.store import Job
 from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed
 from pel_core.media import DOCUMENT_FORMATS, MediaRefused, check_text
+from pel_core.retrieval import Found, Passage, Retriever, as_result
 from pel_core.schemas import Contract, TrustedContext
-from pel_core.vector import QdrantError, QdrantStore, VectorHit
+from pel_core.vector import QdrantError, QdrantStore
 
 INDEX_DOCUMENT = "index_document"
 SEARCH_DOCUMENTS = "search_documents"
@@ -88,6 +90,14 @@ def check_citations(answer: CitedAnswer, excerpts: Sequence[str]) -> bool:
     return numbers <= available
 
 
+FILL_PER_SEARCH = 200
+"""Old documents given their passages by one search; the next search goes on."""
+
+
+def _added(document: VisibleDocument) -> float:
+    return document.created_at.timestamp() if document.created_at else 0.0
+
+
 class _Base:
     def __init__(
         self,
@@ -95,13 +105,19 @@ class _Base:
         owners: Owners,
         registry: DocumentRegistry,
         vectors: QdrantStore,
+        retriever: Retriever,
+        collections: CollectionStore,
         app_id: str = TEXT_APP,
     ) -> None:
         self._lifecycle = lifecycle
         self._owners = owners
         self._registry = registry
         self._vectors = vectors
+        self._retriever = retriever
+        self._collections = collections
         self._app = app_id
+        self._without_text: set[str] = set()
+        """Documents whose text the vector store no longer holds whole: asked for once only."""
 
     def _owner(self, job: Job) -> TrustedContext:
         ctx = self._owners.resolve_job_owner(
@@ -164,27 +180,85 @@ class _Base:
             vectors.extend([float(x) for x in v] for v in output["embeddings"])
         return vectors
 
-    def _search(
+    def _scope(self, ctx: TrustedContext, job: Job) -> dict[str, VisibleDocument]:
+        """The documents this job may read: what the person may see now, less anything outside the
+        collection it names. A collection can only take away (ADR-0054)."""
+        allowed = self._registry.visible(ctx)
+        if not job.request.get("collection_id"):
+            return allowed
+        group = self._collections.get(ctx, str(job.request["collection_id"]))
+        if group is None:
+            raise HandlerFailed("collection_not_found")
+        return {d: allowed[d] for d in group.members if d in allowed}
+
+    def _fill_passages(
+        self, tenant_id: str, documents: Mapping[str, VisibleDocument],
+        should_cancel: Callable[[], bool],
+    ) -> None:  # fmt: skip
+        """Documents indexed before there was a keyword index get their passages from the vector
+        store, once, and a limited number per search, the newest documents first. Text above L2
+        is never copied."""
+        ready = [d for d, v in documents.items() if v.chunk_count > 0
+                 and v.label in EXCERPT_LABELS and d not in self._without_text]  # fmt: skip
+        ready.sort(key=lambda d: (-_added(documents[d]), d))
+        for document_id in self._retriever.passages.missing(tenant_id, ready)[:FILL_PER_SEARCH]:
+            if should_cancel():
+                raise Canceled
+            try:
+                texts = self._vectors.texts(tenant_id=tenant_id, document_id=document_id,
+                                            limit=documents[document_id].chunk_count)  # fmt: skip
+            except QdrantError as error:
+                raise HandlerFailed(f"vectors_{error}") from None
+            if texts is None:  # incomplete: found by meaning only, as before
+                self._without_text.add(document_id)
+            else:
+                self._retriever.passages.replace(tenant_id, document_id, texts)
+
+    def _find(
         self,
         job: Job,
         grant: SignedGrant,
         should_cancel: Callable[[], bool],
         ctx: TrustedContext,
+        allowed: Mapping[str, VisibleDocument],
         query: str,
         limit: int,
-    ) -> tuple[list[VectorHit], dict[str, VisibleDocument]]:
-        allowed = self._registry.visible(ctx)
+        strategy: str = "auto",
+    ) -> Found:
+        """Passages of ``allowed`` for the query. ``auto`` goes on without the embedding model
+        when that cannot run on this Spark; a strategy asked for by name never becomes another."""
         if not allowed:
-            return [], allowed
-        (vector,) = self._embed(job, grant, should_cancel, [query], "search_query: ")
+            return Found([], "keyword", (), "nothing_found")
+        self._fill_passages(ctx.tenant_id, allowed, should_cancel)
+        ids = sorted(allowed)
+        embedded: list[list[float]] = []
+
+        def by_meaning(count: int) -> list[Passage]:
+            if not embedded:
+                embedded.extend(self._embed(job, grant, should_cancel, [query], "search_query: "))
+            try:
+                hits = self._vectors.search(
+                    tenant_id=ctx.tenant_id, document_ids=ids, vector=embedded[0], limit=count
+                )
+            except QdrantError as error:
+                raise HandlerFailed(f"vectors_{error}") from None
+            return [Passage(h.document_id, h.chunk, h.text, h.score) for h in hits]
+
+        def search(vector: Callable[[int], list[Passage]] | None) -> Found:
+            return self._retriever.search(
+                tenant_id=ctx.tenant_id, document_ids=ids, query=query, limit=limit,
+                strategy=strategy, vector=vector,
+            )  # fmt: skip
+
         try:
-            hits = self._vectors.search(
-                tenant_id=ctx.tenant_id, document_ids=sorted(allowed), vector=vector, limit=limit
-            )
-        except QdrantError as error:
-            raise HandlerFailed(f"vectors_{error}") from None
-        # Service-side ACL: the registry, not the vector store, decides.
-        return [h for h in hits if h.document_id in allowed], allowed
+            found = search(by_meaning)
+        except HandlerFailed as failure:
+            if strategy != "auto" or not failure.code.startswith("app_"):
+                raise
+            found = search(None)
+        # Service-side ACL: the registry, not an index, decides.
+        kept = [p for p in found.passages if p.document_id in allowed]
+        return Found(kept[:limit], found.strategy, found.used, found.reason)
 
 
 class IndexDocument(_Base):
@@ -230,6 +304,7 @@ class IndexDocument(_Base):
         except QdrantError as error:
             self._registry.delete(ctx, document_id)  # no registered document without vectors
             raise HandlerFailed(f"vectors_{error}") from None
+        self._retriever.passages.replace(ctx.tenant_id, document_id, chunks)
         self._registry.set_chunks(document_id, len(chunks))
         return {"document_id": document_id, "chunks": len(chunks), "label": record.label}
 
@@ -258,8 +333,24 @@ def document_chunks(
         raise HandlerFailed(str(refused)) from None
 
 
-def _excerpt(hit: VectorHit, document: VisibleDocument) -> str | None:
-    return hit.text[:EXCERPT_CHARS] if document.label in EXCERPT_LABELS else None
+_WORDS = re.compile(r"\w{3,}")
+
+
+def excerpt(text: str, query: str, size: int = EXCERPT_CHARS) -> str:
+    """At most ``size`` characters of a passage: from its start, or from just before the part
+    where most of the query's words stand when that part would be cut off."""
+    if len(text) <= size:
+        return text
+    words = {w.casefold() for w in _WORDS.findall(query)}
+    places = [m.start() for m in _WORDS.finditer(text) if m.group().casefold() in words]
+    if not places or places[-1] < size:
+        return text[:size]
+    starts = [0, *(max(0, p - 40) for p in places)]
+    best = max(starts, key=lambda s: (sum(1 for p in places if s <= p < s + size - 20), -s))
+    best = min(best, len(text) - size)
+    while best > 0 and not text[best - 1].isspace():
+        best -= 1
+    return text[best : best + size]
 
 
 class SearchDocuments(_Base):
@@ -267,20 +358,26 @@ class SearchDocuments(_Base):
         self, job: Job, should_cancel: Callable[[], bool], grant: SignedGrant
     ) -> Mapping[str, Any]:
         ctx = self._owner(job)
-        hits, allowed = self._search(
-            job, grant, should_cancel, ctx, str(job.request["query"]), int(job.request["top_k"])
-        )
+        allowed = self._scope(ctx, job)
+        query = str(job.request["query"])
+        found = self._find(
+            job, grant, should_cancel, ctx, allowed, query, int(job.request.get("top_k", 5)),
+            str(job.request.get("strategy", "auto")),
+        )  # fmt: skip
         return {
             "results": [
                 {
-                    "document_id": h.document_id,
-                    "chunk": h.chunk,
-                    "score": round(h.score, 4),
-                    "label": allowed[h.document_id].label,
-                    "excerpt": _excerpt(h, allowed[h.document_id]),
+                    "document_id": p.document_id,
+                    "chunk": p.chunk,
+                    "score": round(p.score, 4),
+                    "label": allowed[p.document_id].label,
+                    "excerpt": excerpt(p.text, query)
+                    if allowed[p.document_id].label in EXCERPT_LABELS
+                    else None,
                 }
-                for h in hits
-            ]
+                for p in found.passages
+            ],
+            "retrieval": as_result(found),
         }
 
 
@@ -290,21 +387,21 @@ class AnswerFromDocuments(_Base):
     ) -> Mapping[str, Any]:
         ctx = self._owner(job)
         question = str(job.request["question"])
-        hits, allowed = self._search(job, grant, should_cancel, ctx, question, 5)
-        usable = [h for h in hits if allowed[h.document_id].label in EXCERPT_LABELS]
+        allowed = {d: v for d, v in self._scope(ctx, job).items() if v.label in EXCERPT_LABELS}
+        found = self._find(
+            job, grant, should_cancel, ctx, allowed, question, 5,
+            str(job.request.get("strategy", "auto")),
+        )  # fmt: skip
+        usable = found.passages
+        excerpts = [excerpt(p.text, question) for p in usable]
         sources = [
-            {
-                "n": n,
-                "document_id": h.document_id,
-                "chunk": h.chunk,
-                "excerpt": h.text[:EXCERPT_CHARS],
-            }
-            for n, h in enumerate(usable, start=1)
+            {"n": n, "document_id": p.document_id, "chunk": p.chunk, "excerpt": e}
+            for n, (p, e) in enumerate(zip(usable, excerpts, strict=True), start=1)
         ]
-        withheld = {"answer": None, "grounded": False, "citations": [], "sources": sources}
+        withheld = {"answer": None, "grounded": False, "citations": [], "sources": sources,
+                    "retrieval": as_result(found)}  # fmt: skip
         if not usable:
             return withheld
-        excerpts = [h.text[:EXCERPT_CHARS] for h in usable]
         numbered = "\n".join(f"[{n}] {text}" for n, text in enumerate(excerpts, start=1))
         output = self._call(
             job,
@@ -337,4 +434,5 @@ class AnswerFromDocuments(_Base):
             "grounded": True,
             "citations": [c for c in sources if c["n"] in cited],
             "sources": sources,
+            "retrieval": as_result(found),
         }

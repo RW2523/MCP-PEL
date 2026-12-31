@@ -486,3 +486,12 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - Run services tests alone: a starting gateway ends every confined step of this user, so unit tests beside it fail.
 - Prove a regression test on the old code in a separate `git worktree`, with `PYTHONPATH` pointing there.
 - An "unclosed connection" warning shows up in a later test than the one that caused it.
+- A list with a small `maxItems` in an output schema breaks when a tool is added. Add a test that counts the real entries.
+- Test each optional tool argument by leaving it out when a **plan** calls the tool: `parse_arguments` fills defaults only for
+  direct calls.
+- Services tests sign in as the same people. Text now lives in PostgreSQL too, so `scratch_collection` also removes the
+  documents a test made; without that the next test finds them.
+- A new planner tool goes into `EXTENDED` only. `MEASURED` is pinned by digest: change it only with a PEL-Bench run.
+- Cards on one screen that need the same list use `shared()` (`console/src/workspace/tools.ts`), not `tool()`: each extra card
+  otherwise adds calls to every refresh, and the session's request limit is reached.
+- "The first 200" of something needs an order. Without one, a new document can wait behind hundreds of old ones.

@@ -68,6 +68,7 @@ from pel_core.coding.apply import APPLY_CODE_CHANGE, ApplyCodeChange
 from pel_core.coding.changes import ChangeStore
 from pel_core.coding.repositories import CodeRepository, RepositoryError, load_repositories
 from pel_core.db.engine import make_engine
+from pel_core.document_collections import CollectionStore
 from pel_core.documents import DocumentRegistry
 from pel_core.egress import DestinationError, EgressClient, load_destinations, load_owner_egress
 from pel_core.egress.client import Fetch, Resolver
@@ -136,6 +137,12 @@ from pel_core.jobs.knowledge import (
 )
 from pel_core.jobs.pools import JOB_CAPABILITIES as POOLED_CAPABILITIES
 from pel_core.jobs.pools import PoolError, load_pools
+from pel_core.jobs.reading import (
+    COMPARE_DOCUMENTS,
+    SUMMARIZE_DOCUMENTS,
+    CompareDocuments,
+    SummarizeDocuments,
+)
 from pel_core.jobs.recorded_video import (
     ANALYZE_VIDEO,
     PROCESS_VIDEO,
@@ -161,6 +168,7 @@ from pel_core.notifications import (
 from pel_core.orchestration import app_profile, placement
 from pel_core.orchestration.kube import Kubectl
 from pel_core.orchestration.workers import WorkerControl
+from pel_core.planner.scope import EXTENDED, MEASURED
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.presentations import PresentationTools
 from pel_core.private_api.call import INVOKE_PRIVATE_API, InvokePrivateApi
@@ -188,6 +196,11 @@ from pel_core.registry.backends import (
     SUITE_RESULT,
 )
 from pel_core.registry.builtin import BUILTIN_CAPABILITIES, PREDICATE_CAPABILITIES
+from pel_core.registry.collections import (
+    COLLECTION_CAPABILITIES,
+    LIST_COLLECTIONS,
+    READING_RESULTS,
+)
 from pel_core.registry.documents import (
     ANSWER_RESULT,
     DOCUMENT_CAPABILITIES,
@@ -213,7 +226,11 @@ from pel_core.registry.jobs import (
     ask_result_schema,
     job_result_capability,
 )
-from pel_core.registry.knowledge import KNOWLEDGE_CAPABILITIES, KNOWLEDGE_RESULTS
+from pel_core.registry.knowledge import (
+    KNOWLEDGE_CAPABILITIES,
+    KNOWLEDGE_RESULTS,
+    QUERY_KNOWLEDGE_GRAPH,
+)
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES, VISION_SESSION_RESULT
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
@@ -236,6 +253,7 @@ from pel_core.registry.speech import (
 from pel_core.registry.video import VIDEO_CAPABILITIES, VIDEO_RESULT
 from pel_core.registry.workflows import workflow_capabilities, workflow_result_schema
 from pel_core.resources import DEFAULT_HEADROOM_MIB, ResourceLedger, meminfo_mib
+from pel_core.retrieval import PassageIndex, Retriever
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
 from pel_core.sandbox.adapter_executor import APPS
@@ -468,6 +486,7 @@ class RealGateway:
     emergency: EmergencyState | None = None
     """The owner's emergency stop (F1, ADR-0033); the command runner sets it."""
     presence: GatewayPresence | None = None
+    planner_extended: bool = False
     heat: HeatGuard | None = None
     """GPU pools wait while the Spark is hot and stop before it overheats (``PEL_HEAT_GUARD``)."""
     housekeeping_seconds: float = 30.0
@@ -546,11 +565,17 @@ class RealGateway:
                 handlers[ANALYZE_IMAGE] = AnalyzeImage(self.lifecycle, self.artifacts, self.owners)
             handlers[GENERATE_EMBEDDINGS_JOB] = GenerateEmbeddings(self.lifecycle)
             if self.documents is not None and self.vectors is not None:
-                parts = (self.lifecycle, self.owners, self.documents, self.vectors)
+                parts = (
+                    self.lifecycle, self.owners, self.documents, self.vectors,
+                    Retriever(PassageIndex(self.app_engine), self.graphs),
+                    CollectionStore(self.app_engine, self.clock),
+                )  # fmt: skip
                 if self.artifacts is not None:
                     handlers[INDEX_DOCUMENT] = IndexDocument(*parts, artifacts=self.artifacts)
                 handlers[SEARCH_DOCUMENTS] = SearchDocuments(*parts)
                 handlers[ANSWER_FROM_DOCUMENTS] = AnswerFromDocuments(*parts)
+                handlers[SUMMARIZE_DOCUMENTS] = SummarizeDocuments(*parts)  # ADR-0056
+                handlers[COMPARE_DOCUMENTS] = CompareDocuments(*parts)
                 if self.graphs is not None:  # W3 (ADR-0037)
                     handlers[ANSWER_FROM_GRAPH] = AnswerFromGraph(*parts, graphs=self.graphs)
                     if self.artifacts is not None:
@@ -564,7 +589,11 @@ class RealGateway:
                     self.lifecycle, self.artifacts, self.owners, video, heat=self.heat
                 )
         if self.lifecycle.has(PLANNER_APP):
-            handlers[ASK] = Ask(self.service, self.owners, self.lifecycle)
+            scope = EXTENDED if self.planner_extended else MEASURED
+            planner = Ask(self.service, self.owners, self.lifecycle, scope=scope)
+            if self.documents is not None:
+                planner.names = CollectionStore(self.app_engine, self.clock).named_in
+            handlers[ASK] = planner
         return handlers
 
     def start_worker(self, worker_id: str = "gateway-worker-1", poll_seconds: float = 0.2) -> None:
@@ -616,7 +645,7 @@ class RealGateway:
             planned = {
                 k: v for k, v in handlers.items()
                 if k in {"generate_text", "analyze_image", "search_documents",
-                         "answer_from_documents"}
+                         "answer_from_documents", "answer_from_graph"}
             }  # fmt: skip
             handlers[ASK].steps = StepRunner(
                 service=self.service, owners=self.owners, issuer=issuer, verifier=verifier,
@@ -1189,7 +1218,10 @@ def _build_real_gateway(
                 ) from None
             documents = DocumentRegistry(app_engine, clock)
             graphs = GraphStore(app_engine, clock)
-            capabilities = (*capabilities, *DOCUMENT_CAPABILITIES, *KNOWLEDGE_CAPABILITIES)
+            capabilities = (
+                *capabilities, *DOCUMENT_CAPABILITIES, *KNOWLEDGE_CAPABILITIES,
+                *COLLECTION_CAPABILITIES,
+            )  # fmt: skip
     job_tools = JobTools(job_store, artifacts=artifact_store)
 
     def owner_is_live(ctx: TrustedContext, job: Job) -> bool:
@@ -1389,7 +1421,8 @@ def _build_real_gateway(
     if any(c.name == GENERATE_EMBEDDINGS.name for c in capabilities):
         extra_results.append(EMBEDDINGS_RESULT)
     if documents is not None:
-        extra_results += [INDEX_RESULT, SEARCH_RESULT, ANSWER_RESULT, *KNOWLEDGE_RESULTS]
+        extra_results += [INDEX_RESULT, SEARCH_RESULT, ANSWER_RESULT, *KNOWLEDGE_RESULTS,
+                          *READING_RESULTS]  # fmt: skip
     if any(c.name == "generate_video" for c in capabilities):
         extra_results.append(VIDEO_RESULT)
     if private_apis:
@@ -1412,6 +1445,10 @@ def _build_real_gateway(
     ask_results = [LIST_ARTIFACTS.output_schema]
     if documents is not None:
         ask_results += [SEARCH_RESULT, ANSWER_RESULT, LIST_DOCUMENTS.output_schema]
+        ask_results.append(LIST_COLLECTIONS.output_schema)
+        ask_results += [QUERY_KNOWLEDGE_GRAPH.output_schema, *KNOWLEDGE_RESULTS]
+    ask_results += [c.output_schema for c in capabilities
+                    if c.name in {"list_agents", "list_workflows"}]  # fmt: skip
     full_ask = ask_result_schema(*ask_results)
     capabilities = tuple(
         job_result_capability(*extra_results, ask=full_ask) if c.name == "get_job_result"
@@ -1489,7 +1526,14 @@ def _build_real_gateway(
         ),
         extra_tools=extra_tools,
         document_tools=(
-            DocumentTools(job_tools, documents, vectors, graphs, artifact_store)
+            DocumentTools(
+                job_tools,
+                documents,
+                vectors,
+                CollectionStore(app_engine, clock),
+                graphs,
+                artifact_store,
+            )
             if documents is not None and vectors is not None
             else None
         ),
@@ -1596,6 +1640,7 @@ def _build_real_gateway(
         workspace=workspace,
         emergency=emergency,
         presence=presence,
+        planner_extended=settings.planner_extended,
         heat=_heat_guard(settings),
         documents=documents,
         graphs=graphs,

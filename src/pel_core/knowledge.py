@@ -368,9 +368,10 @@ class GraphStore:
     def replace(
         self, *, document_id: str, tenant_id: str, model: str, chunks_read: int,
         chunks_total: int, facts: Sequence[tuple[int, Fact]], dropped: int = 0,
-    ) -> tuple[int, int]:  # fmt: skip
+    ) -> tuple[int, int] | None:  # fmt: skip
         """Write a document's graph, replacing any earlier one, in one transaction. Returns the
-        entities and the *stated* relations written."""
+        entities and the *stated* relations written; None, and nothing written, when the document
+        was deleted meanwhile (its row is locked, so a deletion waits or is seen)."""
         entities: dict[tuple[str, str], list[Any]] = {}  # (key, kind) -> [id, name, mentions]
         relations: dict[tuple[str, str, str, int], Fact] = {}
         for chunk, f in facts:
@@ -384,6 +385,11 @@ class GraphStore:
             relations.setdefault((ids[0], f.predicate, ids[1], chunk), f)
         stated = sum(1 for f in relations.values() if not f.denied)
         with self._engine.begin() as db:
+            if db.execute(text(
+                "SELECT 1 FROM pel.documents WHERE id = :d AND tenant_id = :t "
+                "AND deleted_at IS NULL FOR SHARE"), {"d": document_id, "t": tenant_id},
+            ).first() is None:  # fmt: skip
+                return None
             db.execute(text("DELETE FROM pel.kg_graphs WHERE document_id = :d"), {"d": document_id})
             db.execute(text(
                 "INSERT INTO pel.kg_graphs (document_id, tenant_id, model, chunks_read, "

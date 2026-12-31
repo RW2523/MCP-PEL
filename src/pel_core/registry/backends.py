@@ -29,7 +29,7 @@ _BACKEND = _closed(
         "state": {"type": "string", "enum": ["ready", "cold", "unavailable"]},
         "reason": _CODE,
         "structured_output": {"type": "boolean"},
-        "used_by": {"type": "array", "maxItems": 8, "items": _CODE},
+        "used_by": {"type": "array", "maxItems": 32, "items": _CODE},
     },
     ["id", "engine", "model", "precision", "role", "support", "state", "reason",
      "structured_output", "used_by"],

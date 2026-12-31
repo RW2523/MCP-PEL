@@ -142,8 +142,8 @@ The whole picture: [STAGE2_ACCEPTANCE_REPORT.md](STAGE2_ACCEPTANCE_REPORT.md).
 
 | Can start | Task |
 |---|---|
-| Now, no GPU, nothing from the owner | The fixes of `docs/REMEDIATION_2026-12-31.md` are done. Six planned parts are still to build: document collections, cited summaries and comparisons, hybrid retrieval, more tools in Auto, a structured-output screen, graph deletion with coder test output |
-| After better cooling | First run of 720p; score graph answers in PEL-Bench |
+| Now, no GPU, nothing from the owner | Nothing is left that needs neither the GPU nor the owner: the fixes of `docs/REMEDIATION_2026-12-31.md` and the six parts found missing are built (ADR-0054 to ADR-0058) |
+| After better cooling | PEL-Bench of the extended planner (`bench/scenarios_extended`), then decide whether to switch it on; quality of vector and hybrid search; summaries and comparisons with the real model; ComfyUI on K3s; first run of 720p; score graph answers in PEL-Bench |
 | With the owner | phone checks; NOCA target and downloads; the application API on the tailnet; K3s reboot check; calendar link; image refreshes; disk encryption; independent review |
 
 ### History, 2026-12-21
@@ -202,6 +202,7 @@ the owner's cooling check.
 | ADR-0051 recorded video | **built** (2026-12-31): `analyze_video`, `process_video`; service- and browser-tested; one short film with the real Qwen4 |
 | ADR-0052 private applications | **built** (2026-12-31): `list_private_apis`, `invoke_private_api`; service-tested with a made-up application; none registered |
 | Auto: general questions | fixed 2026-12-31: intent `general_question` and the fixed rule `settle_general`; PEL-Bench v6 33 of 33 with the real Qwen4 |
+| ADR-0054 to ADR-0058 | **built** (2026-12-31): collections, retrieval strategies, cited summaries and comparisons, coder test output, graph deletion, extended planner (off), Structured output screen; service- and browser-tested with a scripted model |
 | ADR-0047 `generate_structured_output` | built; service-tested; three examples right with the real Qwen4 (2026-12-29) |
 
 Waiting on the owner: whether agents should default to the confined backend. To use the coder on

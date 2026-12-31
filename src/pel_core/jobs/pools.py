@@ -32,6 +32,7 @@ JOB_CAPABILITIES: frozenset[str] = frozenset({
     "analyze_document", "generate_embeddings",  # F1 (ADR-0033)
     "benchmark_model", "evaluate_model",  # F2 (ADR-0034)
     "build_knowledge_graph", "answer_from_graph",  # W3 (ADR-0037)
+    "summarize_documents", "compare_documents",  # ADR-0056
     "generate_structured_output",  # ADR-0047
     "generate_video", "generate_video_from_image",  # W3 (ADR-0038)
     "execute_browser_task",  # NOCA step N1 (ADR-0048)

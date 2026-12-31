@@ -1185,3 +1185,218 @@ test("older messages load above what is on the screen, once each, until none are
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Delete" }).first().click();
 });
+
+// --- the planned parts found missing on 2026-12-31 (ADR-0054 to ADR-0058) --------------------
+
+/** Call a workspace tool as the signed-in person and, for a job, wait for its result. */
+async function relay(page: Page, name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  return page.evaluate(async ({ name, args }) => {
+    const { csrf } = (await (await fetch("api/v1/session")).json()) as { csrf: string };
+    const call = async (tool: string, body: unknown): Promise<Record<string, unknown>> => (await (await fetch(`api/v1/tools/${tool}`, {
+      method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json", "X-PEL-CSRF": csrf } })).json()) as Record<string, unknown>;
+    let now = await call(name, args);
+    if (typeof now.job_id !== "string") return now;
+    const job_id = now.job_id;
+    for (let i = 0; i < 80 && !["succeeded", "failed", "canceled", "timed_out"].includes(String(now.state)); i += 1) {
+      await new Promise((r) => setTimeout(r, 250));
+      now = await call("get_job_status", { job_id });
+    }
+    return (await call("get_job_result", { job_id })).result as Record<string, unknown>;
+  }, { name, args });
+}
+
+async function document(page: Page, text: string): Promise<{ file: string; id: string }> {
+  const stored = await relay(page, "store_artifact", { media_type: "text/plain", content_base64: Buffer.from(text).toString("base64") });
+  const made = await relay(page, "index_document", { artifact_id: stored.artifact_id, wait_seconds: 0 });
+  return { file: String(stored.artifact_id), id: String(made.document_id) };
+}
+
+test("a collection is made, searched, summarised, compared and deleted, and its documents stay", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, "analyst-a");
+  const now = await document(page, "Travel policy.\n\nThe hotel limit is 180 euros per night. Clause TR-12.");
+  const old = await document(page, "Former travel policy.\n\nThe hotel limit is 150 euros per night.");
+  try {
+    await page.getByRole("link", { name: "Knowledge" }).click();
+    const card = page.getByRole("region", { name: "Collections" });
+    await card.getByRole("button", { name: "New collection" }).click();
+    await card.getByLabel("Collection name").fill("Synthetic <i>trips</i>");
+    for (const d of [now, old]) await card.getByRole("checkbox", { name: shortId(d.id) }).check();
+    await card.getByRole("button", { name: "Save collection" }).click();
+    await expect(card.getByRole("status")).toHaveText("Collection made.");
+    await expect(card.getByRole("listitem")).toContainText("Synthetic <i>trips</i> 2 documents"); // text, not markup
+
+    await page.getByLabel("Answer from").selectOption("search");
+    await page.getByLabel("Search in").selectOption({ label: "Collection: Synthetic <i>trips</i>" });
+    await page.getByLabel("Way of searching").selectOption("keyword");
+    await page.getByLabel("Question", { exact: true }).fill("TR-12");
+    await page.getByRole("button", { name: "Ask" }).click();
+    await expect(page.getByText("Searched by words: you asked for it.")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Clause TR-12", { exact: false })).toBeVisible();
+
+    const reading = page.getByRole("region", { name: "Summarise or compare" });
+    await expect(reading.getByRole("button", { name: "Summarise" })).toBeDisabled(); // nothing chosen yet
+    await reading.getByRole("checkbox", { name: shortId(now.id) }).check();
+    await reading.getByRole("button", { name: "Summarise" }).click();
+    const summary = reading.getByRole("group", { name: "Summary" });
+    await expect(summary).toContainText("The hotel limit is 180 euros per night. [1]", { timeout: 30_000 });
+    await expect(summary).toContainText("1 point(s) were not supported by the passages they cited");
+    await expect(summary).not.toContainText("999");
+    await reading.getByLabel("What to do").selectOption("compare_documents");
+    await expect(reading.getByRole("button", { name: "Compare" })).toBeDisabled(); // one is not enough
+    await reading.getByLabel("Which documents").selectOption({ label: "Collection: Synthetic <i>trips</i>" });
+    await reading.getByRole("button", { name: "Compare" }).click();
+    await expect(reading.getByRole("group", { name: "Comparison" })).toBeVisible({ timeout: 30_000 });
+
+    page.once("dialog", (d) => void d.accept());
+    await card.getByRole("button", { name: "Delete" }).click();
+    await expect(card.getByRole("status")).toContainText("Its documents are still here.");
+    const left = (await relay(page, "list_documents", {})).documents as { document_id: string }[];
+    expect(left.map((d) => d.document_id)).toEqual(expect.arrayContaining([now.id, old.id]));
+  } finally {
+    for (const d of [now, old]) {
+      await relay(page, "delete_document", { document_id: d.id });
+      await relay(page, "delete_artifact", { artifact_id: d.file });
+    }
+  }
+});
+
+test("a knowledge graph is deleted by itself and its document stays searchable", async ({ page }) => {
+  await signIn(page, "analyst-a");
+  const made = await document(page, "Synthetic report.\n\nMaria Lopez works for Acme Corp.");
+  try {
+    await relay(page, "build_knowledge_graph", { document_id: made.id, wait_seconds: 0 });
+    await page.getByRole("link", { name: "Knowledge" }).click();
+    const row = page.getByRole("listitem").filter({ hasText: shortId(made.id) }).filter({ has: page.getByRole("button", { name: "Rebuild graph" }) });
+    page.once("dialog", (d) => void d.accept());
+    await row.getByRole("button", { name: "Delete graph" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Graph deleted. The document is still searchable." })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: shortId(made.id) }).getByRole("button", { name: "Build graph" })).toBeVisible();
+    const graphs = (await relay(page, "query_knowledge_graph", {})).graphs as { document_id: string }[];
+    expect(graphs.map((g) => g.document_id)).not.toContain(made.id);
+  } finally {
+    await relay(page, "delete_document", { document_id: made.id });
+    await relay(page, "delete_artifact", { artifact_id: made.file });
+  }
+});
+
+test("a text becomes fields, shown as a form, a table and JSON, never as markup", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Structured output" }).click();
+  const card = page.getByRole("region", { name: "Structured output" });
+  await card.getByLabel("Text", { exact: true }).fill("Invoice from Synthetic Oy: 42 euros, paid. Example Ltd: 7 euros.");
+  await card.getByLabel("Field 1 name").fill("vendor");
+  await card.getByRole("button", { name: "Add a field" }).click();
+  await card.getByRole("button", { name: "Fill the fields" }).click();
+  await expect(card.getByRole("status")).toContainText("Give each field a name"); // nothing was sent
+  await card.getByLabel("Field 2 name").fill("total");
+  await card.getByLabel("Field 2 type").selectOption("integer");
+  await card.getByRole("button", { name: "Add a field" }).click();
+  await card.getByLabel("Field 3 name").fill("paid");
+  await card.getByLabel("Field 3 type").selectOption("boolean");
+  await card.getByRole("listitem").nth(2).getByLabel("may be missing").check();
+  await card.getByRole("button", { name: "Fill the fields" }).click();
+  const result = card.getByRole("group", { name: "Result" });
+  await expect(result.getByLabel("vendor")).toHaveValue("Synthetic <b>Oy</b>", { timeout: 30_000 });
+  await expect(result.getByLabel("paid")).toHaveValue("yes");
+
+  await card.getByLabel("The text holds several records with these fields").check();
+  await card.getByRole("button", { name: "Fill the fields" }).click();
+  await expect(result.getByRole("row")).toHaveCount(3, { timeout: 30_000 });
+  await expect(result.getByRole("cell", { name: "Synthetic <b>Oy</b>" })).toBeVisible();
+  expect(await result.locator("b").count()).toBe(0);
+  await result.getByRole("button", { name: "JSON" }).click();
+  await expect(result.locator("pre")).toContainText('"total": 7');
+
+  // The Spark decides which shapes it accepts, whatever this page would write.
+  await card.getByRole("button", { name: "Write the shape as JSON Schema" }).click();
+  await card.getByLabel("JSON Schema").fill('{"type":"object","properties":{"a":{"$ref":"https://example.invalid/x"}}}');
+  await card.getByRole("button", { name: "Fill the fields" }).click();
+  await expect(card.getByRole("status")).toContainText("does not accept this shape");
+});
+
+test("the coder's test runs are shown as plain text with what was taken out", async ({ page }) => {
+  // The harness has no planner, so no agent: the page is told of one, and nothing runs.
+  await page.route("**/api/v1/capabilities", async (route) => {
+    const sent = await route.fetch();
+    const body = (await sent.json()) as { tools: Record<string, unknown>[] };
+    const like = body.tools.find((t) => t.name === "run_workflow") ?? body.tools[0];
+    return route.fulfill({ response: sent, json: { ...body, tools: [...body.tools, { ...like, name: "list_agents" }, { ...like, name: "run_agent" }] } });
+  });
+  await page.route("**/tools/list_agents", (route) => route.fulfill({ json: { agents: [
+    { profile: "coder_v1", description: "Synthetic.", tools: ["run_tests"], max_turns: 5, max_seconds: 60, digest: "d" }] } }));
+  const result = {
+    profile: "coder_v1", answer: null, stopped: "finished", turns: 2, repository: "synthetic", change_status: null, change: null, steps: [],
+    tests: { runs: 7, shown: [
+      { step: "c1", outcome: "passed", tests_run: 3, failures: 0, errors: 0, output: null, cut: false, removed: 0 },
+      { step: "c4", outcome: "failed", tests_run: 3, failures: 1, errors: 0, output: "<img src=x onerror=alert(1)> password = [secret removed]", cut: true, removed: 1 }] },
+  };
+  page.on("dialog", (d) => { throw new Error(`a script ran: ${d.message()}`); });
+  await page.route("**/tools/run_agent", (route) => route.fulfill({ json: { job_id: JOB, state: "succeeded" } }));
+  await page.route("**/tools/get_job_result", (route) => route.fulfill({ json: { job_id: JOB, state: "succeeded", result } }));
+  await signIn(page, "analyst-a");
+  await page.getByRole("link", { name: "Automation" }).click();
+  await page.getByLabel("Goal").fill("Synthetic goal");
+  await page.getByRole("button", { name: "Run agent" }).click();
+  const tests = page.getByRole("group", { name: "Test runs" });
+  await expect(tests).toContainText("the last 2 of 7");
+  await expect(tests.locator("pre")).toHaveText("<img src=x onerror=alert(1)> password = [secret removed]");
+  await expect(tests).toContainText("Only the end is shown. 1 part(s) that looked private were taken out.");
+  await tests.getByText("c1:").click();
+  await expect(tests).toContainText("its label does not allow it here");
+  expect(await tests.locator("img").count()).toBe(0);
+});
+
+test("work an answer started is followed on request, and one that needs the owner says so", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await page.route("**/api/v1/answers/*", async (route) => {
+    const sent = await route.fetch();
+    const body = (await sent.json()) as Record<string, unknown>;
+    if (body.state !== "succeeded") return route.fulfill({ response: sent });
+    return route.fulfill({ response: sent, json: { ...body, result: {
+      intent: "video_task", rejection: null, answer: "Started: generate video.", grounded: true, releases: [], results: [], capabilities: [],
+      steps: [{ capability: "generate_video", outcome: "succeeded" }, { capability: "run_workflow", outcome: "APPROVAL_REQUIRED" }],
+      started: [{ capability: "generate_video", state: "started", job_id: JOB, review_id: null },
+        { capability: "run_workflow", state: "needs_approval", job_id: null, review_id: "apr-synthetic" }] } } });
+  });
+  let asked = 0;
+  await page.route("**/tools/get_job_status", (route) => { asked += 1; return route.fulfill({ json: { job_id: JOB, state: "succeeded" } }); });
+  await page.route("**/tools/get_job_result", (route) => route.fulfill({ json: { job_id: JOB, state: "succeeded", result: { artifact_id: `art-${"a".repeat(32)}`, fps: 24 } } }));
+  await page.getByRole("link", { name: "Chat" }).click();
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByLabel("Message").fill("Synthetic: make a video");
+  await page.getByRole("button", { name: "Send" }).click();
+  const work = page.getByRole("group", { name: "Started work" });
+  await expect(work).toContainText("run workflow: waits for the owner's approval (request apr-synthetic). Nothing has started.", { timeout: 30_000 });
+  expect(asked).toBe(0); // nothing is fetched until the person asks
+  await work.getByRole("button", { name: "Show the result here" }).click();
+  await expect(work.getByRole("link", { name: "Open the file in the managed viewer" })).toBeVisible();
+  expect(asked).toBe(1);
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete" }).click();
+});
+
+test("the Knowledge screen asks for each list once when it opens and once after a change", async ({ page }) => {
+  await signIn(page, "employee-a");
+  const lists = ["list_artifacts", "list_documents", "list_collections", "query_knowledge_graph"];
+  let calls: string[] = [];
+  page.on("request", (r) => {
+    const name = r.url().split("/tools/")[1];
+    if (name && lists.includes(name)) calls.push(name);
+  });
+  await page.getByRole("link", { name: "Knowledge" }).click();
+  await expect(page.getByRole("heading", { name: "Your files" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect([...calls].sort()).toEqual([...lists].sort());
+  calls = [];
+  const stored = page.waitForResponse((r) => r.url().endsWith("/tools/store_artifact"));
+  await page.locator("input[type=file]").first().setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("Synthetic note") });
+  const id = String((await (await stored).json()).artifact_id);
+  const file = page.getByRole("listitem").filter({ hasText: shortId(id) });
+  await expect(file).toHaveCount(1);
+  await page.waitForLoadState("networkidle");
+  expect([...calls].sort()).toEqual([...lists].sort());
+  page.once("dialog", (d) => void d.accept());
+  await file.getByRole("button", { name: "Delete" }).click();
+  await expect(file).toHaveCount(0);
+});
