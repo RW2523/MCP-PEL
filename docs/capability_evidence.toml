@@ -390,6 +390,9 @@ note = "simulated target only"
 offline = "tests/unit/test_recorded_video.py"
 service = "tests/services/test_recorded_video.py"
 browser = "console/tests/workspace.spec.ts"
+hardware = "tests/services/test_recorded_video_device.py"
+hardware_on = "2026-12-31"
+note = "one 8-second made-up film"
 gpu = true
 
 [process_video]

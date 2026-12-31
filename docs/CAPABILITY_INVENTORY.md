@@ -25,11 +25,11 @@ that no offline test calls the tool by name; its parts usually have offline test
 
 | Strongest evidence for the tool as it is now | Tools |
 |---|---|
-| hardware-verified | 38 |
-| browser-tested | 15 |
+| hardware-verified | 39 |
+| browser-tested | 14 |
 | service-tested | 21 |
 
-**Waiting for a run on the GPU** (after the cooling check): `generate_video_from_image`, `get_vision_observations`, `update_vision_session`, `analyze_video`.
+**Waiting for a run on the GPU** (after the cooling check): `generate_video_from_image`, `get_vision_observations`, `update_vision_session`.
 
 ## Private data
 
@@ -146,9 +146,10 @@ that no offline test calls the tool by name; its parts usually have offline test
 
 | Tool | Kind | Mock | Service | Browser | Hardware | Strongest now |
 |---|---|---|---|---|---|---|
-| `analyze_video` 0.1.0 | write | [yes](../tests/unit/test_recorded_video.py) | [yes](../tests/services/test_recorded_video.py) | [yes](../console/tests/workspace.spec.ts) | **no** | browser-tested |
+| `analyze_video` 0.1.0 | write | [yes](../tests/unit/test_recorded_video.py) | [yes](../tests/services/test_recorded_video.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-31](../tests/services/test_recorded_video_device.py) | hardware-verified |
 | `process_video` 0.1.0 | write | [yes](../tests/unit/test_recorded_video.py) | [yes](../tests/services/test_recorded_video.py) | [yes](../console/tests/workspace.spec.ts) | – | browser-tested |
 
+- `analyze_video`: one 8-second made-up film.
 - `process_video`: the real ffmpeg in its confined step; no model.
 
 ## Private applications
