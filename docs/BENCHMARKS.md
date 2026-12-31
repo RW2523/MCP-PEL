@@ -417,5 +417,19 @@ With the chosen setting (efficient cores; eight threads to speak, four to write 
 | Write down 98.1 s | 6.1 s | 3.5 s | 51 °C (72 °C before) |
 | One voice turn through the workspace, a 4.2 s sentence | written down in 2.4 s, spoken in 3.5 s | 1.6 s and 2.3 s | – |
 
+An answer of 637 characters read in parts through a real voice session (2026-12-31,
+`test_an_answer_read_in_parts_starts_soon_and_does_not_stop_between_them`), 54 °C at most:
+
+| Part | Characters | Ready after | Plays for | Silence before it |
+|---|---|---|---|---|
+| 1 | 78 | 3.5 s | 4.4 s | – |
+| 2 | 83 | 7.2 s | 4.7 s | none |
+| 3 | 99 | 10.9 s | 5.3 s | none |
+| 4 | 157 | 15.6 s | 8.2 s | none |
+| 5 | 220 | 21.4 s | 11.2 s | none |
+
+One step for a text of n characters takes about 2 + 0.016 n seconds, and the sound plays for about 0.052 n (nine lengths from
+30 to 700 characters, one run each). The page's part sizes (`console/src/workspace/say.ts`) come from these figures.
+
 Peak memory was measured with the first version only: 581–728 MiB to speak, 1,040–1,716 MiB to write down. Synthetic
 voices only; accuracy on people is not measured.

@@ -462,3 +462,8 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   on efficient cores 53 °C. Set the affinity before the sandbox hides `/sys` and before any thread starts.
 - Each onnxruntime thread reserves address space: eight threads broke a 3 GiB `RLIMIT_AS` on a 98 s recording.
 - "It worked" from a person is checked against the audit log before it is recorded: the first report had no trace.
+- Cutting slow work into parts only helps if each part is made faster than the one before it is used up. Measure the fixed
+  cost of a part first (speech: 2 s to load the model), and size parts by what is still waiting, not by the last part.
+- A job can be finished in the same call that starts it (execution cache). Any code that starts a job and waits for it must
+  handle a finished state in the first reply.
+- A background script's exit code says nothing if its steps never ran: check that each step wrote its own log.

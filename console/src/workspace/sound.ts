@@ -78,10 +78,14 @@ export class Recording {
   }
 }
 
-/** Plays one answer at a time; a new one, or the person starting to talk, ends the last. */
+/** Plays one answer at a time, its parts one after another without a gap. ``stop`` ends it: a new
+ * answer, or the person starting to talk. */
 export class Player {
   private context: AudioContext | null = null;
-  private source: AudioBufferSourceNode | null = null;
+  private readonly sources = new Set<AudioBufferSourceNode>();
+  private until = 0; // when the parts added so far have played
+  private run = 0;
+  private onEnd: (() => void) | null = null;
 
   /** Called from a click, so that the browser allows sound later. */
   unlock(): void {
@@ -89,21 +93,41 @@ export class Player {
     void this.context.resume();
   }
 
-  async play(wav: ArrayBuffer, onEnd: () => void): Promise<void> {
-    this.stop();
+  /** Play this part after the ones already added. */
+  async add(wav: ArrayBuffer): Promise<void> {
+    const run = this.run;
     this.context ??= new AudioContext();
+    const buffer = await this.context.decodeAudioData(wav);
+    if (run !== this.run) return; // stopped meanwhile
     const source = this.context.createBufferSource();
-    source.buffer = await this.context.decodeAudioData(wav);
+    source.buffer = buffer;
     source.connect(this.context.destination);
-    source.onended = () => { if (this.source === source) { this.source = null; onEnd(); } };
-    this.source = source;
-    source.start();
+    source.onended = () => { if (this.sources.delete(source)) this.ended(); };
+    this.sources.add(source);
+    const at = Math.max(this.context.currentTime, this.until);
+    this.until = at + buffer.duration;
+    source.start(at);
+  }
+
+  /** No more parts will come: call ``onEnd`` once all of them have played. */
+  whole(onEnd: () => void): void {
+    this.onEnd = onEnd;
+    this.ended();
+  }
+
+  private ended(): void {
+    if (this.sources.size > 0 || this.onEnd === null) return;
+    const done = this.onEnd;
+    this.onEnd = null;
+    done();
   }
 
   stop(): void {
-    const source = this.source;
-    this.source = null;
-    source?.stop();
+    this.run += 1;
+    this.onEnd = null;
+    this.until = 0;
+    for (const source of this.sources) source.stop();
+    this.sources.clear();
   }
 
   close(): void {

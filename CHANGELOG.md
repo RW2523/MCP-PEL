@@ -10,6 +10,10 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
 - `store_artifact` takes WAV recordings, rebuilt without anything but the sound. The viewer plays them.
 - Fixed: `list_models` failed when video generation was on.
 - Speech runs on the efficient cores only: 55 °C at most instead of 83 °C, and somewhat slower.
+- Spoken answers start sooner: the page asks for them in parts, so the first words come after about 3.5 s instead of after
+  the whole answer is made. Talking while a part is being made no longer loses what was said.
+- Fixed: a question repeated within an hour showed an empty answer in the workspace. The reused answer now comes with the
+  reply, through the same checked result call.
 - The heat guard also covers speech. Migration 0039. Tools: 70 (was 66).
 - New dependency group `speech` (sherpa-onnx 2.0.4). Its wheel contains GPL-3.0 code: see the ADR before
   redistributing a build.

@@ -5,6 +5,17 @@ Last updated 2026-12-30 (Stage 2, speech and voice, ADR-0050). P0–P9 are built
 
 
 
+## Spoken answers in parts (2026-12-31)
+
+| What | Result | Label |
+|---|---|---|
+| First sound of a 637-character answer, real voices, through a real voice session | after 3.5 s; no silence between its 5 parts; board 54 °C at most | **device-verified**, synthetic text |
+| The page plays the first part while the next is made; stopping, interrupting and order | `workspace.spec.ts`, two new tests; the "no words lost" check fails without its fix | browser-tested, stand-in speech |
+| A repeated question's answer comes with the reply | `test_a_repeated_question_comes_back_with_its_answer_at_once`, fails on the old code | service-tested |
+| Suites | offline 2,080 passed; services 520 passed; browser 43 passed; real speech models 3 passed, one after the other | – |
+
+Not checked: how it sounds from the owner's Mac, and the joins between parts by ear.
+
 ## Cooler speech from a Mac (2026-12-31 UTC, `84acade`)
 
 The owner used the workspace over Tailscale as the synthetic `user-analyst-a`, in "Text model with this conversation".
@@ -18,7 +29,7 @@ The gateway ran with `PEL_HEAT_STOP_C=85` and the temperature was recorded once 
 | From answer ready to sound ready | about 11 s and 20 s (length of the answers not known) |
 | First answer, model not loaded | 96 s, board 65 °C while the model loaded; the next two took 3–4 s |
 
-**Passed.** Not checked: how accurate the words were, the end of the session, "Auto" (not used this time), a phone.
+**Passed.** The session closed normally at 04:30:53 UTC. Not checked: how accurate the words were, "Auto" (not used this time), a phone.
 
 ## Cooler speech (2026-12-30)
 

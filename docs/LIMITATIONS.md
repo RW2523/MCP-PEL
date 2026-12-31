@@ -22,7 +22,7 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 - **Documents (F1, ADR-0049):** JPEG scans and scanned PDF pages are read by the real model on clean synthetic
   pages; handwriting, poor photos and long scans are untested. At most 10 pages without text are read per PDF; the rest are counted as unread. Text from a
   scan is model-read and may be wrong. Scanned pages cannot be searched or used in a graph.
-- **Speech and voice (ADR-0050):** one turn at a time; no streaming, no full duplex, no spoken notices. Tested with
+- **Speech and voice (ADR-0050):** one turn at a time; answers are read in parts, but there is no real streaming, no full duplex, no spoken notices. Tested with
   synthetic voices, and once by the owner from a Mac; not with noise, several speakers or a phone. Speaking a long
   answer takes time to prepare (about 15 s for 870 characters). It can mishear
   names and numbers. Speaking is English only. Spoken words reach what a chat message reaches, nothing more.

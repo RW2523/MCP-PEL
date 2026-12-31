@@ -514,8 +514,14 @@ like the other confinement tests. They run on GitHub's ARM64 machine and on the 
   cores were the cause. The speech step now stays on the ten efficient cores (`stay_cool`): 53 °C for the same text and
   55 °C for the longest one (2,000 characters). It is slower: see [BENCHMARKS.md](../BENCHMARKS.md).
   Checked from the owner's Mac on 2026-12-31 (UTC): 56 °C at most while two answers were read aloud.
-- **A spoken answer starts late.** The whole answer is turned into sound before any of it plays: about 11 s and 20 s in
-  the owner's session. Speaking it in parts is the streaming work that is not built yet.
+- **Fixed 2026-12-31: a spoken answer started late** (about 11 s and 20 s in the owner's session), because the whole answer
+  was turned into sound before any of it played. The page now asks for it in parts: first sound after 3.5 s with the real
+  voices, no silence between the parts. Not yet heard from a Mac.
+- **Fixed 2026-12-31: a repeated question showed an empty answer.** A result reused by the execution cache is finished when its
+  job is made; the send reply said `succeeded` without the result, and the page asks again only about unfinished
+  answers. Opening the conversation again showed it. In a voice session the page said "The result is on the screen".
+- **Fixed 2026-12-31: talking while an answer was still being turned into sound could lose the words** ("The last turn is
+  still being worked on"). They now wait for the part being made.
 - **The text model is unloaded after 10 idle minutes** (`OLLAMA_KEEP_ALIVE=10m`), and the next answer waits for it: 67–96 s
   in four cases on 2026-12-31, against 3–4 s when it is loaded. This frees about 50 GiB. Keeping it longer is a choice for the
   owner, because the planner needs the same memory.

@@ -7,13 +7,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, FINISHED, api, describe, tool, type MyJob } from "./api";
 import { clock, useCountdown } from "../countdown";
+import { parts, spoken } from "./say";
 import { Player, Recording } from "./sound";
 
 export const VOICE_NAMES: Record<string, string> = {
   us_heart: "Heart (US)", us_michael: "Michael (US)", gb_emma: "Emma (UK)", gb_george: "George (UK)",
 };
 const MAX_TALK_SECONDS = 55;
-const MAX_SPOKEN_CHARS = 1500;
 
 type Listed = { session_id: string; voice: string; turns: number; seconds_left: number };
 export type VoiceState = { id: string; ready: boolean; left: number | null };
@@ -56,21 +56,6 @@ export function VoiceIndicator({ voice, onChanged }: { voice: VoiceState; onChan
   );
 }
 
-/** An answer as words to say: no Markdown signs, code or links, and not longer than a turn allows. */
-export function spoken(markdown: string): string {
-  const plain = markdown
-    .replace(/```[\s\S]*?(```|$)/g, " (code, shown on the screen) ")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
-    .replace(/[*_`|~]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (plain.length <= MAX_SPOKEN_CHARS) return plain;
-  const more = " The rest is on the screen.";
-  const cut = plain.slice(0, MAX_SPOKEN_CHARS - more.length);
-  return cut.slice(0, Math.max(cut.lastIndexOf(". ") + 1, cut.length - 200)) + more;
-}
-
 function problem(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 404 || e.status === 410) return "The voice session has ended.";
@@ -97,6 +82,8 @@ export function Talk({ voice, onWords, say }: {
   const recording = useRef<Recording | null>(null);
   const opening = useRef(0); // a microphone that opens after it is no longer wanted is closed again
   const player = useRef(new Player());
+  const reading = useRef(0); // the answer being read aloud; a new number ends the one before
+  const making = useRef<Promise<unknown>>(Promise.resolve()); // the part the Spark is making now
   const id = session?.id ?? null;
 
   const release = useCallback(() => {
@@ -104,24 +91,28 @@ export function Talk({ voice, onWords, say }: {
     recording.current?.discard();
     recording.current = null;
   }, []);
+  const hush = useCallback(() => {
+    reading.current += 1;
+    player.current.stop();
+  }, []);
   useEffect(() => {
     const p = player.current;
-    return () => { release(); p.close(); };
-  }, [release]);
+    return () => { release(); hush(); p.close(); };
+  }, [release, hush]);
   useEffect(() => {
-    if (id === null) { release(); player.current.stop(); setState("idle"); }
-  }, [id, release]);
+    if (id === null) { release(); hush(); setState("idle"); }
+  }, [id, release, hush]);
   useEffect(() => {
     const hidden = () => {
       if (document.visibilityState === "visible") return;
       if (recording.current !== null) setMessage("The microphone was turned off because you left the page.");
       release();
-      player.current.stop();
+      hush();
       setState((s) => (s === "writing" ? s : "idle"));
     };
     document.addEventListener("visibilitychange", hidden);
     return () => document.removeEventListener("visibilitychange", hidden);
-  }, [release]);
+  }, [release, hush]);
 
   const start = () => {
     setMessage(null);
@@ -129,7 +120,7 @@ export function Talk({ voice, onWords, say }: {
     tool("start_voice_session", { minutes, voice: name }).then(refresh, (e: unknown) => setMessage(describe(e))).finally(() => setState("idle"));
   };
   const talk = () => {
-    player.current.stop(); // talking interrupts the answer
+    hush(); // talking interrupts the answer
     player.current.unlock();
     setMessage(null);
     const mine = ++opening.current;
@@ -150,6 +141,7 @@ export function Talk({ voice, onWords, say }: {
     setState("writing");
     try {
       const wav = await r.stop();
+      await making.current; // a session does one thing at a time: let an interrupted part finish
       const heard = wav === null ? "" : (await api.sound<{ text: string }>(`voice/${id}/listen`, wav)).text.trim();
       if (heard) onWords(heard, direct);
       else setMessage("I did not hear any words.");
@@ -167,19 +159,38 @@ export function Talk({ voice, onWords, say }: {
     return () => { window.clearInterval(t); window.clearTimeout(limit); };
   }, [state, done]);
 
+  /** Read an answer aloud, part by part: each part is asked for while the ones before it play. */
+  const read = useCallback(async (session: string, words: string) => {
+    hush();
+    const mine = reading.current;
+    const wanted = () => mine === reading.current;
+    const quiet = () => setState((s) => (s === "speaking" ? "idle" : s));
+    try {
+      for (const text of parts(words)) {
+        await making.current;
+        if (!wanted()) return;
+        const sound = api.speech(`voice/${session}/speak`, { text });
+        making.current = sound.catch(() => undefined);
+        const wav = await sound;
+        if (!wanted()) return; // they are talking, or stopped it
+        await player.current.add(wav);
+        if (!wanted()) return;
+        setState("speaking");
+      }
+    } catch (e) {
+      if (wanted()) setMessage(problem(e));
+    }
+    if (wanted()) player.current.whole(quiet); // what was made still plays to its end
+  }, [hush]);
+
   const said = useRef<string | null>(null);
   useEffect(() => {
     if (say === null || id === null || said.current === say.key) return;
     said.current = say.key;
     const words = spoken(say.text);
     if (!words || recording.current !== null || document.visibilityState !== "visible") return;
-    const mine = opening.current;
-    api.speech(`voice/${id}/speak`, { text: words }).then(async (wav) => {
-      if (mine !== opening.current || recording.current !== null) return; // they are talking again
-      setState("speaking");
-      await player.current.play(wav, () => setState((s) => (s === "speaking" ? "idle" : s)));
-    }).catch((e: unknown) => { setMessage(problem(e)); setState((s) => (s === "speaking" ? "idle" : s)); });
-  }, [say, id]);
+    void read(id, words);
+  }, [say, id, read]);
 
   const small = "rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900";
   const button = "rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800";
@@ -209,7 +220,7 @@ export function Talk({ voice, onWords, say }: {
           <>
             <button type="button" className={button} disabled={state === "writing"} onClick={talk}>Talk</button>
             {state === "writing" && <span role="status">Writing down what you said…</span>}
-            {state === "speaking" && <button type="button" className={button} onClick={() => { player.current.stop(); setState("idle"); }}>Stop speaking</button>}
+            {state === "speaking" && <button type="button" className={button} onClick={() => { hush(); setState("idle"); }}>Stop speaking</button>}
             <label className="text-xs"><input type="checkbox" checked={direct} onChange={(e) => setDirect(e.target.checked)} /> Send my words right away</label>
           </>
         )}

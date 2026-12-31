@@ -44,9 +44,15 @@ lifetimes, visible indicators and termination rules". The GPU still runs hot, so
 8. **Speech has its own pools** (`audio`, `voice`; migration 0039) and the heat guard covers them: the processor heats the
    same board.
 
+9. **An answer is read in parts** (added 2026-12-31). The page cuts the words at sentence ends and asks for one part at a
+   time, while the parts before it play. The first part is short (about 100 characters); the next ones are as long as the
+   Spark can make in the time that is left (at most 300, or 380 to keep a sentence whole). Each part is an ordinary speak
+   turn: same permission check, same audit record. Talking, Stop speaking, or leaving the page ends the reading, and no
+   further part is asked for. `turns` in the job's result counts parts.
+
 ## Not built
 
-- Streaming recognition and synthesis, and full duplex. They need another model and measurements.
+- Streaming recognition, sound streamed out of a single step, and full duplex. They need another model and measurements.
 - Separate voice commands for workflows and coding agents. Spoken words reach what a typed chat message reaches.
 - Spoken "task finished" notices. Compressed sound through MCP or the API. Languages other than English for speaking.
 
@@ -57,5 +63,8 @@ lifetimes, visible indicators and termination rules". The GPU still runs hot, so
   machine whose cores are all alike it uses any of them. Eight threads fail on long recordings (address-space cap).
 - A turn costs about 2.4 s to write down and 3.5 s to speak a sentence, most of it loading the model. Keeping a model
   loaded would be faster, but would need a long-lived process that holds what people say.
+- Reading in parts loads the model once for each part, so a whole answer takes longer to make (21 s instead of about 12 s
+  for 637 characters), but its first words come after 3.5 s. A person who interrupts waits until the part being made is
+  finished (up to about 8 s) before their own words are written down; they are not lost.
 - Recognition can be wrong, so the page shows the words. "Send my words right away" can be switched off to correct them.
 - `store_artifact` takes about 4.4 MB: 2 minutes 15 seconds of sound at 16 kHz.

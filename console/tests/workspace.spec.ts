@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import { type Browser, expect, type Page, test } from "@playwright/test";
+import { making, MOST, parts, playing, spoken } from "../src/workspace/say";
 
 const identities = JSON.parse(
   readFileSync(`${os.homedir()}/.config/mcp-pel/secrets/dev-identities.json`, "utf8"),
@@ -624,7 +625,7 @@ test("a person talks, sees their words sent as a message, hears the answer and s
   await expect(page.getByText("Synthetic: summarise my fruit").last()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("article", { name: "Answer" }).getByRole("heading", { name: "Synthetic summary" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Stop speaking" })).toBeVisible({ timeout: 15_000 });
-  expect(await played()).toBe(1);
+  expect(await played()).toBeGreaterThanOrEqual(1); // one sound for each part of the answer
 
   // Talking interrupts the answer. Unchecked, the words wait in the box for the person.
   await page.getByRole("button", { name: "Talk", exact: true }).click();
@@ -659,6 +660,107 @@ test("a person talks, sees their words sent as a message, hears the answer and s
   await expect(indicator).toHaveCount(0, { timeout: 15_000 });
   const stored = await page.evaluate(() => [window.localStorage.length, window.sessionStorage.length]);
   expect(stored).toEqual([0, 0]);
+});
+
+test("an answer is cut into parts: nothing lost, soon to start, and each made while the ones before it play", () => {
+  const rain = "Rain begins when the sun warms the sea, and water rises into the air as vapour. High above the ground the air is colder, so the vapour turns into very small drops. ";
+  for (const text of [rain.repeat(9), "It rains. ".repeat(60), "word, ".repeat(100), "x".repeat(900), "Yes."]) {
+    const words = spoken(text);
+    const made = parts(words);
+    expect(made.join(" ").replaceAll(" ", "")).toBe(words.replaceAll(" ", ""));
+    expect(Math.max(...made.map((p) => p.length))).toBeLessThanOrEqual(MOST + 80);
+    expect(made[0]?.length ?? 0).toBeLessThanOrEqual(180);
+    let waiting = playing(made[0]?.length ?? 0);
+    for (const part of made.slice(1)) {
+      expect(waiting - making(part.length)).toBeGreaterThan(-0.1); // no silence between two parts
+      waiting += playing(part.length) - making(part.length);
+    }
+  }
+  expect(parts(spoken(rain.repeat(9))).length).toBeLessThan(12); // parts grow, so few are needed
+  expect(parts("Dr. Smith measured it, e.g. in 1999, for a very long time in a small room by the sea. " + rain)[0]).toMatch(/^Dr\. Smith .* sea\.$/);
+  expect(parts("")).toEqual([]);
+  expect(spoken("# Rain\n\n1. **Vapour** rises\n2. It cools.\n- `clouds` form\n\nDone")).toBe("Rain. Vapour rises. It cools. clouds form. Done");
+});
+
+test("a long answer starts to play before all of it is made, and talking over it loses no words", async ({ page }) => {
+  const sentence = "Synthetic rain falls on the synthetic roof of the house by the sea, all day and all night. ";
+  const asked: string[] = [];
+  const held: (() => void)[] = [];
+  let hold = true;
+  let listens = 0;
+  await page.addInitScript(() => {
+    const w = window as unknown as { played: number };
+    w.played = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...a: Parameters<typeof start>) {
+      if (!(this.context instanceof OfflineAudioContext)) w.played += 1;
+      return start.apply(this, a);
+    };
+  });
+  const played = () => page.evaluate(() => (window as unknown as { played: number }).played);
+  await signIn(page, "employee-a");
+  // The answer comes from its own address, or with the reply when an earlier one is reused.
+  type Answer = { result?: { text?: string } };
+  await page.route(/\/(answers\/[^/]+|messages)$/, async (route) => {
+    const reply = await route.fetch();
+    const body = (await reply.json()) as Answer & { answer?: Answer };
+    const answer = body.answer ?? body;
+    if (answer.result?.text !== undefined) answer.result.text = sentence.repeat(8);
+    await route.fulfill({ response: reply, json: body });
+  });
+  await page.route("**/voice/*/speak", async (route) => {
+    asked.push((route.request().postDataJSON() as { text: string }).text);
+    if (hold && asked.length > 1) await new Promise<void>((go) => held.push(go));
+    await route.continue();
+  });
+  page.on("request", (r) => { if (r.url().endsWith("/listen")) listens += 1; });
+
+  await page.getByRole("link", { name: "Chat" }).click();
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByLabel("Voice session length").selectOption("2");
+  await page.getByRole("button", { name: "Start voice" }).click();
+  const talk = page.getByRole("button", { name: "Talk", exact: true });
+  await expect(talk).toBeVisible({ timeout: 20_000 });
+  await talk.click();
+  await page.waitForTimeout(1000);
+  await page.getByRole("button", { name: "Done talking" }).click();
+
+  // The first part plays while the second is still being made.
+  await expect(page.getByRole("button", { name: "Stop speaking" })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => asked.length).toBe(2);
+  expect(await played()).toBe(1);
+  expect(asked[0]).toBe(sentence.trim());
+
+  // Talking over it: the words wait for the part that is being made, and arrive.
+  expect(listens).toBe(1);
+  await page.getByLabel("Send my words right away").uncheck();
+  await talk.click();
+  await page.waitForTimeout(1000);
+  await page.getByRole("button", { name: "Done talking" }).click();
+  await expect(page.getByText("Writing down what you said")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(listens).toBe(1); // one thing at a time
+  hold = false;
+  held.forEach((go) => go());
+  await expect(page.getByLabel("Message")).toHaveValue("Synthetic: summarise my fruit");
+  expect(listens).toBe(2);
+  expect(asked.length).toBe(2); // an interrupted answer asks for no more parts
+  expect(await played()).toBe(1);
+
+  // Left alone, every part of an answer is read, one request at a time and in order.
+  asked.length = 0;
+  await page.getByLabel("Message").fill("");
+  await page.getByLabel("Send my words right away").check();
+  await talk.click();
+  await page.waitForTimeout(1000);
+  await page.getByRole("button", { name: "Done talking" }).click();
+  await expect.poll(() => asked.join(" "), { timeout: 30_000 }).toBe(sentence.repeat(8).trim());
+  expect(asked.length).toBeGreaterThan(2);
+  await expect.poll(played).toBe(1 + asked.length);
+  await page.getByRole("button", { name: "Stop speaking" }).click();
+  await expect(page.getByRole("button", { name: "Stop speaking" })).toHaveCount(0);
+  await page.getByRole("group", { name: "Voice session" }).getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByRole("group", { name: "Voice session" })).toHaveCount(0, { timeout: 15_000 });
 });
 
 test("a sound file is converted here, written down, and a text is read aloud into a private file", async ({ page }) => {
