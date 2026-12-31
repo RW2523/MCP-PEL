@@ -45,6 +45,7 @@ from pel_core.registry.jobs import (
 from pel_core.registry.knowledge import KNOWLEDGE_CAPABILITIES
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
+from pel_core.registry.private_api import private_api_capabilities
 from pel_core.registry.recorded_video import RECORDED_VIDEO_CAPABILITIES
 from pel_core.registry.schedules import schedule_capabilities
 from pel_core.registry.speech import SPEECH_CAPABILITIES
@@ -169,6 +170,7 @@ def test_every_write_capability_is_covered_by_the_write_permit() -> None:
         *AUTOMATION_CAPABILITIES,  # N1 (ADR-0048): start and stop a browser task
         *VIDEO_CAPABILITIES,
         *RECORDED_VIDEO_CAPABILITIES,  # ADR-0051
+        *private_api_capabilities({}),  # ADR-0052
         *SPEECH_CAPABILITIES,  # W3 (ADR-0038): two video jobs, one read-only listing
     )
     writes = {d.name for d in definitions if d.side_effect is not SideEffectClass.NONE}

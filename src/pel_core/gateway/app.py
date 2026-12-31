@@ -84,6 +84,7 @@ from pel_core.gateway.forecast_tools import ForecastTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
 from pel_core.gateway.preview_tools import PreviewTools
+from pel_core.gateway.private_api_tools import PrivateApiTools
 from pel_core.gateway.recorded_video_tools import RecordedVideoTools
 from pel_core.gateway.schedule_tools import ScheduleTools
 from pel_core.gateway.self_service_tools import PostgresSources, SelfServiceTools
@@ -155,6 +156,8 @@ from pel_core.orchestration.kube import Kubectl
 from pel_core.orchestration.workers import WorkerControl
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
 from pel_core.presentations import PresentationTools
+from pel_core.private_api.call import INVOKE_PRIVATE_API, InvokePrivateApi
+from pel_core.private_api.config import PrivateApi, PrivateApiError, load_apis
 from pel_core.receipts import ReceiptSigner
 from pel_core.registry import CapabilityRegistry
 from pel_core.registry.access import access_capabilities
@@ -207,6 +210,7 @@ from pel_core.registry.knowledge import KNOWLEDGE_CAPABILITIES, KNOWLEDGE_RESULT
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES, VISION_SESSION_RESULT
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
+from pel_core.registry.private_api import private_api_capabilities, private_api_result
 from pel_core.registry.recorded_video import (
     VIDEO_ANALYSIS_CAPABILITIES,
     VIDEO_ANALYSIS_RESULT,
@@ -227,6 +231,7 @@ from pel_core.registry.workflows import workflow_capabilities, workflow_result_s
 from pel_core.resources import DEFAULT_HEADROOM_MIB, ResourceLedger, meminfo_mib
 from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
+from pel_core.sandbox.adapter_executor import APPS
 from pel_core.sandbox.adapter_executor import APPS as STEP_APPS
 from pel_core.sandbox.cleanup import after_crash
 from pel_core.sandbox.compute import ConfinedSandbox
@@ -435,6 +440,8 @@ class RealGateway:
     """Computer automation (ADR-0048): reviewed targets and the running sessions' progress."""
     frames: LiveFrames | None = None
     """Live vision frame slots (E4, ADR-0024), shared by the viewer and the session jobs."""
+    private_apis: dict[str, PrivateApi] = field(default_factory=dict)
+    secrets_dir: Path | None = None
     video: Video | None = None
     """The reader of recorded videos (ADR-0051); None where ffmpeg is not installed."""
     speech: Speech | None = None
@@ -490,6 +497,12 @@ class RealGateway:
             handlers[ANALYZE_DOCUMENT_JOB] = AnalyzeDocument(
                 self.lifecycle, self.artifacts, self.owners
             )
+        if self.private_apis and self.secrets_dir is not None:  # ADR-0052
+            handlers[INVOKE_PRIVATE_API] = InvokePrivateApi(
+                apis=self.private_apis, owners=self.owners,
+                approvals=ApprovalStore(self.app_engine, self.clock),
+                permits=self.service.permits, secrets_dir=self.secrets_dir,
+            )  # fmt: skip
         if self.video is not None and self.artifacts is not None:  # ADR-0051
             handlers[PROCESS_VIDEO] = ProcessVideo(
                 self.video, self.artifacts, self.owners, self.clock
@@ -606,7 +619,7 @@ class RealGateway:
             leaf = {
                 k: v for k, v in handlers.items()
                 if k not in {RUN_WORKFLOW, RUN_AGENT, ASK, APPLY_CODE_CHANGE,
-                             EXECUTE_BROWSER_TASK}
+                             EXECUTE_BROWSER_TASK, INVOKE_PRIVATE_API}
             }  # fmt: skip
             handlers[RUN_AGENT] = AgentRunner(
                 profiles=self.agents,
@@ -1191,6 +1204,24 @@ def build_real_gateway(
             extra_tools[PROPOSE_MEETING_TIMES.name] = MeetingTools(
                 egress, extractor, owner.calendar_user, clock
             ).propose_meeting_times
+    private_apis: dict[str, PrivateApi] = {}
+    if settings.enable_private_apis:  # ADR-0052: registered applications on this computer
+        try:
+            private_apis = load_apis(settings.private_api_dir, frozenset({
+                settings.port, settings.console_port, settings.db_port, settings.qdrant_port,
+                *(port for port, _ in APPS.values()),
+            }))  # fmt: skip
+        except PrivateApiError as error:
+            if app_state is not None:
+                app_state.release_control()
+            app_engine.dispose()
+            query_engine.dispose()
+            raise StartupError(f"cannot enable private APIs: {error}") from None
+    if private_apis:
+        api_tools = PrivateApiTools(job_tools, private_apis, ApprovalStore(app_engine, clock))
+        capabilities = (*capabilities, *private_api_capabilities(private_apis))
+        extra_tools["list_private_apis"] = api_tools.list_private_apis
+        extra_tools[INVOKE_PRIVATE_API] = api_tools.invoke_private_api
     automation: dict[str, AutomationTarget] = {}
     automation_sessions = None
     if settings.enable_automation:  # ADR-0048: reviewed targets only, simulated for now
@@ -1288,6 +1319,8 @@ def build_real_gateway(
         extra_results += [INDEX_RESULT, SEARCH_RESULT, ANSWER_RESULT, *KNOWLEDGE_RESULTS]
     if any(c.name == "generate_video" for c in capabilities):
         extra_results.append(VIDEO_RESULT)
+    if private_apis:
+        extra_results.append(private_api_result(private_apis))
     if PROCESS_VIDEO in extra_tools:
         extra_results.append(VIDEO_PART_RESULT)
     if ANALYZE_VIDEO in extra_tools:
@@ -1471,6 +1504,8 @@ def build_real_gateway(
         sandbox=sandbox if profiles else None,
         repositories=repositories if profiles else {},
         frames=frames,
+        private_apis=private_apis,
+        secrets_dir=settings.secrets_dir,
         video=video,
         speech=speech if settings.enable_speech else None,
         voice=voice,

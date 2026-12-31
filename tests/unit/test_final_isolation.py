@@ -50,6 +50,7 @@ from pel_core.registry.knowledge import KNOWLEDGE_CAPABILITIES
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
+from pel_core.registry.private_api import private_api_capabilities
 from pel_core.registry.recorded_video import RECORDED_VIDEO_CAPABILITIES
 from pel_core.registry.schedules import schedule_capabilities
 from pel_core.registry.self_service import SELF_SERVICE_CAPABILITIES
@@ -95,7 +96,8 @@ def _base_definitions() -> tuple[CapabilityDefinition, ...]:
         *IMAGE_GENERATION_CAPABILITIES, *DOCUMENT_CAPABILITIES, *KNOWLEDGE_CAPABILITIES,
         *VIDEO_CAPABILITIES,
         *LIVE_VISION_CAPABILITIES,
-        *AUTOMATION_CAPABILITIES, *SPEECH_CAPABILITIES, *RECORDED_VIDEO_CAPABILITIES,
+        *AUTOMATION_CAPABILITIES, *SPEECH_CAPABILITIES,
+        *RECORDED_VIDEO_CAPABILITIES, *private_api_capabilities({}),
         apply_code_change_capability(), EXTRACT_PRESENTATION, news_capability(feeds),
         SEND_AGENT_NOTIFICATION, PROPOSE_MEETING_TIMES, *SELF_SERVICE_CAPABILITIES,
         PREVIEW_EXECUTION, *access_capabilities(["financial_reporting", "hr_case"]),

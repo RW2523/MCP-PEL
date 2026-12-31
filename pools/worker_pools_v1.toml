@@ -137,3 +137,6 @@ voice_session = { pool = "voice", priority = 6, deadline_seconds = 900 }
 # the pool that reads files; it only reads. Making a new file from one stores it, so never re-run.
 analyze_video = { pool = "ocr", priority = 5, deadline_seconds = 1800, replay_after_worker_loss = true, reuse_seconds = 3600 }
 process_video = { pool = "video", priority = 5, deadline_seconds = 900 }
+# One call to a private application (ADR-0052), at most 75 s. Never re-run: it may have changed
+# something there.
+invoke_private_api = { pool = "cpu", priority = 6, deadline_seconds = 300 }

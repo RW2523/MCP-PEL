@@ -132,6 +132,7 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         "identity/jwks.py",
         "inference/openai_compat.py",
         "loopback.py",  # makes the client the loopback adapters share; sends nothing itself
+        "sandbox/api_step.py",  # ADR-0052: names its errors; the client is loopback's
         "sdk/kit.py",
         "vector/qdrant.py",
         "web/session.py",
@@ -253,6 +254,13 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     assert videos.count('"-protocol_whitelist", "file", "-f", "mov"') == 2
     body = videos[videos.index("def main(") :]
     assert body.index("confine(") < body.index("sys.stdin.buffer.read(")
+    # sandbox/api_step (ADR-0052): one port on this computer, no program, confined before input.
+    calls = (SRC / "sandbox" / "api_step.py").read_text()
+    assert "connect_ports=[args.port]" in calls
+    assert "executables" not in calls
+    assert "loopback.client(" in calls
+    body = calls[calls.index("def main(") :]
+    assert body.index("confine(") < body.index("sys.stdin.buffer.read(")
     # sandbox/scope: systemd-run at a fixed path, to create a capped scope.
     scope = (SRC / "sandbox" / "scope.py").read_text()
     assert 'SYSTEMD_RUN = "/usr/bin/systemd-run"' in scope
@@ -290,6 +298,7 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
                                 "pel_core.sandbox.document_extract",
                                 "pel_core.sandbox.speech_step",
                                 "pel_core.sandbox.video_step",
+                                "pel_core.sandbox.api_step",
                                 "pel_core.sandbox.bridge_step")  # fmt: skip
     # A1 (ADR-0050): the speech step has no network and may run no program, and nothing else in
     # MCP-PEL loads the native speech library.

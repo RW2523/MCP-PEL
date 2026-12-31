@@ -65,6 +65,7 @@ JOB_POLICY_NAMES = {
     "voice_session": "start_voice_session",
     "analyze_video": "analyze_video",  # recorded video (ADR-0051)
     "process_video": "process_video",
+    "invoke_private_api": "invoke_private_api",  # ADR-0052
 }
 """Which public capability's policy governs each internal job capability (for grants)."""
 READABLE = frozenset({*DOCUMENT_FORMATS, *SCANS})
@@ -515,6 +516,12 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
             "operation": str(result["operation"]), "media_type": str(result["media_type"]),
             "duration_seconds": None if seconds is None else float(seconds),
             "truncated": bool(result["truncated"]), "label": str(result["label"]),
+        }  # fmt: skip
+    if capability == "invoke_private_api":  # ADR-0052: the job kept only the reviewed fields
+        return {
+            "api": str(result["api"]), "action": str(result["action"]),
+            "status": int(result["status"]), "data": result["data"],
+            "fields_left_out": bool(result["fields_left_out"]), "label": str(result["label"]),
         }  # fmt: skip
     if capability == "voice_session":  # how long it was used; never a word of it
         return {"turns": int(result["turns"]), "ended": str(result["ended"])}

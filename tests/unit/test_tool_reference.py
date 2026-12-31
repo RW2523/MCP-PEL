@@ -29,6 +29,7 @@ EVERY_TOOL = {
     "stop_computer_session",
     "transcribe_audio", "generate_audio", "start_voice_session", "stop_voice_session",  # A1
     "analyze_video", "process_video",  # ADR-0051
+    "list_private_apis", "invoke_private_api",  # ADR-0052
 }  # fmt: skip
 
 

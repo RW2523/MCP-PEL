@@ -96,6 +96,8 @@ refused, or whether the tool exists.
 | `live_vision:read` | `get_vision_observations` |
 | `live_vision:write` | `start_vision_session`, `stop_vision_session`, `update_vision_session` |
 | `recorded_video:write` | `analyze_video`, `process_video` |
+| `private_apis:read` | `list_private_apis` |
+| `private_apis:write` | `invoke_private_api` |
 | `speech:write` | `generate_audio`, `start_voice_session`, `stop_voice_session`, `transcribe_audio` |
 | `coder_changes:write` | `apply_code_change` |
 | `presentations:write` | `extract_presentation` |
@@ -201,6 +203,13 @@ All paths are under `/api/v1`.
 | `GET jobs/{job_id}` | The state of one of your jobs | `jobs:read` |
 | `POST jobs/{job_id}/cancel` | Cancel one of your jobs | `jobs:write` |
 | `GET jobs/{job_id}/result` | The result of one of your finished jobs | `jobs:read` |
+
+### Private applications
+
+| Method and path | What it does | Scope |
+|---|---|---|
+| `POST private-api-calls` | Call one listed action of a private application on this computer, with its parameters as JSON text | `private_apis:write` |
+| `GET private-apis` | The private applications you may use, their actions, each action's parameters (as a JSON Schema in text) and whether it needs the owner's approval | `private_apis:read` |
 
 ### Speech
 

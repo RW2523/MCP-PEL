@@ -1,0 +1,41 @@
+# The made-up shop of tests/apitools.py. Test only.
+id = "synthetic-shop"
+version = 1
+display_name = "Synthetic shop"
+description = "A small made-up order list that runs only inside the tests."
+base_url = "http://127.0.0.1:18990"
+roles = ["financial_analyst"]
+label = "L2"
+timeout_seconds = 2
+
+[credential]
+file = "private_api_synthetic_shop"
+header = "X-Shop-Key"
+scheme = "none"
+
+[[actions]]
+id = "get_order"
+description = "One order by its reference."
+method = "GET"
+path = "/v1/orders/{reference}"
+effect = "read"
+input_schema = '''{"type":"object","properties":{"reference":{"type":"string","minLength":1,"maxLength":40},"detail":{"type":"boolean"}},"required":["reference"]}'''
+output_schema = '''{"type":"object","properties":{"reference":{"type":"string"},"total":{"type":"number"},"lines":{"type":"array","items":{"type":"object","properties":{"article":{"type":"string"}}}}},"required":["reference"]}'''
+
+[[actions]]
+id = "list_orders"
+description = "The references of all orders in one city."
+method = "GET"
+path = "/v1/orders"
+effect = "read"
+input_schema = '''{"type":"object","properties":{"city":{"type":"string","maxLength":60}},"required":["city"]}'''
+output_schema = '''{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"reference":{"type":"string"}}}}},"required":["items"]}'''
+
+[[actions]]
+id = "create_order"
+description = "Create one order for an article."
+method = "POST"
+path = "/v1/orders"
+effect = "write"
+input_schema = '''{"type":"object","properties":{"article":{"type":"string","maxLength":60},"amount":{"type":"number","minimum":0}},"required":["article"]}'''
+output_schema = '''{"type":"object","properties":{"reference":{"type":"string"}},"required":["reference"]}'''

@@ -79,6 +79,7 @@ def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: Poli
         "operator_console_v1",
         "presentations_v1",
         "private_agents_v1",
+        "private_apis_v1",  # ADR-0052
         "private_artifacts_v1",
         "private_assistant_v1",
         "private_code_v1",

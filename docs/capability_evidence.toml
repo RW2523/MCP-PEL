@@ -397,3 +397,11 @@ offline = "tests/unit/test_recorded_video.py"
 service = "tests/services/test_recorded_video.py"
 browser = "console/tests/workspace.spec.ts"
 note = "the real ffmpeg in its confined step; no model"
+
+[list_private_apis]
+service = "tests/services/test_private_apis.py"
+
+[invoke_private_api]
+offline = "tests/unit/test_private_apis.py"
+service = "tests/services/test_private_apis.py"
+note = "against a made-up application on 127.0.0.1; no real application is registered"

@@ -181,6 +181,10 @@ class Settings(BaseSettings):
     Only the simulated target exists; nothing here controls a real computer."""
     automation_dir: Path = Path("automation/targets")
 
+    enable_private_apis: bool = False
+    """Real mode: calls to the private applications registered in ``private_api_dir`` (ADR-0052)."""
+    private_api_dir: Path = Path("private_apis")
+
     enable_bridge: bool = False
     """D1 (ADR-0043): expose the tools of the reviewed downstream MCP servers in ``bridge_dir``
     (each confined, no network, authorized and audited like any tool)."""

@@ -1,0 +1,10 @@
+id = "private_apis_v1"
+version = 1
+effect = "permit"
+description = """People may list and call the private applications the owner registered. This is \
+not enough by itself: the application's own reviewed file must name the person's role too, and \
+every call that changes something needs an approval of exactly that call (ADR-0052)."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin", "developer"]
+capabilities = ["list_private_apis", "invoke_private_api"]
+recipient_profiles = ["external_safe"]

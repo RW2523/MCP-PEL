@@ -118,7 +118,7 @@ def test_every_job_that_can_call_a_model_is_guarded() -> None:
     one, so a scan or a workflow step could load the GPU while everything else was held."""
     pools = load_pools(Path("pools/worker_pools_v1.toml"), JOB_CAPABILITIES)
     without_a_model = {"apply_code_change", "send_agent_notification", "execute_browser_task",
-                       "mock_long_task"}  # fmt: skip
+                       "mock_long_task", "invoke_private_api"}  # fmt: skip
     unguarded = {name for name, spec in pools.capabilities.items()
                  if not pools.pools[spec.pool].guarded}  # fmt: skip
     assert unguarded == without_a_model

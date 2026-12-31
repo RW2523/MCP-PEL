@@ -40,6 +40,7 @@ JOB_MEMORY_MIB = {
     "transcribe_audio": 3072, "generate_audio": 3072,  # A1: the confined step's own memory cap
     "voice_session": 3072,
     "analyze_video": 3072, "process_video": 3072,  # ADR-0051: the video step's own memory cap
+    "invoke_private_api": 512,  # ADR-0052
     "benchmark_model": 128, "evaluate_model": 128,  # F2: four confined steps at once at most
 }  # fmt: skip
 """Memory each job reserves for itself (estimates until measured on this Spark). An

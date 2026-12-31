@@ -2820,6 +2820,120 @@
      }
     }
    },
+   "invoke_private_api_input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "api",
+     "action"
+    ],
+    "properties": {
+     "api": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,40}$"
+     },
+     "action": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,40}$"
+     },
+     "parameters_json": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 8000
+     },
+     "wait_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20
+     }
+    }
+   },
+   "invoke_private_api_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "job_id",
+     "state",
+     "attempts"
+    ],
+    "properties": {
+     "job_id": {
+      "type": "string",
+      "pattern": "^job-[0-9a-f]{32}$"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "queued",
+       "running",
+       "retry_wait",
+       "cancel_requested",
+       "succeeded",
+       "failed",
+       "canceled",
+       "timed_out"
+      ]
+     },
+     "attempts": {
+      "type": "integer"
+     },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
+     },
+     "error_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "api",
+       "action",
+       "status",
+       "data",
+       "fields_left_out",
+       "label"
+      ],
+      "properties": {
+       "api": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{1,40}$"
+       },
+       "action": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{1,40}$"
+       },
+       "status": {
+        "type": "integer",
+        "minimum": 200,
+        "maximum": 299
+       },
+       "data": {
+        "anyOf": [
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "fields_left_out": {
+        "type": "boolean"
+       },
+       "label": {
+        "type": "string",
+        "enum": [
+         "L0",
+         "L1",
+         "L2"
+        ]
+       }
+      }
+     }
+    }
+   },
    "list_artifacts_output": {
     "type": "object",
     "additionalProperties": false,
@@ -3280,6 +3394,82 @@
           "null"
          ],
          "pattern": "^[a-z][a-z0-9_]{0,47}$"
+        }
+       }
+      }
+     }
+    }
+   },
+   "list_private_apis_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "apis"
+    ],
+    "properties": {
+     "apis": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "api",
+        "display_name",
+        "description",
+        "label",
+        "actions"
+       ],
+       "properties": {
+        "api": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9-]{1,40}$"
+        },
+        "display_name": {
+         "type": "string",
+         "maxLength": 80
+        },
+        "description": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "label": {
+         "type": "string",
+         "enum": [
+          "L0",
+          "L1",
+          "L2"
+         ]
+        },
+        "actions": {
+         "type": "array",
+         "maxItems": 40,
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "action",
+           "description",
+           "needs_approval",
+           "parameters_schema"
+          ],
+          "properties": {
+           "action": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,40}$"
+           },
+           "description": {
+            "type": "string",
+            "maxLength": 300
+           },
+           "needs_approval": {
+            "type": "boolean"
+           },
+           "parameters_schema": {
+            "type": "string"
+           }
+          }
+         }
         }
        }
       }
@@ -7125,6 +7315,212 @@
      },
      "403": {
       "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/private-api-calls": {
+   "post": {
+    "operationId": "invoke_private_api",
+    "tags": [
+     "Private applications"
+    ],
+    "summary": "Call one listed action of a private application on this computer, with its parameters as JSON text. Anything that changes something waits for the owner's approval of exactly that call; call again once approved.",
+    "x-pel-scope": "private_apis:write",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/invoke_private_api_input"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/invoke_private_api_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "`too_large`: refused before it was read.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/private-apis": {
+   "get": {
+    "operationId": "list_private_apis",
+    "tags": [
+     "Private applications"
+    ],
+    "summary": "The private applications you may use, their actions, each action's parameters (as a JSON Schema in text) and whether it needs the owner's approval.",
+    "x-pel-scope": "private_apis:read",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/list_private_apis_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
       "content": {
        "application/json": {
         "schema": {

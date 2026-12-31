@@ -69,7 +69,7 @@ def test_real_answers_match_the_published_document(
     for path in ("capabilities", "models", "inference-backends", "artifacts", "documents",
                  "jobs", "jobs?state=succeeded", "video-workflows", "approvals",
                  "access-requests", "events", "notifications", "devices", "conversations",
-                 "projects"):  # fmt: skip
+                 "projects", "private-apis"):  # fmt: skip
         call("GET", path)
 
     stored = call("POST", "artifacts", {
@@ -90,6 +90,7 @@ def test_real_answers_match_the_published_document(
         "graphs/export",
         "video-analyses",
         "video-parts",
+        "private-api-calls",
         "transcriptions",
         "speech",
         "video-jobs",

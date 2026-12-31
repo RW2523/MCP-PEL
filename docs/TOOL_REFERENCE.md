@@ -456,6 +456,30 @@ Make a new private file from one of your stored MP4 videos: cut a part of up to 
 - Input: `artifact_id` (string); `operation` (one of cut, picture, sound); `start_ms`? (integer); `end_ms`? (integer); `keep_sound`? (boolean); `max_height`? (one of 480, 720, 1080); `wait_seconds`? (integer).
 - Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
 
+## Private applications
+
+Enabled by: `PEL_ENABLE_PRIVATE_APIS` and a reviewed file in `private_apis/` (ADR-0052).
+
+### `list_private_apis` (0.1.0)
+
+The private applications you may use, their actions, each action's parameters (as a JSON Schema in text) and whether it needs the owner's approval.
+
+- Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
+- Release formats: summary.
+- Permitted by: private_apis_v1 (allow_execution).
+- Input: none.
+- Output: `apis` (array).
+
+### `invoke_private_api` (0.1.0)
+
+Call one listed action of a private application on this computer, with its parameters as JSON text. Anything that changes something waits for the owner's approval of exactly that call; call again once approved.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: private_apis_v1 (allow_execution); private_writes_v1 (authorize_effect).
+- Input: `api` (string); `action` (string); `parameters_json`? (string); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
+
 ## Speech and voice
 
 Enabled by: `PEL_ENABLE_SPEECH` and the reviewed speech files; voice sessions also need `PEL_ENABLE_WORKSPACE` (ADR-0050).

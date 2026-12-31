@@ -42,6 +42,7 @@ def test_the_job_list_is_every_handler_capability() -> None:
         GENERATE_STRUCTURED,
         GENERATE_VIDEO, GENERATE_VIDEO_FROM_IMAGE, EXECUTE_BROWSER_TASK,
         TRANSCRIBE_AUDIO, GENERATE_AUDIO, VOICE_SESSION, ANALYZE_VIDEO, PROCESS_VIDEO,
+    "invoke_private_api",
     } == JOB_CAPABILITIES  # fmt: skip
 
 
