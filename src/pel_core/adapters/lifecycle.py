@@ -9,6 +9,11 @@ after ``max_restarts``; an incompatible application is never started at all.
 With a state store (P4.3) every transition is also written to PostgreSQL, and ``recover`` (run
 once when a gateway starts) stops applications a crashed predecessor left running and releases
 their memory. One gateway process controls the applications at a time.
+
+An application is started only after its ``starting`` is stored, so a crashed gateway never leaves
+one running that nobody knows of. Any later write that fails is kept and written again: the
+database being away for a moment never leaves an application in a state it cannot leave
+(remediation 2026-12-31).
 """
 
 from __future__ import annotations
@@ -17,7 +22,7 @@ import logging
 import secrets
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -39,6 +44,9 @@ EVICTION_RETRIES = 10
 EVICTION_WAIT_SECONDS = 2.0
 FAILED_COOLDOWN = timedelta(minutes=10)
 """A failed application gets one more start after this long (R17), never a crash loop."""
+EMERGENCY_WAIT_SECONDS = 30.0
+"""How long an emergency stop keeps asking an application that is still starting to stop."""
+UNLOAD_WAIT_SECONDS = 2.0
 INCOMPATIBLE_RECHECK = timedelta(seconds=60)
 """An incompatible application is checked again at most this often (R17), e.g. after a missing
 checkpoint is restored, instead of only after a gateway restart."""
@@ -108,6 +116,8 @@ class _App:
     starts: int = 0
     history: list[tuple[AppState, AppState]] = field(default_factory=list)
     reservation: Reservation | None = None
+    unsaved: list[tuple[AppState | None, AppState, str]] = field(default_factory=list)
+    """Transitions the state store has not accepted yet, oldest first."""
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -129,6 +139,8 @@ class LifecycleManager:
         self._clock = clock
         self._waiting: dict[str, list[str]] = {}  # holder -> applications
         self._waiting_lock = threading.Lock()  # never held while an application starts
+        self.halted: Callable[[], bool] = lambda: False
+        """Set by the gateway: True while an emergency stop is in force; nothing starts then."""
 
     # --- inspection ----------------------------------------------------------------
 
@@ -213,6 +225,24 @@ class LifecycleManager:
         self._persist(app, source, target, reason or f"to_{target.value}")
 
     def _persist(self, app: _App, source: AppState | None, target: AppState, reason: str) -> None:
+        """Store a transition that has already happened; one the store refuses is kept for later."""
+        if self._store is None:
+            return
+        app.unsaved.append((source, target, reason))
+        self._save(app)
+
+    def _save(self, app: _App) -> bool:
+        """Write what is still unsaved, in order. False if the store does not answer."""
+        while app.unsaved:
+            try:
+                self._write(app, *app.unsaved[0])
+            except Exception as error:
+                _logger.warning("application state not stored yet: %s", type(error).__name__)
+                return False
+            app.unsaved.pop(0)
+        return True
+
+    def _write(self, app: _App, source: AppState | None, target: AppState, reason: str) -> None:
         if self._store is None:
             return
         self._store.record(
@@ -265,6 +295,8 @@ class LifecycleManager:
         app = self._apps.get(app_id)
         if app is None:
             raise NotReady("unknown_application")
+        if self.halted():
+            raise NotReady("emergency_stop")
         with self._marked_waiting(holder, app_id), app.lock:
             if app.state is AppState.READY and not app.adapter.health().healthy:
                 self._move(app, AppState.UNHEALTHY)
@@ -278,6 +310,8 @@ class LifecycleManager:
     def _start(self, app: _App) -> None:
         manifest = app.adapter.manifest()
         now = self._clock()
+        if self.halted():
+            raise NotReady("emergency_stop")
         if app.state in (AppState.FAILED, AppState.INCOMPATIBLE):
             if app.not_before is not None and now < app.not_before:
                 raise NotReady(app.state.value)
@@ -314,13 +348,29 @@ class LifecycleManager:
                     time.sleep(EVICTION_WAIT_SECONDS)
             if app.reservation is None:
                 raise NotReady("insufficient_resources")
-        self._move(app, AppState.STARTING)
+        # Stored before anything runs: only then can the next gateway find it after a crash.
+        check_app_transition(app.state, AppState.STARTING)
+        try:
+            if not self._save(app):
+                raise NotReady("state_not_stored")
+            self._write(app, app.state, AppState.STARTING, "to_starting")
+        except Exception as error:
+            self._release(app)
+            if isinstance(error, NotReady):
+                raise
+            _logger.warning("application not started: %s", type(error).__name__)
+            raise NotReady("state_not_stored") from None
+        app.history.append((app.state, AppState.STARTING))
+        app.state = AppState.STARTING
         app.starts += 1
         try:
             app.adapter.start()
             healthy = app.adapter.health().healthy
         except Exception:
             healthy = False
+        if healthy and self.halted():  # an emergency stop came while it started
+            healthy = False
+            self._stop_quietly(app)
         if healthy:
             self._move(app, AppState.READY)
             app.failures = 0
@@ -359,18 +409,32 @@ class LifecycleManager:
                 other.lock.release()
         return evicted
 
-    def release(self, lease: Lease) -> None:
+    def release(self, lease: Lease, *, abandoned: bool = False) -> None:
+        """``abandoned``: the job ended without the application's answer (cancelled, timed out,
+        failed), so it may still be working for nobody. If the adapter can tell (``idle``) and
+        nobody else holds the application, it is then stopped."""
         app = self._apps[lease.app_id]
         with app.lock:
-            if app.leases.pop(lease.lease_id, None) is not None:
-                app.last_used = self._clock()
+            if app.leases.pop(lease.lease_id, None) is None:
+                return
+            app.last_used = self._clock()
+            idle = getattr(app.adapter, "idle", None) if abandoned else None
+            if idle is None or app.leases or app.state is not AppState.READY or idle():
+                return
+            _logger.warning("%s still worked for an ended job; stopping it", lease.app_id)
+            self._stop_locked(app, "abandoned_work")
 
     def reap_idle(self) -> list[str]:
         """Stop ready applications nobody holds that have been idle past their timeout."""
         stopped = []
         now = self._clock()
         for app_id, app in self._apps.items():
-            with app.lock:
+            # An application that is starting holds its lock for minutes: it is not idle, and the
+            # others must not wait for it.
+            if not app.lock.acquire(blocking=False):
+                continue
+            try:
+                self._save(app)
                 if app.leases or app.state not in (AppState.READY, AppState.UNHEALTHY):
                     continue
                 idle = timedelta(seconds=app.adapter.manifest().lifecycle.idle_timeout_seconds)
@@ -379,6 +443,8 @@ class LifecycleManager:
                     continue  # an unhealthy instance nobody holds is stopped at once
                 if self._stop_locked(app):
                     stopped.append(app_id)
+            finally:
+                app.lock.release()
         return stopped
 
     def unload(self, app_id: str) -> Literal["stopped", "busy", "not_running", "unknown", "failed"]:
@@ -387,12 +453,16 @@ class LifecycleManager:
         app = self._apps.get(app_id)
         if app is None:
             return "unknown"
-        with app.lock:
+        if not app.lock.acquire(timeout=UNLOAD_WAIT_SECONDS):
+            return "busy"  # it is starting or stopping
+        try:
             if app.leases:
                 return "busy"
             if app.state not in (AppState.READY, AppState.UNHEALTHY):
                 return "not_running"
             return "stopped" if self._stop_locked(app, "operator_unload") else "failed"
+        finally:
+            app.lock.release()
 
     def _stop_locked(self, app: _App, reason: str | None = None) -> bool:
         """Stop an application whose lock the caller holds; its reservation ends either way."""
@@ -419,20 +489,73 @@ class LifecycleManager:
                     stopped.append(app_id)
         return stopped
 
+    def emergency_stop(self) -> list[str]:
+        """Stop every application now, also one that is still starting. A start holds the
+        application's lock for minutes, so its instance is stopped from here first; the start
+        then ends by itself. Bounded, and safe to repeat."""
+        stopped, busy = [], []
+        for app_id, app in self._apps.items():
+            if not app.lock.acquire(blocking=False):
+                busy.append(app_id)
+                continue
+            try:
+                if self._halt_locked(app):
+                    stopped.append(app_id)
+            finally:
+                app.lock.release()
+        deadline = time.monotonic() + EMERGENCY_WAIT_SECONDS
+        for app_id in busy:
+            app = self._apps[app_id]
+            while True:
+                self._stop_quietly(app)
+                if app.lock.acquire(timeout=1.0):
+                    try:
+                        self._halt_locked(app)
+                    finally:
+                        app.lock.release()
+                    break
+                if time.monotonic() >= deadline:
+                    _logger.warning("%s was stopped but its start has not ended yet", app_id)
+                    break
+            stopped.append(app_id)
+        return stopped
+
+    def _halt_locked(self, app: _App) -> bool:
+        if app.state not in (AppState.READY, AppState.UNHEALTHY):
+            return False
+        app.leases.clear()
+        return self._stop_locked(app, "emergency_stop")
+
     def _release(self, app: _App) -> None:
-        if self._resources is not None and app.reservation is not None:
+        """End the reservation of an application that no longer runs. If the ledger does not
+        answer, the reservation stays noted here and is released with the next renewal."""
+        if self._resources is None or app.reservation is None:
+            return
+        try:
             self._resources.release(app.reservation, "app_stopped")
-            app.reservation = None
+        except Exception as error:
+            _logger.warning("memory not released yet: %s", type(error).__name__)
+            return
+        app.reservation = None
 
     def renew_reservations(self) -> None:
         """Keep running applications' reservations alive (call periodically)."""
         if self._resources is None:
             return
         for app_id, app in self._apps.items():
-            with app.lock:
-                if app.reservation is None or self._resources.renew(
-                    app.reservation, APP_RESERVATION
-                ):
+            if not app.lock.acquire(blocking=False):
+                # Starting: keep its memory reserved without waiting for it.
+                held = app.reservation
+                if held is not None:
+                    self._resources.renew(held, APP_RESERVATION)
+                continue
+            try:
+                if app.reservation is None:
+                    continue
+                if app.state not in _RUNNING:
+                    self._release(app)  # a release that failed earlier
+                    continue
+                if self._resources.renew(app.reservation, APP_RESERVATION):
                     continue
                 # The reservation lapsed while the application kept running: account for it
                 # again so admission does not over-commit memory.
@@ -440,6 +563,8 @@ class LifecycleManager:
                 app.reservation = self._resources.reserve("app", app_id, need, APP_RESERVATION)
                 if app.reservation is None:
                     _logger.warning("could not re-reserve memory for %s", app_id)
+            finally:
+                app.lock.release()
 
     @staticmethod
     def _stop_quietly(app: _App) -> None:

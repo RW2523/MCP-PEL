@@ -107,8 +107,8 @@ _MY_APPROVALS = text(
     """
     SELECT id, scope->>'action' AS action, scope->>'workflow' AS workflow,
            scope->>'repository' AS repository, scope->>'target' AS target,
-           scope->>'effect' AS effect, requested_at, expires_at, decision, decided_at,
-           used_at, uses, max_uses
+           scope->>'effect' AS effect, scope->>'api' AS api, requested_at, expires_at,
+           decision, decided_at, used_at, uses, max_uses
     FROM pel.approvals
     WHERE tenant_id = :t AND user_id = :u AND agent_id IS NOT DISTINCT FROM :a
     ORDER BY requested_at DESC, id LIMIT 50
@@ -255,6 +255,8 @@ class SelfServiceTools:
                 kind, subject = "browser_action", r.effect
             elif r.action == "send_agent_notification":
                 kind, subject = "notification", "owner_chat"
+            elif r.action == "invoke_private_api":
+                kind, subject = "private_api_call", r.api
             else:
                 kind, subject = "other", None
             if r.decision == "denied":
@@ -262,7 +264,8 @@ class SelfServiceTools:
             elif r.decision == "approved":
                 state = (
                     "used"
-                    if r.uses >= r.max_uses
+                    # A single approval records when it was used; only a standing one counts.
+                    if r.used_at is not None or r.uses >= r.max_uses
                     else "expired"
                     if r.expires_at <= now
                     else "approved"
@@ -275,7 +278,7 @@ class SelfServiceTools:
                 "approval_id": r.id, "kind": kind, "subject": subject, "state": state,
                 "requested_at": _time(r.requested_at), "expires_at": _time(r.expires_at),
                 "decided_at": _time(r.decided_at),
-                "uses": int(r.uses), "max_uses": int(r.max_uses),
+                "uses": max(int(r.uses), int(r.used_at is not None)), "max_uses": int(r.max_uses),
             })  # fmt: skip
         return {"approvals": listed}
 

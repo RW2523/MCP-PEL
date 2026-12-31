@@ -404,7 +404,7 @@ test("a person previews a reviewed workflow, sees it wait for approval, and foll
   await page.getByRole("button", { name: "Run workflow" }).click();
   const answer = (await (await asked).json()) as { error: string; review_id: string };
   expect(answer.error).toBe("approval_required");
-  await expect(page.getByRole("status").filter({ hasText: "owner's approval" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "This needs the owner's approval first" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Approvals and access" })).toBeVisible();
   // the screen refreshes the approval list at once; this run's request is pending
   const request = page.getByRole("listitem").filter({ hasText: "workflow: department brief reviewed v1" }).filter({ hasText: "pending" });
@@ -882,4 +882,306 @@ test("a stored video is looked at, and a part of it becomes a new private file",
     await page.getByRole("button", { name: "Delete" }).first().click();
     await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(before - 1);
   }
+});
+
+// --- defects found in the review of 2026-12-31 --------------------------------------------------
+
+/** Every API request the page makes from now on, with whether it says the page made it by itself. */
+function watch(page: Page): { path: string; background: boolean }[] {
+  const seen: { path: string; background: boolean }[] = [];
+  page.on("request", (r) => {
+    const path = r.url().split("/workspace/api/v1/")[1];
+    if (path !== undefined) seen.push({ path, background: r.headers()["x-pel-background"] === "1" });
+  });
+  return seen;
+}
+
+/** Let the page's timers run ahead until something is shown (needs page.clock.install()). */
+async function ahead(page: Page, shown: ReturnType<Page["getByText"]>): Promise<void> {
+  await expect(async () => {
+    await page.clock.fastForward(31_000);
+    await expect(shown).toBeVisible({ timeout: 400 });
+  }).toPass({ timeout: 25_000 });
+}
+
+test("a picture is stored under the label the person chose, L3 included", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Knowledge" }).click();
+  const input = page.locator("input[type=file]").first();
+  for (const label of ["L3", "L1"]) {
+    await page.getByLabel("Label", { exact: true }).selectOption(label);
+    const answered = page.waitForResponse((r) => r.url().endsWith("/tools/store_artifact"));
+    await input.setInputFiles({ name: "page.jpg", mimeType: "image/jpeg", buffer: readFileSync("tests/page.jpg") });
+    const stored = await answered;
+    expect((stored.request().postDataJSON() as { label: string }).label).toBe(label);
+    const kept = (await stored.json()) as { artifact_id: string; label: string };
+    expect(kept.label).toBe(label); // and the Spark kept it
+    const file = page.getByRole("listitem").filter({ hasText: shortId(kept.artifact_id) });
+    await expect(file).toContainText(label);
+    await expect(file.getByRole("button", { name: "Read text" })).toHaveCount(label === "L3" ? 0 : 1);
+    // Choosing the same file again has to be a change too, so the field is empty again.
+    expect(await input.evaluate((e) => (e as HTMLInputElement).value)).toBe("");
+    page.once("dialog", (d) => void d.accept());
+    await file.getByRole("button", { name: "Delete" }).click();
+    await expect(file).toHaveCount(0);
+  }
+});
+
+test("a sign-out the Spark did not confirm is said to be open, and trying again ends it", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await expect(page.getByText("user-employee-a")).toBeVisible();
+  let how: "lost" | "error" | "unclear" | "real" = "lost";
+  await page.route("**/auth/logout", (route) => {
+    if (how === "lost") return route.abort("connectionreset");
+    if (how === "error") return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    if (how === "unclear") return route.fulfill({ status: 200, json: {} });
+    return route.continue();
+  });
+  const unconfirmed = page.getByRole("heading", { name: "Sign-out not confirmed" });
+  const attempts = watchPath(page, "/auth/logout");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(unconfirmed).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Your session may still be open");
+  await expect(page.getByText("user-employee-a")).toHaveCount(0); // private content is gone at once
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+  expect(await page.evaluate(async () => (await fetch("api/v1/session")).status)).toBe(200); // it is true
+  for (const next of ["error", "unclear"] as const) {
+    how = next;
+    const before = attempts.length;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => attempts.length).toBe(before + 1);
+    await expect(unconfirmed).toBeVisible();
+  }
+  how = "real"; // the page still has the CSRF token this needs
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  expect(await page.evaluate(async () => (await fetch("api/v1/session")).status)).toBe(401);
+});
+
+function watchPath(page: Page, ending: string): string[] {
+  const seen: string[] = [];
+  page.on("request", (r) => { if (r.url().endsWith(ending)) seen.push(r.url()); });
+  return seen;
+}
+
+test("signing out of a session that has already ended is a sign-out", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await page.route("**/auth/logout", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+});
+
+test("what the page asks by itself says so, and what a person does never does", async ({ page }) => {
+  await page.clock.install();
+  const now = new Date().toISOString();
+  await page.route("**/tools/list_my_jobs", (route) => route.fulfill({ json: { jobs: [
+    { job_id: "job-00000000000000000000000000000002", tool: "start_vision_session", state: "running", created_at: now, updated_at: now, attempts: 1, error_code: null },
+  ] } }));
+  await page.route("**/tools/get_vision_observations", (route) => route.fulfill({ json: {
+    session_id: "job-00000000000000000000000000000002", state: "running", seconds_left: 500, observations: [] } }));
+  await page.route("**/tools/stop_vision_session", (route) => route.fulfill({ json: { state: "cancel_requested" } }));
+  await signIn(page, "employee-a");
+  await expect(page.getByRole("group", { name: "Live camera session" })).toBeVisible();
+  await page.goto(`${base()}/#/live`);
+  await expect(page.getByRole("heading", { name: "Live session" })).toBeVisible();
+
+  const seen = watch(page);
+  const polled = ["status", "tools/list_my_jobs", "tools/get_vision_observations"];
+  for (const path of polled)
+    await expect(async () => {
+      await page.clock.fastForward(21_000);
+      expect(seen.map((r) => r.path)).toContain(path);
+    }).toPass({ timeout: 10_000 });
+  expect(seen.filter((r) => !r.background)).toEqual([]); // nobody touched the page
+
+  seen.length = 0;
+  await page.getByRole("button", { name: "Stop session" }).click();
+  await expect.poll(() => seen.find((r) => r.path === "tools/stop_vision_session")).toEqual({ path: "tools/stop_vision_session", background: false });
+  await page.getByRole("navigation", { name: "Workspace", exact: true }).getByRole("link", { name: "Models" }).click();
+  await expect.poll(() => seen.find((r) => r.path === "models")).toEqual({ path: "models", background: false });
+});
+
+test("a workflow preview names each step, its permission, its approval and what stands in for it", async ({ page }) => {
+  await signIn(page, "analyst-a");
+  await page.getByRole("link", { name: "Automation" }).click();
+  await page.getByLabel("Workflow", { exact: true }).selectOption("department_brief_reviewed_v1");
+  await page.getByLabel("department").fill("sales");
+  await page.getByLabel("topic").fill("Synthetic preview topic");
+  await page.getByRole("button", { name: "Preview" }).click();
+  const steps = page.getByRole("list", { name: "Steps" }).getByRole("listitem");
+  await expect(steps).toHaveCount(4);
+  await expect(steps.nth(0)).toContainText("compute_privately");
+  await expect(steps.nth(0)).toContainText("you may use it");
+  await expect(steps.nth(2)).toContainText("generate_text");
+  await expect(steps.nth(2)).toContainText("needs the owner's approval");
+  await expect(steps.nth(2)).toContainText("If it cannot run: format_text");
+  await expect(steps.nth(3)).toContainText("Runs only in place of generate_text");
+
+  await page.route("**/tools/validate_workflow", (route) => route.fulfill({ json: {
+    workflow: "department_brief_reviewed_v1", valid: false, approval: "not_needed",
+    problems: [{ code: "step_not_permitted", node: "one", input: null }],
+    steps: [{ node: "one", tool: "search_documents", permitted: false, application: "unavailable", fallback: null, needs_approval: false }],
+  } }));
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(steps).toHaveCount(1);
+  await expect(steps.first()).toContainText("not permitted");
+  await expect(steps.first()).toContainText("its model cannot run now");
+  await expect(steps.first()).not.toContainText("approval");
+});
+
+const JOB = "job-00000000000000000000000000000003";
+
+/** Automation with a job tool that never reaches the Spark; ``status`` answers each question. */
+async function runs(page: Page, status: (n: number) => { lost?: true; code?: number; json?: unknown }): Promise<{ started: () => number }> {
+  let started = 0;
+  let asked = 0;
+  await page.clock.install();
+  await page.route("**/tools/run_workflow", (route) => { started += 1; return route.fulfill({ json: { job_id: JOB, state: "queued" } }); });
+  await page.route("**/tools/get_job_status", (route) => {
+    const answer = status((asked += 1));
+    if (answer.lost) return route.abort("connectionreset");
+    return route.fulfill({ status: answer.code ?? 200, json: answer.json ?? { error: "unavailable" } });
+  });
+  await signIn(page, "analyst-a");
+  await page.getByRole("link", { name: "Automation" }).click();
+  await expect(page.getByLabel("Workflow", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Run workflow" }).click();
+  await expect(page.getByRole("button", { name: "queued…" })).toBeVisible();
+  return { started: () => started };
+}
+
+test("a job survives lost, busy and failing answers, and its result still arrives", async ({ page }) => {
+  let results = 0;
+  await page.route("**/tools/get_job_result", (route) => {
+    results += 1;
+    return results === 1 ? route.fulfill({ status: 503, json: { error: "backend_unhealthy" } })
+      : route.fulfill({ json: { job_id: JOB, state: "succeeded", result: { brief: "Synthetic brief that arrived" } } });
+  });
+  let better = false;
+  const seen = watch(page);
+  const job = await runs(page, (n) => {
+    if (n === 1) return { lost: true };
+    if (n === 2) return { code: 429, json: { error: "rate_limited" } };
+    if (!better) return { code: 503 };
+    return { json: { job_id: JOB, state: n % 2 ? "running" : "succeeded" } };
+  });
+  await ahead(page, page.getByRole("button", { name: "Connection problem, trying again…" }));
+  better = true;
+  await ahead(page, page.getByText("Synthetic brief that arrived"));
+  expect(results).toBe(2);
+  expect(job.started()).toBe(1); // asked again, never started again
+  const following = seen.filter((r) => /get_job_(status|result)$/.test(r.path));
+  expect(following.length).toBeGreaterThan(3);
+  expect(following.every((r) => r.background)).toBe(true);
+  expect(seen.filter((r) => r.path === "tools/run_workflow")).toEqual([{ path: "tools/run_workflow", background: false }]);
+});
+
+test("a refused question about a job, or a long silence, says where the job may be found", async ({ page }) => {
+  let silent = false;
+  await runs(page, () => (silent ? { lost: true } : { code: 404, json: { error: "not_found" } }));
+  const where = page.getByText("The job may still be running: look for it under Job history", { exact: false });
+  await ahead(page, where);
+  silent = true;
+  await page.getByRole("button", { name: "Run workflow" }).click();
+  await expect(where).toHaveCount(0);
+  await ahead(page, page.getByRole("button", { name: "Connection problem, trying again…" }));
+  await expect(where).toHaveCount(0); // half a minute of silence is not the end of it
+  await expect(async () => {
+    await page.clock.fastForward(4 * 60_000);
+    await expect(page.getByText("The Spark did not answer.", { exact: false })).toBeVisible({ timeout: 400 });
+  }).toPass({ timeout: 25_000 });
+  await expect(where).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run workflow" })).toBeEnabled();
+});
+
+test("one lost answer does not take a running browser session off the screen", async ({ page }) => {
+  await page.clock.install();
+  let lost = false;
+  await page.route("**/tools/execute_browser_task", (route) => route.fulfill({ json: { session_id: JOB, state: "queued" } }));
+  await page.route("**/tools/get_computer_session", (route) => (lost ? route.abort("connectionreset") : route.fulfill({ json: {
+    session_id: JOB, state: "running", error_code: null, result: null,
+    progress: { target: "synthetic", simulated: true, step: 2, max_steps: 9, seconds_left: 300, waiting: null, actions: [], screenshots: [] },
+  } })));
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Automation" }).click();
+  await page.getByLabel("Browser task").fill("Read the synthetic policy");
+  await page.getByRole("button", { name: "Start browser task" }).click();
+  const session = page.getByLabel("Browser session");
+  await expect(session.getByText("step 2 of 9")).toBeVisible();
+  lost = true;
+  const trouble = page.getByText("Connection problem, trying again", { exact: false });
+  await ahead(page, trouble);
+  await expect(session.getByText("step 2 of 9")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop session" })).toBeVisible();
+  lost = false;
+  await expect(async () => {
+    await page.clock.fastForward(31_000);
+    await expect(trouble).toHaveCount(0, { timeout: 400 });
+  }).toPass({ timeout: 25_000 });
+  await expect(session.getByText("step 2 of 9")).toBeVisible();
+});
+
+test("a new picture can start a video at once, and a deleted one no longer can", async ({ page }) => {
+  // The browser harness has no video model: the two tools are added to what the page is told.
+  await page.route("**/api/v1/capabilities", async (route) => {
+    const reply = await route.fetch();
+    const body = (await reply.json()) as { tools: Record<string, unknown>[] };
+    for (const name of ["generate_video", "generate_video_from_image"])
+      body.tools.push({ name, description: "Synthetic", group: "video", kind: "write", destructive: false });
+    await route.fulfill({ response: reply, json: body });
+  });
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Knowledge" }).click();
+  const start = page.getByLabel("Start image");
+  await expect(start).toBeVisible();
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGM4IScHRAwQCgAfJgQRoo8irwAAAABJRU5ErkJggg==";
+  const answered = page.waitForResponse((r) => r.url().endsWith("/tools/store_artifact"));
+  await page.locator("input[type=file]").first().setInputFiles({ name: "red.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  const id = ((await (await answered).json()) as { artifact_id: string }).artifact_id;
+  await expect(start.locator("option", { hasText: shortId(id) })).toHaveCount(1);
+  await start.selectOption(id);
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("listitem").filter({ hasText: shortId(id) }).getByRole("button", { name: "Delete" }).click();
+  await expect(start.locator("option", { hasText: shortId(id) })).toHaveCount(0);
+  await expect(start).toHaveValue("");
+});
+
+test("older messages load above what is on the screen, once each, until none are left", async ({ page }) => {
+  const all = Array.from({ length: 130 }, (_, i) => ({
+    id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`, seq: i + 1, role: "user", mode: "auto",
+    created_at: "2026-12-31T10:00:00+00:00", body: `Synthetic message ${i + 1}`,
+  }));
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Chat" }).click();
+  await page.route(/\/conversations\/[0-9a-f-]{36}(\?before=\d+)?$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const url = new URL(route.request().url());
+    const before = Number(url.searchParams.get("before") ?? 131);
+    // One message too many on purpose: what is already on the screen must not appear twice.
+    const window = all.filter((m) => m.seq < before).slice(-60);
+    const extra = before < 131 ? all.filter((m) => m.seq === before) : [];
+    return route.fulfill({ json: {
+      id: url.pathname.split("/").at(-1), title: "Synthetic long talk", project_id: null,
+      messages: [...window, ...extra], earlier: Math.max(0, before - 1 - 60),
+    } });
+  });
+  await page.getByRole("button", { name: "New conversation" }).click();
+  const shown = page.locator("[data-message]");
+  const older = page.getByRole("button", { name: "Show older messages" });
+  await expect(page.getByText("70 earlier messages are not shown.")).toBeVisible();
+  await expect(shown).toHaveCount(60);
+  for (const [first, total] of [[71, 120], [11, 130]] as const) {
+    const reading = shown.filter({ hasText: new RegExp(`^Synthetic message ${first}(?!\\d)`) });
+    await older.scrollIntoViewIfNeeded();
+    const was = (await reading.boundingBox())?.y ?? -1;
+    await older.click();
+    await expect(shown).toHaveCount(total);
+    await expect.poll(async () => Math.abs(((await reading.boundingBox())?.y ?? -999) - was)).toBeLessThan(4);
+  }
+  await expect(older).toHaveCount(0);
+  await expect(page.getByText("not shown", { exact: false })).toHaveCount(0);
+  const order = await shown.evaluateAll((all) => all.map((e) => Number(/message (\d+)/.exec(e.textContent ?? "")?.[1])));
+  expect(order).toEqual(all.map((m) => m.seq));
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete" }).first().click();
 });

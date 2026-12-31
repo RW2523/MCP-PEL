@@ -86,7 +86,8 @@ uv run python tools/import_openapi.py spec.json --app <id> --base-url http://127
 ```
 
 It writes the same draft as step 2 plus `operations.toml`: every operation with its method,
-path, side effect and closed schemas, all `enabled = false`. Operations it cannot type closely
+path, side effect, closed schemas and a parameter table (our name beside the application's own name), all
+`enabled = false`. Two parameters whose names become the same in ours are refused by name. Operations it cannot type closely
 are listed with `importable = false` and a reason. Review each one you want, then continue at
 step 3. Nothing is fetched; a `$ref` outside the document refuses it.
 

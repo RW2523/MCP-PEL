@@ -269,7 +269,7 @@ def test_vllm_and_comfyui_run_as_deployments_behind_their_adapters(app: str) -> 
     profile = app_profile(app, "k3s")
     adapter: Any = (
         VllmAdapter(profile=profile, reviewed_profile=VLLM_DOCKER_PROFILE)
-        if app == "vllm-qwen4" else ComfyUIAdapter(profile=profile)
+        if app == "vllm-qwen4" else ComfyUIAdapter(profile=profile, video=False)
     )  # fmt: skip
     assert adapter.check_compatibility().compatible
     adapter.stop()

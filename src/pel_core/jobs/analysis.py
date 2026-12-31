@@ -70,7 +70,11 @@ def extract_document(
     kind = DOCUMENT_FORMATS.get(media_type)
     if kind is None:
         raise HandlerFailed("unsupported_format")
-    return _confined(kind, data, should_cancel, max_chars=max_chars, by_page=by_page)
+    # The step answers in ASCII JSON: a character can take 12 bytes there (an emoji), not one.
+    room = max(MAX_OUTPUT_BYTES, max_chars * 12 + 64 * 1024)
+    return _confined(
+        kind, data, should_cancel, max_chars=max_chars, by_page=by_page, max_output=room
+    )
 
 
 def draw_page(

@@ -16,6 +16,7 @@ import {
   describe,
   tool,
   setCsrf,
+  type Asked,
   type Backend,
   type BrowserSession,
   type MemoryItem,
@@ -500,12 +501,13 @@ function LiveIndicator({ job, onChanged }: { job: MyJob; onChanged: () => void }
 /** The person's own jobs, checked every 15 seconds while the page is visible (ADR-0044). */
 function useMyJobs(enabled: boolean): [MyJob[] | null, () => void] {
   const [jobs, setJobs] = useState<MyJob[] | null>(null);
+  // Always the page's own request: an action that makes it look again was a request itself.
   const refresh = useCallback(() => {
     if (!enabled) return;
-    tool<{ jobs: MyJob[] }>("list_my_jobs").then((r) => setJobs(r.jobs), () => undefined);
+    tool<{ jobs: MyJob[] }>("list_my_jobs", {}, { background: true }).then((r) => setJobs(r.jobs), () => undefined);
   }, [enabled]);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) return setJobs(null);
     refresh();
     const t = window.setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 15_000);
     const back = () => { if (document.visibilityState === "visible") refresh(); };
@@ -555,9 +557,24 @@ function SignIn({ reason }: { reason: string | null }) {
   );
 }
 
+function NotSignedOut({ onRetry }: { onRetry: () => void }) {
+  return (
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6">
+      <h1 className="text-2xl font-semibold">Sign-out not confirmed</h1>
+      <Notice tone="red">
+        The Spark did not confirm that you are signed out. Your session may still be open there. This page has cleared what it showed.
+      </Notice>
+      <button type="button" onClick={onRetry} className="rounded-xl bg-indigo-600 px-4 py-3 text-center font-medium text-white hover:bg-indigo-500">
+        Try again
+      </button>
+      <p className="text-sm text-slate-600 dark:text-slate-300">If it keeps failing, close this browser. A session nobody uses ends by itself after 15 minutes.</p>
+    </main>
+  );
+}
+
 function App() {
   const [session, setSession] = useState<Session | null>(null);
-  const [gate, setGate] = useState<"loading" | "signin" | "forbidden" | "offline" | "ready">("loading");
+  const [gate, setGate] = useState<"loading" | "signin" | "forbidden" | "offline" | "ready" | "leaving" | "unconfirmed">("loading");
   const [status, setStatus] = useState<Status | null>(null);
   const [connection, setConnection] = useState<Connection>("checking");
   const [tools, setTools] = useState<Tool[] | null>(null);
@@ -588,18 +605,18 @@ function App() {
     return () => window.removeEventListener(SIGNED_OUT, signedOut);
   }, []);
 
-  const start = useCallback(() => {
-    api.get<Session>("session").then(
+  const start = useCallback((asked: Asked = {}) => {
+    api.get<Session>("session", asked).then(
       (s) => {
         setCsrf(s.csrf);
         setSession(s);
         setSection(sectionFromHash(s.sections));
         setGate("ready");
-        api.get<Preferences>("preferences").then((p) => {
+        api.get<Preferences>("preferences", asked).then((p) => {
           setPreferences(p);
           applyPreferences(p);
         }, () => undefined);
-        api.get<{ tools: Tool[] }>("capabilities").then((r) => setTools(r.tools), (e: unknown) => setToolsError(describe(e)));
+        api.get<{ tools: Tool[] }>("capabilities", asked).then((r) => setTools(r.tools), (e: unknown) => setToolsError(describe(e)));
       },
       (e: unknown) => {
         if (e instanceof ApiError && e.status === 403) setGate("forbidden");
@@ -608,15 +625,16 @@ function App() {
       },
     );
   }, []);
-  useEffect(start, [start]);
+  useEffect(() => start(), [start]);
   // The connection was lost while the page was still loading: try again when it returns.
   useEffect(() => {
     if (gate !== "offline") return;
-    const timer = window.setInterval(start, 20_000);
-    window.addEventListener("online", start);
+    const again = () => start({ background: true });
+    const timer = window.setInterval(again, 20_000);
+    window.addEventListener("online", again);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("online", start);
+      window.removeEventListener("online", again);
     };
   }, [gate, start]);
   useEffect(() => {
@@ -628,7 +646,7 @@ function App() {
     if (gate !== "ready") return;
     const check = () => {
       setConnection((c) => (c === "offline" ? "checking" : c));
-      api.get<Status>("status").then(
+      api.get<Status>("status", { background: true }).then(
         (s) => {
           setStatus(s);
           setConnection("online");
@@ -657,14 +675,24 @@ function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, [session]);
 
+  // What was on the screen goes at once; "signed out" is said only when the Spark confirmed it.
+  const signOut = () => {
+    setGate("leaving");
+    setSession(null);
+    setTools(null);
+    setStatus(null);
+    void api.signOut().then((done) => setGate(done ? "signin" : "unconfirmed"));
+  };
+
   if (gate === "loading") return <p className="p-6">Loading…</p>;
   if (gate === "signin") return <SignIn reason={ended ? "Your session has ended. Sign in again." : null} />;
   if (gate === "offline") return <SignIn reason="The Spark cannot be reached. You are offline or the gateway is stopped." />;
+  if (gate === "leaving") return <p role="status" className="p-6">Signing out…</p>;
+  if (gate === "unconfirmed") return <NotSignedOut onRetry={signOut} />;
   if (gate === "forbidden")
     return <SignIn reason="The workspace is not available for your account or this device." />;
   if (session === null) return null;
 
-  const signOut = () => api.signOut().finally(() => setGate("signin"));
   const nav = session.sections.filter((s): s is Section => s in TITLES);
   const first = [...PHONE_FIRST.filter((s) => nav.includes(s)), ...nav.filter((s) => !PHONE_FIRST.includes(s))].slice(0, PHONE_SLOTS);
   const rest = nav.filter((s) => !first.includes(s));

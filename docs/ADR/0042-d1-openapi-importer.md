@@ -30,3 +30,8 @@ permissions or enable all imported endpoints.")
   egress destination under ADR-0027).
 - A spec with server URLs elsewhere is still importable for a local app: only the operator's
   loopback base URL is ever written.
+
+## Correction (2026-12-31)
+
+Each operation lists its parameters in `[[operations.parameters]]` with the application's own name beside ours. Two
+parameters whose names become the same in ours are refused by name; before, one of them was lost.

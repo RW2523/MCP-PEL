@@ -17,14 +17,22 @@ export function setCsrf(token: string | null): void {
   csrf = token;
 }
 
-async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+/** ``background``: the page asks by itself (a timer), not because the person did something. Such a
+ * request says so, and the Spark does not count it as activity: an unattended page signs out. */
+export type Asked = { background?: boolean };
+const BACKGROUND = "X-PEL-Background";
+const SIGN_OUT_MS = 15_000;
+
+async function call<T>(method: "GET" | "POST", path: string, body?: unknown, asked: Asked = {}, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
+  if (asked.background) headers[BACKGROUND] = "1";
   if (method === "POST") {
     headers["Content-Type"] = "application/json";
     if (csrf !== null) headers["X-PEL-CSRF"] = csrf;
   }
   const init: RequestInit = { method, headers, credentials: "same-origin", cache: "no-store" };
   if (body !== undefined) init.body = JSON.stringify(body);
+  if (signal) init.signal = signal;
   const response = await fetch(path, init);
   const data: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -37,12 +45,13 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
   return data as T;
 }
 
-export const get = <T>(path: string): Promise<T> => call<T>("GET", path);
+export const get = <T>(path: string, asked?: Asked): Promise<T> => call<T>("GET", path, undefined, asked);
 
 // One camera frame (E4): the image bytes as the body, with this page's CSRF token. Returns the
 // HTTP status; the server answers 202 accepted, 429 too soon, 404 session gone.
-export async function postFrame(path: string, frame: Blob): Promise<number> {
+export async function postFrame(path: string, frame: Blob, asked: Asked = {}): Promise<number> {
   const headers: Record<string, string> = { "Content-Type": frame.type };
+  if (asked.background) headers[BACKGROUND] = "1";
   if (csrf !== null) headers["X-PEL-CSRF"] = csrf;
   const response = await fetch(path, {
     method: "POST", headers, body: frame, credentials: "same-origin", cache: "no-store",
@@ -50,6 +59,17 @@ export async function postFrame(path: string, frame: Blob): Promise<number> {
   return response.status;
 }
 export const post = <T>(path: string, body: unknown): Promise<T> => call<T>("POST", path, body);
+
+/** True only when the Spark confirmed it, or had already ended the session (401). The CSRF token is
+ * kept until then, because trying again needs it. */
+export async function signOut(): Promise<boolean> {
+  const done = await call<{ signed_out?: unknown }>("POST", "auth/logout", {}, {}, AbortSignal.timeout(SIGN_OUT_MS)).then(
+    (answer) => answer.signed_out === true,
+    (e: unknown) => e instanceof ApiError && e.status === 401,
+  );
+  if (done) csrf = null;
+  return done;
+}
 
 export function describe(error: unknown): string {
   if (error instanceof ApiError) {

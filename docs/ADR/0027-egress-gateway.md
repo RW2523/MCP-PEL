@@ -162,3 +162,9 @@ Each of these is the owner's; Claude never asks for the token or the address in 
 - MCP-PEL gains internet access for the first time, through one audited, allowlisted path.
   Adding a destination is a reviewed change to a file, never a caller's or model's choice.
 - Telegram's servers see the messages, which is why only L0/L1 text is ever sent.
+
+## Correction (2026-12-31)
+
+The calendar reader ignored event lengths given as `DURATION`, miscounted repeats every second week, dropped old daily
+events, read an unknown time zone as another one, and cut its list without saying so. It now follows them, and the answer
+has a required `calendar_complete`: false means that something could not be followed or was cut, and a person must check.

@@ -203,7 +203,7 @@ Tiers used in the evidence column: **O** offline (`make check`), **S** services
 | BP-10.8b | `analyze_video` | deferred by owner | STATUS adapter table (D7) | |
 | BP-10.9 | `search_documents` / `search_knowledge` | verified on device | `tests/services/test_p5_documents_device.py` | |
 | BP-10.10 | `compute_privately` (registered operation, typed parameters) | verified on device | A1–A12; `ask` on the GB10 | PostgreSQL template, no GPU |
-| BP-10.11 | `build_knowledge_graph` / `query_knowledge_graph` | deferred by owner | txt2kg deferred | |
+| BP-10.11 | `build_knowledge_graph` / `query_knowledge_graph` | implemented (Stage 2) | ADR-0037, ADR-0046; PostgreSQL tables instead of the playbook's graph database | |
 | BP-10.12a | `generate_image` (approved workflow, protected output) | verified on device | `tests/services/test_p5_images_device.py` | |
 | BP-10.12b | `edit_image` | optional / not adopted | — | |
 | BP-10.12c | `generate_video` | deferred by owner | D7 | |

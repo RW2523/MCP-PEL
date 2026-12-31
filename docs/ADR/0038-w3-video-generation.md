@@ -58,3 +58,7 @@ does text-to-video and image-to-video in one model at a fraction of the memory.
   history beyond the artifact list, regeneration beyond calling again with the same seed.
 - A newer Wan or another video model is a reviewed change to the lock, the templates and the
   adapter's pinned hashes, plus a download the owner approves.
+
+## Correction (2026-12-31)
+
+Video is offered only where ComfyUI runs in Docker. The K3s pod has no video files and is images only.

@@ -7,13 +7,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ApiError, FINISHED, describe, tool, type MyJob } from "./api";
+import { ApiError, FINISHED, JobUnknown, describe, tool, type Asked, type MyJob } from "./api";
 import { Structured } from "./chat";
+import { GIVE_UP_MS, RETRYING, button, field, pause, primary, runJob, stateWord, temporary } from "./tools";
 
 type Agent = { profile: string; description: string; tools: string[]; max_turns: number; max_seconds: number; digest: string };
 type Workflow = { workflow: string; description: string; inputs: string[]; digest: string };
 type Problem = { code: string; node: string | null; input: string | null };
-type Validation = { workflow: string; valid: boolean; problems: Problem[]; steps: { node: string; capability: string }[]; approval: string };
+type Step = {
+  node: string; tool: string; permitted: boolean | null /* null: a built-in step, not a tool */; needs_approval: boolean; fallback: string | null;
+  application: "none" | "ready" | "cold" | "unavailable" | "unknown";
+};
+type Validation = { workflow: string; valid: boolean; problems: Problem[]; steps: Step[]; approval: string };
 type Schedule = { schedule_id: string; capability: string; every_minutes: number | null; daily_at: string | null; timezone: string; max_runs: number; runs: number; status: string; ended_reason: string | null; next_run_at: string | null };
 type Approval = { approval_id: string; kind: string; subject: string | null; state: string; requested_at: string; expires_at: string; decided_at: string | null; uses: number; max_uses: number };
 type Access = { request_id: string; purpose: string; minutes: number; status: string; requested_at: string; expires_at: string; decided_at: string | null; grant_id: string | null };
@@ -30,22 +35,6 @@ type AgentResult = {
   profile: string; answer: string | null; stopped: string; turns: number; repository?: string | null;
   change_status?: string | null; change?: Change | null; steps: { id: string; tool: string; outcome: string; label: string | null }[];
 };
-
-const button = "rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800";
-const primary = "rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50";
-const field = "rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
-
-async function follow<T>(name: string, args: Record<string, unknown>, onState: (s: string, job: string) => void): Promise<T> {
-  let job = await tool<Job>(name, { ...args, wait_seconds: 0 });
-  onState(job.state, job.job_id);
-  while (!FINISHED.has(job.state)) {
-    await new Promise((r) => window.setTimeout(r, 2000));
-    job = await tool<Job>("get_job_status", { job_id: job.job_id });
-    onState(job.state, job.job_id);
-  }
-  if (job.state !== "succeeded") throw new ApiError(409, job.error_code ?? job.state);
-  return (await tool<Job>("get_job_result", { job_id: job.job_id })).result as T;
-}
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -113,14 +102,14 @@ function Agents({ tools, onApproval }: { tools: Set<string>; onApproval: () => v
     setResult(null); setMessage(null); setState("queued");
     const args: Record<string, unknown> = { profile, goal: goal.trim() };
     if (coding && repository.trim()) args.repository = repository.trim();
-    follow<AgentResult>("run_agent", args, (s, id) => { setState(s); setJob(id); })
+    runJob<AgentResult>("run_agent", args, (s, id) => { setState(s); setJob(id); })
       .then(setResult, (e: unknown) => setMessage(describe(e)))
       .finally(() => { setState(null); setJob(null); });
   };
   const stop = () => { if (job) tool("cancel_job", { job_id: job }).catch((e: unknown) => setMessage(describe(e))); };
   const apply = (change: Change) => {
     setMessage(null);
-    follow<{ branch: string; commit: string }>("apply_code_change", { change_id: change.change_id }, () => undefined).then(
+    runJob<{ branch: string; commit: string }>("apply_code_change", { change_id: change.change_id }, () => undefined).then(
       (r) => setMessage(`Applied as the local branch ${r.branch} (commit ${r.commit.slice(0, 12)}). Nothing was pushed.`),
       failed(setMessage, onApproval),
     );
@@ -143,7 +132,7 @@ function Agents({ tools, onApproval }: { tools: Set<string>; onApproval: () => v
           </div>
           {chosen && <p className="mt-2 text-xs text-slate-500">{chosen.description} Tools: {chosen.tools.join(", ")}. At most {chosen.max_turns} turns, {Math.round(chosen.max_seconds / 60)} minutes.</p>}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${state}…` : "Run agent"}</button>
+            <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${stateWord(state)}…` : "Run agent"}</button>
             {state !== null && <button type="button" className={button} onClick={stop} disabled={!job}>Stop</button>}
           </div>
         </>
@@ -210,14 +199,30 @@ function BrowserTasks({ jobs, onApproval }: { jobs: MyJob[] | null; onApproval: 
     if (open === null) return;
     let live = true;
     let timer = 0;
+    let failures = 0;
+    let answered = Date.now();
     const look = () => {
-      tool<ComputerSession>("get_computer_session", { session_id: open }).then(
+      tool<ComputerSession>("get_computer_session", { session_id: open }, { background: true }).then(
         (s) => {
           if (!live) return;
+          if (failures > 0) setMessage(null);
+          failures = 0;
+          answered = Date.now();
           setSession(s);
           if (!FINISHED.has(s.state)) timer = window.setTimeout(look, 2000);
         },
-        (e: unknown) => { if (live) { setSession(null); setMessage(describe(e)); } },
+        (e: unknown) => {
+          if (!live) return;
+          // A lost answer is not a lost session: what is shown stays, and the page asks again.
+          if (temporary(e) && Date.now() - answered < GIVE_UP_MS) {
+            failures += 1;
+            setMessage(`${RETRYING}. The session goes on by itself.`);
+            timer = window.setTimeout(look, pause(failures, 2000));
+            return;
+          }
+          setSession(null);
+          setMessage(describe(e instanceof ApiError ? new JobUnknown(e.status, e.code) : e));
+        },
       );
     };
     look();
@@ -294,6 +299,33 @@ function BrowserTasks({ jobs, onApproval }: { jobs: MyJob[] | null; onApproval: 
 
 // --- workflows and schedules ---------------------------------------------------------------
 
+const OUTLOOK: Partial<Record<Step["application"], string>> = {
+  cold: "its model starts first", unavailable: "its model cannot run now",
+};
+
+/** The steps of a previewed workflow, and which of them would only stand in for another. */
+function Steps({ steps }: { steps: Step[] }) {
+  if (steps.length === 0) return null;
+  const toolOf = (node: string) => steps.find((s) => s.node === node)?.tool ?? node;
+  const instead = new Map(steps.filter((s) => s.fallback !== null).map((s) => [s.fallback as string, s.node]));
+  return (
+    <ol aria-label="Steps" className="mt-2 list-decimal space-y-1 pl-5 text-xs">
+      {steps.map((s) => (
+        <li key={s.node}>
+          <code>{s.tool}</code> <span className="text-slate-500">({s.node.replaceAll("_", " ")})</span>{" "}
+          {s.permitted === true && <Pill tone="green">you may use it</Pill>}
+          {s.permitted === false && <Pill tone="red">not permitted</Pill>}
+          {s.permitted === null && <Pill>built in, no tool needed</Pill>}{" "}
+          {s.needs_approval && <><Pill tone="amber">needs the owner's approval</Pill>{" "}</>}
+          {OUTLOOK[s.application] && <><Pill tone={s.application === "unavailable" ? "red" : "slate"}>{OUTLOOK[s.application]}</Pill>{" "}</>}
+          {s.fallback !== null && <span>If it cannot run: <code>{toolOf(s.fallback)}</code>. </span>}
+          {instead.has(s.node) && <span>Runs only in place of <code>{toolOf(instead.get(s.node) as string)}</code>.</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function Workflows({ tools, onScheduled, onApproval }: { tools: Set<string>; onScheduled: () => void; onApproval: () => void }) {
   const [workflows, setWorkflows] = useState<Workflow[] | null>(null);
   const [chosen, setChosen] = useState("");
@@ -315,7 +347,7 @@ function Workflows({ tools, onScheduled, onApproval }: { tools: Set<string>; onS
   const preview = () => tool<Validation>("validate_workflow", { workflow: chosen, inputs: values }).then(setCheck, (e: unknown) => setMessage(describe(e)));
   const run = () => {
     setResult(null); setMessage(null); setState("queued");
-    follow<unknown>("run_workflow", { workflow: chosen, inputs: values }, (s) => setState(s))
+    runJob<unknown>("run_workflow", { workflow: chosen, inputs: values }, setState)
       .then(setResult, failed(setMessage, onApproval))
       .finally(() => setState(null));
   };
@@ -343,7 +375,7 @@ function Workflows({ tools, onScheduled, onApproval }: { tools: Set<string>; onS
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button type="button" className={button} onClick={preview}>Preview</button>
-            <button type="button" className={primary} onClick={run} disabled={state !== null}>{state ? `${state}…` : "Run workflow"}</button>
+            <button type="button" className={primary} onClick={run} disabled={state !== null}>{state ? `${stateWord(state)}…` : "Run workflow"}</button>
             {tools.has("schedule_task") && (
               <>
                 <input aria-label="Daily at" type="time" value={dailyAt} onChange={(e) => setDailyAt(e.target.value)} className={field} />
@@ -358,7 +390,7 @@ function Workflows({ tools, onScheduled, onApproval }: { tools: Set<string>; onS
         <div role="status" className="mt-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
           <p>{check.valid ? "Ready to run." : "Not ready."} Approval: {check.approval.replaceAll("_", " ")}. Nothing has run.</p>
           {check.problems.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{check.problems.map((p, i) => <li key={i}>{p.code.replaceAll("_", " ")}{p.input ? `: ${p.input}` : ""}{p.node ? ` (step ${p.node})` : ""}</li>)}</ul>}
-          {check.steps.length > 0 && <p className="mt-1 text-xs text-slate-500">Steps: {check.steps.map((s) => s.capability).join(" → ")}</p>}
+          <Steps steps={check.steps} />
         </div>
       )}
       {result !== null && <div className="mt-3" aria-label="Workflow result"><Structured value={result} /></div>}
@@ -499,20 +531,22 @@ export function Automation({ tools, jobs, refreshJobs }: { tools: Set<string>; j
   const seen = useRef<Map<string, string> | null>(null);
   const [updates, setUpdates] = useState<Update[]>([]);
   const [version, setVersion] = useState(0);
-  const asked = useCallback(() => {
+  const load = useCallback((how: Asked) => {
     Promise.all([
-      tools.has("list_my_approvals") ? tool<{ approvals: Approval[] }>("list_my_approvals").then((r) => r.approvals) : Promise.resolve([] as Approval[]),
-      tools.has("get_access_status") ? tool<{ requests: Access[] }>("get_access_status").then((r) => r.requests) : Promise.resolve([] as Access[]),
+      tools.has("list_my_approvals") ? tool<{ approvals: Approval[] }>("list_my_approvals", {}, how).then((r) => r.approvals) : Promise.resolve([] as Approval[]),
+      tools.has("get_access_status") ? tool<{ requests: Access[] }>("get_access_status", {}, how).then((r) => r.requests) : Promise.resolve([] as Access[]),
     ]).then(([a, r]) => { setApprovals(a); setAccess(r); }, () => undefined);
   }, [tools]);
-  const refresh = useCallback(() => { asked(); refreshJobs(); }, [asked, refreshJobs]);
+  // The page brings its lists up to date by itself; the action before it was the person's.
+  const again = useCallback(() => load({ background: true }), [load]);
+  const refresh = useCallback(() => { again(); refreshJobs(); }, [again, refreshJobs]);
   useEffect(() => {
-    asked();
-    const t = window.setInterval(() => { if (document.visibilityState === "visible") asked(); }, 15_000);
-    const back = () => { if (document.visibilityState === "visible") asked(); };
+    load({});
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") again(); }, 15_000);
+    const back = () => { if (document.visibilityState === "visible") again(); };
     document.addEventListener("visibilitychange", back);
     return () => { window.clearInterval(t); document.removeEventListener("visibilitychange", back); };
-  }, [asked]);
+  }, [load, again]);
   // What changed since this page last looked: the shell's job list plus the approvals asked here.
   useEffect(() => {
     if (jobs === null || approvals === null || access === null) return;

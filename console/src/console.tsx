@@ -5,7 +5,7 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApiError, describe, get, post, setCsrf } from "./api";
+import { ApiError, describe, get, post, setCsrf, signOut } from "./api";
 import "./styles.css";
 
 type Session = {
@@ -677,9 +677,22 @@ function PlaygroundView() {
   );
 }
 
+/** Signing out, or a sign-out nobody confirmed: private content is gone from the page either way. */
+function LeavingPage({ state, onRetry }: { state: "leaving" | "unconfirmed"; onRetry: () => void }) {
+  if (state === "leaving") return <main><p role="status">Signing out…</p></main>;
+  return (
+    <main className="center">
+      <h1>Sign-out not confirmed</h1>
+      <p role="alert">The Spark did not confirm that you are signed out. Your session may still be open there. This page has cleared what it showed.</p>
+      <p><button onClick={onRetry}>Try again</button></p>
+      <p className="muted">If it keeps failing, close this browser. A session nobody uses ends by itself after 15 minutes.</p>
+    </main>
+  );
+}
+
 function App() {
   const [session, setSession] = useState<Session | null>(null);
-  const [state, setState] = useState<"loading" | "signed_out" | "ready" | "error">("loading");
+  const [state, setState] = useState<"loading" | "signed_out" | "ready" | "error" | "leaving" | "unconfirmed">("loading");
   const [tab, setTab] = useState<TabKey>("status");
   useEffect(() => {
     get<Session>("api/v1/session").then(
@@ -687,8 +700,14 @@ function App() {
       (e: unknown) => setState(e instanceof ApiError && e.status === 401 ? "signed_out" : "error"),
     );
   }, []);
-  const signOut = () => post("auth/logout", {}).finally(() => { setCsrf(null); setSession(null); setState("signed_out"); });
+  // What was on the screen goes at once; "signed out" is said only when the Spark confirmed it.
+  const leave = () => {
+    setSession(null);
+    setState("leaving");
+    void signOut().then((done) => setState(done ? "signed_out" : "unconfirmed"));
+  };
 
+  if (state === "leaving" || state === "unconfirmed") return <LeavingPage state={state} onRetry={leave} />;
   if (state === "loading") return <main><p>Loading…</p></main>;
   if (state === "error") return <main><p role="alert">The console server could not be reached.</p></main>;
   if (state === "signed_out" || !session)
@@ -706,7 +725,7 @@ function App() {
       <header>
         <h1>MCP-PEL console</h1>
         <span className="muted">{session.user_id} · {session.roles.join(", ") || "no roles"}</span>
-        <button onClick={signOut}>Sign out</button>
+        <button onClick={leave}>Sign out</button>
       </header>
       {tabs.length === 0 ? (
         <p role="alert">Your account has no console permissions.</p>

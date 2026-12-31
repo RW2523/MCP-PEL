@@ -13,8 +13,10 @@ running or framing it.
 from __future__ import annotations
 
 import re
+import threading
+import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -31,7 +33,9 @@ from pel_core.artifacts import ArtifactStore
 from pel_core.audit.log import AuditEvent, AuditSink, new_event_id
 from pel_core.clock import Clock, utc_now
 from pel_core.hr import HrRecords
-from pel_core.media.pptx import PPTX
+from pel_core.jobs.analysis import extract_document
+from pel_core.jobs.worker import Canceled, HandlerFailed
+from pel_core.media import DOCX, PDF, PPTX, XLSX
 from pel_core.policy import CedarPolicyEngine
 from pel_core.schemas import ErrorCode, ReasonCode, TrustedContext
 from pel_core.vision.live import MAX_FRAME_BYTES, LiveFrames, owner_of
@@ -65,6 +69,14 @@ CONTENT_TYPES = {
 EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "text/plain": "txt",
               "application/json": "json", "video/mp4": "mp4",
               "audio/wav": "wav"}  # fmt: skip
+DOCUMENTS = {PDF: "PDF document", DOCX: "Word document", XLSX: "Excel workbook"}
+"""Shown as their text, read in a confined step; the file itself leaves only as a download."""
+EXTENSIONS |= {PDF: "pdf", DOCX: "docx", XLSX: "xlsx"}
+TEXT_LIMIT = 200_000
+"""The most characters shown of one document; the reader is told when something was cut."""
+READ_SECONDS = 60.0
+MAX_READS = 2
+"""Documents read at once for all viewers: each confined step may use up to 1 GiB."""
 PLAYED = frozenset({"video/mp4", "audio/wav"})
 """What a browser's player fetches in byte ranges."""
 _RANGE = re.compile(r"^bytes=(\d{1,12})-(\d{0,12})$")
@@ -77,6 +89,48 @@ CONTENT_HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Frame-Options": "DENY",
 }
+
+
+def document_text(media_type: str, data: bytes) -> str | None:
+    """A PDF, Word or Excel file as plain text with its page or sheet marks, for its owner only.
+
+    Read by the same confined step as ``analyze_document`` (ADR-0033), never here. None when the
+    file cannot be read."""
+    deadline = time.monotonic() + READ_SECONDS
+    try:
+        found = extract_document(
+            media_type, data, max_chars=TEXT_LIMIT, by_page=media_type == PDF,
+            should_cancel=lambda: time.monotonic() > deadline,
+        )  # fmt: skip
+    except (HandlerFailed, Canceled):
+        return None
+    return _laid_out(media_type, found)
+
+
+def _laid_out(media_type: str, found: dict[str, object]) -> str:
+    units = found.get("units")
+    count = units if isinstance(units, int) else 0
+    title = DOCUMENTS[media_type]
+    if media_type != DOCX:  # a Word file has no pages of its own
+        kind = "page" if media_type == PDF else "sheet"
+        title += f", {count} {kind}{'' if count == 1 else 's'}"
+    lines = [title]
+    if found.get("truncated") is True:
+        lines.append(f"Cut off: only the first {TEXT_LIMIT:,} characters are shown. "
+                     "Download the file to read the rest.")  # fmt: skip
+    if media_type != PDF:
+        text = str(found.get("text", "")).strip()
+        return "\n".join([*lines, "", text or "(No text was found in this file.)"])
+    pages, textless = found.get("pages"), found.get("textless")
+    shown = [str(p) for p in pages] if isinstance(pages, list) else []
+    empty = set(textless) if isinstance(textless, list) else set()
+    for number, body in enumerate(shown, start=1):
+        if not body and number not in empty:  # the limit was reached before this page
+            lines += ["", f"Pages {number} to {count} are not shown."]
+            break
+        lines += ["", f"--- Page {number} ---",
+                  body or "(No text on this page. It may be a scan or a picture.)"]  # fmt: skip
+    return "\n".join(lines)
 
 
 @dataclass
@@ -93,6 +147,11 @@ class Viewer:
     """The HR managed view's data access; None when its database role is not set up."""
     decks: Callable[[TrustedContext, str], str | None] | None = None
     """A stored .pptx as its slides' text (the confined extractor); None when it is off."""
+    documents: Callable[[str, bytes], str | None] = document_text
+    """A stored PDF, Word or Excel file as text (the confined reader)."""
+    reads: threading.BoundedSemaphore = field(
+        default_factory=lambda: threading.BoundedSemaphore(MAX_READS)
+    )
 
     @property
     def sessions(self) -> SessionStore:
@@ -185,13 +244,16 @@ class Viewer:
             self._record(ctx, VIEW_ACTION, "allowed")
             return Response(shown.encode(), media_type=CONTENT_TYPES["text/plain"],
                             headers=CONTENT_HEADERS)  # fmt: skip
+        download = request.query_params.get("download") == "1"
         data = self.artifacts.read(ctx, artifact_id) if record is not None else None
+        if record is not None and data is not None and record.media_type in DOCUMENTS:
+            return self._document(ctx, artifact_id, record.media_type, data, download=download)
         if record is None or data is None or record.media_type not in CONTENT_TYPES:
             # Someone else's, deleted, expired, altered on disk or unknown: indistinguishable.
             self._record(ctx, VIEW_ACTION, "denied", ReasonCode.EXPLICIT_DENY)
             return error("not_found", 404)
         headers = dict(CONTENT_HEADERS)
-        if request.query_params.get("download") == "1":  # an explicit, audited export
+        if download:  # an explicit, audited export
             name = f"{artifact_id}.{EXTENSIONS.get(record.media_type, 'bin')}"
             headers["Content-Disposition"] = f'attachment; filename="{name}"'
         wanted = request.headers.get("range")
@@ -214,6 +276,30 @@ class Viewer:
         if record.media_type in PLAYED:
             headers["Accept-Ranges"] = "bytes"
         return Response(data, media_type=CONTENT_TYPES[record.media_type], headers=headers)
+
+    def _document(self, ctx: TrustedContext, artifact_id: str, media_type: str, data: bytes, *,
+                  download: bool) -> Response:  # fmt: skip
+        """A PDF, Word or Excel file the caller owns: its text to read here, or the file itself as
+        an attachment. The file is never sent to be opened inside the page."""
+        if download:
+            self._record(ctx, VIEW_ACTION, "allowed")
+            name = f"{artifact_id}.{EXTENSIONS[media_type]}"
+            return Response(data, media_type=media_type, headers={
+                **CONTENT_HEADERS, "Content-Disposition": f'attachment; filename="{name}"',
+            })  # fmt: skip
+        if not self.reads.acquire(blocking=False):
+            self._record(ctx, VIEW_ACTION, "denied", ReasonCode.QUOTA_EXCEEDED)
+            return error("busy", 503)
+        try:
+            shown = self.documents(media_type, data)
+        finally:
+            self.reads.release()
+        if shown is None:
+            self._record(ctx, VIEW_ACTION, "denied", ReasonCode.INVALID_INPUT)
+            return error("unreadable", 422)
+        self._record(ctx, VIEW_ACTION, "allowed")
+        return Response(shown.encode(), media_type=CONTENT_TYPES["text/plain"],
+                        headers=CONTENT_HEADERS)  # fmt: skip
 
     # --- live vision (E4, ADR-0024) -----------------------------------------------------------
 

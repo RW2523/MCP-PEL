@@ -13,11 +13,17 @@
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApiError, describe, get, post, postFrame, setCsrf } from "./api";
+import { ApiError, type Asked, describe, get, postFrame, setCsrf, signOut } from "./api";
 import { clock, useCountdown } from "./countdown";
 import "./styles.css";
 
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+/** Shown as the text the Spark reads from them; the files themselves can only be downloaded. */
+const DOCUMENTS: Record<string, string> = {
+  "application/pdf": "PDF document",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "Excel workbook",
+};
 
 const IMAGES = new Set(["image/png", "image/jpeg"]);
 
@@ -27,7 +33,7 @@ function kindOf(mediaType: string): string {
   if (mediaType === "video/mp4") return "Video";
   if (mediaType === "audio/wav") return "Sound";
   if (mediaType === PPTX) return "Presentation";
-  return "Text";
+  return DOCUMENTS[mediaType] ?? "Text";
 }
 
 type Artifact = {
@@ -44,21 +50,38 @@ function Content({ artifact }: { artifact: Artifact }) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [wrap, setWrap] = useState(true); // code and diffs: wrap, or keep lines and scroll sideways
+  const [attempt, setAttempt] = useState(0);
+  const kind = DOCUMENTS[artifact.media_type];
   useEffect(() => {
     setText(null);
     setError(null);
     if (IMAGES.has(artifact.media_type) || artifact.media_type === "video/mp4" || artifact.media_type === "audio/wav") return;
+    let wanted = true; // reading a document takes a moment: another file may be chosen meanwhile
     fetch(url, { credentials: "same-origin", cache: "no-store" }).then(
-      async (r) => (r.ok ? setText(await r.text()) : setError(describe(new ApiError(r.status, "content")))),
-      () => setError("The server could not be reached."),
-    );
-  }, [url, artifact.media_type]);
-  if (error) return <p role="alert">{error}</p>;
+      async (r) => {
+        const body = await r.text();
+        if (!wanted) return;
+        if (r.ok) setText(body);
+        else if (kind && r.status === 422) setError("The text of this file could not be read: it may be damaged or too large. You can still download it.");
+        else if (kind && r.status === 503) setError("The Spark cannot read this file right now. Try again in a moment.");
+        else setError(describe(new ApiError(r.status, "content")));
+      },
+    ).catch(() => { if (wanted) setError("The server could not be reached."); });
+    return () => { wanted = false; };
+  }, [url, artifact.media_type, kind, attempt]);
   const save = artifact.media_type === PPTX ? null : (
     <p>
       <a href={`${url}?download=1`} download>Download</a>
     </p>
   );
+  if (error)
+    return (
+      <>
+        <p role="alert">{error}</p>
+        {kind && <p><button onClick={() => setAttempt((n) => n + 1)}>Try again</button></p>}
+        {kind && save}
+      </>
+    );
   if (IMAGES.has(artifact.media_type))
     return (
       <>
@@ -80,8 +103,14 @@ function Content({ artifact }: { artifact: Artifact }) {
         {save}
       </>
     );
-  return text === null ? <p>Loading…</p> : (
+  return text === null ? <p role="status">{kind ? `Reading the ${kind}…` : "Loading…"}</p> : (
     <>
+      {kind && (
+        <>
+          <h2>{kind}</h2>
+          <p className="muted">The text of the file, read on this Spark. Layout, pictures and formulas are not shown: download the file to see them.</p>
+        </>
+      )}
       <p>
         <label><input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> Wrap long lines</label>
       </p>
@@ -154,6 +183,7 @@ function Camera({ session, secondsLeft, onEnded }: { session: LiveSession; secon
   useEffect(() => {
     if (!on) return;
     const canvas = document.createElement("canvas");
+    let started = true; // the first frame follows the person's click; the rest are the page's own
     const timer = window.setInterval(() => {
       const v = video.current;
       if (!v || v.videoWidth === 0) return;
@@ -163,7 +193,9 @@ function Camera({ session, secondsLeft, onEnded }: { session: LiveSession; secon
       canvas.getContext("2d")?.drawImage(v, 0, 0, canvas.width, canvas.height);
       canvas.toBlob(async (blob) => {
         if (!blob) return;
-        const status = await postFrame(`${base}/frames`, blob).catch(() => 0);
+        const background = !started;
+        started = false;
+        const status = await postFrame(`${base}/frames`, blob, { background }).catch(() => 0);
         if (status === 202) setSent((n) => n + 1);
         else if (status === 404) { stop(); onEnded("The session has ended."); }
         else if (status === 401) { stop(); onEnded("Your session has ended. Sign in again."); }
@@ -175,7 +207,7 @@ function Camera({ session, secondsLeft, onEnded }: { session: LiveSession; secon
   useEffect(() => {
     let last = 0;
     const timer = window.setInterval(() => {
-      get<{ observations: Observation[] }>(`${base}/observations?since=${last}`).then(
+      get<{ observations: Observation[] }>(`${base}/observations?since=${last}`, { background: true }).then(
         (r) => {
           if (r.observations.length === 0) return;
           last = r.observations[r.observations.length - 1]?.seq ?? last;
@@ -222,15 +254,15 @@ function Vision() {
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [chosen, setChosen] = useState<LiveSession | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const load = useCallback(() => {
-    get<{ sessions: LiveSession[] }>("api/vision/sessions").then(
+  const load = useCallback((asked: Asked) => {
+    get<{ sessions: LiveSession[] }>("api/vision/sessions", asked).then(
       (r) => setSessions(r.sessions),
       (e: unknown) => setNote(describe(e)),
     );
   }, []);
   useEffect(() => {
-    load();
-    const timer = window.setInterval(load, 5000);
+    load({});
+    const timer = window.setInterval(() => load({ background: true }), 5000);
     return () => window.clearInterval(timer);
   }, [load]);
   const ended = useCallback((why: string) => { setChosen(null); setNote(why); }, []);
@@ -303,8 +335,21 @@ function HrRecords() {
   );
 }
 
+/** Signing out, or a sign-out nobody confirmed: private content is gone from the page either way. */
+function LeavingPage({ state, onRetry }: { state: "leaving" | "unconfirmed"; onRetry: () => void }) {
+  if (state === "leaving") return <main><p role="status">Signing out…</p></main>;
+  return (
+    <main className="center">
+      <h1>Sign-out not confirmed</h1>
+      <p role="alert">The Spark did not confirm that you are signed out. Your session may still be open there. This page has cleared what it showed.</p>
+      <p><button onClick={onRetry}>Try again</button></p>
+      <p className="muted">If it keeps failing, close this browser. A session nobody uses ends by itself after 15 minutes.</p>
+    </main>
+  );
+}
+
 function App() {
-  const [state, setState] = useState<"loading" | "signed_out" | "ready" | "error">("loading");
+  const [state, setState] = useState<"loading" | "signed_out" | "ready" | "error" | "leaving" | "unconfirmed">("loading");
   const [user, setUser] = useState("");
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const [chosen, setChosen] = useState<Artifact | null>(null);
@@ -326,8 +371,14 @@ function App() {
       (e: unknown) => setState(e instanceof ApiError && e.status === 401 ? "signed_out" : "error"),
     );
   }, []);
-  const signOut = () => post("auth/logout", {}).finally(() => { setCsrf(null); setState("signed_out"); });
+  // What was on the screen goes at once; "signed out" is said only when the Spark confirmed it.
+  const leave = () => {
+    setUser(""); setArtifacts([]); setChosen(null); setHr(false); setError(null);
+    setState("leaving");
+    void signOut().then((done) => setState(done ? "signed_out" : "unconfirmed"));
+  };
 
+  if (state === "leaving" || state === "unconfirmed") return <LeavingPage state={state} onRetry={leave} />;
   if (state === "loading") return <main><p>Loading…</p></main>;
   if (state === "error") return <main><p role="alert">The viewer could not be reached.</p></main>;
   if (state === "signed_out")
@@ -343,7 +394,7 @@ function App() {
       <header>
         <h1>Your private files</h1>
         <span className="muted">{user}</span>
-        <button onClick={signOut}>Sign out</button>
+        <button onClick={leave}>Sign out</button>
       </header>
       <nav aria-label="Sections">
         <button aria-current={tab === "files"} onClick={() => { setTab("files"); window.location.hash = ""; }}>Files</button>{" "}

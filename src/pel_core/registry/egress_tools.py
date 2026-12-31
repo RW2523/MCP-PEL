@@ -86,7 +86,8 @@ PROPOSE_MEETING_TIMES = CapabilityDefinition(
     version="0.1.0",
     description=(
         "Propose up to 10 free meeting slots from your own calendar (read-only, its private ICS "
-        "link): working hours, weekdays, length. Computed by fixed rules; nothing is written."
+        "link): working hours, weekdays, length. Computed by fixed rules; nothing is written. "
+        "calendar_complete is false when an entry could not be read exactly or there were too many."
     ),
     input_schema=_closed(
         {"duration_minutes": {"type": "integer", "enum": [15, 30, 45, 60, 90, 120]},
@@ -103,9 +104,10 @@ PROPOSE_MEETING_TIMES = CapabilityDefinition(
                 {"start": {"type": "string", "maxLength": 40},
                  "end": {"type": "string", "maxLength": 40}}, ["start", "end"])},
              "busy_blocks": {"type": "integer", "minimum": 0},
+             "calendar_complete": {"type": "boolean"},
              "timezone": {"type": "string", "maxLength": 64},
              "label": {"type": "string", "enum": ["L2"]}},
-            ["slots", "busy_blocks", "timezone", "label"])},
+            ["slots", "busy_blocks", "calendar_complete", "timezone", "label"])},
         ["result"],
     ),
     side_effect=SideEffectClass.NONE,

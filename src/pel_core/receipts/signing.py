@@ -20,7 +20,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from pel_core.receipts.canonical import canonical_json
+from pel_core.receipts.canonical import CanonicalFormError, canonical_json
 from pel_core.secrets import check_owner_only
 
 RECEIPT_FORMAT = "mcp-pel-receipt-v1"
@@ -143,8 +143,14 @@ def verify_receipt(
     except (InvalidSignature, ValueError):
         return Verification(False, "signature does not verify")
     if envelope is not None:
-        if envelope.get("release", {}).get("receipt_id") != receipt.receipt_id:
+        # The response comes from the caller: any JSON at all, not necessarily a released one.
+        release = envelope.get("release")
+        if not isinstance(release, dict) or release.get("receipt_id") != receipt.receipt_id:
             return Verification(False, "response names a different receipt")
-        if response_digest(envelope) != body.get("response_digest"):
+        try:
+            digest = response_digest(envelope)
+        except (KeyError, CanonicalFormError):
+            digest = None  # not of the released form, so not what was signed
+        if digest is None or digest != body.get("response_digest"):
             return Verification(False, "response does not match the signed digest")
     return Verification(True, body=body)

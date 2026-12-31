@@ -193,3 +193,8 @@ it; an uninstall script; then the same tests in both modes.
   re-run).
 - Undo: `sudo deploy/k3s/uninstall.sh`. It is K3s's own clean-up, minus the line that would
   reset Tailscale's advertised routes; the staged files stay in place.
+
+## Correction (2026-12-31)
+
+The K3s ComfyUI profile makes images only. Installing the video model files had stopped it from starting, because the pod
+did not hold them. `generate_video` is not offered in K3s mode. Not yet run again on the cluster.

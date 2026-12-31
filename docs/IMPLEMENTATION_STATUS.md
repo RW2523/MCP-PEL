@@ -142,7 +142,7 @@ The whole picture: [STAGE2_ACCEPTANCE_REPORT.md](STAGE2_ACCEPTANCE_REPORT.md).
 
 | Can start | Task |
 |---|---|
-| Now, no GPU, nothing from the owner | No mandatory item is left that can start without the GPU, a download or a decision |
+| Now, no GPU, nothing from the owner | The fixes of `docs/REMEDIATION_2026-12-31.md` are done. Six planned parts are still to build: document collections, cited summaries and comparisons, hybrid retrieval, more tools in Auto, a structured-output screen, graph deletion with coder test output |
 | After better cooling | First run of 720p; score graph answers in PEL-Bench |
 | With the owner | phone checks; NOCA target and downloads; the application API on the tailnet; K3s reboot check; calendar link; image refreshes; disk encryption; independent review |
 

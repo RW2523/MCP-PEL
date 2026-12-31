@@ -29,7 +29,8 @@ longer video could not finish. On 2026-12-31 even a one-second clip took the boa
 ## Consequences
 
 - Videos take longer: much of the time is spent waiting. Measured times are in `docs/BENCHMARKS.md`.
-- In K3s mode the profile has no pause. The guard says so once in the log, and only the stop limit protects the
-  Spark there. Video in K3s mode has not been run on the hardware.
+- In K3s mode the profile has no pause, and video is not offered there (2026-12-31).
+- A failed pause is undone and tried again, up to five times in a row; before, one failure ended pacing for the rest of
+  the video. Cancelling a job during a pause lets the program run at once, so that it can be told to stop.
 - Text, images and picture reading are not paced: they take seconds and stayed below the limits.
 - This is a way to live with the heat, not a repair. Better cooling is still needed for 720p.

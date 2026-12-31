@@ -618,6 +618,10 @@ def _public_ask(result: dict[str, Any]) -> Payload:
     }
 
 
+APPROVED_ATTEMPTS = 20
+"""How many jobs one approval may start before one of them binds it; then it needs a new one."""
+
+
 def _not_yours() -> PelError:
     return PelError(ErrorCode.POLICY_DENIED, ReasonCode.NO_MATCHING_POLICY)
 
@@ -638,6 +642,9 @@ class JobTools:
         self._monotonic = monotonic
         self._poll = poll_seconds
         self._permits: Permits | None = None
+        self.owner_is_live: Callable[[TrustedContext, Job], bool] | None = None
+        """Set by the gateway: whether the registry still knows the caller, the client and the
+        job's grant as valid at this moment (a call may have waited for its job)."""
         self.waits_for_start: Callable[[str], bool] = lambda job_id: False
         """Set by the gateway from the lifecycle: whether a job's model is still starting."""
         self.video_resolutions: tuple[str, ...] = ("480p",)
@@ -672,7 +679,16 @@ class JobTools:
             return False  # revoked, expired or replaced: the identity carries the live one only
         if permits(ctx, JOB_POLICY_NAMES.get(job.capability, job.capability)) is not True:
             return False
-        return all(permits(ctx, name) is not False for name in _carried(job))
+        if not all(permits(ctx, name) is not False for name in _carried(job)):
+            return False
+        return self.owner_is_live is None or self.owner_is_live(ctx, job)
+
+    def _released(self, ctx: TrustedContext, job: Job) -> dict[str, Any]:
+        """The only way a finished job's result leaves: authorized at this moment, whichever
+        call found the job (fetching it, waiting for it, or repeating the call)."""
+        if not self._still_permitted(ctx, job):
+            raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.GRANT_NO_LONGER_VALID)
+        return _public_result(job)
 
     def generate_text(self, ctx: TrustedContext, arguments: Any) -> Payload:
         """Queue a generation job, then wait briefly for it. The backend is chosen server-side
@@ -723,6 +739,23 @@ class JobTools:
             ctx, capability, arguments, idempotency_key, wait_seconds, side_effect
         )
 
+    def submit_approved(
+        self, ctx: TrustedContext, capability: str, arguments: dict[str, Any], wait_seconds: int,
+        *, side_effect: str, key: str,
+    ) -> Payload:  # fmt: skip
+        """Queue the one job of an approved action. Call it only while the approval is unused.
+
+        A repeated call finds the same job. If that job ended without ever binding the approval
+        to itself (its worker was lost, it was refused or cancelled first), it did nothing, and a
+        new one takes its place. The action still happens at most once: a job binds the approval
+        to itself, atomically, before it acts (``ApprovalStore.consume``)."""
+        for attempt in range(1, APPROVED_ATTEMPTS + 1):
+            wanted = key if attempt == 1 else f"{key}_{attempt}"
+            earlier = self.store.with_key(ctx, wanted)
+            if earlier is None or not earlier.terminal:
+                break
+        return self._submit_and_wait(ctx, capability, arguments, wanted, wait_seconds, side_effect)
+
     def cancel(self, ctx: TrustedContext, job_id: str) -> None:
         self.store.request_cancel(ctx, job_id)
 
@@ -766,7 +799,9 @@ class JobTools:
             job = latest
         payload = self._status(job)
         if job.state is JobState.SUCCEEDED and job.result is not None:
-            payload["result"] = _public_result(job)
+            # Not always this call's own work: a repeated key or an identical request finds an
+            # earlier job, perhaps of a grant that has ended since.
+            payload["result"] = self._released(ctx, job)
         elif job.terminal and job.error_code:
             code = job.error_code
             payload["error_code"] = code if _SAFE_CODE.fullmatch(code) else "failed"
@@ -896,5 +931,5 @@ class JobTools:
         return {
             "job_id": job.id,
             "state": job.state.value,
-            "result": _public_result(job),
+            "result": self._released(ctx, job),
         }

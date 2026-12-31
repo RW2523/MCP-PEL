@@ -28,6 +28,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 
 from pel_core.planner.validate import PlanOutcome, ValidatedStep
 
@@ -41,10 +42,37 @@ COST_MIB = {"list_capabilities": 0, "compare_privately": 0, "compute_privately":
 """Memory each step reserves in the resource ledger: none, measured (one SQL statement each)."""
 _COMPARISON = re.compile(
     r"\b(above|over|more than|greater than|exceeds?|higher than|"
-    r"below|under|less than|lower than|fewer than)\s+(?:usd\s*|\$)?(\d[\d,]{0,12})\b",
+    r"below|under|less than|lower than|fewer than)\s+(usd\s*|\$)?(\d[\d,.]*)"
+    r"(?:\s?(k|m|bn|b|thousand|million|billion)\b)?",
     re.IGNORECASE,
 )
 _BELOW = {"below", "under", "less than", "lower than", "fewer than"}
+_NUMBER = re.compile(r"^(?:\d{1,3}(?:,\d{3})+|\d{1,13})(?:\.\d{1,6})?$")
+_SCALE = {"k": 1_000, "thousand": 1_000, "m": 1_000_000, "million": 1_000_000,
+          "b": 1_000_000_000, "bn": 1_000_000_000, "billion": 1_000_000_000}  # fmt: skip
+_MAX_THRESHOLD = 10**13
+_AFTER = re.compile(
+    r"^\s*(?:$|[?!;:)\"',.](?!\d)|(?:usd|us dollars|dollars?|people|persons?|employees?|staff|"
+    r"members?|workers?|colleagues)\b|(?:in|for|at|on average|and|or|per year|a year|yearly|"
+    r"annually|per annum)\b)",
+    re.IGNORECASE,
+)
+"""What may follow the number for it to be the value asked about. Anything else (years, percent,
+a range, a second number) means the sentence says something this rule does not understand."""
+_MONEY_OR_PEOPLE = re.compile(
+    r"^\s*(?:usd|us dollars|dollars?|people|persons?|employees?|staff|members?|workers?|"
+    r"colleagues)\b",
+    re.IGNORECASE,
+)
+_ANSWER_LENGTH = re.compile(
+    r"^\s*(?:words?|sentences?|lines?|characters?|letters?|paragraphs?|bullets?|bullet points?|"
+    r"tokens?)\b",
+    re.IGNORECASE,
+)
+"""A limit on the answer, not a question about a value."""
+_OPEN_QUESTION = re.compile(
+    r"\b(?:what(?:'s| is| are| was| were)|how (?:much|many))\b", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -66,15 +94,36 @@ class Candidate:
 
 
 def comparison_in(text: str) -> tuple[str, int] | None:
-    """The first comparison with a number in the request, if exactly one kind is asked."""
-    found = _COMPARISON.findall(text)
-    if not found:
+    """The one comparison the request asks about, or None when there is any doubt.
+
+    A misread number answers a different question with full confidence, so the rule fires only
+    when the number can be nothing else: written in full or with a known scale ("120 thousand",
+    "1.5 million"), a whole number, followed by nothing that changes its meaning, and the same
+    for every comparison in the request. A limit on the answer ("in less than 50 words") is
+    skipped. A request that also asks for the value itself ("what is ..., and is it above ...")
+    keeps its planned form. None is always safe: the plan runs as proposed, under policy."""
+    if _OPEN_QUESTION.search(text):
         return None
-    words = {w.lower() for w, _ in found}
-    directions = {"below" if w in _BELOW else "above" for w in words}
-    if len(directions) != 1:
-        return None
-    return directions.pop(), int(found[0][1].replace(",", ""))
+    asked: set[tuple[str, int]] = set()
+    for match in _COMPARISON.finditer(text):
+        word, currency, digits, scale = match.groups()
+        rest = text[match.end() :]
+        if scale is None and digits[-1] in ",.":  # the sentence's own punctuation
+            digits, rest = digits[:-1], digits[-1] + rest
+        if scale is None and _ANSWER_LENGTH.match(rest):
+            continue
+        if not _NUMBER.match(digits) or not _AFTER.match(rest):
+            return None
+        value = Decimal(digits.replace(",", "")) * _SCALE.get((scale or "").lower(), 1)
+        if value != value.to_integral_value() or value > _MAX_THRESHOLD:
+            return None
+        if (
+            scale is None and currency is None and re.fullmatch(r"(?:19|20)\d\d", digits)
+            and not _MONEY_OR_PEOPLE.match(rest)
+        ):  # fmt: skip
+            return None  # it may be a year ("over 2025")
+        asked.add(("below" if word.lower() in _BELOW else "above", int(value)))
+    return asked.pop() if len(asked) == 1 else None
 
 
 def variants(outcome: PlanOutcome, request: str) -> list[Candidate]:
@@ -83,6 +132,12 @@ def variants(outcome: PlanOutcome, request: str) -> list[Candidate]:
     aggregates = [s for s in outcome.steps if s.capability == "compute_privately"]
     if comparison is None or not aggregates:
         return candidates
+    measures = {
+        (str(s.arguments.get("operation")),
+         str(dict(s.arguments.get("parameters") or {}).get("field"))) for s in aggregates
+    }  # fmt: skip
+    if len(measures) != 1:
+        return candidates  # one threshold cannot stand for two different measures
     direction, threshold = comparison
     predicate = tuple(
         ValidatedStep(

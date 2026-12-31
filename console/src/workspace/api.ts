@@ -13,7 +13,16 @@ export class ApiError extends Error {
   }
 }
 
+/** The page lost sight of a job it started: the job itself may still be running on the Spark. */
+export class JobUnknown extends ApiError {
+  constructor(status: number, code: string, readonly finished = false) {
+    super(status, code);
+  }
+}
+
 let csrf: string | null = null;
+/** Set once the person signs out: nothing more is asked in their name, by any loop left running. */
+let leaving = false;
 
 /** Raised on the window when the server says the session has ended (401) on any request, so the
  * page closes at once instead of at its next status check (W6). */
@@ -25,14 +34,26 @@ export function setCsrf(token: string | null): void {
 
 type Method = "GET" | "PUT" | "POST" | "PATCH" | "DELETE";
 
-async function send(method: Method, path: string, body?: unknown): Promise<Response> {
+/** ``background``: the page asks by itself (a timer), not because the person did something. Such a
+ * request says so, and the Spark does not count it as activity: an unattended page signs out. */
+export type Asked = { background?: boolean };
+const ASKED: Asked = {};
+/** What only the page itself ever asks for, whichever screen does it. */
+const ONLY_POLLED = new Set(["voice", "tools/get_vision_observations"]);
+const SIGN_OUT_MS = 15_000;
+
+/** ``signal`` belongs to signing out, the one request still sent once the person is leaving. */
+async function send(method: Method, path: string, body?: unknown, { background }: Asked = ASKED, signal?: AbortSignal): Promise<Response> {
+  if (leaving && signal === undefined) throw new ApiError(401, "signed_out");
   const headers: Record<string, string> = { Accept: "application/json" };
+  if (background) headers["X-PEL-Background"] = "1";
   if (method !== "GET") {
     headers["Content-Type"] = body instanceof Blob ? body.type : "application/json";
     if (csrf !== null) headers["X-PEL-CSRF"] = csrf;
   }
   const init: RequestInit = { method, headers, credentials: "same-origin", cache: "no-store" };
   if (body !== undefined) init.body = body instanceof Blob ? body : JSON.stringify(body);
+  if (signal) init.signal = signal;
   let response: Response;
   try {
     response = await fetch(path, init);
@@ -56,24 +77,46 @@ async function send(method: Method, path: string, body?: unknown): Promise<Respo
   return response;
 }
 
-async function call<T>(method: Method, path: string, body?: unknown): Promise<T> {
-  return (await (await send(method, path, body)).json().catch(() => ({}))) as T;
+async function call<T>(method: Method, path: string, body?: unknown, asked: Asked = ASKED): Promise<T> {
+  const background = asked.background ?? ONLY_POLLED.has(path);
+  return (await (await send(method, `api/v1/${path}`, body, { background })).json().catch(() => ({}))) as T;
+}
+
+/** True only when the Spark confirmed it, or had already ended the session (401). The CSRF token is
+ * kept until then, because trying again needs it. */
+async function signOut(): Promise<boolean> {
+  leaving = true;
+  try {
+    const answer: unknown = await (await send("POST", "auth/logout", {}, ASKED, AbortSignal.timeout(SIGN_OUT_MS))).json().catch(() => null);
+    if (typeof answer !== "object" || answer === null || (answer as { signed_out?: unknown }).signed_out !== true) return false;
+    csrf = null;
+    return true;
+  } catch (e) {
+    return e instanceof ApiError && e.status === 401;
+  }
 }
 
 export const api = {
-  get: <T>(path: string) => call<T>("GET", `api/v1/${path}`),
-  put: <T>(path: string, body: unknown) => call<T>("PUT", `api/v1/${path}`, body),
-  post: <T>(path: string, body: unknown) => call<T>("POST", `api/v1/${path}`, body),
-  patch: <T>(path: string, body: unknown) => call<T>("PATCH", `api/v1/${path}`, body),
-  remove: <T>(path: string) => call<T>("DELETE", `api/v1/${path}`),
+  get: <T>(path: string, asked?: Asked) => call<T>("GET", path, undefined, asked),
+  put: <T>(path: string, body: unknown) => call<T>("PUT", path, body),
+  post: <T>(path: string, body: unknown, asked?: Asked) => call<T>("POST", path, body, asked),
+  patch: <T>(path: string, body: unknown) => call<T>("PATCH", path, body),
+  remove: <T>(path: string) => call<T>("DELETE", path),
   /** One recording of a voice session (A1): the WAV itself as the body. */
-  sound: <T>(path: string, wav: Blob) => call<T>("POST", `api/v1/${path}`, wav),
-  /** One spoken answer (A1): text in, WAV out, kept only in this page's memory. */
-  speech: async (path: string, body: unknown): Promise<ArrayBuffer> => (await send("POST", `api/v1/${path}`, body)).arrayBuffer(),
-  signOut: () => call<{ signed_out: boolean }>("POST", "auth/logout", {}),
+  sound: <T>(path: string, wav: Blob) => call<T>("POST", path, wav),
+  /** One spoken answer (A1): text in, WAV out, kept only in this page's memory. The page reads
+   * answers aloud by itself. */
+  speech: async (path: string, body: unknown): Promise<ArrayBuffer> => (await send("POST", `api/v1/${path}`, body, { background: true })).arrayBuffer(),
+  signOut,
 };
 
 export function describe(error: unknown): string {
+  if (error instanceof JobUnknown) {
+    const silent = error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500;
+    const why = silent ? "The Spark did not answer." : describe(new ApiError(error.status, error.code));
+    if (error.finished) return `${why} The job itself has finished: it is listed under Job history on the Automation screen.`;
+    return `${why} The job may still be running: look for it under Job history on the Automation screen.`;
+  }
   if (error instanceof ApiError) {
     if (error.status === 0) return "The Spark cannot be reached. Check your connection.";
     if (error.status === 401) return "Your session has ended. Sign in again.";
@@ -180,8 +223,8 @@ export type ChatMessage = {
 export type MemoryItem = { id: string; body: string; created_at: string };
 
 /** One gateway call through the workspace's allowlisted relay (W3): the gateway decides it. */
-export function tool<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
-  return api.post<T>(`tools/${name}`, args);
+export function tool<T>(name: string, args: Record<string, unknown> = {}, asked?: Asked): Promise<T> {
+  return api.post<T>(`tools/${name}`, args, asked);
 }
 
 /** A person's own job, as `list_my_jobs` reports it (W4): never a request or a result. */

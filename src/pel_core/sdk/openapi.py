@@ -10,6 +10,10 @@ What it refuses: a base URL other than ``http://127.0.0.1:<port>``, a ``$ref`` o
 document, a document over 2 MiB, nesting deeper than eight levels. An operation it cannot type
 closely (free-form objects, ``oneOf``/``anyOf``, binary bodies, non-JSON responses) is kept with
 ``importable = false`` and a reason, so the reviewer sees it but it can never be enabled as is.
+
+Names stay the application's own. Only an argument whose name is not a plain word, or a place in
+the path that is not lower case (ADR-0052), gets a safe one, and ``operations.parameters`` says for
+every argument its real name and where it goes. Two that would share a name are refused.
 """
 
 from __future__ import annotations
@@ -28,6 +32,10 @@ MAX_DEPTH = 8
 MAX_OPERATIONS = 200
 METHODS = ("get", "post", "put", "patch", "delete")
 _NAME = re.compile(r"[^a-z0-9]+")
+_PLAIN = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,62}$")
+_PLAIN_PLACE = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
+_PLACE = re.compile(r"\{([^{}]*)\}")
+MAX_FIELDS = 64
 _PATH = re.compile(r"^/[A-Za-z0-9/_.{}-]{0,255}$")
 
 
@@ -37,6 +45,16 @@ class SpecRefused(ValueError):
 
 class NotRepresentable(ValueError):
     """One schema cannot be typed closely enough."""
+
+
+@dataclass(frozen=True)
+class Parameter:
+    argument: str
+    """The name in the draft's input schema."""
+    name: str
+    """The name the application knows."""
+    place: str
+    """``path``, ``query`` or ``body``."""
 
 
 @dataclass
@@ -51,6 +69,7 @@ class Operation:
     destructive: bool
     importable: bool
     reason: str = ""
+    parameters: list[Parameter] = field(default_factory=list)
 
 
 @dataclass
@@ -108,15 +127,17 @@ def closed_schema(document: dict[str, Any], schema: Any, depth: int = 0) -> dict
         properties = schema.get("properties")
         if not isinstance(properties, dict) or not properties or schema.get("additionalProperties"):
             raise NotRepresentable("a free-form object")
+        if len(properties) > MAX_FIELDS:
+            raise NotRepresentable(f"an object of more than {MAX_FIELDS} fields")
         required = [r for r in schema.get("required", []) if r in properties]
         return {
             "type": "object",
             "additionalProperties": False,
             "properties": {
                 _field(name): closed_schema(document, value, depth + 1)
-                for name, value in list(properties.items())[:64]
+                for name, value in properties.items()
             },
-            "required": [_field(r) for r in required],
+            "required": required,
         }
     if kind == "array":
         return {"type": "array", "maxItems": min(int(schema.get("maxItems", 100)), 1000),
@@ -140,14 +161,43 @@ def closed_schema(document: dict[str, Any], schema: Any, depth: int = 0) -> dict
     raise NotRepresentable(f"type {kind!r}")
 
 
-def _field(name: str) -> str:
-    cleaned = _NAME.sub("_", str(name).lower()).strip("_")[:63]
-    if not cleaned or not cleaned[0].isalpha():
-        raise NotRepresentable("a field name that cannot be a tool argument")
-    return cleaned
+def _field(name: Any) -> str:
+    """A field's own name: inside a body or an answer nothing is renamed."""
+    if not isinstance(name, str) or not 1 <= len(name) <= 64 or not name.isprintable():
+        raise NotRepresentable("a field name that cannot be used")
+    return name
 
 
-def _operation(document: dict[str, Any], path: str, method: str, spec: dict[str, Any]) -> Operation:
+def _argument(name: Any, place: str) -> Parameter:
+    real = _field(name)
+    if (_PLAIN_PLACE if place == "path" else _PLAIN).match(real):
+        return Parameter(real, real, place)
+    safe = _NAME.sub("_", real.lower()).strip("_")[: 41 if place == "path" else 63]
+    if not safe or not safe[0].isalpha():
+        raise NotRepresentable(f"a name that cannot be a tool argument: {real} ({place})")
+    return Parameter(safe, real, place)
+
+
+def _parameters(document: dict[str, Any], *lists: Any) -> list[dict[str, Any]]:
+    """The whole path's parameters and the operation's own; its own replace the same ones."""
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+    for given in lists:
+        own: dict[tuple[str, str], dict[str, Any]] = {}
+        for item in given or []:
+            parameter = _resolve(document, item, 0)
+            if not isinstance(parameter, dict):
+                raise NotRepresentable("a parameter that is not described")
+            key = (str(parameter.get("name")), str(parameter.get("in")))
+            if key in own:
+                raise NotRepresentable(f"a parameter listed twice: {key[0][:64]} ({key[1][:20]})")
+            own[key] = parameter
+        found |= own
+    return list(found.values())
+
+
+def _operation(
+    document: dict[str, Any], path: str, method: str, spec: dict[str, Any], shared: Any
+) -> Operation:
     raw = spec.get("operationId") or f"{method}_{path}"
     name = _NAME.sub("_", str(raw).lower()).strip("_")[:63] or f"{method}_operation"
     if not name[0].isalpha():
@@ -163,24 +213,38 @@ def _operation(document: dict[str, Any], path: str, method: str, spec: dict[str,
             raise NotRepresentable("an unusual path")
         properties: dict[str, Any] = {}
         required: list[str] = []
-        for parameter in spec.get("parameters", []):
-            parameter = _resolve(document, parameter, 0)
-            if parameter.get("in") not in ("path", "query"):
-                raise NotRepresentable(f"a {parameter.get('in')} parameter")
-            key = _field(parameter["name"])
-            properties[key] = closed_schema(document, parameter.get("schema"))
-            if parameter.get("required") or parameter.get("in") == "path":
-                required.append(key)
-        body = (spec.get("requestBody") or {}).get("content", {})
+        taken: dict[str, Parameter] = {}
+
+        def add(name: Any, place: str, schema: dict[str, Any], needed: bool) -> None:
+            new = _argument(name, place)
+            if (old := taken.get(new.argument)) is not None:
+                raise NotRepresentable(
+                    f"two parameters would both be called {new.argument}: "
+                    f"{old.name} ({old.place}) and {new.name} ({new.place})"
+                )
+            taken[new.argument] = new
+            properties[new.argument] = schema
+            if needed:
+                required.append(new.argument)
+
+        for parameter in _parameters(document, shared, spec.get("parameters")):
+            real, place = parameter.get("name"), parameter.get("in")
+            if place not in ("path", "query"):
+                raise NotRepresentable(f"a {str(place)[:20]} parameter: {str(real)[:64]}")
+            needed = place == "path" or bool(parameter.get("required"))
+            add(real, place, closed_schema(document, parameter.get("schema")), needed)
+        if {p.name for p in taken.values() if p.place == "path"} != set(_PLACE.findall(path)):
+            raise NotRepresentable(f"the places in the path are not its path parameters: {path}")
+        body = _resolve(document, spec.get("requestBody") or {}, 0).get("content", {})
         if body:
             if "application/json" not in body:
                 raise NotRepresentable("a body that is not JSON")
             schema = closed_schema(document, body["application/json"].get("schema"))
+            if schema["type"] != "object":
+                raise NotRepresentable("a body that is not an object")
             for key, value in schema["properties"].items():
-                if key in properties:
-                    raise NotRepresentable("a body field that repeats a parameter")
-                properties[key] = value
-            required += schema["required"]
+                add(key, "body", value, key in schema["required"])
+        operation.parameters = list(taken.values())
         operation.input_schema = {
             "type": "object", "additionalProperties": False,
             "properties": properties, "required": sorted(set(required)),
@@ -212,16 +276,21 @@ def import_spec(document: dict[str, Any]) -> ImportResult:
             if method in item:
                 if len(result.operations) >= MAX_OPERATIONS:
                     raise SpecRefused(f"more than {MAX_OPERATIONS} operations")
-                operation = _operation(document, str(path), method, item[method])
-                if operation.name in seen:
-                    operation.name = f"{operation.name}_{len(result.operations)}"[:63]
+                operation = _operation(
+                    document, str(path), method, item[method], item.get("parameters")
+                )
+                base, number = operation.name, len(result.operations)
+                while operation.name in seen:
+                    operation.name = f"{base[:58]}_{number}"
+                    number += 1
                 seen.add(operation.name)
                 result.operations.append(operation)
     return result
 
 
 def _toml_string(value: str) -> str:
-    return json.dumps(value)  # a JSON string is a valid TOML basic string
+    # A JSON string is a valid TOML basic string, but for surrogate pairs and DEL.
+    return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def operations_toml(result: ImportResult, base_url: str) -> str:
@@ -230,6 +299,8 @@ def operations_toml(result: ImportResult, base_url: str) -> str:
         "# DRAFT generated by tools/import_openapi.py from a local OpenAPI document.",
         "# Every operation is disabled. Enable one only after reviewing its method, path,",
         "# schemas and side effect, registering its tool and permit, and passing make certify.",
+        "# parameters: what the application calls each argument, and where it expects it. Use",
+        "# these names in a file of private_apis/, which sends them as they are written.",
         f"source_title = {_toml_string(result.title)}",
         f"source_version = {_toml_string(result.version)}",
         f"base_url = {_toml_string(loopback_url(base_url))}",
@@ -254,6 +325,13 @@ def operations_toml(result: ImportResult, base_url: str) -> str:
             lines.append(
                 f"output_schema = {_toml_string(json.dumps(op.output_schema, sort_keys=True))}"
             )
+            for given in op.parameters:
+                lines += [
+                    "[[operations.parameters]]",
+                    f"argument = {_toml_string(given.argument)}",
+                    f"name = {_toml_string(given.name)}",
+                    f"in = {_toml_string(given.place)}",
+                ]
         else:
             lines.append(f"reason = {_toml_string(op.reason)}")
         lines.append("")

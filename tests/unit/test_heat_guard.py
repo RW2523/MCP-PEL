@@ -16,7 +16,7 @@ import pytest
 from pel_core.gateway.app import _heat_guard
 from pel_core.jobs.pools import JOB_CAPABILITIES, load_pools
 from pel_core.settings import Settings
-from pel_core.system.heat import HeatGuard, read_zone_celsius
+from pel_core.system.heat import PAUSE_TRIES, HeatGuard, read_zone_celsius
 
 
 class Sensors:
@@ -208,10 +208,10 @@ def test_the_program_always_runs_again_and_is_never_held_too_long() -> None:
             assert until - at >= 1
 
 
-def test_a_program_that_cannot_be_paused_is_asked_once_and_let_run() -> None:
+def test_a_program_that_cannot_be_paused_is_asked_a_few_times_and_let_run() -> None:
     k3s = Program(can_pause=False)
     k3s.paced(60)
-    assert [name for name, _ in k3s.calls[1:]] == ["pause", "resume"]
+    assert [name for name, _ in k3s.calls[1:]] == ["pause", "resume"] * PAUSE_TRIES
     assert k3s.running
     with pytest.raises(ValueError, match="pause < stop"):
         HeatGuard(pause=90, stop=90)

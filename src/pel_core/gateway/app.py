@@ -102,7 +102,14 @@ from pel_core.identity.transport import RegistryTokenVerifier
 from pel_core.incidents import SEVERE_EGRESS, Incidents
 from pel_core.inference.backends import BACKENDS as INFERENCE_BACKENDS
 from pel_core.inference.backends import TEXT_BACKENDS
-from pel_core.jobs import GrantIssuer, GrantVerifier, PostgresJobStore, Worker, mock_long_task
+from pel_core.jobs import (
+    GrantIssuer,
+    GrantVerifier,
+    Job,
+    PostgresJobStore,
+    Worker,
+    mock_long_task,
+)
 from pel_core.jobs.analysis import ANALYZE_DOCUMENT as ANALYZE_DOCUMENT_JOB
 from pel_core.jobs.analysis import GENERATE_EMBEDDINGS as GENERATE_EMBEDDINGS_JOB
 from pel_core.jobs.analysis import AnalyzeDocument, GenerateEmbeddings
@@ -151,7 +158,7 @@ from pel_core.notifications import (
     SendNotification,
     TelegramNotifier,
 )
-from pel_core.orchestration import app_profile
+from pel_core.orchestration import app_profile, placement
 from pel_core.orchestration.kube import Kubectl
 from pel_core.orchestration.workers import WorkerControl
 from pel_core.policy import CedarPolicyEngine, PolicySet, load_policy_set
@@ -233,7 +240,7 @@ from pel_core.runtime.aggregate import SyntheticFinanceStore
 from pel_core.runtime.postgres_finance import PostgresFinanceStore
 from pel_core.sandbox.adapter_executor import APPS
 from pel_core.sandbox.adapter_executor import APPS as STEP_APPS
-from pel_core.sandbox.cleanup import after_crash
+from pel_core.sandbox.cleanup import GatewayPresence
 from pel_core.sandbox.compute import ConfinedSandbox
 from pel_core.sandbox.isolated_adapter import IsolatedAdapter
 from pel_core.sandbox.runner import SandboxRunner
@@ -460,6 +467,7 @@ class RealGateway:
     """The private workspace (W1, ADR-0035), at /workspace when ``PEL_ENABLE_WORKSPACE`` is on."""
     emergency: EmergencyState | None = None
     """The owner's emergency stop (F1, ADR-0033); the command runner sets it."""
+    presence: GatewayPresence | None = None
     heat: HeatGuard | None = None
     """GPU pools wait while the Spark is hot and stop before it overheats (``PEL_HEAT_GUARD``)."""
     housekeeping_seconds: float = 30.0
@@ -659,6 +667,7 @@ class RealGateway:
                 incidents=self.incidents,
                 overheated=heat.must_stop if heat is not None else None,
                 stopping=self._worker_stop,
+                emergency=self.emergency.confirmed if self.emergency is not None else None,
             )
 
         # Each worker has a short, stable name the operator steers it by (E6): <pool>-<n>.
@@ -694,12 +703,16 @@ class RealGateway:
             if now - last_housekeeping[0] < self.housekeeping_seconds:
                 return
             last_housekeeping[0] = now
-            self.jobs.purge_payloads(self.job_retention)
-            if self.artifacts is not None:
-                self.artifacts.sweep()  # expired, orphaned and interrupted artifacts
+            tasks: list[Callable[[], object]] = []
             if self.lifecycle is not None:
-                self.lifecycle.reap_idle()
-                self.lifecycle.renew_reservations()
+                tasks += [self.lifecycle.renew_reservations, self.lifecycle.reap_idle]
+            tasks.append(lambda: self.jobs.purge_payloads(self.job_retention))
+            if self.artifacts is not None:
+                tasks.append(self.artifacts.sweep)  # expired, orphaned, interrupted artifacts
+            for task in tasks:  # one that fails does not hold up the others
+                if self._worker_stop.is_set():
+                    return  # closing: start nothing on a database this gateway has let go of
+                quietly("housekeeping", task)
 
         commands = CommandRunner(
             self.app_engine, self.clock, self.lifecycle, self.artifacts, self.jobs,
@@ -717,29 +730,32 @@ class RealGateway:
             if self.schedules else None
         )  # fmt: skip
 
-        def housekeeping_loop() -> None:
-            # Separate from the job loop, so a long job never delays reservation renewal.
+        def quietly(what: str, task: Callable[[], object]) -> None:
+            try:
+                task()
+            except Exception as error:
+                _logger.warning("%s error: %s", what, type(error).__name__)
+
+        def publish() -> None:
+            if time.monotonic() - last_published[0] >= WORKER_PUBLISH_SECONDS:
+                last_published[0] = time.monotonic()
+                control.publish()  # worker states for the console (E6)
+
+        def every_second(what: str, task: Callable[[], object]) -> None:
             while not self._worker_stop.is_set():
-                try:
-                    housekeeping()
-                except Exception as error:
-                    _logger.warning("housekeeping error: %s", type(error).__name__)
-                if scheduler is not None:
-                    try:
-                        scheduler.run_due()  # E5a: due schedules, each as a direct call
-                    except Exception as error:
-                        _logger.warning("scheduler error: %s", type(error).__name__)
-                try:
-                    commands.run_pending()  # operator requests (E1.3): every pass, not every 30 s
-                except Exception as error:
-                    _logger.warning("operator command error: %s", type(error).__name__)
-                if time.monotonic() - last_published[0] >= WORKER_PUBLISH_SECONDS:
-                    last_published[0] = time.monotonic()
-                    try:
-                        control.publish()  # worker states for the console (E6)
-                    except Exception as error:
-                        _logger.warning("worker status error: %s", type(error).__name__)
+                quietly(what, task)
                 self._worker_stop.wait(1.0)
+
+        # Each on its own thread: a slow one (a schedule waiting for its call, a sweep, an
+        # application being stopped) never holds up another, least of all an emergency stop.
+        background: dict[str, Callable[[], object]] = {
+            "emergency": commands.run_emergency,
+            "commands": commands.run_pending,  # operator requests (E1.3)
+            "housekeeping": housekeeping,
+            "worker-status": publish,
+        }
+        if scheduler is not None:
+            background["scheduler"] = scheduler.run_due  # E5a: each as a direct call
 
         def loop(name: str, make: Callable[[], Worker]) -> None:
             # Drain, scale and restart act between jobs only: a running job is never cut short.
@@ -767,11 +783,11 @@ class RealGateway:
                              daemon=True)
             for name, make in makers
         ]  # fmt: skip
-        threads.append(
-            threading.Thread(
-                target=housekeeping_loop, name=f"{worker_id}-housekeeping", daemon=True
-            )
-        )
+        threads += [
+            threading.Thread(target=every_second, args=(what, task), name=f"{worker_id}-{what}",
+                             daemon=True)
+            for what, task in background.items()
+        ]  # fmt: skip
         for thread in threads:
             thread.start()
             self._worker_thread.append(thread)
@@ -789,10 +805,22 @@ class RealGateway:
             self.lifecycle.stop_all()
         if self.app_state is not None:
             self.app_state.release_control()
-        self.app_engine.dispose()
-        self.query_engine.dispose()
+        if self.presence is not None:
+            self.presence.leave()
+        for engine in (self.app_engine, self.query_engine):
+            drain(engine)
         if self.viewer is not None and self.viewer.hr is not None:
-            self.viewer.hr.engine.dispose()
+            drain(self.viewer.hr.engine)
+
+
+def drain(engine: Engine, seconds: float = 5.0) -> None:
+    """Close an engine's connections, after a short wait for requests that still use one. A
+    connection given back after ``dispose`` is closed by nobody and stays open in PostgreSQL."""
+    in_use = getattr(engine.pool, "checkedout", lambda: 0)
+    deadline = time.monotonic() + seconds
+    while in_use() > 0 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    engine.dispose()
 
 
 from pel_core.catalog import FORECAST_TOOLS as FORECAST_TOOLS  # noqa: E402 - shared list
@@ -895,7 +923,33 @@ def build_real_gateway(
     sandbox: AgentSandbox | None = None,
     egress_network: tuple[Resolver, Fetch] | None = None,
 ) -> RealGateway:
-    """Wire the real-mode gateway. Raises StartupError if anything it depends on is not right."""
+    """Wire the real-mode gateway. Raises StartupError if anything it depends on is not right;
+    whatever was opened by then is closed again."""
+    opened: list[Callable[[], None]] = []
+    try:
+        return _build_real_gateway(
+            settings, clock, opened, keys=keys, adapters=adapters, vectors=vectors, speech=speech,
+            video=video, sandbox=sandbox, egress_network=egress_network,
+        )  # fmt: skip
+    except BaseException:
+        for undo in reversed(opened):
+            undo()
+        raise
+
+
+def _build_real_gateway(
+    settings: Settings,
+    clock: Clock,
+    opened: list[Callable[[], None]],
+    *,
+    keys: IssuerKeys | None,
+    adapters: Mapping[str, ApplicationAdapter] | None,
+    vectors: QdrantStore | None,
+    speech: Speech | None,
+    video: Video | None,
+    sandbox: AgentSandbox | None,
+    egress_network: tuple[Resolver, Fetch] | None,
+) -> RealGateway:
     if settings.mode is not PelMode.REAL:
         raise StartupError("the real-mode gateway runs only with PEL_MODE=real")
     if settings.orchestrator == "k3s" and adapters is None:
@@ -913,8 +967,12 @@ def build_real_gateway(
         policies = load_policy_set(settings.policy_dir)
         engine = CedarPolicyEngine(policies, clock=clock)
         signer = ReceiptSigner.from_file(settings.receipt_key_file)
-        app_engine = make_engine(settings, "app")
+        # Two connections are held for good (application control, gateway presence); each worker
+        # and each background loop needs one now and then.
+        app_engine = make_engine(settings, "app", pool_size=8)
+        opened.append(app_engine.dispose)
         query_engine = make_engine(settings, "query")
+        opened.append(query_engine.dispose)
         with app_engine.connect() as db:
             db.execute(text("SELECT 1 FROM pel.tenants LIMIT 1"))
         _record_policy_version(app_engine, policies)
@@ -1016,6 +1074,13 @@ def build_real_gateway(
             Path.home() / ".local" / "share" / "mcp-pel" / "work" / "steps",
         )  # fmt: skip
 
+    presence = GatewayPresence(app_engine, clock)
+    opened.append(presence.leave)
+    try:
+        # No step of this gateway runs yet: whatever is left belonged to one that crashed.
+        presence.enter()
+    except Exception as error:
+        raise StartupError(f"cannot clean up after a crash: {type(error).__name__}") from None
     if settings.enable_local_inference or adapters is not None:
         app_state = PostgresAppStateStore(app_engine, clock)
         apps: dict[str, ApplicationAdapter] = (
@@ -1044,7 +1109,9 @@ def build_real_gateway(
                 **(
                     {
                         IMAGE_APP: ComfyUIAdapter(
-                            profile=app_profile(IMAGE_APP, settings.orchestrator)
+                            profile=app_profile(IMAGE_APP, settings.orchestrator),
+                            # The K3s pod has the image checkpoint only (its profile), no video.
+                            video=placement(IMAGE_APP, settings.orchestrator) == "docker",
                         )
                     }
                     if settings.enable_image_generation
@@ -1093,16 +1160,6 @@ def build_real_gateway(
             raise StartupError(f"cannot recover applications: {type(error).__name__}") from None
         if recovered:
             _logger.warning("stopped applications left running: %s", ", ".join(recovered))
-        # Under control, no step of this gateway runs yet: whatever is left belonged to one that
-        # crashed (remediation R5).
-        work = Path.home() / ".local/share/mcp-pel/work"
-        roots = [work, work / "steps", work / "compute", work / "extract", work / "bridge"]
-        cleaned = after_crash(app_engine, clock, roots)
-        if cleaned.anything:
-            _logger.warning(
-                "cleaned up after a crash: %d step processes, %d folders, %d reservations",
-                cleaned.processes, cleaned.folders, cleaned.reservations,
-            )  # fmt: skip
         if TEXT_APP in apps:
             capabilities = (*capabilities, *INFERENCE_CAPABILITIES, *VISION_CAPABILITIES)
             capabilities = (*capabilities, *EMBEDDING_CAPABILITIES)  # own text only (F1)
@@ -1134,6 +1191,16 @@ def build_real_gateway(
             graphs = GraphStore(app_engine, clock)
             capabilities = (*capabilities, *DOCUMENT_CAPABILITIES, *KNOWLEDGE_CAPABILITIES)
     job_tools = JobTools(job_store, artifacts=artifact_store)
+
+    def owner_is_live(ctx: TrustedContext, job: Job) -> bool:
+        """The registry's word on the caller now, under the job's own grant (never a newer one)."""
+        return resolver.resolve_job_owner(
+            user_id=ctx.user_id, tenant_id=ctx.tenant_id, agent_id=ctx.agent_id,
+            client_id=ctx.client_id, grant_id=job.grant_id, job_id=job.id,
+            until=clock() + timedelta(minutes=1),
+        ) is not None  # fmt: skip
+
+    job_tools.owner_is_live = owner_is_live
     # W3 video (ADR-0038): 480p always; 720p only when the owner turns it on (two freezes).
     job_tools.video_resolutions = ("480p", "720p") if settings.video_allow_720p else ("480p",)
     capabilities = (*capabilities, *ANALYSIS_CAPABILITIES)  # confined readers (F1, ADR-0033)
@@ -1222,6 +1289,7 @@ def build_real_gateway(
             app_engine.dispose()
             query_engine.dispose()
             raise StartupError(f"cannot enable private APIs: {error}") from None
+    api_tools: PrivateApiTools | None = None
     if private_apis:
         api_tools = PrivateApiTools(job_tools, private_apis, ApprovalStore(app_engine, clock))
         capabilities = (*capabilities, *private_api_capabilities(private_apis))
@@ -1377,6 +1445,8 @@ def build_real_gateway(
         capabilities = (*capabilities, *bridge.capabilities())
         extra_tools.update(bridge.handlers())
     emergency = EmergencyState(app_engine, clock)
+    if lifecycle is not None:
+        lifecycle.halted = emergency.active
     self_service = SelfServiceTools(
         engine, PostgresSources(app_engine), {signer.key_id: signer.public_key},
         lifecycle=lifecycle, forecast=forecast, emergency_stop=emergency.active,
@@ -1414,7 +1484,9 @@ def build_real_gateway(
         presentation_tools=presentation_tools,
         forecast_tools=forecast_tools,
         self_service=self_service,
-        preview_tools=PreviewTools(templates, forecast),
+        preview_tools=PreviewTools(
+            templates, forecast, None if api_tools is None else api_tools.only_reads
+        ),
         extra_tools=extra_tools,
         document_tools=(
             DocumentTools(job_tools, documents, vectors, graphs, artifact_store)
@@ -1523,6 +1595,7 @@ def build_real_gateway(
         viewer=viewer,
         workspace=workspace,
         emergency=emergency,
+        presence=presence,
         heat=_heat_guard(settings),
         documents=documents,
         graphs=graphs,

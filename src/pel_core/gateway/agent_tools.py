@@ -149,8 +149,8 @@ class AgentTools:
             )
         # The job binds the approval to itself before it acts (ApplyCodeChange), so no worker can
         # run it unbound; the idempotency key makes a repeated call find the same job.
-        return self._jobs.submit_job(
+        return self._jobs.submit_approved(
             ctx, APPLY_CODE_CHANGE, {"change_id": change.id, "approval_id": state.usable},
             request.wait_seconds, side_effect="private_write",
-            idempotency_key=f"apply_{change.id[4:]}_{state.usable[4:20]}",
+            key=f"apply_{change.id[4:]}_{state.usable[4:20]}",
         )  # fmt: skip

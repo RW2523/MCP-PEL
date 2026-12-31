@@ -3,7 +3,7 @@
 // only what the gateway released for it, fetched again each time. Nothing here decides who may do
 // what, and nothing is kept in the browser beyond this page's memory.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { api, describe, type ChatMessage, type ConversationSummary, type Mode, type Project } from "./api";
@@ -210,7 +210,7 @@ function Answer({ message, onCancel, onRetry }: { message: ChatMessage; onCancel
   }, [running]);
   const result = message.result as Record<string, unknown> | undefined;
   return (
-    <article aria-label="Answer" className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <article aria-label="Answer" data-message className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       {running && (
         <p role="status" className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           <span className="animate-spin inline-block h-3 w-3 rounded-full border-2 border-indigo-500 border-t-transparent" aria-hidden="true" />
@@ -249,6 +249,16 @@ function wordsOf(m: ChatMessage): string {
 type Shown = { id: string; title: string; project_id: string | null; messages: ChatMessage[]; earlier: number };
 type Preview = { permitted: boolean; approval: string | null; advice: string | null; runs_as_job: boolean | null; arguments_valid: boolean | null };
 
+/** ``fresh`` is the newest part of the conversation; older messages already shown stay above it,
+ * unless some between the two were never loaded. */
+function withOlder(shown: Shown | null, fresh: Shown): Shown {
+  const first = fresh.messages[0]?.seq;
+  if (shown === null || first === undefined || !shown.messages.some((m) => m.seq >= first - 1)) return fresh;
+  const known = new Set(fresh.messages.map((m) => m.id));
+  const older = shown.messages.filter((m) => m.seq < first && !known.has(m.id));
+  return older.length === 0 ? fresh : { ...fresh, messages: [...older, ...fresh.messages], earlier: shown.earlier };
+}
+
 function Conversation({ id, modes, preference, projects, voice, onChanged, onDeleted }: {
   id: string; voice: VoiceTools | null; modes: Mode[]; preference: "quality" | "speed"; projects: Project[];
   onChanged: () => void; onDeleted: () => void;
@@ -264,7 +274,7 @@ function Conversation({ id, modes, preference, projects, voice, onChanged, onDel
   const end = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(() => {
-    api.get<Shown>(`conversations/${id}`).then((s) => { setShown(s); setError(null); }, (e: unknown) => setError(describe(e)));
+    api.get<Shown>(`conversations/${id}`).then((s) => { setShown((old) => withOlder(old, s)); setError(null); }, (e: unknown) => setError(describe(e)));
   }, [id]);
   useEffect(load, [load]);
   useEffect(() => {
@@ -274,7 +284,40 @@ function Conversation({ id, modes, preference, projects, voice, onChanged, onDel
     // a block body on purpose: newer browsers return a Promise from scroll methods, and an
     // effect must return nothing or a cleanup function
     void end.current?.scrollIntoView?.({ block: "end" });
-  }, [shown?.messages.length]);
+  }, [shown?.messages.at(-1)?.id]);
+
+  // Older messages go in above what the person is reading, which stays where it is on the screen.
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const list = useRef<HTMLDivElement | null>(null);
+  const held = useRef<{ message: Element; top: number } | null>(null);
+  const older = () => {
+    const first = shown?.messages[0]?.seq;
+    if (first === undefined || loadingOlder) return;
+    setLoadingOlder(true);
+    setError(null);
+    api.get<Shown>(`conversations/${id}?before=${first}`).then(
+      (more) => {
+        const message = list.current?.querySelector("[data-message]") ?? null;
+        held.current = more.messages.length === 0 ? null : message && { message, top: message.getBoundingClientRect().top };
+        setShown((s) => {
+          if (s === null) return s;
+          const known = new Set(s.messages.map((m) => m.id));
+          return { ...s, earlier: more.earlier, messages: [...more.messages.filter((m) => !known.has(m.id)), ...s.messages] };
+        });
+      },
+      (e: unknown) => setError(describe(e)),
+    ).finally(() => setLoadingOlder(false));
+  };
+  const firstShown = shown?.messages[0]?.id;
+  useLayoutEffect(() => {
+    const was = held.current;
+    held.current = null;
+    if (was === null) return;
+    const hold = () => window.scrollBy(0, was.message.getBoundingClientRect().top - was.top);
+    hold();
+    const frame = window.requestAnimationFrame(hold); // the browser may have moved the page as well
+    return () => window.cancelAnimationFrame(frame);
+  }, [firstShown]);
 
   // Progress: only unfinished answers are asked about again, every two seconds.
   const pending = (shown?.messages ?? []).filter((m) => m.role === "assistant" && RUNNING.has(m.state ?? "queued")).map((m) => m.id);
@@ -283,7 +326,7 @@ function Conversation({ id, modes, preference, projects, voice, onChanged, onDel
     if (!pendingKey) return;
     const timer = window.setInterval(() => {
       for (const mid of pendingKey.split(",")) {
-        api.get<ChatMessage>(`answers/${mid}`).then(
+        api.get<ChatMessage>(`answers/${mid}`, { background: true }).then(
           (fresh) => setShown((s) => (s ? { ...s, messages: s.messages.map((m) => (m.id === mid ? fresh : m)) } : s)),
           () => undefined,
         );
@@ -381,14 +424,19 @@ function Conversation({ id, modes, preference, projects, voice, onChanged, onDel
         <button type="button" className={`${buttonStyle} text-rose-800 dark:text-rose-200`} onClick={remove}>Delete</button>
       </div>
       {error && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">{error}</p>}
-      <div className="flex-1 space-y-3" aria-live="polite">
-        {shown.earlier > 0 && <p className="text-xs text-slate-500">{shown.earlier} earlier messages are not shown.</p>}
+      {shown.earlier > 0 && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          {shown.earlier === 1 ? "1 earlier message is not shown." : `${shown.earlier} earlier messages are not shown.`}
+          <button type="button" className={buttonStyle} onClick={older} disabled={loadingOlder}>{loadingOlder ? "Loading…" : "Show older messages"}</button>
+        </p>
+      )}
+      <div ref={list} className="flex-1 space-y-3" aria-live={loadingOlder ? "off" : "polite"}>
         {shown.messages.length === 0 && (
           <p className="text-sm text-slate-600 dark:text-slate-300">Describe what you need in plain words. MCP-PEL chooses the tools you may use, runs them on this Spark and shows only what is released to you.</p>
         )}
         {shown.messages.map((m) =>
           m.role === "user" ? (
-            <div key={m.id} className="ml-auto max-w-[85%] rounded-2xl bg-indigo-600 px-3 py-2 text-sm text-white whitespace-pre-wrap">
+            <div key={m.id} data-message className="ml-auto max-w-[85%] rounded-2xl bg-indigo-600 px-3 py-2 text-sm text-white whitespace-pre-wrap">
               {m.body}
               <span className="mt-1 block text-right text-[10px] opacity-75">{m.mode === "auto" ? "auto" : "text model"}</span>
             </div>

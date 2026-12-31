@@ -37,6 +37,10 @@ from pel_core.schemas import TrustedContext
 Transport = httpx2.BaseTransport
 """An HTTP transport, for tests that answer for Keycloak in process."""
 CSRF_HEADER = "x-pel-csrf"
+BACKGROUND_HEADER = "x-pel-background"
+"""A page marks the requests it makes on its own (status, polling) with this. They are answered
+like any other but are not activity: an unattended page signs out after ``IDLE_SECONDS``. It can
+only shorten a session, so nothing depends on a caller being honest about it."""
 STATE_TTL_SECONDS = 300
 IDLE_SECONDS = 15 * 60
 ABSOLUTE_SECONDS = 8 * 3600
@@ -257,8 +261,11 @@ class SessionStore:
 
     # --- each request ------------------------------------------------------------------------
 
-    def identify(self, session_id: str | None) -> tuple[Session, TrustedContext] | None:
-        """The session and the caller as the registry knows them now, or None (sign in again)."""
+    def identify(
+        self, session_id: str | None, *, active: bool = True
+    ) -> tuple[Session, TrustedContext] | None:
+        """The session and the caller as the registry knows them now, or None (sign in again).
+        ``active``: whether a person caused the request (it restarts the idle time)."""
         if not session_id:
             return None
         now = self.monotonic()
@@ -283,7 +290,8 @@ class SessionStore:
         if ctx is None:
             self.end(session_id)
             return None
-        session.last_seen = now
+        if active:
+            session.last_seen = now
         return session, ctx
 
     def _identity(self, access_token: str) -> TrustedContext | None:

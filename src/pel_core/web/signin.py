@@ -12,7 +12,14 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from pel_core.schemas import TrustedContext
-from pel_core.web.session import CSRF_HEADER, Session, SessionStore, csrf_ok, device_label
+from pel_core.web.session import (
+    BACKGROUND_HEADER,
+    CSRF_HEADER,
+    Session,
+    SessionStore,
+    csrf_ok,
+    device_label,
+)
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -93,7 +100,10 @@ class SignIn:
         return response
 
     def identify(self, request: Request) -> tuple[Session, TrustedContext] | None:
-        return self.sessions.identify(request.cookies.get(self.session_cookie))
+        return self.sessions.identify(
+            request.cookies.get(self.session_cookie),
+            active=request.headers.get(BACKGROUND_HEADER) is None,
+        )
 
     def writes_ok(self, request: Request, session: Session) -> bool:
         return csrf_ok(session, request.headers.get(CSRF_HEADER), request.headers.get("origin"),

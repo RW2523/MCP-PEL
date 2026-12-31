@@ -5,6 +5,17 @@ Last updated 2026-12-31 (Stage 2, recorded video, private applications, Auto). P
 
 
 
+## Fixes from the full code review (2026-12-31)
+
+About 20 defects, each reproduced first by a test that fails on `bd6dcab`: `docs/REMEDIATION_2026-12-31.md`.
+
+| What | Result |
+|---|---|
+| Offline suite | 2,290 passed |
+| Services suite | 553 passed, 1 failed (a connection left open: T1). After the fix, the files that start and stop gateways passed; the full suite runs again with the next step |
+| Browser suite | 58 passed, 1 failed (the test matched two notices). After the correction, the whole Workspace file passed |
+| Real models, GPU, K3s cluster | **not run**: GPU work waits for better cooling |
+
 ## Pictures and generated video with the real models (2026-12-31)
 
 One tool at a time, through the gateway, the job worker and the confined step, starting below 60 °C, recorded once a second,
@@ -957,7 +968,7 @@ Labels: `proposed` · `mock-tested` · `service-tested` · `device-verified` · 
 | ComfyUI video | `generate_video` | P5 or later | deferred (decision D7) |
 | Unsloth | `submit_training_job` | P7 | **deferred** (owner skipped training) |
 | Model Optimizer | `quantize_model` | P7 | **deferred** (owner skipped quantization) |
-| txt2kg | `build_knowledge_graph` | P7 | **deferred** (Qdrant + Ollama cover the need, lighter and faster) |
+| txt2kg | `build_knowledge_graph` | P7 | deferred in P7; **built in Stage 2** (ADR-0037) |
 | NVIDIA NOCA | desktop/browser automation | W4 | proposed; the rules around it are built with a simulated target (N1, ADR-0048) |
 | Every other entry in blueprint sections 19–20 | — | unscheduled | proposed (inventory only) |
 

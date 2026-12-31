@@ -256,14 +256,16 @@ class VisionSession:
             if not_ready.reason in RETRY_LATER:
                 raise Deferred(f"app_{not_ready.reason}") from None
             raise HandlerFailed(f"app_{not_ready.reason}") from None
-        self._frames.open(job.id, owner_of(ctx), focus, float(interval))
-        self._warm(grant, should_cancel)
         latencies: list[float] = []
         ended = "time_limit"
-        started = self._monotonic()
-        self._frames.start_clock(job.id, minutes * 60)  # the lifetime runs from here (ADR-0044)
-        checked = started
+        # From here on everything is undone however the session ends, also while the model loads.
         try:
+            self._frames.open(job.id, owner_of(ctx), focus, float(interval))
+            self._warm(grant, should_cancel)
+            started = self._monotonic()
+            # The lifetime runs from here (ADR-0044).
+            self._frames.start_clock(job.id, minutes * 60)
+            checked = started
             while True:
                 if should_cancel():
                     raise Canceled

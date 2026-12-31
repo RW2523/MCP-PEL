@@ -55,6 +55,20 @@ def plan_digest(
 _OWNER = "tenant_id = :tenant AND user_id = :user AND agent_id IS NOT DISTINCT FROM :agent"
 
 
+_LOCK = text(
+    "SELECT 1 FROM pel.approvals WHERE id = :id AND tenant_id = :tenant AND user_id = :user "
+    "AND agent_id IS NOT DISTINCT FROM :agent FOR UPDATE"
+)
+_BOUND = text(
+    "SELECT used_job_id = :job OR EXISTS (SELECT 1 FROM pel.approval_uses u "
+    "WHERE u.approval_id = a.id AND u.job_id = :job) FROM pel.approvals a "
+    "WHERE id = :id AND tenant_id = :tenant AND user_id = :user "
+    "AND agent_id IS NOT DISTINCT FROM :agent AND plan_digest = :digest "
+    "AND decision = 'approved' AND expires_at > :now"
+)
+"""Whether the approval is already bound to this job."""
+
+
 class ApprovalStore:
     def __init__(self, engine: Engine, clock: Clock, ttl: timedelta = APPROVAL_TTL) -> None:
         self._engine = engine
@@ -124,8 +138,16 @@ class ApprovalStore:
 
     def consume(self, approval_id: str, ctx: TrustedContext, digest: str, job_id: str) -> bool:
         """Bind an approved request to one job (a standing one: one more of its uses). False if
-        it was used up, expired or not approved."""
+        it was used up, expired or not approved. Binding it to the same job again is True and
+        uses nothing: callers that repeat a request share its job."""
         with self._engine.begin() as db:
+            which = {**self._owner(ctx), "id": approval_id, "digest": digest, "job": job_id,
+                     "now": self._clock()}  # fmt: skip
+            # One caller at a time per request. Two statements, so that the second one sees what
+            # the caller before this one committed while the first one waited.
+            db.execute(_LOCK, which)
+            if db.execute(_BOUND, which).scalar():
+                return True
             standing = db.execute(
                 text(
                     f"UPDATE pel.approvals SET uses = uses + 1 WHERE id = :id AND {_OWNER} "  # noqa: S608

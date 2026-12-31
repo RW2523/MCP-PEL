@@ -167,7 +167,10 @@ class ComfyUIAdapter:
         transport: httpx2.BaseTransport | None = None,
         poll: float = 0.5,
         timeout_seconds: float = 300.0,
+        video: bool = True,
     ) -> None:
+        """``video=False`` is images only: where ComfyUI has the image checkpoint and nothing
+        else (the K3s pod), the Wan files on this computer's disk count for nothing."""
         if _LOOPBACK.fullmatch(base_url) is None:
             raise ValueError("the ComfyUI adapter talks to loopback only")
         self._base = base_url
@@ -177,6 +180,7 @@ class ComfyUIAdapter:
         self._transport = transport
         self._poll = poll
         self._timeout = timeout_seconds
+        self._video_on = video
         self._verified: tuple[int, int, int] | None = None
         """(inode, size, mtime) of the checkpoint file last verified by SHA-256."""
         self._models = checkpoints.parent
@@ -185,6 +189,8 @@ class ComfyUIAdapter:
     def video_installed(self) -> bool:
         """The three Wan 2.2 files are present with their reviewed sizes (fast: no hashing). The
         gateway offers the video tools only then; ``check_compatibility`` verifies the hashes."""
+        if not self._video_on:
+            return False
         for folder, (name, size, _) in VIDEO_FILES.items():
             path = self._models / folder / name
             try:
@@ -197,6 +203,8 @@ class ComfyUIAdapter:
     def video_available(self) -> bool:
         """All three Wan 2.2 files present and matching their SHA-256 (W3, ADR-0038). Hashing
         18 GB takes about a minute, so a verified file is remembered by inode, size and mtime."""
+        if not self._video_on:
+            return False
         for folder, (name, size, digest) in VIDEO_FILES.items():
             path = self._models / folder / name
             try:
@@ -309,6 +317,15 @@ class ComfyUIAdapter:
             [str(self._profile), "stop"], check=False, capture_output=True, timeout=120
         )
 
+    def idle(self) -> bool:
+        """Whether nothing is running or waiting. False also when it does not answer: the caller
+        then treats it as still working."""
+        try:
+            queue = self._get_json("/queue")
+            return not queue.get("queue_running") and not queue.get("queue_pending")
+        except (httpx2.HTTPError, AdapterRefused, ValueError, AttributeError):
+            return False
+
     def pause(self) -> bool:
         """Heat pacing (ADR-0053): hold MCP-PEL's own ComfyUI still. False when it cannot be
         (not running, or K3s mode, whose profile has no pause)."""
@@ -336,7 +353,7 @@ class ComfyUIAdapter:
     ) -> RunResult:
         if grant is None:
             raise AdapterRefused("no_grant")
-        if operation in VIDEO_TEMPLATES:
+        if operation in VIDEO_TEMPLATES and self._video_on:
             return self._video(operation, parameters, should_cancel)
         if operation != "comfyui.txt2img":
             raise AdapterRefused("unknown_operation")

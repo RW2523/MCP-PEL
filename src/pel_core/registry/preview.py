@@ -7,7 +7,7 @@ from typing import Any
 from pel_core.registry.jobs import _closed
 from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClass
 
-APPROVALS = ["not_needed", "needed", "needed_unless_standing"]
+APPROVALS = ["not_needed", "needed", "needed_unless_standing", "needed_unless_read"]
 DESTINATIONS = ["caller", "managed_viewer", "outside_spark"]
 OUTPUT_LABELS = ["L0", "L1", "L2", "inherits_inputs"]
 _BOOL_OR_NULL: dict[str, Any] = {"type": ["boolean", "null"]}

@@ -3,10 +3,10 @@
 // the gateway under the same policies as an MCP host; long work runs as the person's own jobs.
 // Raw file content is never shown here: it opens in the managed viewer (separate sign-in).
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ApiError, FINISHED, describe, tool } from "./api";
+import { ApiError, describe, tool } from "./api";
 import { Markdown } from "./markdown";
 import { VideoTools } from "./recorded";
 import { MAX_WAV_BYTES, fileToWav } from "./sound";
@@ -24,7 +24,6 @@ type Graph = {
   graphs: GraphInfo[]; entities: Entity[]; relations: Relation[]; contradictions: Contradiction[];
   truncated: { graphs: boolean; entities: boolean; relations: boolean; contradictions: boolean };
 };
-type Job = { job_id: string; state: string; attempts: number; waiting_for?: string; result?: unknown; error_code?: string };
 
 const TYPES: Record<string, string> = {
   txt: "text/plain", md: "text/plain", pdf: "application/pdf", png: "image/png",
@@ -63,7 +62,8 @@ function base64(file: Blob): Promise<string> {
 
 // --- files --------------------------------------------------------------------------------
 
-function Files({ version, onIndexed, sound, video, look }: { version: number; onIndexed: () => void; sound: boolean; video: boolean; look: boolean }) {
+/** ``onChanged``: a file came or went, so every list on this screen is asked for again. */
+function Files({ version, onChanged, sound, video, look }: { version: number; onChanged: () => void; sound: boolean; video: boolean; look: boolean }) {
   const [opened, setOpened] = useState<string | null>(null);
   const [files, setFiles] = useState<Artifact[] | null>(null);
   const [label, setLabel] = useState("L2");
@@ -93,7 +93,7 @@ function Files({ version, onIndexed, sound, video, look }: { version: number; on
         if (wav.size > MAX_WAV_BYTES) return setMessage("This recording is longer than about 2 minutes 15 seconds. Cut it into parts.");
         await tool("store_artifact", { media_type: "audio/wav", content_base64: await base64(wav), label });
         setMessage(`Stored ${file.name}.`);
-        load();
+        onChanged();
       } catch (e) {
         setMessage(e instanceof ApiError ? describe(e) : "This browser cannot read that sound file.");
       }
@@ -106,7 +106,7 @@ function Files({ version, onIndexed, sound, video, look }: { version: number; on
         const kept = await tool<Artifact>("store_artifact", { media_type: "video/mp4", content_base64: await base64(file), label });
         setMessage(`Stored ${file.name}, without its place and other hidden details.`);
         setOpened(kept.artifact_id);
-        load();
+        onChanged();
       } catch (e) {
         setMessage(e instanceof ApiError && e.status === 422 ? "This video cannot be used: it must be an MP4 or MOV file (H.264 or H.265) of up to 10 minutes." : describe(e));
       }
@@ -117,9 +117,9 @@ function Files({ version, onIndexed, sound, video, look }: { version: number; on
     if (file.size > 4_400_000) return setMessage("This file is larger than 4.4 MB.");
     setMessage("Uploading…");
     try {
-      await tool("store_artifact", { media_type: type, content_base64: await base64(file), label: PICTURES.has(type) ? "L2" : label });
+      await tool("store_artifact", { media_type: type, content_base64: await base64(file), label });
       setMessage(`Stored ${file.name}.`);
-      load();
+      onChanged();
     } catch (e) {
       setMessage(describe(e));
     }
@@ -127,7 +127,7 @@ function Files({ version, onIndexed, sound, video, look }: { version: number; on
   const index = (a: Artifact) => {
     mark(a.artifact_id, "queued");
     runJob<{ document_id: string; chunks: number }>("index_document", { artifact_id: a.artifact_id }, (s) => mark(a.artifact_id, s)).then(
-      (r) => { setMessage(`Searchable now: ${r.chunks} parts.`); onIndexed(); },
+      (r) => { setMessage(`Searchable now: ${r.chunks} parts.`); onChanged(); },
       (e: unknown) => setMessage(describe(e)),
     ).finally(() => mark(a.artifact_id, null));
   };
@@ -146,7 +146,7 @@ function Files({ version, onIndexed, sound, video, look }: { version: number; on
   };
   const remove = (a: Artifact) => {
     if (!window.confirm("Delete this file from the Spark? This cannot be undone.")) return;
-    tool("delete_artifact", { artifact_id: a.artifact_id }).then(load, (e: unknown) => setMessage(describe(e)));
+    tool("delete_artifact", { artifact_id: a.artifact_id }).then(onChanged, (e: unknown) => setMessage(describe(e)));
   };
 
   return (
@@ -162,7 +162,11 @@ function Files({ version, onIndexed, sound, video, look }: { version: number; on
         </label>
         <label className={`${primary} cursor-pointer`}>
           Upload a file
-          <input type="file" className="sr-only" accept={`.txt,.md,.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg${video ? [...VIDEOS].map((s) => `,.${s}`).join("") : ""}${sound ? [...SOUNDS].map((s) => `,.${s}`).join("") : ""}`} onChange={(e) => void upload(e.target.files?.[0])} />
+          <input type="file" className="sr-only" accept={`.txt,.md,.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg${video ? [...VIDEOS].map((s) => `,.${s}`).join("") : ""}${sound ? [...SOUNDS].map((s) => `,.${s}`).join("") : ""}`} onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = ""; // so that choosing the same file again is a change too
+            void upload(file);
+          }} />
         </label>
         <a href="../viewer/" className="text-sm text-indigo-700 underline dark:text-indigo-300">Open or download in the managed viewer</a>
       </div>
@@ -200,7 +204,7 @@ function Files({ version, onIndexed, sound, video, look }: { version: number; on
                 </>
               )}
             </div>
-            {video && opened === a.artifact_id && a.media_type === "video/mp4" && <VideoTools id={a.artifact_id} analyze={look && a.label !== "L3"} onMade={load} />}
+            {video && opened === a.artifact_id && a.media_type === "video/mp4" && <VideoTools id={a.artifact_id} analyze={look && a.label !== "L3"} onMade={onChanged} />}
           </li>
         ))}
       </ul>
@@ -380,12 +384,15 @@ function GraphExplorer({ version }: { version: number }) {
   const [depth, setDepth] = useState(1);
   const [graph, setGraph] = useState<Graph | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const asked = useRef<[string, number]>(["", 1]);
   const look = useCallback((name: string, hops: number) => {
+    asked.current = [name, hops];
     const args: Record<string, unknown> = name.trim() ? { entity: name.trim(), depth: hops } : {};
     tool<Graph>("query_knowledge_graph", args).then(setGraph, (e: unknown) => setMessage(describe(e)));
   }, []);
+  // After a change on this screen the same question is asked again, not the whole graph.
   useEffect(() => {
-    look("", 1);
+    look(...asked.current);
   }, [look, version]);
   return (
     <Card title="Knowledge graph">
@@ -522,7 +529,7 @@ function Ask({ tools }: { tools: Set<string> }) {
   );
 }
 
-function Images() {
+function Images({ onMade }: { onMade: () => void }) {
   const [prompt, setPrompt] = useState("");
   const [state, setState] = useState<string | null>(null);
   const [made, setMade] = useState<string | null>(null);
@@ -531,7 +538,7 @@ function Images() {
     if (!prompt.trim()) return;
     setMade(null); setMessage(null); setState("queued");
     runJob<{ artifact_id: string; width: number; height: number }>("generate_image", { prompt: prompt.trim() }, setState)
-      .then((r) => setMade(r.artifact_id), (e: unknown) => setMessage(describe(e)))
+      .then((r) => { setMade(r.artifact_id); onMade(); }, (e: unknown) => setMessage(describe(e)))
       .finally(() => setState(null));
   };
   return (
@@ -579,21 +586,7 @@ function Speech({ onMade }: { onMade: () => void }) {
 
 type VideoMade = { artifact_id: string; width: number; height: number; frames: number; fps: number; duration_seconds: number };
 
-/** Like ``runJob``, but keeps the job id so the person can stop it. */
-async function followJob<T>(name: string, args: Record<string, unknown>, onJob: (id: string) => void, onState: (s: string) => void): Promise<T> {
-  let job = await tool<Job>(name, { ...args, wait_seconds: 0 });
-  onJob(job.job_id);
-  onState(job.state);
-  while (!FINISHED.has(job.state)) {
-    await new Promise((r) => window.setTimeout(r, 2000));
-    job = await tool<Job>("get_job_status", { job_id: job.job_id });
-    onState(job.waiting_for ?? job.state);
-  }
-  if (job.state !== "succeeded") throw new ApiError(409, job.error_code ?? job.state);
-  return (await tool<Job>("get_job_result", { job_id: job.job_id })).result as T;
-}
-
-function Videos({ tools }: { tools: Set<string> }) {
+function Videos({ tools, version, onMade }: { tools: Set<string>; version: number; onMade: () => void }) {
   const [prompt, setPrompt] = useState("");
   const [start, setStart] = useState("");
   const [images, setImages] = useState<Artifact[]>([]);
@@ -615,8 +608,12 @@ function Videos({ tools }: { tools: Set<string> }) {
   useEffect(() => {
     if (!tools.has("generate_video_from_image")) return;
     tool<{ artifacts: Artifact[] }>("list_artifacts").then(
-      (r) => setImages(r.artifacts.filter((a) => a.media_type === "image/png" && a.label !== "L3")), () => setImages([]));
-  }, [tools]);
+      (r) => {
+        const usable = r.artifacts.filter((a) => a.media_type === "image/png" && a.label !== "L3");
+        setImages(usable);
+        setStart((s) => (usable.some((a) => a.artifact_id === s) ? s : "")); // it may be deleted
+      }, () => undefined);
+  }, [tools, version]);
   useEffect(() => {
     if (state === null) return;
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -628,8 +625,8 @@ function Videos({ tools }: { tools: Set<string> }) {
     const args: Record<string, unknown> = { prompt: prompt.trim(), aspect_ratio: aspect, resolution, duration_seconds: seconds, fps };
     const name = start ? "generate_video_from_image" : "generate_video";
     if (start) args.artifact_id = start;
-    followJob<VideoMade>(name, args, setJob, setState)
-      .then(setMade, (e: unknown) => setMessage(describe(e)))
+    runJob<VideoMade>(name, args, (s, id) => { setState(s); setJob(id); })
+      .then((r) => { setMade(r); onMade(); }, (e: unknown) => setMessage(describe(e)))
       .finally(() => { setState(null); setJob(null); });
   };
   const stop = () => {
@@ -684,13 +681,13 @@ export function Knowledge({ tools }: { tools: Set<string> }) {
   const bump = () => setVersion((v) => v + 1);
   return (
     <div className="space-y-4">
-      {tools.has("list_artifacts") && <Files version={version} onIndexed={bump} sound={tools.has("transcribe_audio")} video={tools.has("process_video")} look={tools.has("analyze_video")} />}
+      {tools.has("list_artifacts") && <Files version={version} onChanged={bump} sound={tools.has("transcribe_audio")} video={tools.has("process_video")} look={tools.has("analyze_video")} />}
       {tools.has("list_documents") && <Documents version={version} onGraph={bump} />}
       {(tools.has("answer_from_graph") || tools.has("answer_from_documents")) && <Ask tools={tools} />}
       {tools.has("query_knowledge_graph") && <GraphExplorer version={version} />}
       {tools.has("generate_audio") && <Speech onMade={bump} />}
-      {tools.has("generate_image") && <Images />}
-      {tools.has("generate_video") && <Videos tools={tools} />}
+      {tools.has("generate_image") && <Images onMade={bump} />}
+      {tools.has("generate_video") && <Videos tools={tools} version={version} onMade={bump} />}
     </div>
   );
 }

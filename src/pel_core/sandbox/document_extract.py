@@ -23,6 +23,7 @@ import argparse
 import base64
 import io
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -53,6 +54,9 @@ PDF_SECONDS = 60
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_PR = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 
 
 class Refused(Exception):
@@ -77,6 +81,30 @@ def _xml(archive: zipfile.ZipFile, name: str) -> ElementTree.Element:
         return ElementTree.fromstring(raw)  # noqa: S314 - no DTD or entity (checked above)
     except ElementTree.ParseError:
         raise Refused("bad_xml") from None
+
+
+def _related(archive: zipfile.ZipFile, part: str, kind: str) -> dict[str, str] | None:
+    """The parts of one kind that ``part`` names in its relations, by relation id; None when the
+    file has no relations for it. Only entries of this archive under the same top folder count."""
+    names = set(archive.namelist())
+    folder, base = posixpath.split(part)
+    relations = f"{folder}/_rels/{base}.rels"
+    if relations not in names:
+        return None
+    found = {}
+    for relation in _xml(archive, relations).iter(f"{_PR}Relationship"):
+        target = relation.get("Target", "")
+        whole = target.lstrip("/") if target.startswith("/") else f"{folder}/{target}"
+        path, given = posixpath.normpath(whole), relation.get("Id")
+        if (
+            given
+            and relation.get("Type", "").rsplit("/", 1)[-1] == kind
+            and relation.get("TargetMode", "Internal") == "Internal"
+            and path.startswith(f"{folder}/")
+            and path in names
+        ):
+            found[given] = path
+    return found
 
 
 def _words(text: str) -> int:
@@ -104,7 +132,7 @@ def _docx(data: bytes) -> dict[str, Any]:
 
 def _xlsx(data: bytes) -> dict[str, Any]:
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        names = archive.namelist()
+        names = set(archive.namelist())
         if "xl/workbook.xml" not in names:
             raise Refused("not_a_workbook")
         shared: list[str] = []
@@ -112,11 +140,20 @@ def _xlsx(data: bytes) -> dict[str, Any]:
             for item in _xml(archive, "xl/sharedStrings.xml").iter(f"{_S}si"):
                 shared.append("".join(t.text or "" for t in item.iter(f"{_S}t")))
         workbook = _xml(archive, "xl/workbook.xml")
-        titles = [str(s.get("name", ""))[:80] for s in workbook.iter(f"{_S}sheet")]
-        sheets = sorted(n for n in names if re.fullmatch(r"xl/worksheets/sheet\d{1,4}\.xml", n))
+        parts = _related(archive, "xl/workbook.xml", "worksheet")
+        titles, read = [], set()
         lines: list[str] = []
-        for index, name in enumerate(sheets):
-            title = titles[index] if index < len(titles) else f"Sheet {index + 1}"
+        for sheet in workbook.iter(f"{_S}sheet"):
+            title = str(sheet.get("name", ""))[:80]
+            if parts is not None:
+                name = parts.get(sheet.get(f"{_R}id", ""))
+            else:  # a bare file without relations: only the numbers can match
+                name = f"xl/worksheets/sheet{sheet.get('sheetId', '')}.xml"
+            if name not in names or name in read:  # a chart sheet, or a part that is not there
+                lines.append(f"# {title} (not read)")
+                continue
+            titles.append(title)
+            read.add(name)
             lines.append(f"# {title}")
             for row in _xml(archive, name).iter(f"{_S}row"):
                 cells = []
@@ -132,16 +169,25 @@ def _xlsx(data: bytes) -> dict[str, Any]:
                         cells.append(value.text or "")
                 if any(c.strip() for c in cells):
                     lines.append("\t".join(cells))
-    return {"unit_kind": "sheets", "units": len(sheets), "headings": titles[:20],
-            "tables": len(sheets), "text": "\n".join(lines)}  # fmt: skip
+        if not lines:
+            raise Refused("not_a_workbook")
+    return {"unit_kind": "sheets", "units": len(titles), "headings": titles[:20],
+            "tables": len(titles), "text": "\n".join(lines)}  # fmt: skip
+
+
+def _slides(archive: zipfile.ZipFile) -> list[str]:
+    """The slides the deck shows, in its order; by file number when it names none."""
+    parts = _related(archive, "ppt/presentation.xml", "slide")
+    if parts is None or "ppt/presentation.xml" not in archive.namelist():
+        files = (n for n in archive.namelist() if re.fullmatch(r"ppt/slides/slide\d{1,4}\.xml", n))
+        return sorted(files, key=lambda n: int(re.findall(r"\d+", n)[-1]))
+    shown = (s.get(f"{_R}id", "") for s in _xml(archive, "ppt/presentation.xml").iter(f"{_P}sldId"))
+    return list(dict.fromkeys(parts[i] for i in shown if i in parts))
 
 
 def _pptx(data: bytes) -> dict[str, Any]:
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        slides = sorted(
-            (n for n in archive.namelist() if re.fullmatch(r"ppt/slides/slide\d{1,4}\.xml", n)),
-            key=lambda n: int(re.findall(r"\d+", n)[-1]),
-        )
+        slides = _slides(archive)
         texts, titles = [], []
         for name in slides:
             parts = [t.text or "" for t in _xml(archive, name).iter(f"{_A}t")]

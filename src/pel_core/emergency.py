@@ -75,6 +75,22 @@ class EmergencyState:
             self._cached = (now, found)
         return found
 
+    def confirmed(self) -> bool:
+        """True only when the flag was read as set. For stopping running work: a database that
+        does not answer for a moment refuses new calls (``active``) but ends nothing."""
+        now = self._monotonic()
+        with self._lock:
+            if self._cached is not None and now - self._cached[0] < CACHE_SECONDS:
+                return self._cached[1]
+        try:
+            with self._engine.connect() as db:
+                found = bool(db.execute(ACTIVE).scalar_one())
+        except Exception:
+            return False
+        with self._lock:
+            self._cached = (now, found)
+        return found
+
     def set(self, by: str) -> None:
         """Set the stop (the gateway carrying out an operator command). Never lifts it."""
         with self._engine.begin() as db:
@@ -124,6 +140,12 @@ def lift(engine: Engine, by: str) -> bool:
             "UPDATE pel.emergency_state SET active = false, lifted_at = now(), lifted_by = :by "
             "WHERE active"
         ), {"by": f"pelctl:{name}"}).rowcount  # fmt: skip
+        # Stop requests never expire on their own, so those made before the owner resumed end
+        # here: they must not stop the Spark again.
+        db.execute(text(
+            "UPDATE pel.operator_commands SET status = 'expired', outcome = 'resumed', "
+            "finished_at = now() WHERE action = 'emergency_stop' AND status = 'pending'"
+        ))  # fmt: skip
     return bool(changed)
 
 

@@ -257,7 +257,7 @@ authentication, a second Ollama, a web UI, LangChain tracing and disabled TLS ch
 with the security invariants. MCP-PEL already has Qwen4 on Ollama (extraction), nomic-embed-text
 and Qdrant (vectors) and PostgreSQL. Which graph store to use is the owner's decision (W3).
 
-## Video generation (W3, playbooks read 2026-12-24 at `c2de3cef`; not built yet)
+## Video generation (W3, playbooks read 2026-12-24 at `c2de3cef`; built: ADR-0038)
 
 Read: `nvidia/playbook-comfyui/README.md` (the only Spark one with video),
 `assets/scripts/download-models.sh`, `assets/Dockerfile`, the four video workflows

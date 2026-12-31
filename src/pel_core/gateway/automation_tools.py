@@ -97,10 +97,10 @@ class AutomationTools:
             raise PelError(
                 ErrorCode.APPROVAL_REQUIRED, ReasonCode.APPROVAL_PENDING, review_id=pending
             )
-        payload = self._jobs.submit_job(
+        payload = self._jobs.submit_approved(
             ctx, EXECUTE_BROWSER_TASK,
             {"target": target.id, "task": request.task, "approval_id": state.usable},
-            0, side_effect="private_write", idempotency_key=f"browser_{state.usable[4:36]}",
+            0, side_effect="private_write", key=f"browser_{state.usable[4:36]}",
         )  # fmt: skip
         return {"session_id": payload["job_id"], "state": payload["state"],
                 "simulated": target.controller == "synthetic"}  # fmt: skip

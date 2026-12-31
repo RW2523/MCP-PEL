@@ -365,6 +365,9 @@ class PostgresJobStore:
                     jobs.c.cache_key == cache_key,
                     jobs.c.state == JobState.SUCCEEDED.value,
                     jobs.c.updated_at >= since,
+                    # Only a result that was really computed in the window: a reused one would
+                    # otherwise keep an old result fresh for as long as someone asks.
+                    jobs.c.reused_from.is_(None),
                     jobs.c.result.is_not(None),
                     jobs.c.purged_at.is_(None),
                     literal_column(NOT_STOPPED, Boolean),
@@ -384,6 +387,19 @@ class PostgresJobStore:
         self._event(db, job.id, None, JobState.SUCCEEDED, "reused")
         self._record_lineage(db, job, job.result)
         return job
+
+    def with_key(self, ctx: TrustedContext, key: str) -> Job | None:
+        """The caller's own job under this idempotency key, if there is one."""
+        with self._engine.connect() as db:
+            row = db.execute(
+                select(*_SELECTED).where(
+                    jobs.c.tenant_id == ctx.tenant_id,
+                    jobs.c.user_id == ctx.user_id,
+                    jobs.c.agent_id.is_not_distinct_from(ctx.agent_id),
+                    jobs.c.idempotency_key == key,
+                )
+            ).mappings().first()  # fmt: skip
+        return None if row is None else _job(row)
 
     def _key_exists(self, db: Connection, ctx: TrustedContext, key: str) -> bool:
         return (
@@ -690,14 +706,16 @@ class PostgresJobStore:
 
     def cancel_all(self, reason: str) -> dict[str, int]:
         """The emergency stop (F1): queued work is canceled at once, running work is asked to
-        stop (its worker ends the step: SIGTERM, the grace period, then kill)."""
+        stop (its worker ends the step: SIGTERM, the grace period, then kill). A row another
+        transaction holds is waited for, never skipped: every job must be reached."""
         canceled = stopping = 0
         with self._engine.begin() as db:
             rows = db.execute(
                 select(*_SELECTED)
                 .where(jobs.c.state.in_([JobState.QUEUED.value, JobState.RETRY_WAIT.value,
                                          JobState.RUNNING.value]))
-                .with_for_update(skip_locked=True)
+                .order_by(jobs.c.id)
+                .with_for_update()
             ).mappings().all()  # fmt: skip
             for row in rows:
                 job = _job(row)
@@ -708,6 +726,18 @@ class PostgresJobStore:
                     self._move(db, job, JobState.CANCELED, reason)
                     canceled += 1
         return {"jobs_canceled": canceled, "jobs_stopping": stopping}
+
+    def ask_to_stop(self, job: Job, worker_id: str, reason: str) -> None:
+        """The worker running this attempt asks it to stop (an emergency stop it noticed itself);
+        nothing happens if it is no longer this worker's or no longer running."""
+        with self._engine.begin() as db:
+            current = self._locked(db, job.id)
+            if (
+                current is not None and current.state is JobState.RUNNING
+                and current.attempts == job.attempts
+            ):  # fmt: skip
+                self._move(db, current, JobState.CANCEL_REQUESTED, reason,
+                           fence=(worker_id, job.attempts))  # fmt: skip
 
     def purge_payloads(self, older_than: timedelta) -> int:
         """Erase the request and result of finished jobs last changed before ``older_than``

@@ -12,8 +12,12 @@ records the result. The console never stops a container or deletes a file itself
   gateway's job workers (E6, ADR-0028, ``pel_core.orchestration.workers``). They take effect
   between jobs; the pool file's worker count stays the ceiling.
 
+- ``emergency_stop``: cancel all work and stop every application. It is carried out by its own
+  thread (``run_emergency``), so nothing else the gateway does can hold it up.
+
 A request left pending longer than ``EXPIRY`` (for example because the gateway was stopped)
-expires instead of running late.
+expires instead of running late. An emergency stop never does: it stays until it was carried out
+completely or the owner lifted the stop (``pelctl resume``).
 """
 
 from __future__ import annotations
@@ -59,14 +63,23 @@ class CommandRunner:
         with self.engine.begin() as db:
             db.execute(text(
                 "UPDATE pel.operator_commands SET status = 'expired', outcome = 'not_picked_up', "
-                "finished_at = :now WHERE status = 'pending' AND requested_at < :cutoff"
+                "finished_at = :now WHERE status = 'pending' AND requested_at < :cutoff "
+                "AND action <> 'emergency_stop'"
             ), {"now": now, "cutoff": now - EXPIRY})  # fmt: skip
+        return self._run("TRUE", BATCH)
+
+    def run_emergency(self) -> int:
+        """Carry out a pending emergency stop, and nothing else."""
+        return self._run("action = 'emergency_stop'", 1)
+
+    def _run(self, which: str, batch: int) -> int:
         finished = 0
-        for _ in range(BATCH):
+        for _ in range(batch):
             with self.engine.begin() as db:
                 row = db.execute(text(
-                    "SELECT id, action, target, amount FROM pel.operator_commands "
-                    "WHERE status = 'pending' ORDER BY requested_at LIMIT 1 "
+                    "SELECT id, action, target, amount FROM pel.operator_commands "  # noqa: S608 - fixed
+                    f"WHERE status = 'pending' AND {which} "
+                    "ORDER BY action = 'emergency_stop' DESC, requested_at LIMIT 1 "
                     "FOR UPDATE SKIP LOCKED"
                 )).first()  # fmt: skip
                 if row is None:
@@ -97,10 +110,7 @@ class CommandRunner:
             if action == "emergency_stop":  # F1: stop everything MCP-PEL runs, now
                 if self.emergency is None:
                     return "refused", "no_emergency_state", None
-                self.emergency.set("gateway:command")
-                ended = self.jobs.cancel_all("emergency_stop")
-                stopped = self.lifecycle.stop_all() if self.lifecycle is not None else []
-                return "done", "stopped", ended | {"apps_stopped": len(stopped)}
+                return self._emergency_stop(self.emergency)
             if action == "unload_app":
                 if self.lifecycle is None or not self.lifecycle.has(target):
                     return "refused", "unknown_app", None
@@ -114,9 +124,44 @@ class CommandRunner:
                 counts["job_payloads_purged"] = self.jobs.purge_payloads(self.job_retention)
                 return "done", "cleaned", counts
             return "refused", "unknown_action", None
+        except IncompleteStop:
+            raise  # stays pending: tried again at once
         except Exception as error:  # recorded as failed; the type only, never a message
             _logger.warning("operator command %s failed: %s", action, type(error).__name__)
             return "failed", "error", None
+
+    def _emergency_stop(self, emergency: EmergencyState) -> tuple[str, str, dict[str, int] | None]:
+        """Every part is attempted even if another fails; unless all succeeded the request stays
+        pending and is carried out again."""
+        ended = {"jobs_canceled": 0, "jobs_stopping": 0}
+        stopped: list[str] = []
+        failed: list[str] = []
+
+        def cancel() -> None:
+            for name, count in self.jobs.cancel_all("emergency_stop").items():
+                ended[name] += count
+
+        def stop_apps() -> None:
+            if self.lifecycle is not None:
+                stopped.extend(self.lifecycle.emergency_stop())
+
+        def hold() -> None:
+            emergency.set("gateway:command")
+
+        # Jobs again at the end: one may have been claimed just before the flag was set.
+        for part in (hold, cancel, stop_apps, cancel):
+            try:
+                part()
+            except Exception as error:
+                failed.append(type(error).__name__)
+        if failed:
+            _logger.error("emergency stop incomplete, trying again: %s", ", ".join(failed))
+            raise IncompleteStop
+        return "done", "stopped", ended | {"apps_stopped": len(stopped)}
+
+
+class IncompleteStop(Exception):
+    """An emergency stop that could not be carried out completely yet."""
 
 
 def _json(counts: dict[str, Any] | None) -> str | None:

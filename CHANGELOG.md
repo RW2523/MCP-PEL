@@ -3,6 +3,19 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: fixes from a full code review (2026-12-31)
+
+- About 20 defects fixed, each first reproduced by a test that fails on the earlier code. List, parts and tests:
+  `docs/REMEDIATION_2026-12-31.md`. Nothing ran on the GPU.
+- Security: a repeated call no longer returns a stored result to someone whose permission ended; a number in a question is
+  taken as a pay threshold only when it cannot be anything else; a picture keeps the label its owner chose; an open page
+  signs out after 15 idle minutes; "signed out" appears only when the Spark confirmed it; the emergency stop waits for
+  nothing and misses nothing; private work folders left by a crash are removed.
+- Jobs: cancelling during a heat pause, live sessions that end while their model loads, approved actions whose job died,
+  and applications after a failed database write now recover.
+- `propose_meeting_times` has a new required field, `calendar_complete`.
+- Screens: workflow previews, lists that follow changes, older messages, and PDF, Word and Excel text in the viewer.
+
 ## Unreleased, branch `stage2-f1`: recorded video, private applications, Auto (2026-12-31)
 
 - `analyze_video` looks at pictures from a stored MP4 with the local model and says what is seen when; `process_video` cuts

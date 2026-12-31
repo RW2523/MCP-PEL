@@ -276,15 +276,16 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   model (about 100 s on the GB10) shows only as `expect_cold_start`; run-time history covers all
   jobs of a kind on this Spark in the last 7 days, test jobs included, rounded to two figures.
 - **E5b's calendar part is verified only with stand-ins** until the owner adds the ICS link
-  (ADR-0027, "Owner steps"); Telegram was verified on the real service on 2026-12-22. The calendar reader expands DAILY
-  and WEEKLY repeats; other repeat rules count as one occurrence, and moved occurrences
-  (RECURRENCE-ID) may show as extra busy time (safe: fewer proposals, never a clash).
+  (ADR-0027, "Owner steps"); Telegram was verified on the real service on 2026-12-22. The calendar reader follows
+  DAILY and WEEKLY repeats. Anything it cannot follow (a repeat by month or year, an unknown time zone, too many
+  events) counts once and sets `calendar_complete = false`, so a person checks before inviting. Moved occurrences
+  (RECURRENCE-ID) may show as extra busy time.
 - **K3s's first install turned on `route_localnet` for every interface (E6, ADR-0028).** kube-proxy
   does this for NodePorts on 127.0.0.1. Fixed in the reviewed files (`iptables-localhost-nodeports=false`,
   the unit resets it to 0 at every start, the guard drops outside packets to 127.0.0.0/8); a
   re-run of `sudo deploy/k3s/install.sh` applies them. The CNI port mapper still sets it on the
   pod bridge `cni0` alone, for the 127.0.0.1 host ports; the guard drops new connections from it.
-- ~~**Orchestrated mode covers Ollama only (E6).**~~ Outdated: vLLM and ComfyUI have reviewed K3s
+- ~~**Orchestrated mode covers Ollama only (E6).**~~ Outdated: vLLM and ComfyUI (images only, no video) have reviewed K3s
   profiles (`deploy/k3s/apps/`) and ran as Deployments on the GB10 (`make k3s-verify` 11/11 after
   the owner's installer re-run, 2026-12-23).
 - **K3s identities are long-lived namespace tokens (E6).** Owner-only files, namespace `mcp-pel`

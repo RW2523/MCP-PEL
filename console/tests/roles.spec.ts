@@ -319,3 +319,93 @@ test("another person cannot see or feed someone else's live session", async ({ p
     async (id) => (await fetch(`api/vision/sessions/${id}/observations`)).status, f.vision_session);
   expect(theirs).toBe(404);
 });
+
+// --- defects found in the review of 2026-12-31 --------------------------------------------------
+
+for (const [name, user, session, shows] of [
+  ["console", "operator-a", "api/v1/session", "user-operator-a"],
+  ["viewer", "analyst-a", "api/session", "user-analyst-a"],
+] as const) {
+  test(`the ${name} never says signed out unless the Spark confirmed it`, async ({ page }) => {
+    await signIn(page, fixture()[name], user);
+    await expect(page.getByText(shows, { exact: false }).first()).toBeVisible();
+    let how: "lost" | "error" | "real" = "lost";
+    let attempts = 0;
+    await page.route("**/auth/logout", (route) => {
+      attempts += 1;
+      if (how === "lost") return route.abort("connectionreset");
+      if (how === "error") return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      return route.continue();
+    });
+    await page.getByRole("button", { name: "Sign out" }).click();
+    const unconfirmed = page.getByRole("heading", { name: "Sign-out not confirmed" });
+    await expect(unconfirmed).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("Your session may still be open");
+    await expect(page.getByText(shows, { exact: false })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+    expect(await page.evaluate(async (p) => (await fetch(p)).status, session)).toBe(200);
+    how = "error";
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => attempts).toBe(2);
+    await expect(unconfirmed).toBeVisible();
+    how = "real";
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+    expect(await page.evaluate(async (p) => (await fetch(p)).status, session)).toBe(401);
+  });
+}
+
+test("the viewer says which of its requests it makes by itself", async ({ page }) => {
+  const f = fixture();
+  const id = "job-00000000000000000000000000000004";
+  const seen: { what: string; background: boolean }[] = [];
+  page.on("request", (r) => {
+    const what = /\/viewer\/api\/vision\/sessions(?:\/[^/]+\/(frames|observations))?/.exec(r.url());
+    if (what) seen.push({ what: what[1] ?? "sessions", background: r.headers()["x-pel-background"] === "1" });
+  });
+  await page.route("**/api/vision/sessions", (route) => route.fulfill({ json: { sessions: [
+    { session_id: id, focus: "Synthetic question", interval_seconds: 0.5, seconds_left: 300 }] } }));
+  await page.route("**/observations?*", (route) => route.fulfill({ json: { observations: [] } }));
+  await page.route("**/frames", (route) => route.fulfill({ status: 202, json: { outcome: "accepted" } }));
+  await signIn(page, f.viewer, "analyst-a");
+  await page.getByRole("button", { name: "Live camera" }).click();
+  await page.getByRole("button", { name: /Synthetic question/ }).click();
+  await page.getByRole("button", { name: "Start camera" }).click();
+  await expect(page.getByText(/^[3-9] frames sent$/)).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => seen.filter((r) => r.what === "sessions").length, { timeout: 15_000 }).toBeGreaterThan(2);
+  await page.getByRole("button", { name: "Stop camera" }).click();
+  const of = (what: string) => seen.filter((r) => r.what === what).map((r) => r.background);
+  expect(of("frames").filter((b) => !b)).toHaveLength(1); // the one that follows "Start camera"
+  expect(of("frames")[0]).toBe(false);
+  expect(of("observations").length).toBeGreaterThan(0);
+  expect(of("observations").every(Boolean)).toBe(true);
+  expect(of("sessions").slice(-2)).toEqual([true, true]);
+});
+
+test("a Word file is shown as text with its own download, and an unreadable one says so", async ({ page }) => {
+  const f = fixture();
+  failOnDialog(page);
+  const word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const file = (n: number, media_type: string) => ({
+    artifact_id: `art-${String(n).repeat(32)}`, media_type, size_bytes: 2048, label: "L2",
+    created_at: "2026-12-31T10:00:00+00:00", expires_at: "2027-01-30T10:00:00+00:00",
+  });
+  await page.route("**/viewer/api/artifacts", (route) => route.fulfill({ json: { artifacts: [file(1, word), file(2, "application/pdf")] } }));
+  await page.route("**/api/artifacts/art-1*/content", (route) => route.fulfill({
+    contentType: "text/plain; charset=utf-8", body: `Word document\n\n${f.hostile}` }));
+  let busy = true;
+  await page.route("**/api/artifacts/art-2*/content", (route) => route.fulfill(
+    busy ? { status: 503, json: { error: "busy" } } : { status: 422, json: { error: "unreadable" } }));
+  await signIn(page, f.viewer, "analyst-a");
+  await page.getByRole("button", { name: /^Word document/ }).click();
+  await expect(page.getByRole("heading", { name: "Word document" })).toBeVisible();
+  await expect(page.getByLabel("File content")).toContainText(f.hostile); // as text, never run
+  await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute("href", `api/artifacts/art-${"1".repeat(32)}/content?download=1`);
+
+  await page.getByRole("button", { name: /^PDF document/ }).click();
+  await expect(page.getByRole("alert")).toContainText("cannot read this file right now");
+  busy = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("alert")).toContainText("could not be read");
+  await expect(page.getByRole("link", { name: "Download" })).toBeVisible();
+});

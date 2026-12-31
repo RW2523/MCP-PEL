@@ -644,7 +644,7 @@ Before calling a tool: whether you may, what it would change, whether it needs a
 - Release formats: summary.
 - Permitted by: self_service_v1 (allow_execution).
 - Input: `tool` (string); `arguments_json`? (string).
-- Output: `tool` (string); `permitted` (boolean); `side_effect` (one of none, private_write, external_effect); `destructive` (boolean/null); `reaches_outside` (boolean/null); `arguments_valid` (boolean/null); `runs_as_job` (boolean/null); `approval` (one of not_needed, needed, needed_unless_standing); `release_formats` (array); `disclosure` (object); `advice` (one of run_now, expect_wait, expect_cold_start, try_later, unavailable).
+- Output: `tool` (string); `permitted` (boolean); `side_effect` (one of none, private_write, external_effect); `destructive` (boolean/null); `reaches_outside` (boolean/null); `arguments_valid` (boolean/null); `runs_as_job` (boolean/null); `approval` (one of not_needed, needed, needed_unless_standing, needed_unless_read); `release_formats` (array); `disclosure` (object); `advice` (one of run_now, expect_wait, expect_cold_start, try_later, unavailable).
 
 ## Access requests
 
@@ -696,7 +696,7 @@ Send a short text to your own Telegram chat (the only recipient). The first call
 
 ### `propose_meeting_times` (0.1.0)
 
-Propose up to 10 free meeting slots from your own calendar (read-only, its private ICS link): working hours, weekdays, length. Computed by fixed rules; nothing is written.
+Propose up to 10 free meeting slots from your own calendar (read-only, its private ICS link): working hours, weekdays, length. Computed by fixed rules; nothing is written. calendar_complete is false when an entry could not be read exactly or there were too many.
 
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=True.
 - Release formats: summary.

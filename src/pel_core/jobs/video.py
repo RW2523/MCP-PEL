@@ -64,13 +64,13 @@ class GenerateVideo:
         self._app = app_id
         self._heat = heat
 
-    def _paced(self) -> AbstractContextManager[None]:
+    def _paced(self, should_cancel: Callable[[], bool]) -> AbstractContextManager[None]:
         """Minutes of full GPU load overheat the Spark: hold the program still while it is hot."""
         adapter = self._lifecycle.adapter(self._app)
         pause, resume = getattr(adapter, "pause", None), getattr(adapter, "resume", None)
         if self._heat is None or pause is None or resume is None:
             return nullcontext()
-        return self._heat.pacing(pause, resume)
+        return self._heat.pacing(pause, resume, should_cancel)
 
     def __call__(
         self, job: Job, should_cancel: Callable[[], bool], grant: SignedGrant
@@ -103,19 +103,21 @@ class GenerateVideo:
             if not_ready.reason in RETRY_LATER:
                 raise Deferred(f"app_{not_ready.reason}") from None
             raise HandlerFailed(f"app_{not_ready.reason}") from None
+        abandoned = True  # until the program has answered, it may still work on this job
         try:
-            with self._paced():
+            with self._paced(should_cancel):
                 output = (
                     self._lifecycle.adapter(self._app)
                     .execute(operation, parameters, grant, should_cancel=should_cancel)
                     .output
                 )
+            abandoned = False
         except AdapterCanceled:
             raise Canceled from None
         except AdapterRefused as refused:
             raise HandlerFailed(f"adapter_{refused}") from None
         finally:
-            self._lifecycle.release(lease)
+            self._lifecycle.release(lease, abandoned=abandoned)
         try:
             video = base64.b64decode(str(output["mp4_base64"]), validate=True)
             check_mp4(video)

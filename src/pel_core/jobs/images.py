@@ -58,18 +58,20 @@ class GenerateImage:
             if not_ready.reason in RETRY_LATER:
                 raise Deferred(f"app_{not_ready.reason}") from None
             raise HandlerFailed(f"app_{not_ready.reason}") from None
+        abandoned = True  # until the program has answered, it may still work on this job
         try:
             output = (
                 self._lifecycle.adapter(self._app)
                 .execute("comfyui.txt2img", dict(job.request), grant, should_cancel=should_cancel)
                 .output
             )
+            abandoned = False
         except AdapterCanceled:
             raise Canceled from None
         except AdapterRefused as refused:
             raise HandlerFailed(f"adapter_{refused}") from None
         finally:
-            self._lifecycle.release(lease)
+            self._lifecycle.release(lease, abandoned=abandoned)
         try:
             clean, info = sanitize_png(base64.b64decode(str(output["png_base64"]), validate=True))
             record = self._artifacts.put(

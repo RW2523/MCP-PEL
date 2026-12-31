@@ -128,10 +128,10 @@ class NotificationTools:
             raise PelError(
                 ErrorCode.APPROVAL_REQUIRED, ReasonCode.APPROVAL_PENDING, review_id=pending
             )
-        return self._jobs.submit_job(
+        return self._jobs.submit_approved(
             ctx, SEND_NOTIFICATION, {"text": request.text, "approval_id": state.usable},
             request.wait_seconds, side_effect="external_effect",
-            idempotency_key=f"notify_{state.usable[4:36]}",
+            key=f"notify_{state.usable[4:36]}",
         )  # fmt: skip
 
 

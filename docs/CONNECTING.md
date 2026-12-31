@@ -66,7 +66,7 @@ Then run `/mcp` in Claude Code, choose `mcp-pel` and sign in in the browser. Ask
 - **Camera** (Live): the viewer asks for permission when you press *Start camera*, and turns the camera off when you
   leave the page or lock the phone.
 - **Approvals** can be seen on a phone but not given there. That is on purpose.
-- **Voice** is not available yet.
+- **Voice** needs `PEL_ENABLE_SPEECH=true` and the reviewed model files (ADR-0050).
 
 Please use a screen lock. If a phone is lost: sign it out under **Sessions** on another device, remove it in
 the Tailscale admin console, and tell the owner.

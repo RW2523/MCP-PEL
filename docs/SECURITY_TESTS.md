@@ -474,10 +474,9 @@ The target is simulated: these test MCP-PEL's rules, not NOCA.
 
 ## Not applicable to what is built
 
-- **Graph paths, checkpoints:** no knowledge-graph or training capability exists (txt2kg
-  deferred; training skipped by the owner).
-- **Response caching:** nothing in the release path caches answers; each request is checked
-  and charged.
+- **Training checkpoints:** no training capability exists (skipped by the owner).
+- **Response caching:** a reused result (ADR-0041) and a repeated call leave only through the same check as a new one:
+  `tests/services/test_r3_security.py`, `tests/services/test_d1_execution_cache.py`.
 - **Bridge restart:** there is no MCP-PEL bridge; the Mac connects with its own MCP host.
 - **GPU out of memory:** prevented by reservations against measured memory
   (`services/test_p3_resources.py::test_over_commit_is_refused`); no test forces a real OOM on
@@ -485,3 +484,7 @@ The target is simulated: these test MCP-PEL's rules, not NOCA.
 - **Audit export:** the console shows a tenant's audit events with chain verification; there is
   no export function.
 
+## Review of 2026-12-31
+
+Security findings S1–S7 and their tests are in `docs/REMEDIATION_2026-12-31.md` (`tests/unit/test_r3_security.py`,
+`tests/services/test_r3_security.py`, and browser tests for sign-out and labels).

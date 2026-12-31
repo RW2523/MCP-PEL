@@ -246,8 +246,7 @@ def test_a_failed_state_write_never_wedges_the_lifecycle(clock: Any) -> None:
 
     adapter = MockAdapter()
     lifecycle = LifecycleManager({"mock-app": adapter}, clock, state_store=FlakyStore())
-    with pytest.raises(RuntimeError):
-        lifecycle.ensure_ready("mock-app", "h")
+    lifecycle.release(lifecycle.ensure_ready("mock-app", "h"))  # it runs: the write is repeated
     assert lifecycle.state("mock-app") is AppState.READY  # memory matches the running instance
     lifecycle.release(lifecycle.ensure_ready("mock-app", "h"))  # no IllegalAppTransition
     assert adapter.start_calls == 1

@@ -295,7 +295,7 @@ def test_approvals_show_kind_subject_and_state_only(built: Built, context_for: C
     now = datetime.now(UTC)
     base = {"tenant_id": analyst.tenant_id, "user_id": analyst.user_id, "requested_at": now,
             "decided_at": None, "uses": 0, "max_uses": 1, "action": None, "workflow": None,
-            "repository": None}  # fmt: skip
+            "repository": None, "used_at": None, "api": None}  # fmt: skip
 
     def row(n: str, **changes: Any) -> Any:
         return SimpleNamespace(**{**base, "id": "apr-" + n * 32, "decision": None,

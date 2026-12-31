@@ -97,3 +97,9 @@ capabilities that today exist only inside the gateway, the console or `pelctl`.
 - Poppler becomes a runtime dependency on the host (present on DGX OS); `pdftotext` missing means
   PDFs are refused, never parsed another way.
 - Vision-model transcription can misread; results say so and are never treated as exact text.
+
+## Correction (2026-12-31)
+
+Excel sheets and PowerPoint slides are found through the file's own relations, not by their file numbers: from ten sheets
+on, or after a reorder, sheets had each other's names. A sheet that cannot be read is named as not read. The confined step
+may also answer with as many bytes as the reviewed text limit needs, so long text in a non-Latin script is read too.

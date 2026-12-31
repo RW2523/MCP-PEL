@@ -150,6 +150,10 @@ class Worker:
     """For a GPU pool: asked with every heartbeat; True stops the running job, which fails as
     ``overheated`` (heat guard, ``pel_core.system.heat``)."""
 
+    emergency: Callable[[], bool] | None = None
+    """Asked with every heartbeat: True when an emergency stop is in force. The job then stops
+    even if nothing has reached its row yet (remediation 2026-12-31)."""
+
     def run_once(self) -> Job | None:
         if self.can_claim is not None and not self.can_claim():
             return None
@@ -230,6 +234,9 @@ class Worker:
                     if self.overheated is not None and self.overheated():
                         hot.set()
                         cancel.set()
+                    if self.emergency is not None and self.emergency():
+                        cancel.set()
+                        self.store.ask_to_stop(job, self.worker_id, "emergency_stop")
                     if self.store.heartbeat(job, self.worker_id, self.lease):
                         cancel.set()
                     if reservation is not None and self.resources is not None:

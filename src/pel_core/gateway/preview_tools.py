@@ -29,6 +29,7 @@ APPROVAL_TOOLS = {
     "send_agent_notification": "needed_unless_standing",
     "apply_code_change": "needed",
     "execute_browser_task": "needed",
+    "invoke_private_api": "needed_unless_read",
 }
 """Tools that never run without a person's approval of the exact content (ADR-0023, ADR-0027)."""
 LEDGER_TOOLS = frozenset({"compute_privately", "compare_privately"})
@@ -83,9 +84,12 @@ class PreviewTools:
         self,
         templates: Mapping[str, WorkflowTemplate] | None = None,
         forecast: Forecast | None = None,
+        private_reads: Callable[[TrustedContext, str, str], bool | None] | None = None,
     ) -> None:
         self._templates = dict(templates or {})
         self._forecast = forecast
+        # From the reviewed file alone, and only what list_private_apis shows this caller too.
+        self._private_reads = private_reads
         self._lookup: Callable[[str], CapabilityDefinition | None] = lambda name: None
         self._permits: Callable[[TrustedContext, str], bool | None] = lambda ctx, name: False
 
@@ -118,6 +122,11 @@ class PreviewTools:
                 dict(definition.input_schema)
             ).is_valid(parsed)
         approval = APPROVAL_TOOLS.get(definition.name, "not_needed")
+        reads = self._private_reads
+        if reads and definition.name == "invoke_private_api" and valid and isinstance(parsed, dict):
+            only_reads = reads(ctx, str(parsed.get("api")), str(parsed.get("action")))
+            if only_reads is not None:
+                approval = "not_needed" if only_reads else "needed"
         if definition.name == "run_workflow" and valid and isinstance(parsed, dict):
             template = self._templates.get(str(parsed.get("workflow")))
             if template is not None and template.gated:

@@ -66,6 +66,14 @@ class PrivateApiTools:
             for a in self._apis.values() if ctx.agent_id is None and may_use(a, ctx)
         ]}  # fmt: skip
 
+    def only_reads(self, ctx: TrustedContext, api_id: str, action_id: str) -> bool | None:
+        """Whether this action needs no approval; None unless the caller may use it."""
+        api = self._apis.get(api_id)
+        action = None if api is None else api.action(action_id)
+        if ctx.agent_id is not None or api is None or action is None or not may_use(api, ctx):
+            return None
+        return action.effect == "read"
+
     def invoke_private_api(self, ctx: TrustedContext, arguments: Any) -> Payload:
         request = parse_arguments(InvokeRequest, arguments, max_bytes=40_000)
         api = self._apis.get(request.api)
@@ -100,8 +108,8 @@ class PrivateApiTools:
             raise PelError(
                 ErrorCode.APPROVAL_REQUIRED, ReasonCode.APPROVAL_PENDING, review_id=pending
             )
-        return self._jobs.submit_job(
+        return self._jobs.submit_approved(
             ctx, INVOKE_PRIVATE_API, {**wanted, "approval_id": state.usable},
             request.wait_seconds, side_effect="private_write",
-            idempotency_key=f"api_{state.usable[4:36]}",
+            key=f"api_{state.usable[4:36]}",
         )  # fmt: skip

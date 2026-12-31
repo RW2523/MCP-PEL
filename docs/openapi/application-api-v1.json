@@ -3269,6 +3269,7 @@
           "notification",
           "browser_task",
           "browser_action",
+          "private_api_call",
           "other"
          ]
         },

@@ -36,6 +36,9 @@ DEFAULT_PAUSE_C = 70.0
 PAUSE_SPAN_C = 10.0
 MAX_PAUSE_SECONDS = 20.0
 """Shorter than the 30 s an HTTP request to the held program may wait for its answer."""
+PAUSE_TRIES = 5
+PAUSE_RETRY_SECONDS = 2.0
+"""A pause that fails is tried again after this long, up to ``PAUSE_TRIES`` times in a row."""
 RUN_AT_LEAST_SECONDS = 1.0
 
 
@@ -116,28 +119,43 @@ class HeatGuard:
 
     @contextmanager
     def pacing(self, pause: Callable[[], bool], resume: Callable[[], bool],
+               ending: Callable[[], bool] = lambda: False,
                tick: float = 0.25) -> Iterator[None]:  # fmt: skip
         """Hold one program still whenever the board is hot, for as long as this block runs. It
         always runs again afterwards. Without a reading, or when it cannot be paused, nothing is
-        held and only ``must_stop`` protects the Spark."""
+        held and only ``must_stop`` protects the Spark.
+
+        ``ending`` says that the work is being cancelled: the program then runs again at once and
+        is not held any more, because only a running program can be told to drop its work. A pause
+        that fails is undone and tried again; after ``PAUSE_TRIES`` failures in a row the program
+        cannot be paused (K3s has no pause)."""
         ended = threading.Event()
 
         def watch() -> None:
             paused_at: float | None = None
             ran_since = float("-inf")
-            pauses, held = 0, 0.0
+            pauses, held, refused, retry_at = 0, 0.0, 0, float("-inf")
             try:
                 while not ended.wait(tick):
+                    if ending():
+                        return
                     now, celsius = self.clock(), self.read_zones()
                     if paused_at is None:
                         if celsius is None or celsius < self.pause:
                             continue
-                        if now - ran_since < RUN_AT_LEAST_SECONDS:
+                        if now - ran_since < RUN_AT_LEAST_SECONDS or now < retry_at:
                             continue
                         paused_at = now  # before asking: a half-done pause is undone as well
                         if not pause():
-                            _logger.warning("heat guard: the program cannot be paused")
-                            return
+                            refused += 1
+                            if refused >= PAUSE_TRIES:
+                                _logger.warning("heat guard: the program cannot be paused")
+                                return
+                            if resume():
+                                paused_at = None
+                            retry_at = now + PAUSE_RETRY_SECONDS
+                            continue
+                        refused = 0
                         pauses += 1
                     elif (
                         celsius is None
@@ -149,7 +167,10 @@ class HeatGuard:
             finally:
                 if paused_at is not None:
                     held += self.clock() - paused_at
-                    resume()
+                    for _ in range(PAUSE_TRIES):  # never left held still
+                        if resume():
+                            break
+                        time.sleep(tick)
                 if pauses:
                     _logger.warning("heat guard: paused %d times, %.0f s in all", pauses, held)
 

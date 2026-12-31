@@ -2,6 +2,7 @@
 # Docker profile deploy/model-profiles/comfyui.sh, as a Deployment, applied by comfyui.sh with
 # the gateway's narrow identity. Custom nodes, API nodes and metadata stay off; the checkpoint
 # is the owner-made read-only claim comfyui-checkpoints; scratch is memory or a sized volume.
+# Images only: the Wan video files are not mounted, and the gateway offers no video in this mode.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -63,6 +64,7 @@ spec:
             - {name: HF_HUB_OFFLINE, value: "1"}
             - {name: TRANSFORMERS_OFFLINE, value: "1"}
             - {name: DO_NOT_TRACK, value: "1"}
+            - {name: CUDA_LAUNCH_BLOCKING, value: "1"}  # as in the Docker profile
             - {name: NVIDIA_DRIVER_CAPABILITIES, value: "compute,utility"}
           resources:
             requests:

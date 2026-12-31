@@ -480,3 +480,9 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   (`CUDA_LAUNCH_BLOCKING=1`), and let it run only about a second before looking again. Three seconds were already too long.
 - A test's pretend clock must not depend on the code under test calling it: when that code gives up, the test waits forever.
 - Look at a made picture or video, not only at its size: a valid MP4 can show almost no movement.
+- Every way a stored result can leave needs the same check: repeating a call, waiting for it and fetching it are three ways.
+- Approvals: lock the row in one statement and decide in a second one. One statement with `FOR UPDATE` still decides on the
+  snapshot from before the wait.
+- Run services tests alone: a starting gateway ends every confined step of this user, so unit tests beside it fail.
+- Prove a regression test on the old code in a separate `git worktree`, with `PYTHONPATH` pointing there.
+- An "unclosed connection" warning shows up in a later test than the one that caused it.
