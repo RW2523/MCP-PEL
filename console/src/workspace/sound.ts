@@ -35,7 +35,8 @@ export async function fileToWav(file: File): Promise<Blob> {
   return wavOf(await resample(await reader.decodeAudioData(await file.arrayBuffer())));
 }
 
-/** One recording. ``stop`` gives the WAV and turns the microphone off; ``discard`` only turns it off. */
+/** One recording. ``stop`` gives the WAV and turns the microphone off; ``discard`` only turns it off;
+ * ``soFar`` gives a WAV of what was said until now and goes on recording. */
 export class Recording {
   private readonly parts: Float32Array[] = [];
   private constructor(private readonly stream: MediaStream, private readonly context: AudioContext) {}
@@ -66,14 +67,19 @@ export class Recording {
 
   /** The recording, or null when it is too short to hold a word. */
   async stop(): Promise<Blob | null> {
-    const rate = this.context.sampleRate;
     this.discard();
+    const wav = this.soFar();
+    this.parts.length = 0;
+    return wav;
+  }
+
+  async soFar(): Promise<Blob | null> {
+    const rate = this.context.sampleRate;
     const length = this.parts.reduce((n, p) => n + p.length, 0);
     if (length < rate * 0.3) return null;
     const sound = new AudioBuffer({ length, numberOfChannels: 1, sampleRate: rate });
     let at = 0;
     for (const p of this.parts) { sound.copyToChannel(p as Float32Array<ArrayBuffer>, 0, at); at += p.length; }
-    this.parts.length = 0;
     return wavOf(await resample(sound));
   }
 }

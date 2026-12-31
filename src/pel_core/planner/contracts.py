@@ -20,6 +20,9 @@ class Intent(StrEnum):
     DOCUMENT_QUESTION = "document_question"
     TEXT_TASK = "text_task"
     IMAGE_QUESTION = "image_question"
+    GENERAL_QUESTION = "general_question"
+    """What anyone could look up: the text model answers, unchecked. Never a fact about the
+    organisation or today: ``settle_general`` turns those into ``out_of_scope``."""
     OUT_OF_SCOPE = "out_of_scope"
     NOT_PERMITTED = "not_permitted"
     UNAVAILABLE_NOW = "unavailable_now"

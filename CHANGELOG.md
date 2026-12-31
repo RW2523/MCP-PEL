@@ -3,6 +3,16 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: recorded video, private applications, Auto (2026-12-31)
+
+- `analyze_video` looks at pictures from a stored MP4 with the local model and says what is seen when; `process_video` cuts
+  a part, takes one picture or the sound (ADR-0051). `store_artifact` takes MP4, up to 16 MiB in the workspace.
+- `list_private_apis` and `invoke_private_api` call one reviewed action of an application on this Spark
+  (`PEL_ENABLE_PRIVATE_APIS`, off by default; ADR-0052). Every change waits for an approval of that exact call.
+- Voice: your words can appear while you talk, and a finished job is said aloud.
+- Fixed: Auto now sends general questions to the text model instead of refusing them or listing its tools.
+- Tools: 74 (was 70). Pool `video`. No new package.
+
 ## Unreleased, branch `stage2-f1`: speech and voice (2026-12-30, ADR-0050)
 
 - `transcribe_audio`, `generate_audio` and voice sessions in the workspace (`PEL_ENABLE_SPEECH`, off by default).

@@ -50,8 +50,10 @@ def test_a_step_for_an_unavailable_tool_is_refused_whatever_the_model_says() -> 
             "steps": [{"capability": "generate_text", "arguments": {"prompt": "hi"}}]}  # fmt: skip
     backend, _ = _seen(plan)
     outcome = propose(backend, "Say hi", VISIBLE, unavailable=DOWN)
-    assert not outcome.steps
-    assert outcome.rejection is Rejection.UNKNOWN_CAPABILITY
+    assert not outcome.steps  # nothing runs; and the person is told why (2026-12-31)
+    assert (outcome.intent, outcome.rejection) == (Intent.UNAVAILABLE_NOW, None)
+    hidden = propose(backend, "Say hi", BUILTIN_CAPABILITIES, unavailable=DOWN)
+    assert hidden.rejection is Rejection.UNKNOWN_CAPABILITY  # never named to someone who may not
 
 
 def test_unavailable_now_without_cause_is_rejected() -> None:
@@ -138,3 +140,7 @@ def test_an_intent_with_no_runnable_tool_becomes_unavailable_now() -> None:
     assert settle_unavailable(refusal, down) is refusal
     rejected = PlanOutcome(Intent.TEXT_TASK, (), Rejection.NOT_A_PROPOSAL)
     assert settle_unavailable(rejected, down) is rejected
+    # 2026-12-31, the real planner: it planned the text model although it was not listed.
+    planned = PlanOutcome(Intent.TEXT_TASK, (), Rejection.UNKNOWN_CAPABILITY)
+    assert settle_unavailable(planned, down) == PlanOutcome(Intent.UNAVAILABLE_NOW, (), None)
+    assert settle_unavailable(planned, frozenset()) is planned

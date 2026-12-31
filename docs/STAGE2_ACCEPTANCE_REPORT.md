@@ -7,8 +7,8 @@ hardware-verified are defined in [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.
 ## 1. Verdict
 
 **Stage 2 is not complete, and is not accepted as complete.** Everything that can be built without the GPU
-or an owner decision is built and tested. Mandatory parts are still missing: NOCA and
-video analysis. Speech and voice were built on 2026-12-30, turn by turn, not streaming. Video from an image and 720p have never run with the real model, because long GPU work is
+or an owner decision is built and tested. One mandatory part is still missing: NOCA.
+Speech and voice were built on 2026-12-30; video analysis and calls to private applications on 2026-12-31. Video from an image and 720p have never run with the real model, because long GPU work is
 paused: the Spark froze three times under load and still runs hot (measured 2026-12-29).
 
 What exists is a working private workspace, application API and knowledge graph on one policy-checked path.
@@ -30,7 +30,7 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | W6 validation | yes, on the Spark | browser- and service-tested ([report](W6_WORKSPACE_VALIDATION.md)) | Safari, real Mac, iPhone, Android |
 | Application API AP1–AP4 | all but automation and voice routes | service-tested against its published schemas; browser-tested with a sample application | real models; the tailnet (owner) |
 | D1 SDK, importer, bridge, preview, cache | yes | service- and mock-tested with synthetic servers and files | third-party servers (owner); device certification (GPU) |
-| A1 | `generate_structured_output`; speech and voice (2026-12-30) | hardware-verified on a few synthetic examples | streaming and full-duplex voice, heat while speaking, video analysis, `invoke_private_api` |
+| A1 | `generate_structured_output`; speech and voice; recorded video; `invoke_private_api` (2026-12-31) | the first three hardware-verified on a few synthetic examples; private applications service-tested with a made-up one | the newest voice features heard from a Mac; longer real films; a real application (owner) |
 | R1 | documents | – | device checks, GPU runs, final validation on one revision |
 
 ## 3. Mandatory requirements
@@ -41,8 +41,8 @@ It is **not ready for real private data**: the disk is not encrypted and no inde
 | Knowledge graph and GraphRAG | **met in function**; re-verified on the hardware after ADR-0046 (2026-12-29), one short text |
 | Video generation | **partly met**: text to video at 480p |
 | NVIDIA NOCA | **not met**: the rules around it are built (N1); NOCA is not installed |
-| Speech and voice | **partly met** (2026-12-30): files and turn-based conversation, real models on the Spark; streaming, full duplex and spoken notices are not built |
-| Video analysis | **not met**: not started |
+| Speech and voice | **partly met** (2026-12-30): files and turn-based conversation, real models on the Spark; since 2026-12-31 answers in parts, words while talking and spoken notices. Full duplex judged not feasible with this design |
+| Video analysis | **met in function** (2026-12-31, ADR-0051): one short made-up film with the real model |
 
 None is dropped or deferred.
 

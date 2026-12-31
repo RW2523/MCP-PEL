@@ -143,7 +143,7 @@ The whole picture: [STAGE2_ACCEPTANCE_REPORT.md](STAGE2_ACCEPTANCE_REPORT.md).
 | Can start | Task |
 |---|---|
 | Now, no GPU, nothing from the owner | No mandatory item is left that can start without the GPU, a download or a decision |
-| After the cooling check | Re-run the video device test; first runs of `generate_video_from_image` and 720p; score graph answers in PEL-Bench; then video analysis (A1) |
+| After the cooling check | Re-run the video device test; first runs of `generate_video_from_image` and 720p; score graph answers in PEL-Bench |
 | With the owner | phone checks; NOCA target and downloads; the application API on the tailnet; K3s reboot check; calendar link; image refreshes; disk encryption; independent review |
 
 ### History, 2026-12-21
@@ -198,7 +198,10 @@ the owner's cooling check.
 | W6 validation | done on the Spark; real devices open |
 | AP1–AP4 application API (ADR-0045) | built; service- and browser-tested; on the Spark only |
 | ADR-0046 graph evidence, contradictions, cut-offs, export | built; service- and browser-tested; run with the real Qwen4 (2026-12-29) |
-| A1 speech and voice (ADR-0050) | **built**: `transcribe_audio`, `generate_audio`, voice sessions with the workspace microphone; migration 0039. Service- and browser-tested (fake microphone); the real models run on the Spark's processor. Streaming and full duplex are not built |
+| A1 speech and voice (ADR-0050) | **built**: `transcribe_audio`, `generate_audio`, voice sessions with the workspace microphone; migration 0039. Service- and browser-tested (fake microphone); the real models run on the Spark's processor. Since 2026-12-31: answers in parts, words while talking, spoken job notices. Full duplex is not built |
+| ADR-0051 recorded video | **built** (2026-12-31): `analyze_video`, `process_video`; service- and browser-tested; one short film with the real Qwen4 |
+| ADR-0052 private applications | **built** (2026-12-31): `list_private_apis`, `invoke_private_api`; service-tested with a made-up application; none registered |
+| Auto: general questions | fixed 2026-12-31: intent `general_question` and the fixed rule `settle_general`; PEL-Bench v6 33 of 33 with the real Qwen4 |
 | ADR-0047 `generate_structured_output` | built; service-tested; three examples right with the real Qwen4 (2026-12-29) |
 
 Waiting on the owner: whether agents should default to the confined backend. To use the coder on

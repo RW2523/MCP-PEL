@@ -5,8 +5,10 @@ workflow engine; the internet is a stand-in (feeds, a calendar and Telegram), an
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -204,7 +206,11 @@ def test_meeting_proposals_stay_private_and_only_a_fixed_note_is_sent(
     # Otherwise an earlier run's standing approval (30 days) still covers this exact plan.
     body = finish(live, token, first)
     assert body["state"] == "succeeded", body
-    assert "'start': '2026" in body["result"]["outputs"]["slots"]  # workflow outputs are text
+    # Workflow outputs are text. The slots are in the coming days, whatever year that is.
+    starts = re.findall(r"'start': '([^']+)'", body["result"]["outputs"]["slots"])
+    now = datetime.now(UTC)
+    assert starts
+    assert all(now < datetime.fromisoformat(at) < now + timedelta(days=15) for at in starts)
     (note,) = internet.sent
     assert note["text"] == "MCP-PEL: your meeting proposals are ready. Ask MCP-PEL for them."
     assert "Alice" not in json.dumps(internet.sent)

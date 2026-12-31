@@ -262,7 +262,7 @@ _OUTCOMES = [
 ASK_OUTCOMES = frozenset(_OUTCOMES)
 ASK_INTENTS = frozenset({
     "private_aggregate", "capability_question", "document_question", "text_task",
-    "image_question", "out_of_scope", "not_permitted", "unavailable_now",
+    "image_question", "general_question", "out_of_scope", "not_permitted", "unavailable_now",
 })  # fmt: skip
 ASK_STEP_RESULTS = ("search_documents", "answer_from_documents", "list_documents",
                     "generate_text", "analyze_image", "list_artifacts")  # fmt: skip

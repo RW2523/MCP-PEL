@@ -763,6 +763,65 @@ test("a long answer starts to play before all of it is made, and talking over it
   await expect(page.getByRole("group", { name: "Voice session" })).toHaveCount(0, { timeout: 15_000 });
 });
 
+test("words appear while someone talks, and a finished job is announced after the answer", async ({ page }) => {
+  let listens = 0;
+  let state = "running";
+  const said: string[] = [];
+  const held: (() => void)[] = [];
+  await page.route("**/tools/list_my_jobs", async (route) => {
+    const reply = await route.fetch();
+    const body = (await reply.json()) as { jobs: Record<string, unknown>[] };
+    const now = new Date().toISOString();
+    body.jobs.unshift({ job_id: "job-00000000000000000000000000000001", tool: "analyze_video", state, created_at: now, updated_at: now, attempts: 1, error_code: null });
+    await route.fulfill({ response: reply, json: body });
+  });
+  await page.route("**/voice/*/speak", async (route) => {
+    said.push((route.request().postDataJSON() as { text: string }).text);
+    if (said.length === 1) await new Promise<void>((go) => held.push(go)); // the answer is being made
+    await route.continue();
+  });
+  page.on("request", (r) => { if (r.url().endsWith("/listen")) listens += 1; });
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Chat" }).click();
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByLabel("Voice session length").selectOption("2");
+  await page.getByRole("button", { name: "Start voice" }).click();
+  const talk = page.getByRole("button", { name: "Talk", exact: true });
+  await expect(talk).toBeVisible({ timeout: 20_000 });
+
+  // Off unless chosen: nothing is sent before "Done talking".
+  const early = page.getByLabel("Your words so far");
+  await talk.click();
+  await page.waitForTimeout(2500);
+  expect(listens).toBe(0);
+  await page.getByRole("button", { name: "Discard" }).click();
+
+  await page.getByLabel("Show my words while I talk").check();
+  await talk.click();
+  await expect(early).toContainText("Synthetic: summarise my fruit", { timeout: 10_000 });
+  await expect(page.getByText("Microphone on", { exact: false })).toBeVisible(); // still recording
+  await expect(page.getByLabel("Message")).toHaveValue(""); // a first reading is never sent
+  await expect(page.getByRole("article", { name: "Answer" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Done talking" }).click();
+  await expect(page.getByText("Synthetic: summarise my fruit").last()).toBeVisible({ timeout: 15_000 });
+  await expect(early).toHaveCount(0);
+  const after = listens;
+
+  // The job ends while the answer is being turned into sound: the answer is heard first.
+  await expect.poll(() => said.length, { timeout: 30_000 }).toBe(1);
+  state = "succeeded";
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForTimeout(1000);
+  expect(said).toHaveLength(1);
+  held.forEach((go) => go());
+  const notice = "One of your jobs has finished. You can see it on the Automation screen.";
+  await expect.poll(() => said.at(-1), { timeout: 30_000 }).toBe(notice);
+  expect(said.filter((text) => text === notice)).toHaveLength(1);
+  expect(listens).toBe(after); // nothing listens once the microphone is off
+  await page.getByRole("group", { name: "Voice session" }).getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByRole("group", { name: "Voice session" })).toHaveCount(0, { timeout: 15_000 });
+});
+
 test("a sound file is converted here, written down, and a text is read aloud into a private file", async ({ page }) => {
   await signIn(page, "employee-a");
   await page.getByRole("link", { name: "Knowledge" }).click();

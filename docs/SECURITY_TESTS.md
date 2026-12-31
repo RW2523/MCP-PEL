@@ -280,6 +280,18 @@ Each test fails on the code before the fix.
 | No word heard or spoken is in the job, the audit log or our logs | `services/test_a1_speech.py` |
 | One place in the workspace opens the microphone; it is off before Talk, after Done and when the page is hidden | `unit/test_w5_live.py`, `console/tests/workspace.spec.ts` |
 
+## Added with ADR-0051 and ADR-0052 (2026-12-31)
+
+| Attack or failure | Expected | Test |
+|---|---|---|
+| A video hides a name or place, or is not an MP4 | names dropped, other files refused | `unit/test_recorded_video.py`, `services/test_recorded_video.py` |
+| A registered application's file names another computer, a port of MCP-PEL, another secret, or calls a POST a read | the gateway refuses to start | `unit/test_private_apis.py` |
+| A caller sends an address, an unknown action, extra parameters or `..` in a path | refused; nothing is sent | `unit/` and `services/test_private_apis.py` |
+| A change without approval, with other parameters, or a second time | waits for a new approval | `services/test_private_apis.py` |
+| The application redirects, answers with its own key, or adds private fields | not followed, not shown, left out | the same |
+| The answer to a change is lost | `api_unknown_outcome`; never sent twice | the same |
+| A first reading of spoken words | shown only, never sent as a message | `console/tests/workspace.spec.ts` |
+
 ## Added with ADR-0049: scans (2026-12-29)
 
 | Attack or failure | Expected | Test |

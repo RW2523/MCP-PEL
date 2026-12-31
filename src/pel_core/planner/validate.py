@@ -45,6 +45,7 @@ INTENT_CAPABILITIES: dict[Intent, frozenset[str]] = {
     ),
     Intent.TEXT_TASK: frozenset({"generate_text"}),
     Intent.IMAGE_QUESTION: frozenset({"analyze_image", "list_artifacts"}),
+    Intent.GENERAL_QUESTION: frozenset({"generate_text"}),
     Intent.OUT_OF_SCOPE: frozenset(),
     Intent.NOT_PERMITTED: frozenset(),
     Intent.UNAVAILABLE_NOW: frozenset(),

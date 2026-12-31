@@ -2,6 +2,7 @@
 // sound; it cannot do anything else. What a person says is written down on the Spark, shown, and
 // sent as an ordinary message, so it gets every check a typed one gets. The microphone is on only
 // between "Talk" and "Done talking", never while the page is hidden, and the sound is not kept.
+// Words shown while someone still talks are a first reading: only the whole recording is sent on.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -14,6 +15,9 @@ export const VOICE_NAMES: Record<string, string> = {
   us_heart: "Heart (US)", us_michael: "Michael (US)", gb_emma: "Emma (UK)", gb_george: "George (UK)",
 };
 const MAX_TALK_SECONDS = 55;
+const FIRST_WORDS_MS = 1500; // then again as soon as the reading before has come back
+/** Fixed words: which job, and what it found, stay on the screen. */
+const JOB_FINISHED = "One of your jobs has finished. You can see it on the Automation screen.";
 
 type Listed = { session_id: string; voice: string; turns: number; seconds_left: number };
 export type VoiceState = { id: string; ready: boolean; left: number | null };
@@ -66,19 +70,23 @@ function problem(e: unknown): string {
   return describe(e);
 }
 
-export type VoiceTools = { session: VoiceState | null; refresh: () => void };
+export type VoiceTools = { session: VoiceState | null; refresh: () => void; finished: number };
 
 /** The voice row under the message box. ``say`` is an answer to read aloud, once per ``key``. */
 export function Talk({ voice, onWords, say }: {
   voice: VoiceTools; onWords: (words: string, send: boolean) => void; say: { key: string; text: string } | null;
 }) {
-  const { session, refresh } = voice;
+  const { session, refresh, finished } = voice;
   const [minutes, setMinutes] = useState(5);
   const [name, setName] = useState("us_heart");
   const [direct, setDirect] = useState(true);
   const [state, setState] = useState<"idle" | "starting" | "recording" | "writing" | "speaking">("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
+  const [live, setLive] = useState(false); // show my words while I talk
+  const [announce, setAnnounce] = useState(true); // say when a job finishes
+  const [early, setEarly] = useState("");
+  const [preparing, setPreparing] = useState(false); // an answer is on its way to being heard
   const recording = useRef<Recording | null>(null);
   const opening = useRef(0); // a microphone that opens after it is no longer wanted is closed again
   const player = useRef(new Player());
@@ -94,6 +102,7 @@ export function Talk({ voice, onWords, say }: {
   const hush = useCallback(() => {
     reading.current += 1;
     player.current.stop();
+    setPreparing(false);
   }, []);
   useEffect(() => {
     const p = player.current;
@@ -127,8 +136,10 @@ export function Talk({ voice, onWords, say }: {
     Recording.start().then(
       (r) => {
         if (mine !== opening.current) return r.discard();
+        hush(); // something may have started to play while the microphone opened
         recording.current = r;
         setSeconds(0);
+        setEarly("");
         setState("recording");
       },
       (e: unknown) => { setMessage(problem(e)); setState("idle"); },
@@ -158,11 +169,35 @@ export function Talk({ voice, onWords, say }: {
     const limit = window.setTimeout(() => void done(), MAX_TALK_SECONDS * 1000);
     return () => { window.clearInterval(t); window.clearTimeout(limit); };
   }, [state, done]);
+  useEffect(() => {
+    if (state !== "recording" || !live || id === null) return;
+    let on = true;
+    const wait = (ms: number) => new Promise((go) => window.setTimeout(go, ms));
+    const listen = async () => {
+      await wait(FIRST_WORDS_MS);
+      while (on) {
+        await making.current;
+        const wav = on ? await recording.current?.soFar() : null;
+        if (!on) return;
+        if (wav) {
+          const words = api.sound<{ text: string }>(`voice/${id}/listen`, wav);
+          making.current = words.catch(() => undefined); // "Done talking" waits for this one
+          const text = await words.then((r) => r.text.trim(), () => null);
+          if (!on || text === null) return; // the whole recording is still written down at the end
+          setEarly(text);
+        }
+        await wait(500);
+      }
+    };
+    void listen();
+    return () => { on = false; };
+  }, [state, live, id]);
 
   /** Read an answer aloud, part by part: each part is asked for while the ones before it play. */
   const read = useCallback(async (session: string, words: string) => {
     hush();
     const mine = reading.current;
+    setPreparing(true);
     const wanted = () => mine === reading.current;
     const quiet = () => setState((s) => (s === "speaking" ? "idle" : s));
     try {
@@ -180,7 +215,9 @@ export function Talk({ voice, onWords, say }: {
     } catch (e) {
       if (wanted()) setMessage(problem(e));
     }
-    if (wanted()) player.current.whole(quiet); // what was made still plays to its end
+    if (!wanted()) return;
+    setPreparing(false);
+    player.current.whole(quiet); // what was made still plays to its end
   }, [hush]);
 
   const said = useRef<string | null>(null);
@@ -191,6 +228,15 @@ export function Talk({ voice, onWords, say }: {
     if (!words || recording.current !== null || document.visibilityState !== "visible") return;
     void read(id, words);
   }, [say, id, read]);
+
+  const told = useRef(finished);
+  useEffect(() => {
+    if (told.current === finished) return;
+    if (id === null || !announce) { told.current = finished; return; }
+    if (state !== "idle" || preparing) return; // never over the person or an answer: said after it
+    told.current = finished;
+    if (document.visibilityState === "visible") void read(id, JOB_FINISHED);
+  }, [finished, id, announce, state, preparing, read]);
 
   const small = "rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900";
   const button = "rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800";
@@ -222,9 +268,12 @@ export function Talk({ voice, onWords, say }: {
             {state === "writing" && <span role="status">Writing down what you said…</span>}
             {state === "speaking" && <button type="button" className={button} onClick={() => { hush(); setState("idle"); }}>Stop speaking</button>}
             <label className="text-xs"><input type="checkbox" checked={direct} onChange={(e) => setDirect(e.target.checked)} /> Send my words right away</label>
+            <label className="text-xs"><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Show my words while I talk</label>
+            <label className="text-xs"><input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} /> Say when a job finishes</label>
           </>
         )}
       </div>
+      {state === "recording" && early && <p aria-label="Your words so far" className="mt-1 text-sm italic text-slate-600 dark:text-slate-300">{early} …</p>}
       {message && <p role="status" className="mt-1 text-xs text-slate-600 dark:text-slate-300">{message}</p>}
     </div>
   );

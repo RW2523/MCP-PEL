@@ -2112,6 +2112,7 @@
           "enum": [
            "capability_question",
            "document_question",
+           "general_question",
            "image_question",
            "not_permitted",
            "out_of_scope",

@@ -110,10 +110,10 @@ Interfaces: MCP (`/mcp`), the workspace (`/workspace`), the managed viewer (`/vi
 
 | Requirement | Class | Gap |
 |---|---|---|
-| transcribe_audio, generate_audio, voice sessions | missing | no audio models; the `audio` pool name exists |
-| analyze_video, generate_video, generate_video_from_image, list_video_workflows, estimate_video_resources, process_video | partial | `generate_video` hardware-verified at 832x480 (ADR-0038). `generate_video_from_image` is service-tested only: its hardware run never finished (an earlier version of this row said otherwise). 720p is off until the cooling is fixed. Estimates through `estimate_job_resources`. `analyze_video` and `process_video` are not built |
+| transcribe_audio, generate_audio, voice sessions | implemented (ADR-0050) | real models on the processor; heard by the owner from a Mac; full duplex judged not feasible with this design |
+| analyze_video, generate_video, generate_video_from_image, list_video_workflows, estimate_video_resources, process_video | partial | `generate_video` hardware-verified at 832x480 (ADR-0038). `generate_video_from_image` is service-tested only: its hardware run never finished (an earlier version of this row said otherwise). 720p is off until the cooling is fixed. Estimates through `estimate_job_resources`. `analyze_video` and `process_video` are built (ADR-0051, 2026-12-31): one short made-up film described correctly by the real model |
 | generate_structured_output | implemented (ADR-0047) | the caller's bounded JSON Schema, answers judged by code; device-verified on three examples (2026-12-29) |
-| invoke_private_api | missing | needs the egress allowlist or a registered internal API, reviewed |
+| invoke_private_api | implemented (ADR-0052) | reviewed files for applications on this Spark; service-tested with a made-up application. No real application is registered: the owner names them |
 | evaluate_model, benchmark_model | implemented (F2, ADR-0034) | MCP tools over the fixed synthetic suites, hardware-verified; PEL-Bench stays an operator tool |
 
 ### D1: developer ecosystem (section 16)
@@ -170,7 +170,7 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | W4 | **built and tested** except NOCA (ADR-0039); NOCA step N1 built with a simulated target (ADR-0048), the rest waits for owner decisions |
 | W5 | **built and tested** (ADR-0044); the microphone came with A1 (ADR-0050). Real phones are R1 |
 | W6 | **validated on the Spark** (2026-12-27, `docs/W6_WORKSPACE_VALIDATION.md`): eight defects fixed with regression tests; real Mac and phone browsers are R1 |
-| A1 | **speech and voice built** (ADR-0050, 2026-12-30): recordings written down, text spoken, turn-based voice in a conversation; hardware-verified on synthetic sentences. Not built: streaming, full duplex, spoken notices, voice commands beyond what a chat message reaches. `generate_structured_output` built (2026-12-27). Open: video analysis (GPU); `invoke_private_api` (the owner names the APIs) |
+| A1 | **speech and voice built** (ADR-0050, 2026-12-30): recordings written down, text spoken, turn-based voice in a conversation; hardware-verified on synthetic sentences. Since 2026-12-31: answers read in parts, words shown while talking, spoken job notices. Not built: full duplex, voice commands beyond what a chat message reaches. `generate_structured_output` built (2026-12-27). **Video analysis and processing** (ADR-0051) and **`invoke_private_api`** (ADR-0052) built 2026-12-31; the owner names the real applications |
 | D1 | **built and tested** (ADR-0040 to ADR-0043) except third-party MCP servers (each needs the owner's approval) |
 | Private application API (section 13) | **built and tested** (AP1–AP4, ADR-0045, 2026-12-27): service-tested against its published schemas, browser-tested with the sample application. Its computer-automation routes wait for NOCA; sound files have routes since A1; the tailnet is a separate owner decision |
 | R1 | prepared: guides, inventory, [acceptance report](STAGE2_ACCEPTANCE_REPORT.md) and [release readiness](RELEASE_READINESS.md) written. The Mac and phone checks, the GPU runs and the owner's decisions are open |

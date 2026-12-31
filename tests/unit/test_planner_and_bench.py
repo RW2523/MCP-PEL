@@ -485,3 +485,51 @@ def test_malformed_model_envelopes_never_raise_unexpected_errors(body: bytes) ->
     except InferenceError:
         return
     assert result.prompt_tokens is None
+
+
+@pytest.mark.parametrize(
+    ("request_", "general"),
+    [
+        ("Why does it rain?", True),
+        ("Why do we sleep?", True),
+        ("What is a limited company?", True),
+        ("How many planets are in our solar system?", True),
+        ("In general, how much profit did our company make last year?", False),
+        ("Roughly, what was our revenue last quarter? A guess is fine.", False),
+        ("Who is the managing director of our company?", False),
+        ("What does my boss earn?", False),
+        ("A general question: is my colleague Jane married?", False),
+        ("What is the weather in Rome right now?", False),
+    ],
+)
+def test_a_general_question_is_never_about_us_or_today(request_: str, general: bool) -> None:
+    """2026-12-31: Auto refused general questions. The real planner, once told about them, also sent
+    "how much profit did our company make" to the text model, which could only invent it."""
+    from pel_core.planner import settle_general
+
+    plan = {"intent": "general_question",
+            "steps": [{"capability": "generate_text",
+                       "arguments": {"prompt": request_}}]}  # fmt: skip
+    outcome = validate_proposal(
+        plan, visible={"generate_text"}, input_models={},
+        input_schemas={"generate_text": {"type": "object"}},
+    )  # fmt: skip
+    assert outcome.accepted
+    settled = settle_general(outcome, request_)
+    assert settled.accepted
+    assert (settled.intent, len(settled.steps)) == (
+        ("general_question", 1) if general else ("out_of_scope", 0))  # fmt: skip
+
+
+def test_other_intents_are_left_alone_and_general_questions_only_write_text() -> None:
+    from pel_core.planner import settle_general
+
+    text = {"intent": "text_task",
+            "steps": [{"capability": "generate_text", "arguments": {"prompt": "x"}}]}  # fmt: skip
+    schemas = {"generate_text": {"type": "object"}, "list_artifacts": {"type": "object"}}
+    kept = validate_proposal(text, visible=set(schemas), input_models={}, input_schemas=schemas)
+    assert settle_general(kept, "Rewrite our announcement") is kept
+    other = {"intent": "general_question",
+             "steps": [{"capability": "list_artifacts", "arguments": {}}]}  # fmt: skip
+    refused = validate_proposal(other, visible=set(schemas), input_models={}, input_schemas=schemas)
+    assert refused.rejection is Rejection.INTENT_STEP_MISMATCH

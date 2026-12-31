@@ -50,6 +50,7 @@ The bind address is always 127.0.0.1 and is not a setting.
 | `PEL_JOB_LIMIT_PER_USER`, `PEL_JOB_LIMIT_PER_TENANT` | 8, 32 | Unfinished jobs allowed at once |
 | `PEL_AGENT_SANDBOX` | `openshell` | Agent computation backend (E3, ADR-0022): `openshell` (container + Landlock, about 1.6 s a run) or `confined` (MCP-PEL's Landlock + seccomp + rlimits as the host user, about 0.08 s). Unhealthy means the gateway refuses to start; no fallback |
 | `PEL_CODE_REPOSITORIES` | `~/.config/mcp-pel/coding_repositories.toml` | Repositories the coder agent may copy (E3, ADR-0023). Owner-only, outside Git; missing means no coder; malformed refuses to start. Example: `deploy/coding/repositories.example.toml` |
+| `PEL_ENABLE_PRIVATE_APIS`, `PEL_PRIVATE_API_DIR` | false, `private_apis/` | `list_private_apis` and `invoke_private_api` for the reviewed applications in that folder (ADR-0052). A wrong file refuses the start; each application's key is `private_api_…` in the secrets folder, owner-only |
 | `PEL_ENABLE_SPEECH` | false | `transcribe_audio`, `generate_audio` and, with the workspace, voice sessions (ADR-0050). Needs the reviewed speech files; the gateway does not start without them |
 | `PEL_ENABLE_EGRESS` | false | The egress gateway (E5b, ADR-0027): news feeds, the owner's Telegram chat and calendar link. Off: nothing beyond loopback |
 | `PEL_OWNER_EGRESS`, `PEL_TELEGRAM_TOKEN_FILE` | `~/.config/mcp-pel/egress.toml`, `~/.config/mcp-pel/secrets/telegram_bot_token` | Owner-only: the chat and calendar (each bound to one `user_id`) and the bot token |

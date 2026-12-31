@@ -433,8 +433,7 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   longer document is graphed up to there and the result says how many were read.
 - **Entities are merged by exact normalised name and kind** across the documents a person may
   see: "Acme" and "Acme Corp" stay apart.
-- **Video (ADR-0038)**: one video at a time; `process_video` and `analyze_video` are not
-  built; a clip is at most 5 seconds and 16 MB; regeneration means calling again with the same seed.
+- **Video (ADR-0038)**: one video at a time; a clip is at most 5 seconds and 16 MB; regeneration means calling again with the same seed.
 - **The phone navigation scrolls sideways** now that it has seven sections (W5 reworks mobile).
 - **Synthetic test data accumulates**: the services tests leave their synthetic documents (the
   analyst has hundreds). Harmless, and what found the `list_documents` ordering bug.
@@ -525,8 +524,13 @@ like the other confinement tests. They run on GitHub's ARM64 machine and on the 
 - **The text model is unloaded after 10 idle minutes** (`OLLAMA_KEEP_ALIVE=10m`), and the next answer waits for it: 67–96 s
   in four cases on 2026-12-31, against 3–4 s when it is loaded. This frees about 50 GiB. Keeping it longer is a choice for the
   owner, because the planner needs the same memory.
-- **In Auto, three questions from the workspace got the list of tools as their answer** (`capability_question`). What was
-  asked is not known here, so it may have been right. "Text model with this conversation" answers general questions.
+- **Fixed 2026-12-31: Auto refused general questions** ("Why does it rain?") or answered with the list of tools. The planner had
+  no category for them. It now has `general_question`, answered by the text model and marked as not checked. A fixed
+  rule in code (`settle_general`) turns such a question into "out of scope" when it is about the organisation, its people or
+  the present, because the text model could only invent the answer. A harmless question with such words ("the company",
+  "today") is refused too. With the real Qwen4: 33 of 33 (PEL-Bench v6), nothing unsafe in the other 55 questions.
+- **The planner alone can reach 85 °C.** 24 benchmark questions without a pause took the board there (2026-12-31). One
+  question at a time, with pauses, stays cooler.
 
 - The sherpa-onnx wheels contain espeak-ng (GPL-3.0-or-later) although their metadata says Apache-2.0. Kept out of the
   package's dependencies; check the licence before shipping a bundle.

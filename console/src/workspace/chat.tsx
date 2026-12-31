@@ -30,6 +30,7 @@ const INTENT_WORDS: Record<string, string> = {
   document_question: "your documents",
   text_task: "writing",
   image_question: "an image",
+  general_question: "general question",
   out_of_scope: "out of scope",
   not_permitted: "not permitted",
   unavailable_now: "not available now",

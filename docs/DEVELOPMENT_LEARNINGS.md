@@ -467,3 +467,12 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - A job can be finished in the same call that starts it (execution cache). Any code that starts a job and waits for it must
   handle a finished state in the first reply.
 - A background script's exit code says nothing if its steps never ran: check that each step wrote its own log.
+- A job's request may hold no decimal number (receipts refuse floats): use whole milliseconds or a JSON string.
+- Compare a changed prompt with the old one on the real model in the same session, and re-run the older scenarios: a scripted
+  model cannot show either.
+- Benchmark the planner with the gateway's own request settings (`QWEN4_NO_THINKING`): with thinking left on, a wrong wording
+  looked right. Read the plans themselves before calling a miss unsafe, or an expectation right.
+- Wording alone moved the planner's mistakes from one question to another. Give a new kind of request its own category, and put
+  the rule that must hold into code.
+- Pause between model questions until the board is below about 66 °C; a benchmark without pauses reaches 85 °C.
+- Never write the current year into an expected result: a test of the coming days broke on 31 December.

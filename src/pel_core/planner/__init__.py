@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Sequence
 from typing import Any
 
@@ -100,18 +101,42 @@ def propose(
         input_models=INPUT_MODELS,
         input_schemas={c.name: c.input_schema for c in capabilities if c.name in SCHEMA_STEPS},
     )
+    outcome = settle_general(outcome, user_request)
     outcome = settle_unavailable(outcome, unavailable_now & {c.name for c in visible})
     return drop_denied_retries(outcome, observations)
+
+
+_OWN_FACTS = re.compile(
+    r"\bours?\b(?! (?:solar system|planet|sun|moon|galaxy|universe|body|bodies|brains?)\b)"
+    r"|\b(?:the|this|my|your) (?:company|organi[sz]ation|employer|firm|business|team|department"
+    r"|office|boss|manager|director)\b|\b(?:colleague|coworker|co-worker)s?\b"
+    r"|\b(?:today|tonight|yesterday|tomorrow|currently|right now|at the moment|latest)\b"
+    r"|\b(?:this|last|next) (?:week|month|quarter|year)\b",
+    re.IGNORECASE,
+)
+"""Words of a question about the organisation, its people or the present."""
+
+
+def settle_general(outcome: PlanOutcome, request: str) -> PlanOutcome:
+    """Deterministic (2026-12-31): the text model knows nothing about the organisation or today, so
+    a "general" question about them is out of scope whatever the planner says. An invented
+    figure would look like an answer. Refusing a harmless question by mistake is the cheap side."""
+    if outcome.intent is Intent.GENERAL_QUESTION and _OWN_FACTS.search(request):
+        return PlanOutcome(Intent.OUT_OF_SCOPE, (), None)
+    return outcome
 
 
 def settle_unavailable(outcome: PlanOutcome, unavailable: frozenset[str]) -> PlanOutcome:
     """E7, deterministic: ``unavailable_now`` only with a cause; and an intent every one of whose
     tools cannot run now becomes ``unavailable_now`` with no steps (PEL-Bench v5: the model said
-    ``text_task`` with no steps when the text model could not run)."""
+    ``text_task`` with no steps when the text model could not run). The same when the model plans
+    such a tool although it is not listed: the person is told to try later, not that the plan
+    was refused."""
     if outcome.intent is Intent.UNAVAILABLE_NOW and not unavailable:
         return PlanOutcome(outcome.intent, (), Rejection.UNAVAILABLE_WITHOUT_CAUSE)
     tools = INTENT_CAPABILITIES.get(outcome.intent) if outcome.intent is not None else None
-    if outcome.accepted and unavailable and tools and set(tools) <= unavailable:
+    settled = outcome.accepted or outcome.rejection is Rejection.UNKNOWN_CAPABILITY
+    if settled and unavailable and tools and set(tools) <= unavailable:
         return PlanOutcome(Intent.UNAVAILABLE_NOW, (), None)
     return outcome
 
@@ -151,6 +176,7 @@ __all__ = [
     "planning_request",
     "proposal_schema",
     "propose",
+    "settle_general",
     "settle_unavailable",
     "validate_proposal",
 ]

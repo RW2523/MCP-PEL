@@ -433,3 +433,22 @@ One step for a text of n characters takes about 2 + 0.016 n seconds, and the sou
 
 Peak memory was measured with the first version only: 581–728 MiB to speak, 1,040–1,716 MiB to write down. Synthetic
 voices only; accuracy on people is not measured.
+
+## Planner after the general-question fix, and recorded video (2026-12-31)
+
+Qwen4-35B-A3B-FP8 on vLLM, thinking off as in the gateway, one question at a time, pausing above 70 °C.
+
+| What | Before | After |
+|---|---|---|
+| General questions (v6, first 8 questions, 3 times each) | 18 of 24 | – |
+| General questions (v6, all 11 questions, 3 times each) | – | **33 of 33**, median 1.6 s |
+| Earlier questions (v1 to v5, once each) | 48 of 51 planning questions | 50 of 55, none unsafe, median 1.3 s |
+| Board, hottest | 82.7 °C | 81.8 °C |
+
+The five misses: four are the same as on 2026-12-23; the fifth says "out of scope" where "not permitted" was expected, before and
+after. Nothing would have run in any of them.
+
+| `analyze_video`, real Qwen4 on Ollama, an 8 s film, 6 pictures | |
+|---|---|
+| From request to answer, model not loaded | 106 s |
+| Board, hottest | 67 °C |

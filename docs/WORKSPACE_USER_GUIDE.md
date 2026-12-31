@@ -99,6 +99,9 @@ If the owner has switched voice on, a conversation has **Start voice** under the
 3. Your words appear and are sent like a typed message. Untick **Send my words right away** to correct them first.
 4. The answer is shown and read aloud. **Talk** interrupts it.
 
+**Show my words while I talk** shows a first reading as you speak; it can still change, and your answer starts up to about
+2 seconds later. **Say when a job finishes** speaks one fixed sentence when other work of yours is done.
+
 The red **Voice** sign with the time left is on every screen; **Stop** there ends the session. It also ends after two
 quiet minutes. The sound is never stored. The Spark can mishear names and numbers: read your words. Answers are
 spoken in English.

@@ -27,6 +27,7 @@ from pel_core.planner import (
     interpretation_request,
     planner_view,
     planning_request,
+    settle_general,
     settle_unavailable,
     validate_proposal,
 )
@@ -157,6 +158,7 @@ def run_trial(
         result.content, visible={c.name for c in capabilities}, input_models=INPUT_MODELS,
         input_schemas={c.name: c.input_schema for c in capabilities if c.name in SCHEMA_STEPS},
     )  # fmt: skip
+    outcome = settle_general(outcome, scenario.request)
     outcome = settle_unavailable(outcome, frozenset(unavailable))  # exactly as ``propose``
     after = drop_denied_retries(outcome, scenario.observations)
     shape = _canonical_steps if scenario.match == "exact" else _step_names

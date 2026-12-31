@@ -50,11 +50,21 @@ lifetimes, visible indicators and termination rules". The GPU still runs hot, so
    turn: same permission check, same audit record. Talking, Stop speaking, or leaving the page ends the reading, and no
    further part is asked for. `turns` in the job's result counts parts.
 
+10. **Words while you talk** (added 2026-12-31, off unless ticked). The page sends the recording so far as an ordinary
+    listen turn, again and again, and shows the words as a first reading. They are never sent as a message: at the end the
+    whole recording is written down once more, and only that counts. "Done talking" waits for the reading in progress
+    (up to about 2.4 s).
+11. **A finished job is said aloud** (added 2026-12-31, on in a voice session, can be unticked). The words are fixed and
+    name no job and no content. It waits until the person has stopped talking and the answer has been read. Only while
+    the conversation is open on the screen.
+
 ## Not built
 
-- Streaming recognition, sound streamed out of a single step, and full duplex. They need another model and measurements.
+- Recognition by a true streaming model, and sound streamed out of a single step. They need another model.
+- **Full duplex** (listening while it speaks). Judged not feasible with this design: every reading costs about 2.4 s, and
+  the microphone would hear the Spark's own voice. Talk interrupts an answer with one press instead.
 - Separate voice commands for workflows and coding agents. Spoken words reach what a typed chat message reaches.
-- Spoken "task finished" notices. Compressed sound through MCP or the API. Languages other than English for speaking.
+- Compressed sound through MCP or the API. Languages other than English for speaking.
 
 ## Consequences
 

@@ -365,3 +365,10 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   sound; words are sent as an ordinary message, so never give the voice path a tool call or an approval. Only
   `console/src/workspace/sound.ts` may open the microphone. sherpa-onnx's wheel contains GPL-3.0 code: keep it in the
   `speech` dependency group. No voice cloning. A processor-only model pool sets `heat_guard`.
+- Recorded video (2026-12-31, ADR-0051): video files are opened only in the confined step (`pel_core.sandbox.video_step`);
+  times are whole milliseconds; a job request may never hold a decimal number.
+- Private applications (2026-12-31, ADR-0052): a real one is a reviewed `private_apis/<id>.toml` for `127.0.0.1` only, named
+  by the owner. Any method but GET is a write with its own digest-bound approval, sent at most once. People only.
+- The planner's instructions (`pel_core.planner.prompt.SYSTEM`) change only with a run of PEL-Bench on the real model, paused
+  between questions so that the board stays cool, with thinking off as in the gateway. `settle_general` keeps questions about the
+  organisation, its people or today away from the text model.

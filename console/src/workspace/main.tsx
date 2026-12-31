@@ -515,16 +515,22 @@ function useMyJobs(enabled: boolean): [MyJob[] | null, () => void] {
   return [jobs, refresh];
 }
 
-/** A content-free notice when a job this page saw running has finished, if the person chose it. */
-function useFinishedNotice(jobs: MyJob[] | null, on: boolean): void {
+/** Jobs that end in the conversation itself: an answer is read aloud, not announced. */
+const IN_THE_CHAT = new Set(["ask", "generate_text", "start_voice_session"]);
+
+/** A content-free notice when a job this page saw running has finished, if the person chose it.
+ * Gives how often that happened to other work than the chat's own, for a voice session to say. */
+function useFinishedNotice(jobs: MyJob[] | null, on: boolean): number {
   const seen = useRef<Map<string, string> | null>(null);
+  const [others, setOthers] = useState(0);
   useEffect(() => {
     if (jobs === null) return;
     const before = seen.current;
     seen.current = new Map(jobs.map((j) => [j.job_id, j.state]));
-    if (!on || before === null || !canNotify()) return;
-    const finished = jobs.some((j) => { const was = before.get(j.job_id); return was !== undefined && !FINISHED.has(was) && FINISHED.has(j.state); });
-    if (!finished) return;
+    if (before === null) return;
+    const finished = jobs.filter((j) => { const was = before.get(j.job_id); return was !== undefined && !FINISHED.has(was) && FINISHED.has(j.state); });
+    if (finished.some((j) => !IN_THE_CHAT.has(j.tool))) setOthers((n) => n + 1);
+    if (finished.length === 0 || !on || !canNotify()) return;
     const show = (r: ServiceWorkerRegistration | undefined): void => {
       const options = { body: FINISHED_NOTICE, tag: "pel-job-finished" };
       if (r) void r.showNotification("MCP-PEL", options).catch(() => undefined);
@@ -533,6 +539,7 @@ function useFinishedNotice(jobs: MyJob[] | null, on: boolean): void {
     if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then(show, () => show(undefined));
     else show(undefined);
   }, [jobs, on]);
+  return others;
 }
 
 function SignIn({ reason }: { reason: string | null }) {
@@ -562,7 +569,7 @@ function App() {
   const jobsAllowed = toolNames.has("list_my_jobs");
   const [jobs, refreshJobs] = useMyJobs(gate === "ready" && jobsAllowed);
   const voice = useVoiceSession(gate === "ready" && session?.voice ? jobs : null, refreshJobs);
-  useFinishedNotice(jobs, preferences.notify_finished);
+  const finished = useFinishedNotice(jobs, preferences.notify_finished);
 
   // W6: any request that finds the session ended closes the page at once and forgets what it
   // showed; a first visit that is simply not signed in says nothing about an ended session.
@@ -739,7 +746,7 @@ function App() {
           {section === "home" && <Home session={session} status={status} tools={tools} connection={connection} jobs={jobsAllowed ? jobs : null} />}
           {section === "tools" && <Tools tools={tools} error={toolsError} />}
           {section === "models" && <Models />}
-          {section === "chat" && <Chat preference={preferences.text_preference} voice={session.voice ? { session: voice, refresh: refreshJobs } : null} />}
+          {section === "chat" && <Chat preference={preferences.text_preference} voice={session.voice ? { session: voice, refresh: refreshJobs, finished } : null} />}
           {section === "knowledge" && <Knowledge tools={toolNames} />}
           {section === "automation" && tools !== null && <Automation tools={toolNames} jobs={jobsAllowed ? jobs : []} refreshJobs={refreshJobs} />}
           {section === "live" && <Live jobs={jobsAllowed ? jobs : []} refreshJobs={refreshJobs} />}

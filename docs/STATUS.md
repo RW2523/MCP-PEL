@@ -1,9 +1,25 @@
 # Status
 
-Last updated 2026-12-30 (Stage 2, speech and voice, ADR-0050). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2026-12-31 (Stage 2, recorded video, private applications, Auto). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
 
+
+## Recorded video, private applications, voice and Auto (2026-12-31)
+
+| What | Result | Label |
+|---|---|---|
+| `analyze_video` on an 8 s made-up film | the real Qwen4 named both halves in order; 106 s with a cold start; board 67 °C at most | **device-verified**, one synthetic film |
+| `process_video` | a part, a picture, the sound; `tests/services/test_recorded_video.py` | service- and browser-tested; ffmpeg runs for real on the Spark |
+| `list_private_apis`, `invoke_private_api` | reads, approved changes, lost answers and refusals; the confined step runs for real | service-tested, **made-up application**; no real one registered |
+| Words while you talk; a finished job said aloud | `workspace.spec.ts` | browser-tested, stand-in speech, fake microphone |
+| Auto: general questions | PEL-Bench v6, 33 of 33 with the real Qwen4; see BENCHMARKS.md | **device-verified** for planning; the whole path with stand-in models |
+| Suites | offline 2,153 passed; services 537 passed and 1 failed, see below; browser 45 passed; real speech models 3 passed, one after the other | – |
+
+The services failure was the test's own: it expected meeting proposals in 2026, and on 31 December they fall in 2027. It now
+compares with the real date; its file passes. The rest of the services suite was not repeated after that change to one test.
+
+Not checked: the new voice features from the owner's Mac, longer or real films, Auto answering a general question from the workspace.
 
 ## Spoken answers in parts (2026-12-31)
 
