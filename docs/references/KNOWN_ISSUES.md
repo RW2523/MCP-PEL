@@ -509,10 +509,11 @@ like the other confinement tests. They run on GitHub's ARM64 machine and on the 
 
 ## Speech (2026-12-30, ADR-0050)
 
-- **Speaking a long answer heats the board quickly.** 872 characters took about 7 seconds of four processor threads. The
-  board went from 49 to 83 °C in one turn and to 75 °C in the next, with the GPU idle, and was back below 60 °C two
-  seconds after. The heat guard held new GPU work at 82 °C. The first measurements said 67 °C at most: they missed this
-  peak. Longer texts were not measured this way and may reach the stop limit. Open: fewer threads, then measure again.
+- **Fixed 2026-12-30: speaking a long answer heated the board.** 872 characters took it from 49 to 83 °C with the GPU
+  idle (the first note of 67 °C had missed the peak). Fewer threads did not help: two still reached 84 °C. The fast
+  cores were the cause. The speech step now stays on the ten efficient cores (`stay_cool`): 53 °C for the same text and
+  55 °C for the longest one (2,000 characters). It is slower: see [BENCHMARKS.md](../BENCHMARKS.md).
+  Not yet checked from a Mac in a real voice session.
 - **In Auto, three questions from the workspace got the list of tools as their answer** (`capability_question`). What was
   asked is not known here, so it may have been right. "Text model with this conversation" answers general questions.
 

@@ -19,6 +19,7 @@ import argparse
 import array
 import base64
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -35,7 +36,12 @@ RECOGNIZER, SYNTHESIZER = "parakeet-tdt-0.6b-v3-int8", "kokoro-multi-lang-v1_0"
 VOICES = {"us_heart": (3, "us"), "us_michael": (16, "us"),
           "gb_emma": (21, "gb"), "gb_george": (26, "gb")}  # fmt: skip
 """Voice name → Kokoro's speaker number and the pronunciation list to use."""
-THREADS = 4
+TRANSCRIBE_THREADS, SPEAK_THREADS = 4, 8
+"""On the efficient cores. Each thread reserves address space: eight are too many for a long
+recording under the step's memory cap."""
+CPU_FOLDER = Path("/sys/devices/system/cpu")
+EFFICIENT_SHARE = 0.8
+"""A core with less than this share of the fastest core's capacity is an efficient one."""
 MAX_SECONDS = 600
 WINDOW_SECONDS, SEARCH_SECONDS, QUIET_SECONDS = 30, 8, 0.2
 SILENT_PEAK = 200
@@ -51,6 +57,25 @@ def _emit(document: dict[str, Any]) -> int:
     sys.stdout.write(json.dumps(document))
     sys.stdout.flush()
     return 0
+
+
+def efficient_cores(folder: Path = CPU_FOLDER) -> set[int]:
+    """The processor's slower, cooler cores; empty when all are alike or it does not say."""
+    try:
+        capacity = {int(f.parent.name[3:]): int(f.read_text())
+                    for f in folder.glob("cpu[0-9]*/cpu_capacity")}  # fmt: skip
+    except (OSError, ValueError):
+        return set()
+    fastest = max(capacity.values(), default=0)
+    return {core for core, size in capacity.items() if size < EFFICIENT_SHARE * fastest}
+
+
+def stay_cool() -> None:
+    """Keep this process, and every thread it starts, on the efficient cores. The fast cores took
+    the board to 84 °C while speaking; these stay near 54 °C (measured 2026-12-30)."""
+    cores = efficient_cores() & os.sched_getaffinity(0)
+    if cores:
+        os.sched_setaffinity(0, cores)
 
 
 def mono(clean: bytes, channels: int) -> array.array[int]:
@@ -95,7 +120,7 @@ def transcribe(message: dict[str, Any], models: Path) -> dict[str, Any]:
     recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
         str(folder / "encoder.int8.onnx"), str(folder / "decoder.int8.onnx"),
         str(folder / "joiner.int8.onnx"), str(folder / "tokens.txt"),
-        num_threads=THREADS, model_type="nemo_transducer",
+        num_threads=TRANSCRIBE_THREADS, model_type="nemo_transducer",
     )  # fmt: skip
     parts = []
     for start, end in windows(samples, info.rate):
@@ -123,7 +148,7 @@ def speak(message: dict[str, Any], models: Path) -> dict[str, Any]:
                 tokens=str(folder / "tokens.txt"), data_dir=str(folder / "espeak-ng-data"),
                 lexicon=str(folder / f"lexicon-{accent}-en.txt"),
             ),
-            num_threads=THREADS,
+            num_threads=SPEAK_THREADS,
         ),
         max_num_sentences=1,
     )  # fmt: skip
@@ -158,6 +183,7 @@ def _probe(home: str, models: Path) -> dict[str, str]:
     attempt("read_artifacts", lambda: list((models.parents[1] / "artifacts").iterdir()))
     attempt("write_models", lambda: (models / "planted").write_bytes(b"x"))
     attempt("read_models", lambda: list(models.iterdir()))
+    outcome["cores"] = ",".join(str(core) for core in sorted(os.sched_getaffinity(0)))
     return outcome
 
 
@@ -175,6 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not die_with_parent(args.parent_pid):
         return _emit({"ok": False, "error": "parent_gone"})
+    stay_cool()  # before the sandbox hides /sys, and before any thread exists
     workdir, models = args.workdir.resolve(), args.models.resolve()
     runtime = [
         Path(sys.base_prefix), Path(sys.prefix), Path(pel_core.__file__).resolve().parents[2],

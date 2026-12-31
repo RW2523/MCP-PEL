@@ -5,6 +5,16 @@ Last updated 2026-12-30 (Stage 2, speech and voice, ADR-0050). P0–P9 are built
 
 
 
+## Cooler speech (2026-12-30)
+
+| What | Result | Label |
+|---|---|---|
+| Speech step on the efficient cores | `pytest -m spark tests/services/test_a1_speech_device.py`: 2 passed; 2,000 characters spoken at 55 °C at most and written down again | **device-verified**, synthetic voices |
+| Regression tests | the core test fails without `stay_cool`; the device test stops at 80 °C and allows less than 70 °C | offline and device |
+| Suites | offline 2,080 passed (`make test-parallel`); services 519 passed; browser 41 passed, one after the other | stand-in speech models |
+
+Not checked: a real voice session from the Mac with the new setting.
+
 ## Voice from a Mac (2026-12-30, `1892f1f`)
 
 The owner signed in to the workspace from their MacBook over Tailscale as the synthetic `user-analyst-a` and talked to

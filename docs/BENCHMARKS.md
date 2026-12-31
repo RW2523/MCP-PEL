@@ -392,14 +392,30 @@ dense 8B model. Selection follows these numbers per request.
 | 832×480, 73 frames (3.04 s), 24 fps, 20 steps | gateway, worker, confined step | 85 s including ComfyUI start | up to 26.1 GiB |
 | 1280×704, 121 frames (5 s), 24 fps | not yet measured (the run was cut off by a reboot) | — | — |
 
-## Speech on the processor (2026-12-30, four threads, confined step, ADR-0050)
+## Speech on the processor (2026-12-30, confined step, ADR-0050)
 
-| Work | Time | Peak memory |
-|---|---|---|
-| Write down 6.5 s of speech | 1.5–1.7 s | about 1,040 MiB |
-| Write down 125.5 s | 3.5 s | 1,716 MiB |
-| Speak a text of 6.5 s | 2.5 s | 581 MiB |
-| Speak 2,000 characters (125.5 s) | 23.7 s | 728 MiB |
-| One voice turn through the workspace, a 4.2 s sentence | written down in 1.6 s, spoken in 2.3 s | – |
+Speaking 872 characters (42.7 s of sound). Hottest board zone, read four times a second, starting at 47–48 °C, one run each:
 
-The board reached 83 °C while speaking 872 characters (about 7 s). About one second of each is loading the model. Synthetic voices only; accuracy on people is not measured.
+| Cores | Threads | Time | Hottest |
+|---|---|---|---|
+| any (fast ones in practice) | 1 | 26.5 s | 70 °C |
+| any | 2 | 14.7 s | 84 °C |
+| any | 3 | 11.3 s | 72 °C |
+| any | 4 (the first version; 83 °C in the owner's session) | 9.3 s | 73 °C |
+| efficient only | 2 | 42.7 s | 51 °C |
+| efficient only | 4 | 24.8 s | 52 °C |
+| efficient only | 6 | 18.6 s | 53 °C |
+| **efficient only** | **8 (chosen)** | **15.5 s** | **53 °C** |
+| efficient only | 10 | 13.7 s | 54 °C |
+
+With the chosen setting (efficient cores; eight threads to speak, four to write down):
+
+| Work | Time | Before | Hottest |
+|---|---|---|---|
+| Speak 2,000 characters (98.1 s of sound) | 32.6 s | 23.7 s (another text, 125.5 s) | 54–55 °C |
+| Write down 6.7 s of speech | 2.8 s | 2.0 s | 49 °C |
+| Write down 98.1 s | 6.1 s | 3.5 s | 51 °C (72 °C before) |
+| One voice turn through the workspace, a 4.2 s sentence | written down in 2.4 s, spoken in 3.5 s | 1.6 s and 2.3 s | – |
+
+Peak memory was measured with the first version only: 581–728 MiB to speak, 1,040–1,716 MiB to write down. Synthetic
+voices only; accuracy on people is not measured.

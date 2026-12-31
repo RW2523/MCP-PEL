@@ -78,5 +78,6 @@ work at 80 °C and stops it at 90 °C (`pel_core.system.heat`). Idle on 2026-12-
 ## Speech on the processor (measured 2026-12-30, ADR-0050)
 
 sherpa-onnx 2.0.4 (ARM64 wheel, CPU), Parakeet TDT 0.6B v3 int8 and Kokoro 82M v1.0: **verified** through the gateway.
-Speaking an 872-character answer took the board to 83 °C for a few seconds (2026-12-30, once-a-second record); an
-earlier note of 67 °C at most was wrong. Times are in [BENCHMARKS.md](../BENCHMARKS.md).
+The GB10 has ten fast cores (Cortex-X925) and ten efficient ones (Cortex-A725); `cpu_capacity` under
+`/sys/devices/system/cpu` tells them apart. On the fast cores, speaking 872 characters took the board to 83 °C; on the
+efficient ones it stays at 53 °C, so the speech step uses only those. Times are in [BENCHMARKS.md](../BENCHMARKS.md).

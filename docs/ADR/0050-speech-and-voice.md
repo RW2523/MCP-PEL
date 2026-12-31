@@ -24,7 +24,8 @@ lifetimes, visible indicators and termination rules". The GPU still runs hot, so
    built image or bundle with it must meet the GPL for that bundle.
 2. **A library in a confined step, not a server** (`pel_core.sandbox.speech_step`). Each step loads its model (about one
    second), does one piece of work and ends. It has no network, can run no program, can read only the model files and
-   has the usual kernel caps. It uses four processor threads and no GPU. The files' hashes are checked before use; a
+   has the usual kernel caps. It uses the processor's efficient cores only (four threads to
+   write down, eight to speak) and no GPU. The files' hashes are checked before use; a
    changed file fails closed.
 3. **Sound is plain WAV only.** `check_wav` accepts 16-bit PCM and rebuilds the file from its samples, so names and
    notes inside it are dropped. The Spark decodes no compressed sound: the browser converts MP3, M4A and others.
@@ -51,8 +52,10 @@ lifetimes, visible indicators and termination rules". The GPU still runs hot, so
 
 ## Consequences
 
-- Four threads heat the board to 83 °C while a long answer is spoken (seen 2026-12-30). To be reduced and measured.
-- A turn costs about 1.6 s to write down and 2.3 s to speak a sentence, most of it loading the model. Keeping a model
+- The fast cores heated the board to 83 °C while a long answer was spoken (seen 2026-12-30), so the step keeps itself on
+  the efficient cores: at most 55 °C with the longest text. A long answer takes about 1.7 times as long to prepare. On a
+  machine whose cores are all alike it uses any of them. Eight threads fail on long recordings (address-space cap).
+- A turn costs about 2.4 s to write down and 3.5 s to speak a sentence, most of it loading the model. Keeping a model
   loaded would be faster, but would need a long-lived process that holds what people say.
 - Recognition can be wrong, so the page shows the words. "Send my words right away" can be switched off to correct them.
 - `store_artifact` takes about 4.4 MB: 2 minutes 15 seconds of sound at 16 kHz.

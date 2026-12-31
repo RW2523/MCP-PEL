@@ -7,6 +7,7 @@ import array
 import itertools
 import json
 import math
+import os
 import struct
 import threading
 from pathlib import Path
@@ -23,7 +24,13 @@ from pel_core.jobs.worker import Canceled, HandlerFailed
 from pel_core.media import MediaRefused, build_wav, check_wav
 from pel_core.media.wav import samples_of
 from pel_core.sandbox.runner import SandboxFailed, run_confined
-from pel_core.sandbox.speech_step import VOICES, WINDOW_SECONDS, mono, windows
+from pel_core.sandbox.speech_step import (
+    VOICES,
+    WINDOW_SECONDS,
+    efficient_cores,
+    mono,
+    windows,
+)
 from pel_core.speech.engine import (
     LOCK_FILE,
     VOICE_NAMES,
@@ -193,6 +200,20 @@ def test_every_local_model_fits_what_list_models_may_return() -> None:
     Draft202012Validator(LIST_MODELS.output_schema).validate({"models": rows})
 
 
+def test_the_efficient_cores_are_the_slower_ones_and_only_when_they_differ(tmp_path: Path) -> None:
+    def machine(name: str, *capacity: str) -> Path:
+        for core, size in enumerate(capacity):
+            folder = tmp_path / name / f"cpu{core}"
+            folder.mkdir(parents=True)
+            (folder / "cpu_capacity").write_text(size + "\n")
+        return tmp_path / name
+
+    assert efficient_cores(machine("gb10", "718", "731", "997", "1017", "1024")) == {0, 1}
+    assert efficient_cores(machine("alike", "1024", "1024")) == set()
+    assert efficient_cores(machine("odd", "718", "unknown")) == set()
+    assert efficient_cores(tmp_path / "missing") == set()
+
+
 @confined_only
 def test_the_speech_step_can_reach_nothing_but_its_model_folder(tmp_path: Path) -> None:
     models = tmp_path / "models" / "speech"
@@ -210,6 +231,9 @@ def test_the_speech_step_can_reach_nothing_but_its_model_folder(tmp_path: Path) 
 
     probe = step("--probe", "--probe-home", str(home))
     assert probe.pop("read_models") == "allowed"
+    allowed = os.sched_getaffinity(0)  # the fast cores overheat the board (2026-12-30)
+    cores = {int(core) for core in probe.pop("cores").split(",")}
+    assert cores == ((efficient_cores() & allowed) or allowed)
     assert set(probe) == {"run_program", "tcp", "read_operator_folder", "read_artifacts",
                           "write_models"}  # fmt: skip
     assert all(outcome.startswith("blocked") for outcome in probe.values()), probe

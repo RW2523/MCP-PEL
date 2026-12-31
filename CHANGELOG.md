@@ -9,6 +9,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   Local models on the processor, no GPU. A spoken request is sent as an ordinary message.
 - `store_artifact` takes WAV recordings, rebuilt without anything but the sound. The viewer plays them.
 - Fixed: `list_models` failed when video generation was on.
+- Speech runs on the efficient cores only: 55 °C at most instead of 83 °C, and somewhat slower.
 - The heat guard also covers speech. Migration 0039. Tools: 70 (was 66).
 - New dependency group `speech` (sherpa-onnx 2.0.4). Its wheel contains GPL-3.0 code: see the ADR before
   redistributing a build.

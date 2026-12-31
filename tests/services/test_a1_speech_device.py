@@ -10,7 +10,10 @@ from typing import Any
 import pytest
 
 from pel_core.gateway.app import build_real_gateway
+from pel_core.sandbox.speech_step import MAX_SPEAK_CHARS
 from pel_core.settings import Settings
+from pel_core.speech.engine import SpeechEngine
+from pel_core.system.heat import read_zone_celsius
 from tests.services.conftest import Tokens, serve
 from tests.services.test_a1_speech import finish, relay, sound, talking
 from tests.services.test_w1_workspace import Person
@@ -64,3 +67,21 @@ def test_real_models_speak_write_down_and_hold_a_conversation(
         assert relay(person, "stop_voice_session", {"session_id": session}).status_code == 200
     finally:
         server.close()
+
+
+def test_the_longest_text_does_not_heat_the_board() -> None:
+    """On the fast cores a shorter text took the board to 84 °C (2026-12-30)."""
+    text = (SENTENCE + " ") * 40
+    hottest = [0.0]
+
+    def watch() -> bool:
+        hottest.append(read_zone_celsius() or 0.0)
+        return hottest[-1] >= 80  # stop here: the test has failed already
+
+    engine = SpeechEngine()
+    made = engine.speak(text[:MAX_SPEAK_CHARS], "us_heart", 100, watch)
+    read = engine.transcribe(made.wav, watch)
+    print(f"\n{made.seconds} s of sound, hottest {max(hottest):.0f} °C")
+    assert made.seconds > 60
+    assert "kitchen" in read.text
+    assert 0 < max(hottest) < 70

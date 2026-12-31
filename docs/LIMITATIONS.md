@@ -24,7 +24,7 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   scan is model-read and may be wrong. Scanned pages cannot be searched or used in a graph.
 - **Speech and voice (ADR-0050):** one turn at a time; no streaming, no full duplex, no spoken notices. Tested with
   synthetic voices, and once by the owner from a Mac; not with noise, several speakers or a phone. Speaking a long
-  answer heats the board (83 °C seen). It can mishear
+  answer takes time to prepare (about 15 s for 870 characters). It can mishear
   names and numbers. Speaking is English only. Spoken words reach what a chat message reaches, nothing more.
 - **TensorRT-LLM (F2):** serves one model, Qwen3-8B FP8 (7 of 12 exact answers on the fixed
   suite against Qwen4's 11). TensorRT-LLM 1.3.0rc13 cannot serve the Qwen4 or Qwen3.6 models, so

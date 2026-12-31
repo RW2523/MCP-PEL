@@ -458,4 +458,7 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
   the other suite's running step (`bad_output`). The browser, services and offline suites run one after the other.
 - Measure heat once a second during the work, with the longest realistic input: a reading after it, or a short sentence,
   misses a peak that lasts five seconds (speech: 67 °C noted, 83 °C real).
+- To run cooler on the GB10, choose the efficient cores, not fewer threads: two threads on fast cores reached 84 °C, eight
+  on efficient cores 53 °C. Set the affinity before the sandbox hides `/sys` and before any thread starts.
+- Each onnxruntime thread reserves address space: eight threads broke a 3 GiB `RLIMIT_AS` on a 98 s recording.
 - "It worked" from a person is checked against the audit log before it is recorded: the first report had no trace.

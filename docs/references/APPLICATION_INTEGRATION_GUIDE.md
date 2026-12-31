@@ -329,6 +329,6 @@ authorization and an approval bound to the task.
   `deploy/model-profiles/speech-models.lock.json`.
 - **Shape:** a library, not an application: no adapter, port, health check or lifecycle. `pel_core.speech.engine` starts
   one confined step per piece of work.
-- **Needs:** up to 1.8 GiB of memory and four threads per step; no GPU, no numpy.
+- **Needs:** up to 1.8 GiB of memory and four to eight threads per step, on the efficient cores only; no GPU, no numpy.
 - **Calls used:** `OfflineRecognizer.from_transducer(model_type="nemo_transducer")` and `OfflineTts` with the Kokoro config.
 - **Tests:** `tests/unit/test_a1_speech.py`, `tests/services/test_a1_speech.py`, `tests/services/test_a1_speech_device.py`.
