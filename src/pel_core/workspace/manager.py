@@ -248,9 +248,13 @@ class ConversationManager:
             raise Refused("conversation_full", 409) from None
         if answer is None:  # the conversation was deleted meanwhile
             raise Refused("not_found", 404)
+        state = started.get("state", "queued")
+        # A reused result is finished already: give it now, through the same checked result call.
+        shown = (self.answer(ctx, answer.id) if state in FINISHED
+                 else {**_message(answer), "state": state})  # fmt: skip
         return {
             "message": _message(asked),
-            "answer": {**_message(answer), "state": started.get("state", "queued")},
+            "answer": shown,
             "context": None if info is None else info.__dict__,
         }
 

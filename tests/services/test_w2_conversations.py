@@ -12,6 +12,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import httpx2
 import pytest
@@ -201,6 +202,22 @@ def test_text_messages_carry_the_conversation_and_opted_in_notes_as_context(
     assert "Synthetic note: answer briefly" in ollama.chats[-1]["messages"][-1]["content"]
     ok(person.request("PUT", "/api/v1/preferences", {**prefs, "memory_enabled": False}))
     forget()
+
+
+def test_a_repeated_question_comes_back_with_its_answer_at_once(
+    live: LiveReal, identities: dict[str, Any], ollama: FakeOllama
+) -> None:
+    """The execution cache finishes the second job when it is made. The page asks again only about
+    unfinished answers, so a finished one without its result stayed empty (found 2026-12-31)."""
+    person = Person(live, identities, "employee-a")
+    question = f"Synthetic question {uuid4()}: what is 12 times 17?"
+    first = settle(person, send(person, conversation(person), question, "text")["answer"]["id"])
+    assert first["result"]["text"] == "12 x 17 = 204"
+    asked = len(ollama.chats)
+    again = send(person, conversation(person), question, "text")["answer"]
+    assert len(ollama.chats) == asked  # reused, not computed
+    assert again["state"] == "succeeded"
+    assert again["result"] == first["result"]
 
 
 def test_people_never_see_or_change_one_anothers_conversations(
