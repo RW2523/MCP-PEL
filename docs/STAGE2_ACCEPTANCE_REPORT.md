@@ -104,6 +104,8 @@ trusted.
 
 ## 7. What is needed to finish
 
+**Replaced on 2026-12-31 by [FINAL_ACCEPTANCE_CHECKLIST.md](FINAL_ACCEPTANCE_CHECKLIST.md).** The text below is kept as history.
+
 **From the owner**
 
 1. The cooling check. It blocks most of what follows.

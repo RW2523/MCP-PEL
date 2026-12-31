@@ -3,6 +3,13 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## 0.4.0rc1 (release candidate, not tagged): final acceptance (2026-12-31)
+
+- One list of everything still open: `docs/FINAL_ACCEPTANCE_CHECKLIST.md`. Notes: `docs/RELEASE_NOTES_0.4.0rc1.md`.
+- The package version now says what it is (it was still 0.0.1).
+- PEL-Bench can wait for the Spark to cool before each question (`--cool-below`).
+- A hardware test for search quality, summaries and comparisons is written. It has **not run** (GPU work is paused).
+
 ## Unreleased, branch `stage2-f1`: the six planned parts that were missing (2026-12-31)
 
 - Collections: your own named groups of documents. They share nothing and give nobody access (ADR-0054).

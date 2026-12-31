@@ -381,3 +381,6 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   run on the real model. `EXTENDED` (`PEL_PLANNER_EXTENDED`, off) stays off until `bench/scenarios_extended` has passed on
   the real model and the owner agrees. Long work is handed off as the person's own job, never awaited; ids must stand in the request.
 - Defects found by the full read of 2026-12-31 and their tests: `docs/REMEDIATION_2026-12-31.md`.
+- Final acceptance (owner, 2026-12-31): the scope is frozen at 81 tools, no new features. `docs/FINAL_ACCEPTANCE_CHECKLIST.md` is the one
+  list of open work: update its row when something closes, with the evidence. The version is `0.4.0rc1`; a tag, a pre-release and
+  the stable release each need the owner's OK, and no GPU row runs before the cooling gate (B0) has passed.

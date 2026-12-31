@@ -5,4 +5,4 @@ Modular monolith. Subpackages map to the logical modules in the blueprint
 added phase by phase. See docs/ADR/0001-architecture-and-package-boundaries.md.
 """
 
-__version__ = "0.0.1"
+__version__ = "0.4.0rc1"

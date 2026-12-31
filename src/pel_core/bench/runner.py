@@ -13,7 +13,7 @@ import json
 import statistics
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -328,7 +328,10 @@ def run(
     scenarios: Iterable[Scenario],
     repeats: int = 1,
     max_output_tokens: int = 1024,
+    before_each: Callable[[], None] = lambda: None,
 ) -> Report:
+    """``before_each`` runs before every question and is not measured: a pause to let the Spark
+    cool, for example."""
     report = Report(
         model_id=backend.model_id, started_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     )
@@ -336,6 +339,7 @@ def run(
     with MemorySampler() as memory:
         for _ in range(repeats):
             for scenario in scenarios:
+                before_each()
                 report.trials.append(run_trial(backend, scenario, max_output_tokens))
     report.wall_seconds = time.monotonic() - started
     report.memory_baseline_kib, report.memory_lowest_kib = memory.baseline, memory.lowest

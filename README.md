@@ -56,6 +56,7 @@ over Tailscale) passed. It is **not ready for sensitive data**: disk encryption 
 security review are still required, and the data so far is synthetic. Every component is labelled
 by what was actually verified on this Spark:
 
+- [docs/FINAL_ACCEPTANCE_CHECKLIST.md](docs/FINAL_ACCEPTANCE_CHECKLIST.md): everything still open before a stable release;
 - [docs/STAGE2_ACCEPTANCE_REPORT.md](docs/STAGE2_ACCEPTANCE_REPORT.md): the current state;
 - [docs/EXTENDED_ACCEPTANCE_REPORT.md](docs/EXTENDED_ACCEPTANCE_REPORT.md): the state at `v0.2.0`;
 - [docs/MVP_ACCEPTANCE_REPORT.md](docs/MVP_ACCEPTANCE_REPORT.md): the MVP baseline;

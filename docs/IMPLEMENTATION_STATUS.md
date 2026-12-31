@@ -137,14 +137,14 @@ An end-to-end read of the whole codebase found 17 defects, all fixed with regres
 
 ## Next unfinished task
 
-Updated 2026-12-30. What each tool is, and the evidence for it: [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.md).
+Updated 2026-12-31. What each tool is, and the evidence for it: [CAPABILITY_INVENTORY.md](CAPABILITY_INVENTORY.md).
 The whole picture: [STAGE2_ACCEPTANCE_REPORT.md](STAGE2_ACCEPTANCE_REPORT.md).
 
-| Can start | Task |
-|---|---|
-| Now, no GPU, nothing from the owner | Nothing is left that needs neither the GPU nor the owner: the fixes of `docs/REMEDIATION_2026-12-31.md` and the six parts found missing are built (ADR-0054 to ADR-0058) |
-| After better cooling | PEL-Bench of the extended planner (`bench/scenarios_extended`), then decide whether to switch it on; quality of vector and hybrid search; summaries and comparisons with the real model; ComfyUI on K3s; first run of 720p; score graph answers in PEL-Bench |
-| With the owner | phone checks; NOCA target and downloads; the application API on the tailnet; K3s reboot check; calendar link; image refreshes; disk encryption; independent review |
+**Final acceptance phase since 2026-12-31. The one list of open work: [FINAL_ACCEPTANCE_CHECKLIST.md](FINAL_ACCEPTANCE_CHECKLIST.md)**
+(states, exact commands, recommended choices, acceptance criteria). The scope is frozen at 81 tools.
+
+Next: the owner's Mac check (part D), the virtual machine install (A1) and the cooling gate (B0). Without the owner nothing is left
+except watching for a NOCA release after v0.0.2.
 
 ### History, 2026-12-21
 

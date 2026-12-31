@@ -11,8 +11,8 @@ and the issues beyond their titles.
 
 **2026-12-30: the owner chose the VM on the Spark** (decision 1). **The NOCA download is on hold:** the browser and
 terminal controllers of v0.0.2 can treat a protected request as public documentation and answer it without a token.
-The fix ([NOCA pull request 238](https://github.com/NVIDIA/NOCA/pull/238)) was opened on 30 December and is in no
-release. Install only a release that contains it. The controller's token is a layer we rely on, not the only one.
+The fix ([NOCA pull request 238](https://github.com/NVIDIA/NOCA/pull/238)) was merged on 30 December and is in no
+release yet (checked 2026-12-31: the newest is v0.0.2). Install only a release that contains it. The controller's token is a layer we rely on, not the only one.
 
 VM, checked read-only: `/dev/kvm` exists but this user is not in the `kvm` group; no VM software is installed. Plan:
 QEMU as an ordinary user process with user-mode networking, `restrict=on` and forwarded loopback ports only, so no
