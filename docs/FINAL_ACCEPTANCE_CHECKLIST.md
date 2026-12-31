@@ -22,7 +22,9 @@ States: **done** · **ready** (someone can do it now) · **waits** (for what the
 | Check | Result |
 |---|---|
 | Code `c1fa72b` | offline 2,345, services 574, browser 65, all passed; GitHub ARM64 and x86 green on `main` |
+| Candidate `969af82` (version, benchmark pause, one hardware test) | offline suite green on GitHub ARM64 and x86; services and browser suites **not repeated yet**: the gateway is in use for the Mac test |
 | Package scan (OSV) | 166 locked packages, no known advisory |
+| Image scan (Trivy, fresh database) | **382 critical findings in third-party images, 299 fixable**: row F4 |
 | Encrypted backup and restore drill | passed: schema 0040, 196,800 audit events, chain intact, 2,968 private files |
 | Audit chain of the live database | intact |
 | OpenShell 0.1.12 install | all checks passed |
@@ -227,7 +229,7 @@ Write the device, system version and browser version next to each. The Spark's o
 | F1 | Disk encryption (R37) | **owner** | the disk is one plain partition. *Recommended:* an encrypted volume (LUKS) only for MCP-PEL's data folders and Docker's volumes of MCP-PEL. The plan is written and shown first; it needs `sudo` and a fresh backup | data is unreadable without the key; backup and restore pass; EchoMind untouched |
 | F2 | Copy of the backup key | **owner** | copy `~/.config/mcp-pel/secrets/backup_key` to a password manager or an offline drive, never beside the backups | the owner confirms it |
 | F3 | Independent security review (R42) | **owner** | a reviewer who did not build it; give them [THREAT_MODEL.md](../THREAT_MODEL.md), [SECURITY_TESTS.md](SECURITY_TESTS.md), [LIMITATIONS.md](LIMITATIONS.md) | written report; every critical and high finding closed |
-| F4 | Refresh container images (R58) | **owner's OK**, then GPU | see the refresh list in [IMAGE_SCAN.md](IMAGE_SCAN.md). *Recommended order:* PostgreSQL, Python for the sandbox, Grafana, Prometheus; then the vLLM images after B0. Sizes and digests are shown before each pull | scan repeated; services suite, backup drill and the matching hardware rows pass |
+| F4 | Refresh container images (R58) | **owner's OK**, then GPU | see the refresh list in [IMAGE_SCAN.md](IMAGE_SCAN.md). *Recommended order:* PostgreSQL, Python for the sandbox, Grafana, Prometheus; after B0 the vLLM, ComfyUI and TensorRT-LLM images. Sizes and digests are shown before each pull | scan repeated; services suite, backup drill and the matching hardware rows pass |
 | F5 | Host firewall rule for model ports (FIN-4) | **owner** | one nftables table for this user's connections to the model ports, loopback only. The exact file is shown first; needs `sudo` | a step cannot reach a model port on another address; EchoMind unaffected |
 | F6 | GitHub private vulnerability reporting | **owner**, 1 minute | repository Settings, Security, "Private vulnerability reporting", Enable. Checked 2026-12-31: off | GitHub shows it on; `SECURITY.md` names it |
 | F7 | K3s: installer again, then a reboot | **owner**, when it suits EchoMind | `sudo deploy/k3s/install.sh`, then `make k3s-verify`, then reboot and `make k3s-verify` again | `route_localnet` is off on the outside interfaces; both runs pass; after the reboot K3s stays off until started |

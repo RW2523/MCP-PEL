@@ -38,7 +38,7 @@ be offered as ready for private data until the last two are.
 | Contribution and security pages | partly | `CONTRIBUTING.md` is current; `SECURITY.md` has no private channel until item 2 |
 | Code of conduct, issue templates, support promise | missing | decide whether contributions are wanted |
 | Versions | partly | `v0.1.0`, `v0.2.0` and `v0.3.0` exist; the package version is `0.4.0rc1`, not tagged; the changelog is current. No GitHub release and no signed artifacts |
-| Vulnerabilities | **open findings** | [IMAGE_SCAN.md](IMAGE_SCAN.md) (2026-12-23): 218 critical in third-party images, 81 of them fixable, none known to be reachable in this set-up |
+| Vulnerabilities | **open findings** | [IMAGE_SCAN.md](IMAGE_SCAN.md) (2026-12-31): 382 critical in third-party images, 299 of them fixable (218 on 2026-12-23; most of the rise is the TensorRT-LLM image, scanned for the first time). The new ones are not examined one by one |
 
 ## Claims a release may make today
 

@@ -24,7 +24,7 @@ application API, news, Telegram and calendar, private applications, bridged MCP 
 - Long GPU work: this Spark gets too hot. The newest search, summary and comparison functions have never run on the real model.
 - No check on a phone or tablet. No real calendar, private application or third-party MCP server.
 - No disk encryption and no independent security review. **Do not use private data.**
-- Known findings in third-party container images ([IMAGE_SCAN.md](IMAGE_SCAN.md)). All limits: [LIMITATIONS.md](LIMITATIONS.md).
+- 382 critical findings in third-party container images, 299 fixable ([IMAGE_SCAN.md](IMAGE_SCAN.md)). All limits: [LIMITATIONS.md](LIMITATIONS.md).
 
 ## Upgrade from `v0.3.0`
 

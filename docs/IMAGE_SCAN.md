@@ -1,29 +1,43 @@
 # Container image scan (Trivy)
 
-Run 2026-12-23 03:49 UTC by `tools/image_scan.py` with Trivy 0.77.0 (ARM64 release, SHA-256 checked against the release's checksum list; its sigstore signature was not checked because cosign is not installed). Owner-approved. Only Trivy's vulnerability database was downloaded; images were scanned locally.
+Run 2026-12-31 20:57 UTC by `tools/image_scan.py` with Trivy 0.77.0 (ARM64 release, SHA-256 checked against the release's checksum list; its sigstore signature was not checked because cosign is not installed). Owner-approved. Only Trivy's vulnerability database was downloaded; images were scanned locally.
 
 Counts are known vulnerabilities in OS packages and language libraries, as critical / high / medium / low; "fixable" means the advisory names a fixed version.
 
 | Image | Pinned in | OS | Found (C / H / M / L) | Fixable (C / H / M / L) | |
 |---|---|---|---|---|---|
-| `postgres:18.7-trixie@sha256:5bf055c7e002b432aea…b48637fae579` | compose | debian 13.8 | 2 / 114 / 191 / 155 | 1 / 29 / 32 / 4 | |
-| `quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7…ec92c51bc222` | compose | redhat 9.9 | 0 / 12 / 33 / 32 | 0 / 5 / 4 / 0 | |
-| `qdrant/qdrant:v1.20.4-unprivileged@sha256:da8c6…f6d7198a048c` | compose | debian 13.8 | 0 / 83 / 87 / 74 | 0 / 31 / 16 / 7 | |
-| `sha256:243875b7603cda346e879cdd14b6a92f0c4fc6df…dbefa5f428b8` | comfyui.sh | ubuntu 24.04 | 43 / 611 / 1987 / 1219 | 0 / 16 / 105 / 53 | |
-| `ollama/ollama@sha256:d77166071334b4e4f1047054cb…ef3aeeed896d` | ollama.sh | ubuntu 24.04 | 0 / 2 / 62 / 5 | 0 / 2 / 9 / 0 | |
-| `vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d…78bbbc38e776` | qwen36-35b-a3b-fp8.sh | ubuntu 22.04 | 130 / 1799 / 4123 / 3287 | 80 / 961 / 1986 / 1568 | |
-| `vllm/vllm-openai@sha256:edd92a635129b3a31b1594a…cfdd2e4ff662` | qwen4-35b-a3b-fp8.sh | ubuntu 24.04 | 43 / 611 / 1987 / 1219 | 0 / 16 / 105 / 53 | |
+| `postgres:18.7-trixie@sha256:5bf055c7e002b432aea…b48637fae579` | compose | debian 13.8 | 2 / 115 / 228 / 158 | 1 / 29 / 32 / 4 | |
+| `quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7…ec92c51bc222` | compose | redhat 9.9 | 0 / 12 / 33 / 32 | 0 / 11 / 4 / 0 | |
+| `qdrant/qdrant:v1.20.4-unprivileged@sha256:da8c6…f6d7198a048c` | compose | debian 13.8 | 0 / 84 / 131 / 81 | 0 / 31 / 24 / 11 | |
+| `sha256:243875b7603cda346e879cdd14b6a92f0c4fc6df…dbefa5f428b8` | comfyui.sh | ubuntu 24.04 | 47 / 684 / 2152 / 1399 | 29 / 301 / 531 / 661 | |
+| `ollama/ollama@sha256:d77166071334b4e4f1047054cb…ef3aeeed896d` | ollama.sh | ubuntu 24.04 | 0 / 2 / 65 / 5 | 0 / 2 / 16 / 0 | |
+| `vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d…78bbbc38e776` | qwen36-35b-a3b-fp8.sh | ubuntu 22.04 | 133 / 1854 / 4244 / 3414 | 105 / 1202 / 2323 / 2001 | |
+| `vllm/vllm-openai@sha256:edd92a635129b3a31b1594a…cfdd2e4ff662` | qwen4-35b-a3b-fp8.sh | ubuntu 24.04 | 47 / 684 / 2152 / 1399 | 29 / 301 / 531 / 661 | |
+| `nvcr.io/nvidia/tensorrt-llm/release@sha256:4f30…e544c91f0965` | trtllm-qwen3-8b-fp8.sh | ubuntu 24.04 | 153 / 2580 / 5763 / 4892 | 135 / 2195 / 4496 / 4021 | |
 | `quay.io/ai-openshell/supervisor@sha256:9c49eee1…4ef811dd73ee` | openshell lock | debian 13.8 | 0 / 2 / 8 / 9 | 0 / 1 / 5 / 2 | |
 | `quay.io/ai-openshell/sandbox@sha256:922a8626cf2…84d3864137cc` | openshell lock | ? | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | |
-| `python@sha256:4c47124a8391cb7a9f571164147d15477…30d7a4478111` | openshell lock | alpine 3.24.2 | 0 / 38 / 38 / 15 | 0 / 38 / 38 / 15 | |
-| `prom/prometheus@sha256:61fa7448e788100a03f24106…b0fdf1001096` | monitoring.sh | ? | 0 / 12 / 4 / 0 | 0 / 12 / 4 / 0 | |
-| `grafana/grafana@sha256:5fe99657a2489ab275aa5201…c25d44a522fe` | monitoring.sh | alpine 3.24.4 | 0 / 93 / 57 / 13 | 0 / 93 / 57 / 13 | |
-| `nvcr.io/nvidia/k8s-device-plugin:v0.20.2@sha256…bbca6732d463` | k3s lock | debian 13.7 | 0 / 41 / 47 / 22 | 0 / 40 / 42 / 13 | |
+| `python@sha256:4c47124a8391cb7a9f571164147d15477…30d7a4478111` | openshell lock | alpine 3.24.2 | 0 / 40 / 38 / 15 | 0 / 40 / 38 / 15 | |
+| `prom/prometheus@sha256:61fa7448e788100a03f24106…b0fdf1001096` | monitoring.sh | ? | 0 / 12 / 11 / 0 | 0 / 12 / 11 / 0 | |
+| `grafana/grafana@sha256:5fe99657a2489ab275aa5201…c25d44a522fe` | monitoring.sh | alpine 3.24.4 | 0 / 93 / 143 / 13 | 0 / 93 / 143 / 13 | |
+| `nvcr.io/nvidia/k8s-device-plugin:v0.20.2@sha256…bbca6732d463` | k3s lock | debian 13.7 | 0 / 41 / 55 / 24 | 0 / 40 / 42 / 13 | |
 | `k3s-arm64 v1.36.8+k3s1` (binary) | k3s lock | — | not analysed: Trivy finds no packages in this self-extracting bundle | | |
 
 Most findings in large vendor images (CUDA, PyTorch, vLLM) sit in OS packages and libraries the image ships but MCP-PEL's use does not reach; a finding here is a reason to update the pin after re-running the device tests, not proof of exposure. Every container runs without network egress, as a non-root user, read-only, with no capabilities.
 
-## Assessment (2026-12-23, final revision; database refreshed 2026-12-23)
+## Assessment (2026-12-31)
+
+382 critical findings, 299 of them fixable. No image changed since 2026-12-23. Why the count rose from 218:
+
+- **153 are in the TensorRT-LLM image** (135 fixable). It was added on 2026-12-24 and scanned now for the first time.
+- 11 are new advisories in the vLLM and ComfyUI images. The Qwen4 vLLM and ComfyUI images share one base, so its 47 count twice.
+- **29 of those 47 now have a fix**; on 2026-12-23 none had. A newer base image is worth taking.
+
+The findings that are new since 2026-12-23 were counted, not examined one by one. Recommended order of refresh, each a download that
+needs the owner's approval: PostgreSQL, the sandbox's Python, Grafana and Prometheus (no GPU needed to test them); then vLLM and
+ComfyUI, the Qwen3.6 fallback and TensorRT-LLM (hardware tests, so after the cooling gate). If TensorRT-LLM has no better image,
+leave it stopped: Ollama already serves almost every text request.
+
+## Assessment (2026-12-23, kept as history)
 
 218 critical in total, all in four images: PostgreSQL (2), the Qwen4 vLLM and ComfyUI images,
 which share one CUDA base (43 each), and the Qwen3.6 fallback's older vLLM nightly (130). Since
