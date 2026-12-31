@@ -322,6 +322,7 @@ def test_real_mode_end_to_end(
         "delete_artifact",
         "extract_presentation",  # E5a (ADR-0025): needs only the artifact store and the sandbox
         "analyze_document",  # F1 (ADR-0033): confined readers
+        "process_video",  # ADR-0051: needs ffmpeg, which DGX OS has
         "estimate_job_resources",  # E7 (ADR-0026): offered whenever a job tool is
         # F1 (ADR-0033): answers about the caller, a preview, and access requests
         "get_my_permissions",

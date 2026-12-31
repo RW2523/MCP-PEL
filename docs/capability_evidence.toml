@@ -385,3 +385,15 @@ note = "simulated target only"
 service = "tests/services/test_n1_automation.py"
 browser = "console/tests/workspace.spec.ts"
 note = "simulated target only"
+
+[analyze_video]
+offline = "tests/unit/test_recorded_video.py"
+service = "tests/services/test_recorded_video.py"
+browser = "console/tests/workspace.spec.ts"
+gpu = true
+
+[process_video]
+offline = "tests/unit/test_recorded_video.py"
+service = "tests/services/test_recorded_video.py"
+browser = "console/tests/workspace.spec.ts"
+note = "the real ffmpeg in its confined step; no model"

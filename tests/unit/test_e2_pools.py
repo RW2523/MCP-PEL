@@ -19,6 +19,7 @@ from pel_core.jobs.images import GENERATE_IMAGE
 from pel_core.jobs.inference import GENERATE_TEXT
 from pel_core.jobs.knowledge import ANSWER_FROM_GRAPH, BUILD_KNOWLEDGE_GRAPH
 from pel_core.jobs.pools import JOB_CAPABILITIES, PoolConfig, PoolError, load_pools
+from pel_core.jobs.recorded_video import ANALYZE_VIDEO, PROCESS_VIDEO
 from pel_core.jobs.speech import GENERATE_AUDIO, TRANSCRIBE_AUDIO
 from pel_core.jobs.structured import GENERATE_STRUCTURED
 from pel_core.jobs.video import GENERATE_VIDEO, GENERATE_VIDEO_FROM_IMAGE
@@ -40,7 +41,7 @@ def test_the_job_list_is_every_handler_capability() -> None:
         BENCHMARK_MODEL, EVALUATE_MODEL, BUILD_KNOWLEDGE_GRAPH, ANSWER_FROM_GRAPH,
         GENERATE_STRUCTURED,
         GENERATE_VIDEO, GENERATE_VIDEO_FROM_IMAGE, EXECUTE_BROWSER_TASK,
-        TRANSCRIBE_AUDIO, GENERATE_AUDIO, VOICE_SESSION,
+        TRANSCRIBE_AUDIO, GENERATE_AUDIO, VOICE_SESSION, ANALYZE_VIDEO, PROCESS_VIDEO,
     } == JOB_CAPABILITIES  # fmt: skip
 
 

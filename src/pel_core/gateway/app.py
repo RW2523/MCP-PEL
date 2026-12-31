@@ -84,6 +84,7 @@ from pel_core.gateway.forecast_tools import ForecastTools
 from pel_core.gateway.job_tools import JOB_POLICY_NAMES, MOCK_CAPABILITY, JobTools
 from pel_core.gateway.mcp_server import build_mcp_server
 from pel_core.gateway.preview_tools import PreviewTools
+from pel_core.gateway.recorded_video_tools import RecordedVideoTools
 from pel_core.gateway.schedule_tools import ScheduleTools
 from pel_core.gateway.self_service_tools import PostgresSources, SelfServiceTools
 from pel_core.gateway.service import GatewayService
@@ -127,6 +128,12 @@ from pel_core.jobs.knowledge import (
 )
 from pel_core.jobs.pools import JOB_CAPABILITIES as POOLED_CAPABILITIES
 from pel_core.jobs.pools import PoolError, load_pools
+from pel_core.jobs.recorded_video import (
+    ANALYZE_VIDEO,
+    PROCESS_VIDEO,
+    AnalyzeVideo,
+    ProcessVideo,
+)
 from pel_core.jobs.speech import GENERATE_AUDIO, TRANSCRIBE_AUDIO, GenerateAudio, TranscribeAudio
 from pel_core.jobs.store import JobLimits
 from pel_core.jobs.structured import GENERATE_STRUCTURED, GenerateStructured
@@ -200,6 +207,12 @@ from pel_core.registry.knowledge import KNOWLEDGE_CAPABILITIES, KNOWLEDGE_RESULT
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES, VISION_SESSION_RESULT
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
+from pel_core.registry.recorded_video import (
+    VIDEO_ANALYSIS_CAPABILITIES,
+    VIDEO_ANALYSIS_RESULT,
+    VIDEO_PART_CAPABILITIES,
+    VIDEO_PART_RESULT,
+)
 from pel_core.registry.schedules import schedule_capabilities
 from pel_core.registry.self_service import SELF_SERVICE_CAPABILITIES
 from pel_core.registry.speech import (
@@ -233,6 +246,7 @@ from pel_core.system import SystemProbe
 from pel_core.system.commands import CommandRunner
 from pel_core.system.heat import HeatGuard
 from pel_core.vector import QdrantStore
+from pel_core.video import Video, VideoReader
 from pel_core.viewer.app import Viewer
 from pel_core.viewer.server import build_viewer, tailnet_origin
 from pel_core.vision.live import MAX_MINUTES as VISION_MAX_MINUTES
@@ -421,6 +435,8 @@ class RealGateway:
     """Computer automation (ADR-0048): reviewed targets and the running sessions' progress."""
     frames: LiveFrames | None = None
     """Live vision frame slots (E4, ADR-0024), shared by the viewer and the session jobs."""
+    video: Video | None = None
+    """The reader of recorded videos (ADR-0051); None where ffmpeg is not installed."""
     speech: Speech | None = None
     voice: LiveVoice | None = None
     """Local speech and the voice sessions in memory (A1, ADR-0050)."""
@@ -473,6 +489,13 @@ class RealGateway:
         if self.artifacts is not None:  # F1: confined readers; a scan also needs the model
             handlers[ANALYZE_DOCUMENT_JOB] = AnalyzeDocument(
                 self.lifecycle, self.artifacts, self.owners
+            )
+        if self.video is not None and self.artifacts is not None:  # ADR-0051
+            handlers[PROCESS_VIDEO] = ProcessVideo(
+                self.video, self.artifacts, self.owners, self.clock
+            )
+            handlers[ANALYZE_VIDEO] = AnalyzeVideo(
+                self.lifecycle, self.video, self.artifacts, self.owners, self.speech
             )
         if self.speech is not None and self.artifacts is not None:  # A1 (ADR-0050)
             handlers[TRANSCRIBE_AUDIO] = TranscribeAudio(self.speech, self.artifacts, self.owners)
@@ -850,6 +873,7 @@ def build_real_gateway(
     adapters: Mapping[str, ApplicationAdapter] | None = None,
     vectors: QdrantStore | None = None,
     speech: Speech | None = None,
+    video: Video | None = None,
     sandbox: AgentSandbox | None = None,
     egress_network: tuple[Resolver, Fetch] | None = None,
 ) -> RealGateway:
@@ -1097,6 +1121,15 @@ def build_real_gateway(
     capabilities = (*capabilities, *ANALYSIS_CAPABILITIES)  # confined readers (F1, ADR-0033)
     # E5b (ADR-0027): the egress gateway, off unless switched on.
     extra_tools: dict[str, Any] = {}
+    if video is None and VideoReader.installed():
+        video = VideoReader()
+    if video is not None:  # ADR-0051: ffmpeg inside a confined step
+        video_tools = RecordedVideoTools(job_tools, artifact_store)
+        capabilities = (*capabilities, *VIDEO_PART_CAPABILITIES)
+        extra_tools[PROCESS_VIDEO] = video_tools.process_video
+        if lifecycle is not None and lifecycle.has(TEXT_APP):
+            capabilities = (*capabilities, *VIDEO_ANALYSIS_CAPABILITIES)
+            extra_tools[ANALYZE_VIDEO] = video_tools.analyze_video
     voice: LiveVoice | None = None
     if settings.enable_speech:  # A1 (ADR-0050): confined steps on the processor
         speech_tools = SpeechTools(job_tools, artifact_store)
@@ -1255,6 +1288,10 @@ def build_real_gateway(
         extra_results += [INDEX_RESULT, SEARCH_RESULT, ANSWER_RESULT, *KNOWLEDGE_RESULTS]
     if any(c.name == "generate_video" for c in capabilities):
         extra_results.append(VIDEO_RESULT)
+    if PROCESS_VIDEO in extra_tools:
+        extra_results.append(VIDEO_PART_RESULT)
+    if ANALYZE_VIDEO in extra_tools:
+        extra_results.append(VIDEO_ANALYSIS_RESULT)
     if automation:
         extra_results.append(BROWSER_TASK_RESULT)
     if templates:
@@ -1331,7 +1368,7 @@ def build_real_gateway(
         clock=clock,
         policy_hash=policies.hash,
         job_tools=job_tools,
-        artifact_tools=ArtifactTools(artifact_store),
+        artifact_tools=ArtifactTools(artifact_store, video),
         workflow_tools=workflow_tools,
         agent_tools=agent_tools,
         vision_tools=VisionTools(job_tools, frames) if frames is not None else None,
@@ -1434,6 +1471,7 @@ def build_real_gateway(
         sandbox=sandbox if profiles else None,
         repositories=repositories if profiles else {},
         frames=frames,
+        video=video,
         speech=speech if settings.enable_speech else None,
         voice=voice,
         automation=automation,

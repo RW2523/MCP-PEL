@@ -99,7 +99,8 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
             probe = source[source.index("def _probe(") : source.index("\ndef _load(")]
             source = source.replace(probe, "")
             assert "--probe" in source
-        if name in ("sandbox/document_extract.py", "sandbox/speech_step.py"):
+        if name in ("sandbox/document_extract.py", "sandbox/speech_step.py",
+                    "sandbox/video_step.py"):  # fmt: skip
             # F1 (ADR-0033) and A1 (ADR-0050): the confined step's own test-only probe
             # (``--probe``) imports socket to prove the step reaches nothing. Only there.
             probe = source[source.index("def _probe(") : source.index("\ndef main(")]
@@ -221,6 +222,7 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
         "sandbox/document_extract.py",
         "sandbox/runner.py",
         "sandbox/scope.py",
+        "sandbox/video_step.py",
         "system/telemetry.py",
     ]
     # sandbox/compute (E3, ADR-0022): starts our own module with a fixed argument list; the agent
@@ -241,6 +243,16 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     assert "executables=[PROGRAMS[args.format], LOADER] if args.format in PROGRAMS else []" in body
     assert 'PDFTOPPM = Path("/usr/bin/pdftoppm")' in reader  # ADR-0049: draws one page
     assert 'PROGRAMS = {"pdf": PDFTOTEXT, "pdf-page": PDFTOPPM, "jpeg": PDFTOPPM}' in reader
+    # sandbox/video_step (ADR-0051): ffprobe and ffmpeg at fixed paths, after confinement, with no
+    # network; they open one file as MP4 and may follow no protocol but files.
+    videos = (SRC / "sandbox" / "video_step.py").read_text()
+    assert 'FFMPEG, FFPROBE = Path("/usr/bin/ffmpeg"), Path("/usr/bin/ffprobe")' in videos
+    assert "shell=True" not in videos
+    assert "connect_ports" not in videos
+    assert "executables=[FFMPEG, FFPROBE, LOADER]" in videos
+    assert videos.count('"-protocol_whitelist", "file", "-f", "mov"') == 2
+    body = videos[videos.index("def main(") :]
+    assert body.index("confine(") < body.index("sys.stdin.buffer.read(")
     # sandbox/scope: systemd-run at a fixed path, to create a capped scope.
     scope = (SRC / "sandbox" / "scope.py").read_text()
     assert 'SYSTEMD_RUN = "/usr/bin/systemd-run"' in scope
@@ -277,6 +289,7 @@ def test_only_the_issuer_key_fetcher_makes_outbound_requests() -> None:
     assert CONFINED_MODULES == ("pel_core.sandbox.executor", "pel_core.sandbox.adapter_executor",
                                 "pel_core.sandbox.document_extract",
                                 "pel_core.sandbox.speech_step",
+                                "pel_core.sandbox.video_step",
                                 "pel_core.sandbox.bridge_step")  # fmt: skip
     # A1 (ADR-0050): the speech step has no network and may run no program, and nothing else in
     # MCP-PEL loads the native speech library.

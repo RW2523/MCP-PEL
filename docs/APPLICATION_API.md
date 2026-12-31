@@ -95,6 +95,7 @@ refused, or whether the tool exists.
 | `knowledge_graph:write` | `answer_from_graph`, `build_knowledge_graph`, `export_knowledge_graph` |
 | `live_vision:read` | `get_vision_observations` |
 | `live_vision:write` | `start_vision_session`, `stop_vision_session`, `update_vision_session` |
+| `recorded_video:write` | `analyze_video`, `process_video` |
 | `speech:write` | `generate_audio`, `start_voice_session`, `stop_voice_session`, `transcribe_audio` |
 | `coder_changes:write` | `apply_code_change` |
 | `presentations:write` | `extract_presentation` |
@@ -212,7 +213,9 @@ All paths are under `/api/v1`.
 
 | Method and path | What it does | Scope |
 |---|---|---|
+| `POST video-analyses` | Look at one of your stored MP4 videos (up to 10 minutes, labels up to L2): the local vision model describes up to 8 pictures spread over it and sums them up, or answers your question | `recorded_video:write` |
 | `POST video-jobs` | Make a short video from a text description with the local Wan 2.2 model and a reviewed workflow: 1-5 seconds, 480p or 720p, 16 or 24 fps | `video_generation:write` |
+| `POST video-parts` | Make a new private file from one of your stored MP4 videos: cut a part of up to 2 minutes (optionally smaller or without sound), take one picture (PNG), or take the sound (WAV) | `recorded_video:write` |
 | `GET video-workflows` | The reviewed video workflows and the choices each accepts | `video_generation:read` |
 
 <!-- /generated:endpoints -->

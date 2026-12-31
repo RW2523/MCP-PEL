@@ -63,6 +63,8 @@ JOB_POLICY_NAMES = {
     "transcribe_audio": "transcribe_audio",  # A1 speech (ADR-0050)
     "generate_audio": "generate_audio",
     "voice_session": "start_voice_session",
+    "analyze_video": "analyze_video",  # recorded video (ADR-0051)
+    "process_video": "process_video",
 }
 """Which public capability's policy governs each internal job capability (for grants)."""
 READABLE = frozenset({*DOCUMENT_FORMATS, *SCANS})
@@ -487,6 +489,32 @@ def _shape(capability: str, result: dict[str, Any]) -> Payload:
         return {
             "artifact_id": str(result["artifact_id"]), "voice": str(result["voice"]),
             "duration_seconds": float(result["duration_seconds"]),
+        }  # fmt: skip
+    if capability == "analyze_video":  # ADR-0051: labels up to L2, set by the job
+        summary, words = result.get("summary"), result.get("words")
+        return {
+            "artifact_id": str(result["artifact_id"]),
+            "duration_seconds": float(result["duration_seconds"]),
+            "width": int(result["width"]), "height": int(result["height"]),
+            "moments": list[JsonValue](
+                {"at_seconds": float(m["at_seconds"]), "description": str(m["description"])[:300]}
+                for m in result["moments"][:8]
+            ),
+            "unread_moments": int(result["unread_moments"]),
+            "summary": None if summary is None else str(summary)[:800],
+            "has_sound": bool(result["has_sound"]),
+            "words": None if words is None else str(words)[:8_000],
+            "words_truncated": bool(result["words_truncated"]),
+            "model_read": bool(result["model_read"]), "label": str(result["label"]),
+        }  # fmt: skip
+    if capability == "process_video":  # the new file's handle, never its content
+        seconds = result.get("duration_seconds")
+        return {
+            "artifact_id": str(result["artifact_id"]),
+            "source_artifact_id": str(result["source_artifact_id"]),
+            "operation": str(result["operation"]), "media_type": str(result["media_type"]),
+            "duration_seconds": None if seconds is None else float(seconds),
+            "truncated": bool(result["truncated"]), "label": str(result["label"]),
         }  # fmt: skip
     if capability == "voice_session":  # how long it was used; never a word of it
         return {"turns": int(result["turns"]), "ended": str(result["ended"])}

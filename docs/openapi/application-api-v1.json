@@ -777,6 +777,170 @@
      }
     }
    },
+   "analyze_video_input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "artifact_id"
+    ],
+    "properties": {
+     "artifact_id": {
+      "type": "string",
+      "pattern": "^art-[0-9a-f]{32}$"
+     },
+     "frames": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8
+     },
+     "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     },
+     "wait_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20
+     }
+    }
+   },
+   "analyze_video_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "job_id",
+     "state",
+     "attempts"
+    ],
+    "properties": {
+     "job_id": {
+      "type": "string",
+      "pattern": "^job-[0-9a-f]{32}$"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "queued",
+       "running",
+       "retry_wait",
+       "cancel_requested",
+       "succeeded",
+       "failed",
+       "canceled",
+       "timed_out"
+      ]
+     },
+     "attempts": {
+      "type": "integer"
+     },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
+     },
+     "error_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "artifact_id",
+       "duration_seconds",
+       "width",
+       "height",
+       "moments",
+       "unread_moments",
+       "summary",
+       "has_sound",
+       "words",
+       "words_truncated",
+       "model_read",
+       "label"
+      ],
+      "properties": {
+       "artifact_id": {
+        "type": "string",
+        "pattern": "^art-[0-9a-f]{32}$"
+       },
+       "duration_seconds": {
+        "type": "number",
+        "minimum": 0
+       },
+       "width": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "height": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "moments": {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "at_seconds",
+          "description"
+         ],
+         "properties": {
+          "at_seconds": {
+           "type": "number",
+           "minimum": 0
+          },
+          "description": {
+           "type": "string",
+           "maxLength": 300
+          }
+         }
+        }
+       },
+       "unread_moments": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "summary": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "maxLength": 800
+       },
+       "has_sound": {
+        "type": "boolean"
+       },
+       "words": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "maxLength": 8000
+       },
+       "words_truncated": {
+        "type": "boolean"
+       },
+       "model_read": {
+        "type": "boolean"
+       },
+       "label": {
+        "type": "string",
+        "enum": [
+         "L0",
+         "L1",
+         "L2",
+         "L3",
+         "L4"
+        ]
+       }
+      }
+     }
+    }
+   },
    "answer_from_graph_input": {
     "type": "object",
     "additionalProperties": false,
@@ -3205,6 +3369,154 @@
      }
     }
    },
+   "process_video_input": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "artifact_id",
+     "operation"
+    ],
+    "properties": {
+     "artifact_id": {
+      "type": "string",
+      "pattern": "^art-[0-9a-f]{32}$"
+     },
+     "operation": {
+      "type": "string",
+      "enum": [
+       "cut",
+       "picture",
+       "sound"
+      ]
+     },
+     "start_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600000
+     },
+     "end_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600000
+     },
+     "keep_sound": {
+      "type": "boolean"
+     },
+     "max_height": {
+      "type": "integer",
+      "enum": [
+       480,
+       720,
+       1080
+      ]
+     },
+     "wait_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20
+     }
+    }
+   },
+   "process_video_output": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "job_id",
+     "state",
+     "attempts"
+    ],
+    "properties": {
+     "job_id": {
+      "type": "string",
+      "pattern": "^job-[0-9a-f]{32}$"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "queued",
+       "running",
+       "retry_wait",
+       "cancel_requested",
+       "succeeded",
+       "failed",
+       "canceled",
+       "timed_out"
+      ]
+     },
+     "attempts": {
+      "type": "integer"
+     },
+     "waiting_for": {
+      "type": "string",
+      "enum": [
+       "model_start"
+      ]
+     },
+     "error_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "artifact_id",
+       "source_artifact_id",
+       "operation",
+       "media_type",
+       "duration_seconds",
+       "truncated",
+       "label"
+      ],
+      "properties": {
+       "artifact_id": {
+        "type": "string",
+        "pattern": "^art-[0-9a-f]{32}$"
+       },
+       "source_artifact_id": {
+        "type": "string",
+        "pattern": "^art-[0-9a-f]{32}$"
+       },
+       "operation": {
+        "type": "string",
+        "enum": [
+         "cut",
+         "picture",
+         "sound"
+        ]
+       },
+       "media_type": {
+        "type": "string",
+        "enum": [
+         "video/mp4",
+         "image/png",
+         "audio/wav"
+        ]
+       },
+       "duration_seconds": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "minimum": 0
+       },
+       "truncated": {
+        "type": "boolean"
+       },
+       "label": {
+        "type": "string",
+        "enum": [
+         "L0",
+         "L1",
+         "L2",
+         "L3",
+         "L4"
+        ]
+       }
+      }
+     }
+    }
+   },
    "query_knowledge_graph_input": {
     "type": "object",
     "additionalProperties": false,
@@ -3616,13 +3928,14 @@
        "application/pdf",
        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-       "audio/wav"
+       "audio/wav",
+       "video/mp4"
       ]
      },
      "content_base64": {
       "type": "string",
       "minLength": 4,
-      "maxLength": 6000000
+      "maxLength": 22400000
      },
      "label": {
       "type": "string",
@@ -7638,6 +7951,119 @@
     }
    }
   },
+  "/video-analyses": {
+   "post": {
+    "operationId": "analyze_video",
+    "tags": [
+     "Video"
+    ],
+    "summary": "Look at one of your stored MP4 videos (up to 10 minutes, labels up to L2): the local vision model describes up to 8 pictures spread over it and sums them up, or answers your question. Speech is written down where speech is on. It sees moments, not every frame, and may be wrong.",
+    "x-pel-scope": "recorded_video:write",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/analyze_video_input"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/analyze_video_output"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "`too_large`: refused before it was read.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/video-jobs": {
    "post": {
     "operationId": "generate_video",
@@ -7678,6 +8104,119 @@
            "$ref": "#/components/schemas/generate_video_from_image_output"
           }
          ]
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "`sign_in_required`: no token, an expired or foreign one, or access was revoked.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "`policy_denied` (also: outside this application's scopes, not yours, or no such tool), `release_denied`, `approval_required` (with `review_id`), `not_permitted`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "`resource_queued` or `quota_exceeded` (a limit is reached: try later), `canceled`, `timeout`, `too_many`, `conversation_full`, `still_running`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "410": {
+      "description": "`result_expired`: the result is no longer kept.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "`too_large`: refused before it was read.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "`invalid_schema` or `invalid`: the request does not fit; `idempotency_not_supported`: this route takes no `Idempotency-Key`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "`rate_limited`: wait and try again.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "`not_installed`, `backend_unhealthy`, `internal_error` or `unavailable`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/video-parts": {
+   "post": {
+    "operationId": "process_video",
+    "tags": [
+     "Video"
+    ],
+    "summary": "Make a new private file from one of your stored MP4 videos: cut a part of up to 2 minutes (optionally smaller or without sound), take one picture (PNG), or take the sound (WAV). Times are in milliseconds. The original stays; only the new handle comes back.",
+    "x-pel-scope": "recorded_video:write",
+    "parameters": [],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/process_video_input"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/process_video_output"
         }
        }
       }

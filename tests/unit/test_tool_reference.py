@@ -28,6 +28,7 @@ EVERY_TOOL = {
     "list_automation_targets", "execute_browser_task", "get_computer_session",  # N1 (ADR-0048)
     "stop_computer_session",
     "transcribe_audio", "generate_audio", "start_voice_session", "stop_voice_session",  # A1
+    "analyze_video", "process_video",  # ADR-0051
 }  # fmt: skip
 
 

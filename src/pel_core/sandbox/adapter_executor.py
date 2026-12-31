@@ -44,6 +44,7 @@ APPS: dict[str, tuple[int, frozenset[str]]] = {
     "ollama": (11435, frozenset({
         "generate_text", "analyze_image", "vision_session", "index_document",
         "search_documents", "answer_from_documents", "run_workflow", "run_agent", "ask",
+        "analyze_video",  # ADR-0051: pictures drawn in the video step
         "analyze_document", "generate_embeddings",  # F1: a scan's transcription, own-text vectors
         "benchmark_model", "evaluate_model",  # F2: the fixed synthetic suites
         "build_knowledge_graph", "answer_from_graph",  # W3: triples and graph answers

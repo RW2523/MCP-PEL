@@ -48,7 +48,7 @@ MediaType = Literal[
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "audio/wav",  # A1 (ADR-0050): rebuilt without anything but the sound
-    "video/mp4",  # W3 (ADR-0038): made by MCP-PEL's ComfyUI only, never uploaded
+    "video/mp4",  # generated here (ADR-0038), or a recording rebuilt without metadata (ADR-0051)
 ]
 Label = Literal["L0", "L1", "L2", "L3", "L4"]
 MAX_ARTIFACT_BYTES = 16 * 1024 * 1024

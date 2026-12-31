@@ -15,6 +15,9 @@ from pel_core.schemas import CapabilityDefinition, ReleaseFormat, SideEffectClas
 
 ARTIFACT_ID_SCHEMA: dict[str, Any] = {"type": "string", "pattern": "^art-[0-9a-f]{32}$"}
 MAX_UPLOAD_BASE64 = 6_000_000
+MAX_VIDEO_BASE64 = 22_400_000
+"""A video of up to 16 MiB (ADR-0051). Only the workspace accepts a request that large;
+MCP and the application API stop at 6 MB, so there a video holds about 4.4 MB."""
 """About 4.4 MiB of raw bytes."""
 
 _RECORD = _closed(
@@ -33,7 +36,7 @@ _RECORD = _closed(
                 XLSX,
                 WAV,
                 "video/mp4",
-            ],  # W3 (ADR-0038): generated, never uploaded
+            ],  # generated (ADR-0038) or uploaded and rebuilt (ADR-0051)
         },
         "size_bytes": {"type": "integer", "minimum": 0},
         "label": {"type": "string", "enum": ["L0", "L1", "L2", "L3", "L4"]},
@@ -54,9 +57,9 @@ STORE_ARTIFACT = CapabilityDefinition(
         {
             "media_type": {
                 "type": "string",
-                "enum": ["image/png", JPEG, "text/plain", PPTX, PDF, DOCX, XLSX, WAV],
+                "enum": ["image/png", JPEG, "text/plain", PPTX, PDF, DOCX, XLSX, WAV, "video/mp4"],
             },
-            "content_base64": {"type": "string", "minLength": 4, "maxLength": MAX_UPLOAD_BASE64},
+            "content_base64": {"type": "string", "minLength": 4, "maxLength": MAX_VIDEO_BASE64},
             "label": {"type": "string", "enum": ["L1", "L2", "L3"]},
             "ttl_days": {"type": "integer", "minimum": 1, "maximum": 30},
         },

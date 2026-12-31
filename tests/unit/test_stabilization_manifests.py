@@ -33,6 +33,7 @@ TOOLS = {
     "build_knowledge_graph", "answer_from_graph",  # W3 (ADR-0037)
     "generate_structured_output",  # ADR-0047
     "generate_video", "generate_video_from_image",  # W3 (ADR-0038)
+    "analyze_video",  # ADR-0051
 }  # fmt: skip
 LABELS = {"proposed", "mock-tested", "device-verified", "unsupported", "deferred"}
 

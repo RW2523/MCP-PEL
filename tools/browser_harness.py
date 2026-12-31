@@ -122,6 +122,8 @@ def _fake_vision(request: httpx2.Request) -> httpx2.Response:
         answer = json.dumps({"answer": "Maria Lopez works for Acme Corp [1].", "citations": [1]})
     elif "scanned page" in said:  # a photo of a page (ADR-0049)
         answer = "INVOICE 42"
+    elif "picture from a video" in said:  # recorded video (ADR-0051)
+        answer = "Synthetic: a coloured test card."
     elif any(m.get("images") for m in sent.get("messages", [])):
         answer = json.dumps(OBSERVATION)
     else:

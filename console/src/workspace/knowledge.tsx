@@ -6,9 +6,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ApiError, api, describe } from "./api";
+import { ApiError, FINISHED, describe, tool } from "./api";
 import { Markdown } from "./markdown";
+import { VideoTools } from "./recorded";
 import { MAX_WAV_BYTES, fileToWav } from "./sound";
+import { button, field, primary, runJob, stateWord } from "./tools";
 import { VOICE_NAMES } from "./voice";
 
 type Artifact = { artifact_id: string; media_type: string; size_bytes: number; label: string; expires_at: string };
@@ -24,7 +26,6 @@ type Graph = {
 };
 type Job = { job_id: string; state: string; attempts: number; waiting_for?: string; result?: unknown; error_code?: string };
 
-const FINISHED = new Set(["succeeded", "failed", "canceled", "timed_out"]);
 const TYPES: Record<string, string> = {
   txt: "text/plain", md: "text/plain", pdf: "application/pdf", png: "image/png",
   jpeg: "image/jpeg", jpg: "image/jpeg",
@@ -33,33 +34,11 @@ const TYPES: Record<string, string> = {
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 const SOUNDS = new Set(["wav", "mp3", "m4a", "aac", "ogg", "opus", "flac", "webm"]);
-const SHORT: Record<string, string> = { ...Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k.toUpperCase()])), "audio/wav": "Sound" };
+const SHORT: Record<string, string> = { ...Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k.toUpperCase()])), "audio/wav": "Sound", "video/mp4": "Video" };
+const VIDEOS = new Set(["mp4", "m4v", "mov"]); // one family of files; the Spark rebuilds each as MP4 (ADR-0051)
+const MAX_VIDEO_BYTES = 16 * 1024 * 1024;
 const PICTURES = new Set(["image/png", "image/jpeg"]);
 const DOCUMENT_TYPES = new Set(Object.values(TYPES).filter((t) => !PICTURES.has(t)));
-const button = "rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800";
-const primary = "rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50";
-const field = "rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900";
-
-function tool<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
-  return api.post<T>(`tools/${name}`, args);
-}
-
-const stateWord = (state: string): string => (state === "model_start" ? "Starting the model" : state);
-
-/** Start a job tool and follow it to the end; ``onState`` sees each state. */
-async function runJob<T>(name: string, args: Record<string, unknown>, onState: (s: string) => void): Promise<T> {
-  let job = await tool<Job>(name, { ...args, wait_seconds: 0 });
-  onState(job.state);
-  while (!FINISHED.has(job.state)) {
-    await new Promise((r) => window.setTimeout(r, 1500));
-    job = await tool<Job>("get_job_status", { job_id: job.job_id });
-    onState(job.waiting_for ?? job.state);
-  }
-  if (job.state !== "succeeded") throw new ApiError(409, job.error_code ?? job.state);
-  const done = await tool<Job>("get_job_result", { job_id: job.job_id });
-  return done.result as T;
-}
-
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
@@ -84,7 +63,8 @@ function base64(file: Blob): Promise<string> {
 
 // --- files --------------------------------------------------------------------------------
 
-function Files({ version, onIndexed, sound }: { version: number; onIndexed: () => void; sound: boolean }) {
+function Files({ version, onIndexed, sound, video, look }: { version: number; onIndexed: () => void; sound: boolean; video: boolean; look: boolean }) {
+  const [opened, setOpened] = useState<string | null>(null);
   const [files, setFiles] = useState<Artifact[] | null>(null);
   const [label, setLabel] = useState("L2");
   const [busy, setBusy] = useState<Record<string, string>>({});
@@ -116,6 +96,19 @@ function Files({ version, onIndexed, sound }: { version: number; onIndexed: () =
         load();
       } catch (e) {
         setMessage(e instanceof ApiError ? describe(e) : "This browser cannot read that sound file.");
+      }
+      return;
+    }
+    if (video && VIDEOS.has(ending)) {
+      if (file.size > MAX_VIDEO_BYTES) return setMessage("This video is larger than 16 MB. Cut it or save it smaller first.");
+      setMessage("Uploading the video…");
+      try {
+        const kept = await tool<Artifact>("store_artifact", { media_type: "video/mp4", content_base64: await base64(file), label });
+        setMessage(`Stored ${file.name}, without its place and other hidden details.`);
+        setOpened(kept.artifact_id);
+        load();
+      } catch (e) {
+        setMessage(e instanceof ApiError && e.status === 422 ? "This video cannot be used: it must be an MP4 or MOV file (H.264 or H.265) of up to 10 minutes." : describe(e));
       }
       return;
     }
@@ -169,7 +162,7 @@ function Files({ version, onIndexed, sound }: { version: number; onIndexed: () =
         </label>
         <label className={`${primary} cursor-pointer`}>
           Upload a file
-          <input type="file" className="sr-only" accept={`.txt,.md,.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg${sound ? [...SOUNDS].map((s) => `,.${s}`).join("") : ""}`} onChange={(e) => void upload(e.target.files?.[0])} />
+          <input type="file" className="sr-only" accept={`.txt,.md,.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg${video ? [...VIDEOS].map((s) => `,.${s}`).join("") : ""}${sound ? [...SOUNDS].map((s) => `,.${s}`).join("") : ""}`} onChange={(e) => void upload(e.target.files?.[0])} />
         </label>
         <a href="../viewer/" className="text-sm text-indigo-700 underline dark:text-indigo-300">Open or download in the managed viewer</a>
       </div>
@@ -194,6 +187,9 @@ function Files({ version, onIndexed, sound }: { version: number; onIndexed: () =
                   {sound && a.media_type === "audio/wav" && a.label !== "L3" && (
                     <button type="button" className={button} onClick={() => transcribe(a)}>Write down</button>
                   )}
+                  {video && a.media_type === "video/mp4" && (
+                    <button type="button" className={button} aria-expanded={opened === a.artifact_id} onClick={() => setOpened(opened === a.artifact_id ? null : a.artifact_id)}>Work with it</button>
+                  )}
                   {a.media_type === "image/png" && a.label !== "L3" && (
                     <button type="button" className={button} onClick={() => analyze(a, true)}>Analyze</button>
                   )}
@@ -204,6 +200,7 @@ function Files({ version, onIndexed, sound }: { version: number; onIndexed: () =
                 </>
               )}
             </div>
+            {video && opened === a.artifact_id && a.media_type === "video/mp4" && <VideoTools id={a.artifact_id} analyze={look && a.label !== "L3"} onMade={load} />}
           </li>
         ))}
       </ul>
@@ -687,7 +684,7 @@ export function Knowledge({ tools }: { tools: Set<string> }) {
   const bump = () => setVersion((v) => v + 1);
   return (
     <div className="space-y-4">
-      {tools.has("list_artifacts") && <Files version={version} onIndexed={bump} sound={tools.has("transcribe_audio")} />}
+      {tools.has("list_artifacts") && <Files version={version} onIndexed={bump} sound={tools.has("transcribe_audio")} video={tools.has("process_video")} look={tools.has("analyze_video")} />}
       {tools.has("list_documents") && <Documents version={version} onGraph={bump} />}
       {(tools.has("answer_from_graph") || tools.has("answer_from_documents")) && <Ask tools={tools} />}
       {tools.has("query_knowledge_graph") && <GraphExplorer version={version} />}

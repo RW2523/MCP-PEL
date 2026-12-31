@@ -107,6 +107,8 @@ WORKSPACE_TOOLS = frozenset({
     # ADR-0048: browser tasks; approvals are shown here and decided elsewhere
     # A1 (ADR-0050): recordings, spoken text and the voice session's lifetime
     "transcribe_audio", "generate_audio", "start_voice_session", "stop_voice_session",
+    # ADR-0051: looking at and cutting the person's own stored videos
+    "analyze_video", "process_video",
     "list_automation_targets", "execute_browser_task", "get_computer_session",
     "stop_computer_session",
 })  # fmt: skip
@@ -114,6 +116,8 @@ WORKSPACE_TOOLS = frozenset({
 under the person's context, exactly as an MCP host would: the gateway decides each call. Any other
 name answers 404 here."""
 TOOL_BODY_BYTES = 6_200_000
+UPLOAD_BODY_BYTES = 22_600_000
+"""``store_artifact`` only: a video of up to 16 MiB, base64 inside JSON (ADR-0051)."""
 """A stored file's base64 (``store_artifact``'s own limit) plus its JSON."""
 KNOWLEDGE_TOOLS = ("list_documents", "list_artifacts")
 
@@ -336,7 +340,9 @@ class Workspace:
         name = request.path_params["name"]
         if name not in WORKSPACE_TOOLS:
             return error("not_found", 404)
-        body = await read_limited(request, TOOL_BODY_BYTES)
+        body = await read_limited(
+            request, UPLOAD_BODY_BYTES if name == "store_artifact" else TOOL_BODY_BYTES
+        )
         if body is None:
             return error("too_large", 413)
         arguments = load_json(body or b"{}")

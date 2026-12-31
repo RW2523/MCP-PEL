@@ -110,7 +110,7 @@ def test_only_gpu_pools_are_guarded() -> None:
     gpu = {name for name, spec in pools.pools.items() if spec.uses_gpu}
     assert gpu == {"llm", "embeddings", "vision", "ocr", "agent", "analytics"}
     # ADR-0050: speech runs on the processor, which heats the same board.
-    assert {n for n, s in pools.pools.items() if s.guarded} - gpu == {"audio", "voice"}
+    assert {n for n, s in pools.pools.items() if s.guarded} - gpu == {"audio", "voice", "video"}
 
 
 def test_every_job_that_can_call_a_model_is_guarded() -> None:

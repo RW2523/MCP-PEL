@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REUSED = {"transcribe_audio", "generate_structured_output", "generate_text",
           "answer_from_documents",
           "answer_from_graph", "search_documents",
-          "analyze_image", "analyze_document", "generate_embeddings"}  # fmt: skip
+          "analyze_image", "analyze_document", "analyze_video", "generate_embeddings"}  # fmt: skip
 
 
 def test_only_reviewed_read_only_work_is_reused() -> None:

@@ -34,7 +34,8 @@ Permits = Callable[[TrustedContext, str], "bool | None"]
 USED_BY: dict[str, tuple[str, ...]] = {
     "ollama-qwen4": ("generate_text", "generate_structured_output", "analyze_image",
                      "answer_from_documents",
-                     "start_vision_session", "analyze_document", "build_knowledge_graph",
+                     "start_vision_session", "analyze_document", "analyze_video",
+                     "build_knowledge_graph",
                      "answer_from_graph"),
     "vllm-qwen4": ("ask", "run_agent"),
     "vllm-qwen36": ("ask", "run_agent"),

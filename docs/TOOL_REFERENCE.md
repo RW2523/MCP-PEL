@@ -432,6 +432,30 @@ Stop your live vision session; its frames and observations are dropped.
 - Input: `session_id` (string).
 - Output: `session_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …).
 
+## Recorded video
+
+Enabled by: always (real mode), where ffmpeg is installed; `analyze_video` also needs `PEL_ENABLE_LOCAL_INFERENCE` (ADR-0051).
+
+### `analyze_video` (0.1.0)
+
+Look at one of your stored MP4 videos (up to 10 minutes, labels up to L2): the local vision model describes up to 8 pictures spread over it and sums them up, or answers your question. Speech is written down where speech is on. It sees moments, not every frame, and may be wrong.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: private_writes_v1 (authorize_effect); recorded_video_v1 (allow_execution).
+- Input: `artifact_id` (string); `frames`? (integer); `question`? (string); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
+
+### `process_video` (0.1.0)
+
+Make a new private file from one of your stored MP4 videos: cut a part of up to 2 minutes (optionally smaller or without sound), take one picture (PNG), or take the sound (WAV). Times are in milliseconds. The original stays; only the new handle comes back.
+
+- Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
+- Release formats: summary.
+- Permitted by: private_writes_v1 (authorize_effect); recorded_video_v1 (allow_execution).
+- Input: `artifact_id` (string); `operation` (one of cut, picture, sound); `start_ms`? (integer); `end_ms`? (integer); `keep_sound`? (boolean); `max_height`? (one of 480, 720, 1080); `wait_seconds`? (integer).
+- Output: `job_id` (string); `state` (one of queued, running, retry_wait, cancel_requested, succeeded, failed, …); `attempts` (integer); `waiting_for`? (one of model_start); `error_code`? (string); `result`? (object).
+
 ## Speech and voice
 
 Enabled by: `PEL_ENABLE_SPEECH` and the reviewed speech files; voice sessions also need `PEL_ENABLE_WORKSPACE` (ADR-0050).
@@ -773,7 +797,7 @@ Before starting a job tool you may use: whether its model application is ready, 
 - Kind: read-only. Hints: readOnly=True, destructive=False, idempotent=True, openWorld=False.
 - Release formats: summary.
 - Permitted by: forecasts_v1 (allow_execution).
-- Input: `tool` (one of analyze_document, analyze_image, answer_from_documents, answer_from_graph, ask, build_knowledge_graph, …).
+- Input: `tool` (one of analyze_document, analyze_image, analyze_video, answer_from_documents, answer_from_graph, ask, …).
 - Output: `tool` (string); `capability` (string); `advice` (one of run_now, expect_wait, expect_cold_start, try_later, unavailable); `application` (one of none, ready, cold, unavailable); `application_reason` (string); `pool_load` (one of idle, busy, full); `expected_wait` (one of none, under_1_min, 1_to_5_min, over_5_min, refused_until_room, unknown); `typical_run_seconds` (integer/null); `slow_run_seconds` (integer/null); `gpu_hot` (boolean/null).
 
 ## Schedules

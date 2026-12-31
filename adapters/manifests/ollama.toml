@@ -66,6 +66,11 @@ operation = "ollama.embed"
 name = "analyze_document"
 operation = "ollama.chat"
 
+# ADR-0051: pictures from a stored video, and their summary.
+[[capabilities]]
+name = "analyze_video"
+operation = "ollama.chat"
+
 [[capabilities]]
 name = "generate_embeddings"
 operation = "ollama.embed"

@@ -793,3 +793,34 @@ test("a sound file is converted here, written down, and a text is read aloud int
     await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(before - 1);
   }
 });
+
+test("a stored video is looked at, and a part of it becomes a new private file", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Knowledge" }).click();
+  await page.locator("input[type=file]").first().setInputFiles({ name: "clip.mov", mimeType: "video/quicktime", buffer: readFileSync("tests/clip.mp4") });
+  await expect(page.getByText("Stored clip.mov, without its place and other hidden details.")).toBeVisible({ timeout: 20_000 });
+  const video = page.getByRole("group", { name: "Video", exact: true });
+  await video.getByLabel("Question about the video").fill("What is shown?");
+  await video.getByRole("button", { name: "Look at it" }).click();
+  await expect(video.getByRole("list", { name: "Moments" }).getByRole("listitem")).toHaveCount(6, { timeout: 40_000 });
+  await expect(video.getByText("Synthetic: a coloured test card.").first()).toBeVisible();
+  await expect(video.getByText("Words heard:")).toBeVisible();
+  await expect(video.getByText("It can be wrong", { exact: false })).toBeVisible();
+
+  await video.getByLabel("To", { exact: true }).fill("0:00");
+  await video.getByRole("button", { name: "Save as new file" }).click();
+  await expect(video.getByText("Write times like 1:05", { exact: false })).toBeVisible();
+  await video.getByLabel("To", { exact: true }).fill("0:01");
+  await video.getByRole("button", { name: "Save as new file" }).click();
+  await expect(video.getByText("Saved as a new private file (0:01).")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Video", { exact: true })).toHaveCount(2);
+
+  await page.locator("input[type=file]").first().setInputFiles({ name: "fake.mp4", mimeType: "video/mp4", buffer: Buffer.from("not a video") });
+  await expect(page.getByText("This video cannot be used", { exact: false })).toBeVisible({ timeout: 20_000 });
+  page.on("dialog", (d) => void d.accept());
+  while (await page.getByRole("button", { name: "Delete" }).count() > 0) {
+    const before = await page.getByRole("button", { name: "Delete" }).count();
+    await page.getByRole("button", { name: "Delete" }).first().click();
+    await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(before - 1);
+  }
+});

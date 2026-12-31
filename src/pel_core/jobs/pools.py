@@ -36,6 +36,7 @@ JOB_CAPABILITIES: frozenset[str] = frozenset({
     "generate_video", "generate_video_from_image",  # W3 (ADR-0038)
     "execute_browser_task",  # NOCA step N1 (ADR-0048)
     "transcribe_audio", "generate_audio", "voice_session",  # A1 speech (ADR-0050)
+    "analyze_video", "process_video",  # recorded video (ADR-0051)
 })  # fmt: skip
 """Every capability that runs as a durable job. A test pins it to the handlers' constants."""
 DEFAULT_POOL = "cpu"

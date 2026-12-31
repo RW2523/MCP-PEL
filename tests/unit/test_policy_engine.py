@@ -85,6 +85,7 @@ def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: Poli
         "private_documents_v1",
         "private_workflows_v1",
         "private_writes_v1",
+        "recorded_video_v1",  # ADR-0051
         "scheduled_tasks_v1",
         "self_service_v1",  # F1 (ADR-0033)
         "speech_v1",  # A1 (ADR-0050)

@@ -44,6 +44,7 @@ from pel_core.registry.knowledge import KNOWLEDGE_CAPABILITIES
 from pel_core.registry.live_vision import LIVE_VISION_CAPABILITIES
 from pel_core.registry.presentations import EXTRACT_PRESENTATION
 from pel_core.registry.preview import PREVIEW_EXECUTION
+from pel_core.registry.recorded_video import RECORDED_VIDEO_CAPABILITIES
 from pel_core.registry.schedules import schedule_capabilities
 from pel_core.registry.self_service import SELF_SERVICE_CAPABILITIES
 from pel_core.registry.speech import SPEECH_CAPABILITIES
@@ -62,6 +63,7 @@ FORECAST_TOOLS = frozenset({
     "start_vision_session", "analyze_document", "generate_embeddings",
     "build_knowledge_graph", "answer_from_graph", "generate_video", "generate_video_from_image",
     "transcribe_audio", "generate_audio", "start_voice_session",
+    "analyze_video", "process_video",
 })  # fmt: skip
 """Job tools ``estimate_job_resources`` can forecast (the gateway uses this set)."""
 
@@ -117,6 +119,8 @@ def base_groups(root: Path = REPO) -> list[Group]:
         ("Live vision",
          "`PEL_ENABLE_LOCAL_INFERENCE`, `PEL_ENABLE_VIEWER` and `PEL_ENABLE_LIVE_VISION`",
          LIVE_VISION_CAPABILITIES),
+        ("Recorded video", ALWAYS + ", where ffmpeg is installed; `analyze_video` also needs "
+         "`PEL_ENABLE_LOCAL_INFERENCE` (ADR-0051)", RECORDED_VIDEO_CAPABILITIES),
         ("Speech and voice",
          "`PEL_ENABLE_SPEECH` and the reviewed speech files; voice sessions also need "
          "`PEL_ENABLE_WORKSPACE` (ADR-0050)", SPEECH_CAPABILITIES),
@@ -188,7 +192,7 @@ SCOPE_GROUPS = {
     "Document search (Qdrant)": "document_search",
     "Video generation (ComfyUI, Wan 2.2)": "video_generation",
     "Knowledge graph (PostgreSQL)": "knowledge_graph", "Live vision": "live_vision",
-    "Speech and voice": "speech",
+    "Speech and voice": "speech", "Recorded video": "recorded_video",
     "Coder changes": "coder_changes", "Presentations": "presentations",
     "Self-service": "self_service", "Access requests": "access_requests",
     "Egress: news, notifications, calendar": "egress", "Bridged MCP servers": "bridged_servers",
