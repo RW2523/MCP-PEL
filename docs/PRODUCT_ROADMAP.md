@@ -86,7 +86,7 @@ Interfaces: MCP (`/mcp`), the workspace (`/workspace`), the managed viewer (`/vi
 | Techniques in the hardened vLLM adapter | implemented | eight switches, all off; adopted only where our pinned vLLM supports them without a patch |
 | Validated configuration as fallback | implemented | unchanged and the default; a tuned start that fails returns to it (tested without a GPU) |
 | PEL-Bench comparison of each switch | **blocked** | the cooling gate (B0). Runner and acceptance rule are ready: `tools/measure_planner.py` |
-| `dflash2` draft model | **blocked** | 0.79 GB download, needs the owner's OK |
+| `dflash2` draft model | implemented | downloaded 2026-12-31 (owner's OK), both files match their reviewed SHA-256; never run |
 | Patched vLLM sources (FP8 and short draft output layer, FP8 hyper-connections) | refused | rewriting a reviewed image at start; look again if vLLM supports them itself |
 
 ### W1–W6: Private AI Workspace (sections 6, 10–13)

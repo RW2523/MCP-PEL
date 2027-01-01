@@ -215,7 +215,7 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | k3s/k3s-airgap-images-arm64.tar.zst | v1.36.8+k3s1 | Apache-2.0 |  |
 | k3s/k3s-arm64 | v1.36.8+k3s1 | Apache-2.0 |  |
 
-## Models (13)
+## Models (14)
 
 | Component | Version | Licence | Flag |
 |---|---|---|---|
@@ -230,6 +230,7 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | speech/parakeet-tdt-0.6b-v3-int8/decoder.int8.onnx | 0222a8614729 | CC-BY-4.0 |  |
 | speech/parakeet-tdt-0.6b-v3-int8/encoder.int8.onnx | 75746d7d8c3c | CC-BY-4.0 |  |
 | speech/parakeet-tdt-0.6b-v3-int8/joiner.int8.onnx | cbd02f3696e9 | CC-BY-4.0 |  |
+| huggingface/Qwen4-35B-A3B-Dflash2 | 162f0a55 | Apache-2.0 |  |
 | huggingface/Qwen3.6-35B-A3B-FP8 | c653bba4 | Apache-2.0 |  |
 | huggingface/Qwen4-35B-A3B-FP8 | see profile | Apache-2.0 |  |
 

@@ -287,4 +287,6 @@ not measured here**, in tokens per second for agent turns:
 | Built-in draft layer instead of the draft model, 1 or 2 tokens | 65.1, 67.2 |
 
 Our planner measured 35.0. Some of these gains need the author's patch of vLLM, which we do not use, so expect less. The draft model
-is `RadixArk/Qwen4-35B-A3B-Dflash2`, revision `162f0a55`, Apache-2.0, one 790,326,352-byte weight file, no code; **not downloaded**.
+is `RadixArk/Qwen4-35B-A3B-Dflash2`, revision `162f0a55`, Apache-2.0, one 790,326,352-byte weight file, no code. Downloaded
+on 2026-12-31 with the owner's OK to `~/.local/share/mcp-pel/models/Qwen4-35B-A3B-Dflash2`; both files match
+`deploy/model-profiles/tuned-qwen4-35b-a3b-fp8.draft.sha256`. **Never run.**

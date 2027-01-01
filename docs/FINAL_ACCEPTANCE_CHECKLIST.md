@@ -267,7 +267,7 @@ uv run python tools/measure_planner.py validated --gate-record ~/.local/share/mc
 | H5, H6 | `trunk_fp8_channel`, `trunk_fp8_block` | the same |
 | H7 | `mtp` | the same |
 | H8 | `engram_disk` | the same, and it uses less memory |
-| H9 | `dflash2` (after the owner's OK for 0.79 GB) | the same |
+| H9 | `dflash2` (draft model downloaded and checked on 2026-12-31) | the same |
 
 Then the switches that passed are measured together, for example `moe_triton,mtp`: two good switches are not always good together.
 

@@ -41,7 +41,7 @@ always as good**, so nothing is taken on trust.
    | `kv_fp8` | FP8 instead of NVFP4 for the key/value cache | no |
    | `engram_disk` | the N-gram table is read from the weight files instead of kept in memory | no |
    | `mtp` | two draft tokens from the model's own extra layer | no |
-   | `dflash2` | three draft tokens from a small separate model | 0.79 GB, needs the owner's OK |
+   | `dflash2` | three draft tokens from a small separate model | 0.79 GB, downloaded 2026-12-31 with the owner's OK |
 
    Two switches for the same thing exclude each other. Prefix caching was already on.
 3. **Only the operator chooses**, with `PEL_PLANNER_OPTIMIZATIONS`. No tool, caller or model can. An unknown or contradictory

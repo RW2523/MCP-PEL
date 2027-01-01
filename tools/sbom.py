@@ -174,6 +174,12 @@ def model_components() -> list[dict[str, Any]]:
                             "version": pin["sha256"][:12],
                             "hashes": [{"alg": "SHA-256", "content": pin["sha256"]}],
                             "licenses": [{"expression": licences[model]}]})  # fmt: skip
+    draft = ROOT / "deploy/model-profiles/tuned-qwen4-35b-a3b-fp8.draft.sha256"  # ADR-0059
+    weights = {n: d for d, n in (line.split() for line in draft.read_text().splitlines())}
+    digest = weights["model.safetensors"]
+    out.append({"type": "machine-learning-model", "name": "huggingface/Qwen4-35B-A3B-Dflash2",
+                "version": "162f0a55", "hashes": [{"alg": "SHA-256", "content": digest}],
+                "licenses": [{"expression": "Apache-2.0"}]})  # fmt: skip
     for profile in sorted((ROOT / "deploy/model-profiles").glob("qwen*.sh")):
         text = profile.read_text()
         revision = re.search(r"revision `?([0-9a-f]{8,40})", text)

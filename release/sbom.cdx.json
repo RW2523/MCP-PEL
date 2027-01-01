@@ -3877,6 +3877,22 @@
       "version": "cbd02f3696e9"
     },
     {
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "name": "huggingface/Qwen4-35B-A3B-Dflash2",
+      "type": "machine-learning-model",
+      "version": "162f0a55"
+    },
+    {
       "licenses": [
         {
           "expression": "Apache-2.0"
