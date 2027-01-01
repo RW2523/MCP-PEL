@@ -3539,7 +3539,7 @@
       "properties": [
         {
           "name": "mcp-pel:pinned-in",
-          "value": "deploy/model-profiles/reference-vllm-qwen3-8b-fp8.sh"
+          "value": "deploy/model-profiles/tuned-qwen4-35b-a3b-fp8.sh"
         }
       ],
       "purl": "pkg:oci/vllm-openai@sha256:edd92a635129b3a31b1594a7a29f607dd15dd2714e1b1af6061ccfdd2e4ff662",

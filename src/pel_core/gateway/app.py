@@ -44,6 +44,7 @@ from pel_core.adapters.state_store import PostgresAppStateStore
 from pel_core.adapters.trtllm import APP as TRTLLM_APP
 from pel_core.adapters.trtllm import TrtllmAdapter
 from pel_core.adapters.vllm import VllmAdapter
+from pel_core.adapters.vllm_switches import parse_switches
 from pel_core.agents.openshell import OpenShellConfig, OpenShellSandbox
 from pel_core.agents.profiles import (
     COMPUTE,
@@ -1057,13 +1058,16 @@ def _build_real_gateway(
         if outcome in SEVERE_EGRESS:  # SSRF-shaped: an administrator alert (no job to quarantine)
             incidents.record("egress_refused", outcome)
 
+    planner_switches = parse_switches(settings.planner_optimizations)  # ADR-0059
     job_store = PostgresJobStore(
         app_engine,
         clock,
         JobLimits(per_user=settings.job_limit_per_user, per_tenant=settings.job_limit_per_tenant),
         pools,
         disk=disk,
-        cache=ExecutionCache(model_epoch()) if settings.execution_cache else None,
+        cache=ExecutionCache(model_epoch(chosen=planner_switches))
+        if settings.execution_cache
+        else None,
     )
     lifecycle = None
     app_state = None
@@ -1120,6 +1124,7 @@ def _build_real_gateway(
                 PLANNER_APP: VllmAdapter(
                     profile=app_profile(PLANNER_APP, settings.orchestrator),
                     reviewed_profile=app_profile(PLANNER_APP, "standalone"),
+                    switches=planner_switches,
                 ),
                 # The reviewed fallback planner, only where its weights and hashes are present.
                 **(

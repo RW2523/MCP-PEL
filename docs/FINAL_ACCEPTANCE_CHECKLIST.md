@@ -16,6 +16,7 @@ States: **done** · **ready** (someone can do it now) · **waits** (for what the
 | E Real integrations | calendar, one private application, one MCP server, application API reach | the owner's choices |
 | F Security | encryption, review, images, firewall rule, reporting, K3s reboot | the owner |
 | G Release | the final run and the tag | all of the above |
+| H Planner speed (owner's addition) | 9 measurements | B0; does **not** hold the release |
 
 ## Done for this candidate, without the owner (2026-12-31)
 
@@ -248,3 +249,30 @@ Real private data stays forbidden until F1, F2 and F3 are done.
 | G5 | Stable `v0.4.0` | owner's OK, only after G3 |
 
 **Not part of this release**, by the owner's decision: training, standalone quantization, robotics, multi-Spark federation.
+
+## H. Planner speed (ADR-0059; does not hold the release)
+
+Added at the owner's request on 2026-12-31. The release uses the validated configuration, so these rows may stay open. They wait for
+B0. Run them on the day B0 passes, with the gateway stopped and its record at hand, one at a time, in this order:
+
+```bash
+uv run python tools/measure_planner.py validated --gate-record ~/.local/share/mcp-pel/logs/hardware-YYYYMMDD.log
+```
+
+| # | Configuration | Accepted when |
+|---|---|---|
+| H1 | `validated` | finishes below 80 °C; it is the base for all others |
+| H2, H3 | `moe_triton`, `moe_marlin` | `--compare` says "may be proposed" |
+| H4 | `kv_fp8` | the same |
+| H5, H6 | `trunk_fp8_channel`, `trunk_fp8_block` | the same |
+| H7 | `mtp` | the same |
+| H8 | `engram_disk` | the same, and it uses less memory |
+| H9 | `dflash2` (after the owner's OK for 0.79 GB) | the same |
+
+Then the switches that passed are measured together, for example `moe_triton,mtp`: two good switches are not always good together.
+
+```bash
+uv run python tools/measure_planner.py --compare
+```
+
+A configuration that passes is proposed to the owner with its numbers. Until the owner agrees, `PEL_PLANNER_OPTIMIZATIONS` stays empty.

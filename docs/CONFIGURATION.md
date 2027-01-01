@@ -43,6 +43,7 @@ The bind address is always 127.0.0.1 and is not a setting.
 | `PEL_ENABLE_LOCAL_INFERENCE` | false | Ollama tools and the Qwen4 planner (`ask`); starts model containers on demand |
 | `PEL_ENABLE_DOCUMENTS` | false | Document tools over Qdrant (needs local inference) |
 | `PEL_PLANNER_EXTENDED` | false | `ask` may also plan graphs, summaries, video, sound, agents and workflows (ADR-0058). Leave it off until PEL-Bench has passed with the real model |
+| `PEL_PLANNER_OPTIMIZATIONS` | empty | Speed switches for the planner's vLLM server, comma-separated (ADR-0059): `moe_triton` or `moe_marlin`, `trunk_fp8_channel` or `trunk_fp8_block`, `kv_fp8`, `engram_disk`, `mtp` or `dflash2`. Empty is the validated configuration. None has been measured yet: leave it empty |
 | `PEL_ENABLE_IMAGE_GENERATION` | false | `generate_image` through ComfyUI (needs local inference) |
 | `PEL_ENABLE_AGENTS` | false | `run_agent` (needs the planner and the OpenShell gateway) |
 | `PEL_ENABLE_VIEWER` | false | The managed viewer at `/viewer` |

@@ -372,7 +372,9 @@ class LifecycleManager:
             healthy = False
             self._stop_quietly(app)
         if healthy:
-            self._move(app, AppState.READY)
+            # Which configuration runs is part of the record (ADR-0059).
+            running = getattr(app.adapter, "variant", None)
+            self._move(app, AppState.READY, f"to_ready:{running}" if running else None)
             app.failures = 0
             app.not_before = None
             return

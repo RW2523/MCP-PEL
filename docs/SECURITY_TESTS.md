@@ -497,3 +497,14 @@ Security findings S1–S7 and their tests are in `docs/REMEDIATION_2026-12-31.md
 - Test output: secrets, addresses, paths and control characters: `tests/unit/test_r3_test_report.py`.
 - The planner sees only the person's tools, cannot use an id the person did not give, starts nothing for another person's
   document, and an approval stays an approval: `test_r3_planner_scope.py`, `test_r3_planner_extended.py`.
+
+## ADR-0059 (2026-12-31)
+
+| Risk | Test |
+|---|---|
+| A switch weakens the container, its network or its limits | `test_a_switch_changes_only_what_it_names` (exact commands), `test_profile_hardening.py`, `test_no_outside_dns.py` |
+| Free-form arguments reach vLLM or Docker | `test_the_profile_refuses_everything_else`, `test_settings_refuse_unknown_or_contradictory_switches` |
+| Changed model files, or code in the draft model's folder | `test_changed_model_files_are_refused`, `test_code_in_the_draft_model_folder_is_refused` |
+| A server with other settings is taken for the validated one | `test_a_tuned_start_is_healthy_only_as_itself`, `test_a_server_left_over_with_another_configuration_is_replaced` |
+| A result made under other settings is reused | `test_results_are_not_reused_across_configurations` |
+| A benchmark overheats the Spark | `test_planner_variants.py` (the gate refuses anything less than ten cool, busy minutes) |

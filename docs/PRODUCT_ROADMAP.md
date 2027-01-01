@@ -78,6 +78,17 @@ Interfaces: MCP (`/mcp`), the workspace (`/workspace`), the managed viewer (`/vi
 | Backend selection by task, compatibility, latency, resources | implemented (F2) | `generate_text` `preference`: ready before cold, then estimated time from measurements; unavailable (e.g. no memory) skipped |
 | list_inference_backends, compare_inference_backends, benchmark_model, evaluate_model | implemented (F2) | the first two for everyone with text tools; the suites for developers, fixed synthetic prompts, numbers only |
 
+### I1: planner speed on vLLM (owner request, 2026-12-31; ADR-0059)
+
+| Requirement | Class | Gap |
+|---|---|---|
+| Audit of `prestonlogan/Qwen4-35B-FP8-Single-DGX-Spark` | done | read at `9c486124`, never run; findings in ADR-0059 |
+| Techniques in the hardened vLLM adapter | implemented | eight switches, all off; adopted only where our pinned vLLM supports them without a patch |
+| Validated configuration as fallback | implemented | unchanged and the default; a tuned start that fails returns to it (tested without a GPU) |
+| PEL-Bench comparison of each switch | **blocked** | the cooling gate (B0). Runner and acceptance rule are ready: `tools/measure_planner.py` |
+| `dflash2` draft model | **blocked** | 0.79 GB download, needs the owner's OK |
+| Patched vLLM sources (FP8 and short draft output layer, FP8 hyper-connections) | refused | rewriting a reviewed image at start; look again if vLLM supports them itself |
+
 ### W1–W6: Private AI Workspace (sections 6, 10–13)
 
 | Requirement | Class | Existing base |
@@ -173,4 +184,5 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | A1 | **speech and voice built** (ADR-0050, 2026-12-30): recordings written down, text spoken, turn-based voice in a conversation; hardware-verified on synthetic sentences. Since 2026-12-31: answers read in parts, words shown while talking, spoken job notices. Not built: full duplex, voice commands beyond what a chat message reaches. `generate_structured_output` built (2026-12-27). **Video analysis and processing** (ADR-0051) and **`invoke_private_api`** (ADR-0052) built 2026-12-31; the owner names the real applications |
 | D1 | **built and tested** (ADR-0040 to ADR-0043) except third-party MCP servers (each needs the owner's approval) |
 | Private application API (section 13) | **built and tested** (AP1–AP4, ADR-0045, 2026-12-27): service-tested against its published schemas, browser-tested with the sample application. Its computer-automation routes wait for NOCA; sound files have routes since A1; the tailnet is a separate owner decision |
+| I1 planner speed (ADR-0059) | **built, not measured** (2026-12-31): eight switches, all off; measuring waits for the cooling gate and does not hold the release |
 | R1 | **final acceptance since 2026-12-31: [checklist](FINAL_ACCEPTANCE_CHECKLIST.md), candidate 0.4.0rc1**; prepared: guides, inventory, [acceptance report](STAGE2_ACCEPTANCE_REPORT.md) and [release readiness](RELEASE_READINESS.md) written. The Mac and phone checks, the GPU runs and the owner's decisions are open |

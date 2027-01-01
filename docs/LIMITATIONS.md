@@ -168,3 +168,9 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
   when reviewing a tool.
 - Bridged calls are synchronous (at most the file's timeout) and have no side effects; a tool
   with effects would need its own design.
+
+## Planner speed switches (2026-12-31, ADR-0059)
+
+- All off. None has started on the GB10: their arguments were parsed by the pinned vLLM, no more.
+- The automatic return to the validated configuration covers a server that does not start, not one that answers worse.
+- Docker only. In K3s mode the gateway refuses them.

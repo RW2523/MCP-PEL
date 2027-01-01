@@ -495,3 +495,8 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - Cards on one screen that need the same list use `shared()` (`console/src/workspace/tools.ts`), not `tool()`: each extra card
   otherwise adds calls to every refresh, and the session's request limit is reached.
 - "The first 200" of something needs an order. Without one, a new document can wait behind hundreds of old ones.
+- Compare two start scripts by running both with a fake `docker` that writes down its arguments (`tests/unit/test_vllm_switches.py`).
+  It shows the exact command, which reading the script does not.
+- vLLM's arguments can be checked without a GPU: run its own parser in the pinned image with the two compiled modules stubbed, the
+  platform set to CUDA and the real model folder mounted read-only. It finds wrong names, not wrong results.
+- A speed claim from another project is a list of things to measure. Look first at what our own image supports: most of it was there.

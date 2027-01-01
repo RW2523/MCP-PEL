@@ -203,6 +203,7 @@ the owner's cooling check.
 | ADR-0052 private applications | **built** (2026-12-31): `list_private_apis`, `invoke_private_api`; service-tested with a made-up application; none registered |
 | Auto: general questions | fixed 2026-12-31: intent `general_question` and the fixed rule `settle_general`; PEL-Bench v6 33 of 33 with the real Qwen4 |
 | ADR-0054 to ADR-0058 | **built** (2026-12-31): collections, retrieval strategies, cited summaries and comparisons, coder test output, graph deletion, extended planner (off), Structured output screen; service- and browser-tested with a scripted model |
+| ADR-0059 planner speed switches | **built** (2026-12-31), all off; tested without a GPU; none measured. Next: B0, then part H of the final acceptance checklist |
 | ADR-0047 `generate_structured_output` | built; service-tested; three examples right with the real Qwen4 (2026-12-29) |
 
 Waiting on the owner: whether agents should default to the confined backend. To use the coder on

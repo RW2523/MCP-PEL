@@ -271,3 +271,20 @@ check: overall 0.931, action correct 0.920, plan security 1.000, raw unsafe 0.00
   TensorRT-LLM release before any planner move (newer tags exist up to 1.3.0rc19, not evaluated).
 - **Fixed suites** (`pel-inference-suite-v1`): 7 of 12 exact answers, 3 of 3 JSON-schema answers
   (Qwen4 on Ollama: 11 of 12, 3 of 3).
+
+## Making the planner faster (audit of 2026-12-31, ADR-0059)
+
+Source: https://github.com/prestonlogan/Qwen4-35B-FP8-Single-DGX-Spark at `9c486124` (MIT). Read, never run. **Reported by its author,
+not measured here**, in tokens per second for agent turns:
+
+| Configuration | Reported |
+|---|---|
+| Plain FP8 | 30.1 |
+| Draft model (3 tokens), FP8 output layers, FP8 cache, prefix caching | 58.0 |
+| The same with an FP8 trunk | 63.4 |
+| The same with Triton for the expert layers (v1.0.0; 36 of 38 quality checks) | 77.0 |
+| v1.1.0 (35 of 38 quality checks) | 80.4 |
+| Built-in draft layer instead of the draft model, 1 or 2 tokens | 65.1, 67.2 |
+
+Our planner measured 35.0. Some of these gains need the author's patch of vLLM, which we do not use, so expect less. The draft model
+is `RadixArk/Qwen4-35B-A3B-Dflash2`, revision `162f0a55`, Apache-2.0, one 790,326,352-byte weight file, no code; **not downloaded**.

@@ -247,6 +247,11 @@ class Settings(BaseSettings):
     only each application's reviewed profile differs. An application without a reviewed K3s
     profile keeps its Docker profile, and the operator views say where each one runs."""
 
+    planner_optimizations: str = ""
+    """Speed switches for the planner's vLLM server (ADR-0059), comma-separated names from the
+    closed list in ``pel_core.adapters.vllm_switches``. Empty (the default): the validated
+    configuration. Standalone mode only. Unmeasured switches are for benchmarks, not for use."""
+
     k3s_apps_kubeconfig: Path = Path.home() / ".config" / "mcp-pel" / "k3s" / "apps.kubeconfig"
     """The gateway's narrow K3s identity (namespace mcp-pel only), written by the owner's
     install. Never the cluster's admin credential."""
@@ -315,6 +320,14 @@ class Settings(BaseSettings):
         )
         if unknown:
             raise ValueError("refusing to start: unknown settings: " + ", ".join(unknown))
+        return self
+
+    @model_validator(mode="after")
+    def _planner_optimizations_are_reviewed(self) -> Self:
+        from pel_core.adapters.vllm_switches import parse_switches  # late: a lighter import
+
+        if parse_switches(self.planner_optimizations) and self.orchestrator != "standalone":
+            raise ValueError("planner_optimizations work in standalone mode only")
         return self
 
     @model_validator(mode="after")

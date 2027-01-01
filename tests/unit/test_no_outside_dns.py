@@ -33,9 +33,9 @@ def test_every_networked_container_start_has_a_dead_resolver() -> None:
             assert "--dns 127.0.0.1" in run, (name, run)
             checked += 1
     # ollama start and migrate, comfyui, vllm-qwen4, vllm-qwen36 (R03); TensorRT-LLM and the
-    # vLLM measurement reference (F2, ADR-0034).
-    assert checked == 7
-    assert len(PROFILES) == 6
+    # vLLM measurement reference (F2, ADR-0034); the tuned planner (ADR-0059).
+    assert checked == 8
+    assert len(PROFILES) == 7
 
 
 def _compose_services(text: str) -> dict[str, list[str]]:

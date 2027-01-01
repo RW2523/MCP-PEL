@@ -65,3 +65,4 @@ the implementer.
 | [0056](0056-cited-summaries-and-comparisons.md) | Cited summaries and comparisons | Accepted (2026-12-31); not run with the real model |
 | [0057](0057-coder-test-output-and-graph-deletion.md) | Coder test output, and deleting a graph by itself | Accepted (2026-12-31) |
 | [0058](0058-extended-planner.md) | More tools for the Auto planner | Accepted (2026-12-31); off until measured |
+| [0059](0059-planner-speed-switches.md) | Speed switches for the planner's vLLM server | Accepted (2026-12-31); all off, none measured |

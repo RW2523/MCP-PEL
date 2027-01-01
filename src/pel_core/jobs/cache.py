@@ -49,8 +49,14 @@ _DATA_EPOCH = text(
 file added, changed, deleted or quarantined changes it (and so every key of the tenant)."""
 
 
-def model_epoch(root: Path = REPO, patterns: Iterable[str] = MODEL_FILES) -> str:
+def model_epoch(
+    root: Path = REPO, patterns: Iterable[str] = MODEL_FILES, chosen: Iterable[str] = ()
+) -> str:
+    """``chosen``: the operator's planner switches (ADR-0059), which change how a model answers
+    although no file does."""
     digest = hashlib.sha256()
+    for name in chosen:
+        digest.update(b"switch\0" + name.encode() + b"\0")
     for pattern in patterns:
         for path in sorted(root.glob(pattern)):
             digest.update(path.relative_to(root).as_posix().encode() + b"\0")

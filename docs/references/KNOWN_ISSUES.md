@@ -540,3 +540,10 @@ like the other confinement tests. They run on GitHub's ARM64 machine and on the 
 - A recording is cut into windows of at most 30 seconds at quiet moments. Where there is none, a word at the cut can be
   repeated ("March 3. 3rd").
 - Numbers may come back as digits or words ("10 o'clock", "ten o'clock").
+
+## vLLM ignores some settings with only a warning (2026-12-31, ADR-0059)
+
+In the pinned image a quantization pattern that matches no layer, or a kernel that does not exist for a layer type, gives a warning
+and the server starts as if nothing had been asked. An unknown name in `VLLM_DISABLED_KERNELS` gives nothing at all. A benchmark of
+such a server measures the wrong thing. `tools/measure_planner.py` reads the server's log and refuses. `--moe-backend` with an
+unknown name passes the argument parser and is refused later.

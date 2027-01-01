@@ -384,3 +384,6 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - Final acceptance (owner, 2026-12-31): the scope is frozen at 81 tools, no new features. `docs/FINAL_ACCEPTANCE_CHECKLIST.md` is the one
   list of open work: update its row when something closes, with the evidence. The version is `0.4.0rc1`; a tag, a pre-release and
   the stable release each need the owner's OK, and no GPU row runs before the cooling gate (B0) has passed.
+- ADR-0059 (2026-12-31): planner speed switches are names from the closed list in `pel_core.adapters.vllm_switches`, chosen only with
+  `PEL_PLANNER_OPTIMIZATIONS` (empty). Never change `qwen4-35b-a3b-fp8.sh` for speed, never patch vLLM's sources, never pass free-form
+  arguments. A switch is proposed only after `tools/measure_planner.py` (needs B0) and its `verdict`; the owner decides.
