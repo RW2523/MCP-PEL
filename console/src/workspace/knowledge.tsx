@@ -6,15 +6,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ApiError, describe, tool } from "./api";
+import { describe, tool } from "./api";
 import { Markdown } from "./markdown";
 import { Collections, Found, Reading, STRATEGIES, type Group, type Retrieval } from "./reading";
 import { VideoTools } from "./recorded";
-import { MAX_WAV_BYTES, fileToWav } from "./sound";
+import { Tabs } from "./tabs";
 import { button, field, primary, runJob, shared, stateWord } from "./tools";
+import { TYPES, accepted, storeFile, type Artifact } from "./upload";
 import { VOICE_NAMES } from "./voice";
 
-type Artifact = { artifact_id: string; media_type: string; size_bytes: number; label: string; expires_at: string };
 type Document = { document_id: string; label: string; owned: boolean; chunks: number; shared_roles: string[] };
 type GraphInfo = { document_id: string; entities: number; relations: number; chunks_read: number; chunks_total: number; outdated: boolean };
 type Entity = { name: string; kind: string; mentions: number; documents: string[] };
@@ -26,17 +26,7 @@ type Graph = {
   truncated: { graphs: boolean; entities: boolean; relations: boolean; contradictions: boolean };
 };
 
-const TYPES: Record<string, string> = {
-  txt: "text/plain", md: "text/plain", pdf: "application/pdf", png: "image/png",
-  jpeg: "image/jpeg", jpg: "image/jpeg",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-};
-const SOUNDS = new Set(["wav", "mp3", "m4a", "aac", "ogg", "opus", "flac", "webm"]);
 const SHORT: Record<string, string> = { ...Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k.toUpperCase()])), "audio/wav": "Sound", "video/mp4": "Video" };
-const VIDEOS = new Set(["mp4", "m4v", "mov"]); // one family of files; the Spark rebuilds each as MP4 (ADR-0051)
-const MAX_VIDEO_BYTES = 16 * 1024 * 1024;
 const PICTURES = new Set(["image/png", "image/jpeg"]);
 const DOCUMENT_TYPES = new Set(Object.values(TYPES).filter((t) => !PICTURES.has(t)));
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -50,15 +40,6 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 
 function short(id: string): string {
   return `${id.slice(0, 8)}…${id.slice(-4)}`;
-}
-
-function base64(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
-    reader.onerror = () => reject(new Error("unreadable"));
-    reader.readAsDataURL(file);
-  });
 }
 
 // --- files --------------------------------------------------------------------------------
@@ -83,47 +64,10 @@ function Files({ version, onChanged, sound, video, look }: { version: number; on
   });
 
   const upload = async (file: File | undefined) => {
-    if (!file) return;
-    const ending = file.name.split(".").pop()?.toLowerCase() ?? "";
-    if (sound && SOUNDS.has(ending)) {
-      // Converted here to the one plain format the Spark accepts (ADR-0050): nothing decodes it there.
-      if (file.size > 30_000_000) return setMessage("This recording is larger than 30 MB.");
-      setMessage("Preparing the recording…");
-      try {
-        const wav = await fileToWav(file);
-        if (wav.size > MAX_WAV_BYTES) return setMessage("This recording is longer than about 2 minutes 15 seconds. Cut it into parts.");
-        await tool("store_artifact", { media_type: "audio/wav", content_base64: await base64(wav), label });
-        setMessage(`Stored ${file.name}.`);
-        onChanged();
-      } catch (e) {
-        setMessage(e instanceof ApiError ? describe(e) : "This browser cannot read that sound file.");
-      }
-      return;
-    }
-    if (video && VIDEOS.has(ending)) {
-      if (file.size > MAX_VIDEO_BYTES) return setMessage("This video is larger than 16 MB. Cut it or save it smaller first.");
-      setMessage("Uploading the video…");
-      try {
-        const kept = await tool<Artifact>("store_artifact", { media_type: "video/mp4", content_base64: await base64(file), label });
-        setMessage(`Stored ${file.name}, without its place and other hidden details.`);
-        setOpened(kept.artifact_id);
-        onChanged();
-      } catch (e) {
-        setMessage(e instanceof ApiError && e.status === 422 ? "This video cannot be used: it must be an MP4 or MOV file (H.264 or H.265) of up to 10 minutes." : describe(e));
-      }
-      return;
-    }
-    const type = file.type && Object.values(TYPES).includes(file.type) ? file.type : TYPES[file.name.split(".").pop()?.toLowerCase() ?? ""];
-    if (!type) return setMessage("This file type is not supported: use text, PDF, Word, Excel, PowerPoint, PNG or JPEG.");
-    if (file.size > 4_400_000) return setMessage("This file is larger than 4.4 MB.");
-    setMessage("Uploading…");
-    try {
-      await tool("store_artifact", { media_type: type, content_base64: await base64(file), label });
-      setMessage(`Stored ${file.name}.`);
-      onChanged();
-    } catch (e) {
-      setMessage(describe(e));
-    }
+    const kept = file && await storeFile(file, label, { sound, video }, setMessage);
+    if (!kept) return;
+    if (kept.media_type === "video/mp4") setOpened(kept.artifact_id);
+    onChanged();
   };
   const index = (a: Artifact) => {
     mark(a.artifact_id, "queued");
@@ -163,7 +107,7 @@ function Files({ version, onChanged, sound, video, look }: { version: number; on
         </label>
         <label className={`${primary} cursor-pointer`}>
           Upload a file
-          <input type="file" className="sr-only" accept={`.txt,.md,.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg${video ? [...VIDEOS].map((s) => `,.${s}`).join("") : ""}${sound ? [...SOUNDS].map((s) => `,.${s}`).join("") : ""}`} onChange={(e) => {
+          <input type="file" className="sr-only" accept={accepted(sound, video)} onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = ""; // so that choosing the same file again is a change too
             void upload(file);
@@ -713,16 +657,30 @@ export function Knowledge({ tools }: { tools: Set<string> }) {
   const [version, setVersion] = useState(0);
   const bump = () => setVersion((v) => v + 1);
   return (
-    <div className="space-y-4">
-      {tools.has("list_artifacts") && <Files version={version} onChanged={bump} sound={tools.has("transcribe_audio")} video={tools.has("process_video")} look={tools.has("analyze_video")} />}
-      {tools.has("list_documents") && <Documents version={version} onGraph={bump} canDeleteGraph={tools.has("delete_knowledge_graph")} />}
-      {tools.has("create_collection") && <Collections version={version} onChanged={bump} />}
-      {(tools.has("answer_from_graph") || tools.has("answer_from_documents")) && <Ask tools={tools} version={version} />}
-      {(tools.has("summarize_documents") || tools.has("compare_documents")) && <Reading tools={tools} version={version} />}
-      {tools.has("query_knowledge_graph") && <GraphExplorer version={version} />}
-      {tools.has("generate_audio") && <Speech onMade={bump} />}
-      {tools.has("generate_image") && <Images onMade={bump} />}
-      {tools.has("generate_video") && <Videos tools={tools} version={version} onMade={bump} />}
-    </div>
+    <Tabs label="Knowledge" about="Your private files and documents, what they say and how they connect." tabs={[
+      { name: "Documents", icon: "file", shown: tools.has("list_artifacts") || tools.has("list_documents"), view: (
+        <>
+          {tools.has("list_artifacts") && <Files version={version} onChanged={bump} sound={tools.has("transcribe_audio")} video={tools.has("process_video")} look={tools.has("analyze_video")} />}
+          {tools.has("list_documents") && <Documents version={version} onGraph={bump} canDeleteGraph={tools.has("delete_knowledge_graph")} />}
+        </>) },
+      { name: "Collections", icon: "knowledge", shown: tools.has("create_collection"), view: <Collections version={version} onChanged={bump} /> },
+      { name: "Questions", icon: "search", shown: tools.has("answer_from_graph") || tools.has("answer_from_documents"), view: <Ask tools={tools} version={version} /> },
+      { name: "Summaries", icon: "structured", shown: tools.has("summarize_documents") || tools.has("compare_documents"), view: <Reading tools={tools} version={version} /> },
+      { name: "Graph", icon: "automation", shown: tools.has("query_knowledge_graph"), view: <GraphExplorer version={version} /> },
+    ]} />
+  );
+}
+
+/** Making and looking at pictures, video and sound (W3, A1); what is made is a private file. */
+export function Studio({ tools }: { tools: Set<string> }) {
+  const [version, setVersion] = useState(0);
+  const bump = () => setVersion((v) => v + 1);
+  return (
+    <Tabs label="Studio" about="Create and look at pictures, video and sound on this Spark. Finished files open in the managed viewer." tabs={[
+      { name: "Image", icon: "image", shown: tools.has("generate_image"), view: <Images onMade={bump} /> },
+      { name: "Video", icon: "studio", shown: tools.has("generate_video"), view: <Videos tools={tools} version={version} onMade={bump} /> },
+      { name: "Audio", icon: "live", shown: tools.has("generate_audio"), view: <Speech onMade={bump} /> },
+      { name: "Files", icon: "file", shown: tools.has("list_artifacts"), view: <Files version={version} onChanged={bump} sound={tools.has("transcribe_audio")} video={tools.has("process_video")} look={tools.has("analyze_video")} /> },
+    ]} />
   );
 }

@@ -51,8 +51,10 @@
      "mode": {
       "enum": [
        "auto",
-       "text"
-      ]
+       "text",
+       "assistant"
+      ],
+      "description": "`assistant`: made in the workspace's chat; an application sends `auto` or `text`."
      },
      "created_at": {
       "type": "string",
@@ -62,10 +64,8 @@
       "const": "assistant"
      },
      "tool": {
-      "enum": [
-       "ask",
-       "generate_text"
-      ]
+      "type": "string",
+      "description": "The tool that ran: `ask`, `generate_text` or, in `assistant` mode, any tool."
      },
      "reply_to": {
       "type": [
@@ -83,9 +83,10 @@
        "failed",
        "canceled",
        "timed_out",
-       "unavailable"
+       "unavailable",
+       "not_kept"
       ],
-      "description": "`unavailable`: the result may no longer be released to you (`error_code` says why)."
+      "description": "`unavailable`: the result may no longer be released to you (`error_code` says why). `not_kept`: an answer shown once in the workspace and not stored."
      },
      "attempts": {
       "type": "integer"
@@ -99,9 +100,28 @@
      "error_code": {
       "type": "string"
      },
+     "step": {
+      "enum": [
+       "choice",
+       "run"
+      ],
+      "description": "`assistant` mode only: the step that suggested a tool, or a tool run."
+     },
+     "arguments": {
+      "type": "object",
+      "description": "A tool run's inputs."
+     },
+     "proposal": {
+      "type": "object",
+      "description": "The tool a `choice` step suggested."
+     },
+     "superseded": {
+      "type": "boolean",
+      "description": "The suggestion already ran."
+     },
      "result": {
       "type": "object",
-      "description": "The released result, once `succeeded`: the output of `ask` or `generate_text`."
+      "description": "The released result, once `succeeded`: the tool's output."
      }
     }
    },
@@ -530,7 +550,8 @@
       "default": "auto",
       "enum": [
        "auto",
-       "text"
+       "text",
+       "assistant"
       ],
       "title": "Mode",
       "type": "string"
@@ -759,8 +780,10 @@
      "mode": {
       "enum": [
        "auto",
-       "text"
-      ]
+       "text",
+       "assistant"
+      ],
+      "description": "`assistant`: made in the workspace's chat; an application sends `auto` or `text`."
      },
      "created_at": {
       "type": "string",

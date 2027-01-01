@@ -45,9 +45,9 @@ MCP host.
 
 | Method and path | Answer |
 |---|---|
-| `GET session` | `user_id`, `roles`, `device_id`, `device_enrolled`, `purpose`, `csrf`, `sections` (the screens this person has), `api_version`, `modes` (`auto` if `ask` is permitted, `text` if `generate_text` is), `memory_allowed` |
+| `GET session` | `user_id`, `roles`, `device_id`, `device_enrolled`, `purpose`, `csrf`, `sections` (the screens this person has), `api_version`, `modes` (`assistant` if `generate_structured_output` and `generate_text` are permitted, `auto` if `ask` is, `text` if `generate_text` is), `memory_allowed` |
 | `GET status` | `gateway` (`reachable`), `state`, `emergency_stop`, `tools` (from `get_system_status`) |
-| `GET capabilities` | `tools`: name, description, catalog group, `read` or `write`, `destructive`; `groups` in catalog order |
+| `GET capabilities` | `tools`: name, description, catalog group, `read` or `write`, `destructive`, `input_schema`, `runs_directly` (no click needed in the chat), `from_chat`; `groups` in catalog order |
 | `GET models` | `models` (from `list_models`) and `backends` (from `list_inference_backends`), each empty when the person may not use the tool |
 | `GET preferences` | `theme` (`system`, `light`, `dark`), `text_preference` (`quality`, `speed`), `reduce_motion`, `memory_enabled` |
 | `PUT preferences` | the same object (unknown fields are refused; `memory_enabled: true` is refused with 403 where memory is not permitted); audited as `workspace_preferences` |
@@ -75,9 +75,11 @@ released `get_job_result`, fetched again for that request.
 | `GET conversations/{id}?before=` | — | `id`, `title`, `project_id`, `messages` (the newest 60 before `before`; a person's message has `body`, an answer its state and, once succeeded, `result`), `earlier` (how many more) |
 | `PATCH conversations/{id}` | `title`, `project_id`, or `clear_project: true` | `changed`; audited |
 | `DELETE conversations/{id}` | — | `deleted` (its messages go too); audited |
-| `POST conversations/{id}/messages` | `body` (auto at most 2,000 characters, text at most 8,000), `mode` (`auto` or `text`), `preference` (`quality` or `speed`, text only; default the person's preference), `client_key` | 201 `message`, `answer` (with `state`), `context` (text: `turns_included`, `turns_left_out`, `memory_items`, `prompt_chars`) |
+| `POST conversations/{id}/messages` | `body` (auto at most 2,000 characters, text at most 8,000), `mode` (`assistant`, `auto` or `text`), `preference` (`quality` or `speed`, text only; default the person's preference), `client_key` | 201 `message`, `answer` (with `state`), `context` (text: `turns_included`, `turns_left_out`, `memory_items`, `prompt_chars`) |
 | `GET answers/{id}` | — | the answer: `state` (`queued`, `running`, `retry_wait`, `cancel_requested`, `succeeded`, `failed`, `canceled`, `timed_out`, or `unavailable` when the gateway no longer releases it), `attempts`, `result` or `error_code` |
 | `POST answers/{id}/cancel` | `{}` | the answer with its new `state` (`cancel_job`) |
+| `POST answers/{id}/run` | `tool`, `arguments`, `confirmed` | 201 `message`, `answer`: runs the suggestion of an `assistant` answer once, or an earlier run again (ADR-0060). 409 `confirmation_required` unless the tool may run directly or `confirmed` is true; 403 `not_permitted`; 403 `approval_required` with `review_id` |
+| `POST conversations/{id}/tools` | `tool`, `arguments`, `confirmed`, `client_key` | 201 `message`, `answer`: one tool the person picked; no model takes part. Same refusals; 422 `not_from_chat` for `store_artifact` and the voice session |
 | `POST messages/{id}/retry` | `preference` | 201 a new `answer` for the same message (a person's message or its answer's id); 409 `still_running` while the last attempt runs |
 | `POST preview` | `body`, `mode`, `preference` | `preview_execution`'s answer for that message: `permitted`, `runs_as_job`, `approval`, `advice`, ... (nothing runs) |
 | `POST receipts/{id}/verify` | `{}` | `verify_receipt`'s answer for one of the person's receipts |
@@ -88,6 +90,10 @@ released `get_job_result`, fetched again for that request.
 | `GET memory` | — | `enabled`, `items` (`id`, `body`, `created_at`); 403 where memory is not permitted |
 | `POST memory` | `body` (1–300) | 201 `id`, `body` (at most 20 notes); audited as `workspace_memory` |
 | `DELETE memory/{id}` | — | `deleted`; audited |
+
+An `assistant` answer has `step: "choice"` and, once succeeded, `proposal` (`tool`, `arguments`, `missing`, `runs_directly`): a
+suggestion, nothing has run. Its run is a new answer with `step: "run"`. A tool that answers at once gives `result` with
+`shown_once: true`; later its state is `not_kept`, because results are never stored.
 
 Retention: conversations untouched for `PEL_WORKSPACE_RETENTION_DAYS` (default 180) are deleted
 when the person next lists them.

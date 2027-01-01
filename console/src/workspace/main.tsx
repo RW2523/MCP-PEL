@@ -29,17 +29,21 @@ import {
 } from "./api";
 import { Chat } from "./chat";
 import { Automation } from "./automation";
-import { Knowledge } from "./knowledge";
+import { nameOf } from "./assist";
+import { IN_THE_CHAT, openChat } from "./handoff";
+import { Icon, Logo } from "./icons";
+import { Knowledge, Studio } from "./knowledge";
 import { StructuredOutput } from "./structured";
 import { VoiceIndicator, useVoiceSession } from "./voice";
 import { Live, clock, liveSessions, useCountdown, type LiveState } from "./live";
 import "./workspace.css";
 
-type Section = "home" | "chat" | "knowledge" | "structured" | "automation" | "live" | "tools" | "models" | "settings" | "sessions";
+type Section = "home" | "chat" | "knowledge" | "studio" | "structured" | "automation" | "live" | "tools" | "models" | "settings" | "sessions";
 const TITLES: Record<Section, string> = {
   home: "Home",
   chat: "Chat",
   knowledge: "Knowledge",
+  studio: "Studio",
   structured: "Structured output",
   automation: "Automation",
   live: "Live",
@@ -48,6 +52,9 @@ const TITLES: Record<Section, string> = {
   settings: "Settings",
   sessions: "Sessions",
 };
+/** The side bar's order; what a person may not use is left out. */
+const RAIL: Section[] = ["home", "chat", "knowledge", "studio", "structured", "automation", "live", "tools", "models"];
+const RAIL_LOW: Section[] = ["settings", "sessions"];
 const DEFAULTS: Preferences = { theme: "system", text_preference: "quality", reduce_motion: false, memory_enabled: false, notify_finished: false };
 /** On a phone the bottom bar holds at most this many sections, in this order, plus "More". */
 const PHONE_FIRST: Section[] = ["home", "chat", "live", "automation"];
@@ -126,45 +133,73 @@ function ConnectionPill({ connection, status }: { connection: Connection; status
 // --- screens ------------------------------------------------------------------------------
 
 function Home({ session, status, tools, connection, jobs }: { session: Session; status: Status | null; tools: Tool[] | null; connection: Connection; jobs: MyJob[] | null }) {
+  const [words, setWords] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
   const writes = tools?.filter((t) => t.kind === "write").length ?? 0;
   const running = (jobs ?? []).filter((j) => !FINISHED.has(j.state)).length;
+  const chat = session.sections.includes("chat");
+  const ask = () => { if (words.trim()) openChat(words.trim()).catch((e: unknown) => setProblem(describe(e))); };
+  const places = ([["knowledge", "Files, documents, answers with sources"], ["studio", "Pictures, video and sound"], ["automation", "Agents, workflows, schedules"], ["live", "Live camera session"]] as [Section, string][]).filter(([s]) => session.sections.includes(s));
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Welcome">
-        <p className="text-sm text-slate-600 dark:text-slate-300">
-          Signed in as <strong className="text-slate-900 dark:text-slate-100">{session.user_id}</strong>
-          {session.roles.length > 0 && <> ({session.roles.join(", ")})</>}. Everything you do here runs on this
-          Spark under the same policies as your MCP tools. Nothing is sent to a cloud model.
-        </p>
-        {session.purpose && (
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-            Current grant purpose: <Badge tone="indigo">{session.purpose}</Badge>
-          </p>
-        )}
-      </Card>
-      <Card title="This Spark">
-        <dl className="grid grid-cols-2 gap-y-2 text-sm">
-          <dt className="text-slate-500 dark:text-slate-400">Connection</dt>
-          <dd><ConnectionPill connection={connection} status={status} /></dd>
-          {jobs !== null && (
-            <>
-              <dt className="text-slate-500 dark:text-slate-400">Your jobs</dt>
-              <dd>
-                {session.sections.includes("automation") ? <a href="#/automation" className="underline">{running === 1 ? "1 running or waiting" : `${running} running or waiting`}</a> : `${running} running or waiting`}
-              </dd>
-            </>
-          )}
-          <dt className="text-slate-500 dark:text-slate-400">Tools you may use</dt>
-          <dd>{tools === null ? "…" : `${tools.length} (${writes} that change something)`}</dd>
-          <dt className="text-slate-500 dark:text-slate-400">Device</dt>
-          <dd className="break-all">{session.device_id} {session.device_enrolled ? <Badge tone="green">enrolled</Badge> : <Badge tone="red">not enrolled</Badge>}</dd>
-        </dl>
-      </Card>
-      {status?.emergency_stop && (
-        <div className="lg:col-span-2">
-          <Notice tone="red">The owner has stopped all work on this Spark. Only status questions are answered until it is lifted.</Notice>
-        </div>
+    <div className="space-y-4">
+      {status?.emergency_stop && <Notice tone="red">The owner has stopped all work on this Spark. Only status questions are answered until it is lifted.</Notice>}
+      {chat && (
+        <section className="rounded-2xl bg-rail p-5 text-white sm:p-7">
+          <h2 className="text-2xl font-bold tracking-tight">What do you need?</h2>
+          <p className="mt-1 text-sm text-slate-300">Ask in plain words. It runs on this Spark, never in a cloud.</p>
+          <form className="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); ask(); }}>
+            <input aria-label="Your question" value={words} maxLength={2000} onChange={(e) => setWords(e.target.value)} placeholder="For example: summarise my documents"
+              className="min-w-0 flex-1 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm placeholder:text-slate-300" />
+            <button type="submit" disabled={!words.trim()} className="rounded-xl bg-indigo-500 px-5 py-3 text-sm font-medium hover:bg-indigo-400 disabled:opacity-60">Open in the chat</button>
+          </form>
+          {problem && <p role="alert" className="mt-2 text-sm text-amber-200">{problem}</p>}
+        </section>
       )}
+      {places.length > 0 && (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {places.map(([s, about]) => (
+            <li key={s}>
+              <button type="button" onClick={() => { window.location.hash = `#/${s}`; }} className="flex h-full w-full flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-left hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-900">
+                <span className="text-indigo-600 dark:text-indigo-300"><Icon name={s} className="h-6 w-6" /></span>
+                <span className="font-semibold">{TITLES[s]}</span>
+                <span className="text-sm text-slate-600 dark:text-slate-300">{about}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Welcome">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Signed in as <strong className="text-slate-900 dark:text-slate-100">{session.user_id}</strong>
+            {session.roles.length > 0 && <> ({session.roles.join(", ")})</>}. Everything you do here runs on this
+            Spark under the same policies as your MCP tools. Nothing is sent to a cloud model.
+          </p>
+          {session.purpose && (
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              Current grant purpose: <Badge tone="indigo">{session.purpose}</Badge>
+            </p>
+          )}
+        </Card>
+        <Card title="This Spark">
+          <dl className="grid grid-cols-2 gap-y-2 text-sm">
+            <dt className="text-slate-500 dark:text-slate-400">Connection</dt>
+            <dd><ConnectionPill connection={connection} status={status} /></dd>
+            {jobs !== null && (
+              <>
+                <dt className="text-slate-500 dark:text-slate-400">Your jobs</dt>
+                <dd>
+                  {session.sections.includes("automation") ? <a href="#/automation" className="underline">{running === 1 ? "1 running or waiting" : `${running} running or waiting`}</a> : `${running} running or waiting`}
+                </dd>
+              </>
+            )}
+            <dt className="text-slate-500 dark:text-slate-400">Tools you may use</dt>
+            <dd>{tools === null ? "…" : `${tools.length} (${writes} that change something)`}</dd>
+            <dt className="text-slate-500 dark:text-slate-400">Device</dt>
+            <dd className="break-all">{session.device_id} {session.device_enrolled ? <Badge tone="green">enrolled</Badge> : <Badge tone="red">not enrolled</Badge>}</dd>
+          </dl>
+        </Card>
+      </div>
     </div>
   );
 }
@@ -197,7 +232,8 @@ function Tools({ tools, error }: { tools: Tool[] | null; error: string | null })
             {shown.filter((t) => t.group === group).map((t) => (
               <li key={t.name} className="py-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <code className="text-sm font-semibold">{t.name}</code>
+                  <span className="text-sm font-semibold">{nameOf(t.name)}</span>
+                  <code className="text-xs text-slate-500 dark:text-slate-400">{t.name}</code>
                   {t.kind === "write" ? <Badge tone="amber">changes something</Badge> : <Badge>read only</Badge>}
                   {t.destructive && <Badge tone="red">can delete</Badge>}
                 </div>
@@ -519,9 +555,6 @@ function useMyJobs(enabled: boolean): [MyJob[] | null, () => void] {
   return [jobs, refresh];
 }
 
-/** Jobs that end in the conversation itself: an answer is read aloud, not announced. */
-const IN_THE_CHAT = new Set(["ask", "generate_text", "start_voice_session"]);
-
 /** A content-free notice when a job this page saw running has finished, if the person chose it.
  * Gives how often that happened to other work than the chat's own, for a voice session to say. */
 function useFinishedNotice(jobs: MyJob[] | null, on: boolean): number {
@@ -549,6 +582,7 @@ function useFinishedNotice(jobs: MyJob[] | null, on: boolean): number {
 function SignIn({ reason }: { reason: string | null }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6">
+      <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-rail text-white"><Logo /></span>
       <h1 className="text-2xl font-semibold">MCP-PEL Workspace</h1>
       <p className="text-sm text-slate-600 dark:text-slate-300">Your private AI workspace on this DGX Spark. Sign in with your MCP-PEL account.</p>
       {reason && <Notice>{reason}</Notice>}
@@ -699,26 +733,34 @@ function App() {
   const first = [...PHONE_FIRST.filter((s) => nav.includes(s)), ...nav.filter((s) => !PHONE_FIRST.includes(s))].slice(0, PHONE_SLOTS);
   const rest = nav.filter((s) => !first.includes(s));
   const running = toolNames.has("stop_vision_session") ? liveSessions(jobs) : [];
+  const busy = (jobs ?? []).filter((j) => !FINISHED.has(j.state)).length;
+  const newTask = () => { openChat().catch((e: unknown) => setToolsError(describe(e))); };
   return (
     <div className="min-h-screen md:flex">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 dark:focus:bg-slate-900">
         Skip to content
       </a>
-      <nav aria-label="Workspace" className="hidden md:block md:w-56 md:border-r md:border-slate-200 dark:md:border-slate-800">
-        <p className="px-5 pt-6 pb-4 text-lg font-semibold">MCP-PEL</p>
-        <ul className="space-y-1 px-3">
-          {nav.map((s) => (
-            <li key={s}>
-              <a
-                href={`#/${s}`}
-                aria-current={section === s ? "page" : undefined}
-                className={`block whitespace-nowrap rounded-xl px-3 py-2 text-sm ${section === s ? "bg-indigo-50 font-semibold text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900"}`}
-              >
-                {TITLES[s]}
-              </a>
-            </li>
-          ))}
-        </ul>
+      <nav aria-label="Workspace" className="hidden bg-rail text-slate-200 md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:overflow-y-auto">
+        <p className="flex items-center gap-3 px-5 pt-5 pb-4 text-white"><Logo /><span><span className="block text-lg font-bold leading-tight tracking-wide">MCP-PEL</span><span className="block text-xs text-slate-300">Private workspace</span></span></p>
+        {nav.includes("chat") && (
+          <div className="px-3 pb-4"><button type="button" onClick={newTask} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-500 px-3 py-2.5 text-sm font-semibold text-white hover:bg-indigo-400"><Icon name="plus" />New task</button></div>
+        )}
+        {[RAIL, RAIL_LOW].map((group, i) => (
+          <ul key={i} className={`space-y-1 px-3 ${i === 1 ? "mt-auto border-t border-white/10 pt-3" : ""}`}>
+            {group.filter((s) => nav.includes(s)).map((s) => (
+              <li key={s}>
+                <a href={`#/${s}`} aria-current={section === s ? "page" : undefined}
+                  className={`flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-sm ${section === s ? "bg-white/15 font-semibold text-white" : "text-slate-200 hover:bg-white/10"}`}>
+                  <Icon name={s} />{TITLES[s]}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ))}
+        <div className="flex items-center gap-3 px-5 py-4">
+          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-400 text-sm font-bold text-white">{session.user_id.replace(/^user-/, "").slice(0, 2).toUpperCase()}</span>
+          <span className="min-w-0 text-sm"><span className="block truncate text-white">{session.user_id.replace(/^user-/, "")}</span><span className="block truncate text-xs text-slate-300">{session.roles.join(", ").replaceAll("_", " ")}</span></span>
+        </div>
       </nav>
       {/* On a phone: up to four sections at the bottom, the rest behind More (ADR-0044). */}
       <nav aria-label="Workspace on a phone" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden dark:border-slate-800 dark:bg-slate-950/95">
@@ -760,24 +802,28 @@ function App() {
         </ul>
       </nav>
       <div className="min-w-0 flex-1 pb-24 md:pb-0">
-        <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 dark:border-slate-800">
-          <h1 className="text-lg font-semibold">{TITLES[section]}</h1>
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-200 bg-white px-4 py-2.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex min-w-0 items-center gap-2 text-slate-500 dark:text-slate-400"><Icon name={section} /><Icon name="arrow" className="h-3.5 w-3.5" />
+            <h1 className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">{TITLES[section]}</h1></div>
           <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
             {voice && <VoiceIndicator voice={voice} onChanged={refreshJobs} />}
             {running.map((j) => <LiveIndicator key={j.job_id} job={j} onChanged={refreshJobs} />)}
+            {jobsAllowed && busy > 0 && <span className="text-sm">Jobs <strong className="text-amber-700 dark:text-amber-300">({busy})</strong></span>}
+            <span className="hidden items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1 text-xs lg:inline-flex dark:border-slate-700"><Icon name="lock" className="h-3.5 w-3.5" />Private session</span>
             <span aria-live="polite"><ConnectionPill connection={connection} status={status} /></span>
-            <button type="button" onClick={signOut} className="rounded-lg border border-slate-300 px-3 py-1 text-sm dark:border-slate-700">
+            <button type="button" onClick={signOut} className="rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
               Sign out
             </button>
           </div>
         </header>
-        <main id="main" className={`mx-auto space-y-4 p-4 sm:p-6 ${section === "chat" ? "max-w-6xl" : "max-w-5xl"}`}>
+        <main id="main" className={`mx-auto space-y-4 p-4 sm:p-6 ${section === "chat" ? "max-w-[110rem]" : "max-w-6xl"}`}>
           {connection === "offline" && <Notice>Offline: showing what was last loaded. Changes need a connection.</Notice>}
           {section === "home" && <Home session={session} status={status} tools={tools} connection={connection} jobs={jobsAllowed ? jobs : null} />}
           {section === "tools" && <Tools tools={tools} error={toolsError} />}
           {section === "models" && <Models />}
-          {section === "chat" && <Chat preference={preferences.text_preference} voice={session.voice ? { session: voice, refresh: refreshJobs, finished } : null} />}
+          {section === "chat" && <Chat preference={preferences.text_preference} voice={session.voice ? { session: voice, refresh: refreshJobs, finished } : null} tools={tools ?? []} />}
           {section === "knowledge" && <Knowledge tools={toolNames} />}
+          {section === "studio" && <Studio tools={toolNames} />}
           {section === "structured" && <StructuredOutput />}
           {section === "automation" && tools !== null && <Automation tools={toolNames} jobs={jobsAllowed ? jobs : []} refreshJobs={refreshJobs} />}
           {section === "live" && <Live jobs={jobsAllowed ? jobs : []} refreshJobs={refreshJobs} />}

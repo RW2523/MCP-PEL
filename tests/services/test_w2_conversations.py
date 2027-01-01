@@ -123,7 +123,7 @@ def test_an_auto_message_is_planned_released_receipted_and_stored_without_its_an
     person = Person(live, identities, "analyst-a")
     session = ok(person.get("/api/v1/session"))
     assert "chat" in session["sections"]
-    assert session["modes"] == ["auto", "text"]
+    assert session["modes"] == ["assistant", "auto", "text"]
     cid = conversation(person)
     planner.plans = [{"intent": "private_aggregate", "steps": [aggregate("engineering")]}]
     sent = send(person, cid, "What is the average salary in engineering?")

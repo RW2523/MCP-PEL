@@ -391,3 +391,7 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   Stop it before the services, browser and device suites, and start it again afterwards. Its switches are in
   `deploy/systemd/mcp-pel-gateway.service`; `tests/unit/test_gateway_unit.py` keeps egress, the application API, automation, private
   applications, the bridge, the extended planner and 720p out of it. Hermes, OpenClaw and NemoClaw are references only, not installed.
+- Tools in the chat (owner, 2027-01-01, ADR-0060): mode `assistant` suggests one tool with `generate_structured_output`; the run is a separate
+  ordinary gateway call. A suggestion is never a confirmation: only tools that read, or are in the reviewed `RUNS_DIRECTLY`, run without the
+  person's click. Every new tool needs a question in `bench/chat_questions.toml`; after changing `INSTRUCTIONS` or tool descriptions run
+  `tools/chat_questions.py` on the real model in short, cool batches. Show only measured data in the pages, never example numbers.

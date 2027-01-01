@@ -43,7 +43,8 @@ def _ref(name: str) -> Schema:
 _PROJECT = _object({"id": TEXT, "name": TEXT})
 _MESSAGE_COMMON: dict[str, Schema] = {
     "id": TEXT, "conversation_id": TEXT, "seq": {"type": "integer"},
-    "mode": {"enum": ["auto", "text"]}, "created_at": TIME,
+    "mode": {"enum": ["auto", "text", "assistant"], "description": "`assistant`: made in the "
+             "workspace's chat; an application sends `auto` or `text`."}, "created_at": TIME,
 }  # fmt: skip
 OWN_SCHEMAS: dict[str, Schema] = {
     "Error": {
@@ -97,15 +98,22 @@ OWN_SCHEMAS: dict[str, Schema] = {
                             "body": {"type": ["string", "null"]}}),
     "Answer": _object(
         {**_MESSAGE_COMMON, "role": {"const": "assistant"},
-         "tool": {"enum": ["ask", "generate_text"]}, "reply_to": {"type": ["string", "null"]}},
-        {"state": {"enum": [*JOB_STATES, "unavailable"], "description": "`unavailable`: the "
-                   "result may no longer be released to you (`error_code` says why)."},
+         "tool": {**TEXT, "description": "The tool that ran: `ask`, `generate_text` or, in "
+                  "`assistant` mode, any tool."}, "reply_to": {"type": ["string", "null"]}},
+        {"state": {"enum": [*JOB_STATES, "unavailable", "not_kept"], "description": "`unavailable`"
+                   ": the result may no longer be released to you (`error_code` says why). "
+                   "`not_kept`: an answer shown once in the workspace and not stored."},
          "attempts": {"type": "integer"},
          "waiting_for": {"enum": ["model_start"], "description": "Only while a running job "
                          "waits for its local model to start (minutes)."},
          "error_code": TEXT,
+         "step": {"enum": ["choice", "run"], "description": "`assistant` mode only: the step "
+                  "that suggested a tool, or a tool run."},
+         "arguments": {"type": "object", "description": "A tool run's inputs."},
+         "proposal": {"type": "object", "description": "The tool a `choice` step suggested."},
+         "superseded": {"type": "boolean", "description": "The suggestion already ran."},
          "result": {"type": "object", "description": "The released result, once `succeeded`: "
-                    "the output of `ask` or `generate_text`."}}),
+                    "the tool's output."}}),
     "Conversation": _object({
         "id": TEXT, "title": TEXT, "project_id": {"type": ["string", "null"]},
         "messages": _list({"oneOf": [_ref("UserMessage"), _ref("Answer")]}),

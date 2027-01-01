@@ -1,32 +1,45 @@
+/* The operator console and the managed viewer, in the workspace's colours: dark rail, teal accent. */
 :root {
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
   line-height: 1.45;
-  --line: color-mix(in srgb, currentColor 18%, transparent);
-  --soft: color-mix(in srgb, currentColor 6%, transparent);
+  --line: light-dark(#dce4e1, #22363a);
+  --soft: light-dark(#ecf1ef, #1d2e2f);
+  --page: light-dark(#f6f9f8, #0a1719);
+  --card: light-dark(#ffffff, #112124);
+  --text: light-dark(#112124, #ecf1ef);
+  --accent: light-dark(#0f6e5d, #7cc0ac);
+  --danger: light-dark(#b3261e, #ffb4ab);
+  --rail: #0f2229;
 }
-body { margin: 0; }
+body { margin: 0; background: var(--page); color: var(--text); }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 main { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
 main.center { text-align: center; padding-top: 18vh; }
 header { display: flex; align-items: center; gap: 1rem; border-bottom: 1px solid var(--line); padding-bottom: 0.75rem; }
 header h1 { font-size: 1.3rem; margin: 0; flex: 1; }
 h2 { font-size: 1.05rem; margin: 1.5rem 0 0.5rem; }
 nav { display: flex; gap: 0.25rem; margin: 1rem 0; flex-wrap: wrap; }
-nav button[aria-current="true"], .list button[aria-current="true"] { background: var(--soft); font-weight: 600; }
-button, .button { font: inherit; padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; text-decoration: none; display: inline-block; }
-table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
-th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+nav button[aria-current="true"], .list button[aria-current="true"] { background: var(--soft); border-color: var(--accent); font-weight: 600; }
+button, .button { font: inherit; padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; cursor: pointer; text-decoration: none; display: inline-block; }
+button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
+main.center .button { background: #0f6e5d; border-color: #0f6e5d; color: #fff; padding: 0.7rem 1.6rem; font-weight: 600; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 0.92rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+th { font-size: 0.8rem; color: color-mix(in srgb, var(--text) 70%, transparent); }
+tr:last-child > td { border-bottom: 0; }
+th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .muted { opacity: 0.7; }
-button.danger { border-color: #b3261e; color: #b3261e; font-weight: 600; }
+button.danger { border-color: var(--danger); color: var(--danger); font-weight: 600; }
 .mono { font-family: ui-monospace, monospace; font-size: 0.85em; word-break: break-all; }
 .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; align-items: end; }
 .form label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.9rem; }
-input, select { font: inherit; padding: 0.3rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+input, select { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; }
 .result { font-weight: 600; margin-top: 1rem; }
 .split { display: grid; grid-template-columns: 320px 1fr; gap: 1rem; margin-top: 1rem; }
 .list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .list button { width: 100%; text-align: left; }
-.pane { border: 1px solid var(--line); border-radius: 8px; padding: 1rem; min-height: 200px; overflow: auto; }
+.pane { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; min-height: 200px; overflow: auto; }
 img.artifact { max-width: 100%; image-rendering: pixelated; }
 pre.artifact { white-space: pre-wrap; word-break: break-word; margin: 0; }
 video.artifact { max-width: 100%; height: auto; display: block; }
@@ -34,6 +47,20 @@ pre.artifact { overflow-x: auto; tab-size: 4; }
 .indicator { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; font-weight: 600; font-size: 0.9rem; border: 1px solid var(--line); }
 .indicator.on { background: #b3261e; border-color: #b3261e; color: #fff; }
 .table-wrap { overflow-x: auto; }
+
+/* The console's shell: its sections in a rail on the left. */
+.brand { display: flex; flex-direction: column; font-size: 1.15rem; font-weight: 700; }
+.brand small { font-size: 0.75rem; font-weight: 400; opacity: 0.75; }
+@media (min-width: 701px) {
+  main.console { max-width: none; margin: 0; padding: 0 1.75rem 2rem calc(230px + 1.75rem); }
+  main.console > header { padding: 0.8rem 0; }
+  main.console > .rail { position: fixed; inset: 0 auto 0 0; width: 230px; box-sizing: border-box; padding: 1.25rem 0.75rem; background: var(--rail); color: #fff; overflow-y: auto; }
+  main.console .brand { padding: 0 0.75rem 1rem; }
+  main.console nav { flex-direction: column; flex-wrap: nowrap; margin: 0; }
+  main.console nav button { background: transparent; border-color: transparent; color: #dce4e1; text-align: left; padding: 0.55rem 0.75rem; }
+  main.console nav button:hover { background: rgb(255 255 255 / 0.08); }
+  main.console nav button[aria-current="true"] { background: rgb(255 255 255 / 0.15); color: #fff; }
+}
 
 /* Phones and narrow windows (W5, ADR-0044): one column, larger touch targets, wide tables and
    long lines scroll sideways instead of widening the page. */

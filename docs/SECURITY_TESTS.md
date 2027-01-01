@@ -508,3 +508,15 @@ Security findings S1–S7 and their tests are in `docs/REMEDIATION_2026-12-31.md
 | A server with other settings is taken for the validated one | `test_a_tuned_start_is_healthy_only_as_itself`, `test_a_server_left_over_with_another_configuration_is_replaced` |
 | A result made under other settings is reused | `test_results_are_not_reused_across_configurations` |
 | A benchmark overheats the Spark | `test_planner_variants.py` (the gate refuses anything less than ten cool, busy minutes) |
+
+## ADR-0060 (2027-01-01)
+
+| Risk | Test |
+|---|---|
+| The model chooses a tool the person may not use, or one that does not exist | `test_a_tool_the_person_may_not_use_is_never_proposed`, `test_the_model_cannot_choose_what_the_person_may_not_use`, `test_hostile_suggestions_become_an_ordinary_answer` |
+| A change runs on the model's word | `test_a_change_waits_for_the_persons_click_and_runs_once`, `test_a_change_runs_only_with_the_persons_confirmation`, `test_only_reading_and_private_results_run_without_a_click` |
+| An invented id reaches a tool | `test_ids_come_only_from_the_persons_own_list` |
+| Text in an earlier result or file steers the choice | `test_an_earlier_answer_never_steers_the_choice` |
+| A result is stored with the conversation | `test_a_reading_tool_runs_from_a_message_and_its_answer_is_not_stored`, `test_a_private_figure_is_asked_for_in_words_and_released_with_its_receipt` |
+| Someone else's suggestion is run or read | `test_someone_elses_step_is_not_found`, `test_nobody_runs_or_reads_another_persons_suggestion` |
+| Opening a conversation runs something | `workspace.spec.ts`, "a question picks a tool" |

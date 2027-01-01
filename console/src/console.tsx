@@ -721,9 +721,9 @@ function App() {
   const tabs = TABS.filter((t) => session.allowed.includes(t.action));
   const current = tabs.find((t) => t.key === tab) ?? tabs[0];
   return (
-    <main>
+    <main className="console">
       <header>
-        <h1>MCP-PEL console</h1>
+        <h1>{current?.label ?? "MCP-PEL console"}</h1>
         <span className="muted">{session.user_id} · {session.roles.join(", ") || "no roles"}</span>
         <button onClick={leave}>Sign out</button>
       </header>
@@ -731,11 +731,14 @@ function App() {
         <p role="alert">Your account has no console permissions.</p>
       ) : (
         <>
-          <nav>
-            {tabs.map((t) => (
-              <button key={t.key} aria-current={current?.key === t.key} onClick={() => setTab(t.key)}>{t.label}</button>
-            ))}
-          </nav>
+          <div className="rail">
+            <p className="brand">MCP-PEL<small>Operator console</small></p>
+            <nav aria-label="Console">
+              {tabs.map((t) => (
+                <button key={t.key} aria-current={current?.key === t.key} onClick={() => setTab(t.key)}>{t.label}</button>
+              ))}
+            </nav>
+          </div>
           {current?.key === "status" && <StatusView />}
           {current?.key === "jobs" && <JobsView />}
           {current?.key === "approvals" && <ApprovalsView canDecide={session.allowed.includes("console_decide")} />}

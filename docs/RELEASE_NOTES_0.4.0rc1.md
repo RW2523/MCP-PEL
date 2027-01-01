@@ -11,7 +11,7 @@
 - The coder's test output with private-looking parts removed.
 - About 20 defects fixed after a full code review ([REMEDIATION_2026-12-31.md](REMEDIATION_2026-12-31.md)).
 
-81 tools ([TOOL_REFERENCE.md](TOOL_REFERENCE.md)). Database schema 0040.
+81 tools ([TOOL_REFERENCE.md](TOOL_REFERENCE.md)). Database schema 0041 (chat tools, ADR-0060).
 
 ## Off by default
 

@@ -156,7 +156,21 @@ export type Tool = {
   group: string;
   kind: "read" | "write";
   destructive: boolean;
+  input_schema: InputSchema;
+  /** Runs from a message without a further click: it only reads, or makes a private result. */
+  runs_directly: boolean;
+  /** False for the three that have their own button: attaching a file and the microphone. */
+  from_chat: boolean;
 };
+
+/** The part of a tool's JSON Schema a form needs. */
+export type InputSchema = {
+  type?: string; properties?: Record<string, InputSchema>; required?: string[]; enum?: (string | number)[];
+  items?: InputSchema; pattern?: string; minimum?: number; maximum?: number; maxLength?: number;
+};
+
+/** What the local model suggested for a message (ADR-0060); ``talk`` is an ordinary answer. */
+export type Proposal = { tool: string; arguments: Record<string, unknown>; missing: string[]; runs_directly: boolean };
 
 export type Model = {
   id: string;
@@ -197,7 +211,7 @@ export type BrowserSession = {
   seen_seconds_ago: number;
 };
 
-export type Mode = "auto" | "text";
+export type Mode = "assistant" | "auto" | "text";
 
 export type ConversationSummary = { id: string; title: string; project_id: string | null; updated_at: string };
 
@@ -218,6 +232,11 @@ export type ChatMessage = {
   waiting_for?: string;
   result?: unknown;
   error_code?: string;
+  /** ``assistant`` mode: the step that suggests a tool, or a tool run with its inputs. */
+  step?: "choice" | "run";
+  arguments?: Record<string, unknown>;
+  proposal?: Proposal;
+  superseded?: boolean;
 };
 
 export type MemoryItem = { id: string; body: string; created_at: string };

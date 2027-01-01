@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { FINISHED, describe, tool, type MyJob } from "./api";
-import { Structured } from "./chat";
+import { Structured } from "./data";
 import { clock, useCountdown } from "../countdown";
 
 export { clock, useCountdown };
@@ -64,7 +64,7 @@ function Start({ onStarted }: { onStarted: () => void }) {
         The local vision model describes what your camera sees. Frames go only to this Spark, are held in memory until the model has
         seen them and are never stored. The camera opens in the managed viewer, only when you press Start camera there.
       </p>
-      <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
+      <div className="grid gap-3 sm:grid-cols-2 sm:items-end lg:grid-cols-[1fr_auto_auto_auto]">
         <label className="grid gap-1 text-sm">
           <span>Question (optional)</span>
           <input aria-label="Question" value={focus} maxLength={300} onChange={(e) => setFocus(e.target.value)} placeholder="For example: is the door open?" className={field} />

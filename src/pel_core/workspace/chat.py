@@ -22,7 +22,7 @@ from starlette.routing import BaseRoute, Route
 
 from pel_core.policy import CedarPolicyEngine
 from pel_core.schemas import Contract, ReasonCode, TrustedContext
-from pel_core.web.body import read_limited
+from pel_core.web.body import has_nul, read_limited
 from pel_core.web.signin import error, json_response
 from pel_core.workspace.conversations import ConversationStore, Full, Mode
 from pel_core.workspace.manager import ConversationManager, Refused, message_view
@@ -38,6 +38,12 @@ RECEIPT = re.compile(r"rcpt-[0-9a-f]{32}")
 
 def _no_nul(value: str) -> str:
     if "\x00" in value:  # PostgreSQL text can never hold it (W6)
+        raise ValueError("nul")
+    return value
+
+
+def _plain_json(value: dict[str, Any]) -> dict[str, Any]:
+    if has_nul(value):  # the row keeps these inputs, and jsonb can never hold it
         raise ValueError("nul")
     return value
 
@@ -78,6 +84,15 @@ class PreviewRequest(Contract):
     preference: Literal["quality", "speed"] | None = None
 
 
+class Run(Contract):
+    """One tool run (ADR-0060). ``confirmed`` is the person's own click on Run."""
+
+    tool: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{1,63}$")]
+    arguments: Annotated[dict[str, Any], AfterValidator(_plain_json)] = Field(default_factory=dict)
+    confirmed: bool = False
+    client_key: Key | None = None
+
+
 class NewProject(Contract):
     name: Name
 
@@ -103,6 +118,8 @@ async def _body[C: Contract](request: Request, model: type[C]) -> C | Response:
 
 
 def _refused(e: Refused) -> Response:
+    if e.review_id is not None:  # which approval request to wait for
+        return json_response({"error": e.code, "review_id": e.review_id}, status=e.status)
     return error(e.code, e.status)
 
 
@@ -242,6 +259,39 @@ class ChatApi:
             return json_response(sent, status=201)
 
         return await self._run(send)
+
+    async def use_tool(self, request: Request, ctx: TrustedContext) -> Response:
+        """A tool the person picked from the menu, in this conversation."""
+        parsed = await _body(request, Run)
+        if isinstance(parsed, Response):
+            return parsed
+
+        def use() -> Response:
+            try:
+                return json_response(self.manager.use(
+                    ctx, request.path_params["cid"], parsed.tool, parsed.arguments,
+                    parsed.confirmed, parsed.client_key, self._preference(ctx, None),
+                ), status=201)  # fmt: skip
+            except Refused as e:
+                return _refused(e)
+
+        return await self._run(use)
+
+    async def run_proposal(self, request: Request, ctx: TrustedContext) -> Response:
+        parsed = await _body(request, Run)
+        if isinstance(parsed, Response):
+            return parsed
+
+        def run() -> Response:
+            try:
+                return json_response(self.manager.run(
+                    ctx, request.path_params["mid"], parsed.tool, parsed.arguments,
+                    parsed.confirmed, self._preference(ctx, None), self._memory_on(ctx),
+                ), status=201)  # fmt: skip
+            except Refused as e:
+                return _refused(e)
+
+        return await self._run(run)
 
     def answer(self, request: Request, ctx: TrustedContext) -> Response:
         try:
@@ -392,7 +442,9 @@ class ChatApi:
             r("conversations/{cid:str}", self.change_conversation, "PATCH"),
             r("conversations/{cid:str}", self.delete_conversation, "DELETE"),
             r("conversations/{cid:str}/messages", self.send, "POST"),
+            r("conversations/{cid:str}/tools", self.use_tool, "POST"),
             r("answers/{mid:str}", self.answer),
+            r("answers/{mid:str}/run", self.run_proposal, "POST"),
             r("answers/{mid:str}/cancel", self.cancel, "POST"),
             r("messages/{mid:str}/retry", self.retry, "POST"),
             r("preview", self.preview, "POST"),

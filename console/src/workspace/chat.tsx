@@ -6,13 +6,24 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { api, describe, type ChatMessage, type ConversationSummary, type Mode, type Project } from "./api";
+import { api, describe, type ChatMessage, type ConversationSummary, type Mode, type Project, type Tool } from "./api";
+import { Execution, ProposalCard, ToolMenu, ToolView, explain, inputsOf, nameOf, verifyReceipt, type Verified } from "./assist";
+import { Structured } from "./data";
+import { IN_THE_CHAT, takeDraft } from "./handoff";
+import { Icon, Logo } from "./icons";
+import { ToolForm } from "./form";
 import { Markdown } from "./markdown";
 import { follow } from "./tools";
+import { accepted, storeFile } from "./upload";
 import { Talk, type VoiceTools } from "./voice";
 
 const RUNNING = new Set(["queued", "running", "retry_wait", "cancel_requested"]);
-const LIMITS: Record<Mode, number> = { auto: 2000, text: 8000 };
+const LIMITS: Record<Mode, number> = { assistant: 2000, auto: 2000, text: 8000 };
+const MODE_WORDS: Record<Mode, string> = { assistant: "assistant", auto: "planner", text: "text model" };
+const UNTITLED = "New conversation";
+/** How an attached file is named in the person's own message; the Spark reads the same form. */
+const FILE_NOTE = /\n?\[file: ([^\]=]{1,120}) = (art-[0-9a-f]{32})\]/g;
+const RUN_LATER_MS = 10 * 60_000;
 const STATE_WORDS: Record<string, string> = {
   queued: "Waiting for the Spark",
   running: "Working",
@@ -24,6 +35,7 @@ const STATE_WORDS: Record<string, string> = {
   failed: "Failed",
   succeeded: "Done",
   unavailable: "No longer available",
+  not_kept: "This answer was shown once and is not stored",
 };
 const INTENT_WORDS: Record<string, string> = {
   private_aggregate: "private figure",
@@ -62,55 +74,10 @@ function Pill({ children, tone = "slate" }: { children: ReactNode; tone?: "slate
 
 const buttonStyle = "rounded-lg border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800";
 
-// --- structured results -------------------------------------------------------------------
-
-export function Structured({ value, depth = 0 }: { value: unknown; depth?: number }): ReactNode {
-  if (value === null || value === undefined) return <span className="text-slate-500">—</span>;
-  if (typeof value === "string") return value.length > 160 ? <Markdown text={value} /> : <span>{value}</span>;
-  if (typeof value === "number") return <span className="tabular-nums">{value.toLocaleString()}</span>;
-  if (typeof value === "boolean") return <span>{value ? "yes" : "no"}</span>;
-  if (depth > 3) return <code className="text-xs">{JSON.stringify(value).slice(0, 200)}</code>;
-  if (Array.isArray(value)) {
-    if (value.length === 0) return <span className="text-slate-500">none</span>;
-    const rows = value.filter((v): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v));
-    if (rows.length === value.length) {
-      const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))].slice(0, 8);
-      return (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead><tr>{columns.map((c) => <th key={c} className="border-b border-slate-200 px-2 py-1 font-semibold dark:border-slate-700">{c.replaceAll("_", " ")}</th>)}</tr></thead>
-            <tbody>
-              {rows.slice(0, 50).map((r, i) => (
-                <tr key={i} className="border-b border-slate-100 align-top dark:border-slate-800">
-                  {columns.map((c) => <td key={c} className="px-2 py-1"><Structured value={r[c]} depth={depth + 1} /></td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
-    }
-    return <ul className="list-disc pl-5">{value.slice(0, 50).map((v, i) => <li key={i}><Structured value={v} depth={depth + 1} /></li>)}</ul>;
-  }
-  const entries = Object.entries(value as Record<string, unknown>);
-  return (
-    <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-3 gap-y-1 text-xs">
-      {entries.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-slate-500 dark:text-slate-400">{k.replaceAll("_", " ")}</dt>
-          <dd className="min-w-0 break-words"><Structured value={v} depth={depth + 1} /></dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-type Verified = { valid: boolean; problem: string | null; capability: string | null; issued_at: string };
-
 function Receipt({ id }: { id: string }) {
   const [checked, setChecked] = useState<Verified | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const verify = () => api.post<Verified>(`receipts/${id}/verify`, {}).then(setChecked, (e: unknown) => setError(describe(e)));
+  const verify = () => verifyReceipt(id).then(setChecked, (e: unknown) => setError(describe(e)));
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <code className="text-xs">{id}</code>
@@ -239,48 +206,133 @@ function TextView({ result }: { result: TextResult }) {
   );
 }
 
-function Answer({ message, onCancel, onRetry }: { message: ChatMessage; onCancel: () => void; onRetry: () => void }) {
+/** What the chat can do with a message of its own; each asks the Spark. */
+type Actions = {
+  cancel: (m: ChatMessage) => void; retry: (m: ChatMessage) => void;
+  run: (m: ChatMessage, tool: string, args: Record<string, unknown>, confirmed: boolean) => Promise<void>;
+};
+
+function Answer({ message, tools, actions, chosen, onChoose }: { message: ChatMessage; tools: Map<string, Tool>; actions: Actions; chosen: boolean; onChoose: () => void }) {
   const state = message.state ?? "queued";
   const running = RUNNING.has(state);
   const started = useMemo(() => Date.parse(message.created_at), [message.created_at]);
   const [now, setNow] = useState(Date.now());
+  const [changing, setChanging] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!running) return;
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, [running]);
   const result = message.result as Record<string, unknown> | undefined;
+  const choice = message.step === "choice";
+  const wrote = message.tool === "generate_text" && Object.keys(message.arguments ?? {}).length === 0;
+  const about = message.step === "run" && !wrote ? tools.get(message.tool ?? "") : undefined;
+  const again = (args: Record<string, unknown>, confirmed: boolean) => actions.run(message, wrote ? "talk" : message.tool ?? "", args, confirmed);
+  const waits = choice && !running && state === "succeeded" && message.proposal !== undefined;
+  const inputs = inputsOf(message.arguments);
   return (
-    <article aria-label="Answer" data-message className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      {running && (
-        <p role="status" className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-          <span className="animate-spin inline-block h-3 w-3 rounded-full border-2 border-indigo-500 border-t-transparent" aria-hidden="true" />
-          {STATE_WORDS[message.waiting_for ?? state] ?? state}… {Math.max(0, Math.floor((now - started) / 1000))} s
-          {state !== "cancel_requested" && <button type="button" onClick={onCancel} className={buttonStyle}>Stop</button>}
-        </p>
-      )}
-      {state === "succeeded" && result && ("text" in result ? <TextView result={result as unknown as TextResult} /> : <AskView result={result as unknown as AskResult} />)}
-      {state === "unavailable" && (
-        <p className="text-sm text-slate-600 dark:text-slate-300">This answer is no longer available under your current access (for example, your grant ended).</p>
-      )}
-      {!running && state !== "succeeded" && state !== "unavailable" && (
-        <p className="text-sm text-slate-600 dark:text-slate-300">{STATE_WORDS[state] ?? state}{message.error_code ? ` (${message.error_code.replaceAll("_", " ")})` : ""}.</p>
-      )}
-      {!running && (
-        <div className="mt-2 flex gap-2">
-          <button type="button" onClick={onRetry} className={buttonStyle}>{state === "succeeded" ? "Ask again" : "Retry"}</button>
-        </div>
-      )}
+    <article aria-label="Answer" data-message className={`flex gap-3 rounded-2xl border bg-white p-4 dark:bg-slate-900 ${chosen ? "border-indigo-300 dark:border-indigo-800" : "border-slate-200 dark:border-slate-800"}`}>
+      <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-700 text-white sm:flex"><Logo className="h-5 w-5" /></span>
+      <div className="min-w-0 flex-1">
+        <p className="mb-1 flex flex-wrap items-center gap-x-2 text-sm"><strong>MCP-PEL</strong><span className="text-xs text-slate-500">{clockOf(message.created_at)}</span>
+          {about && <Pill tone="indigo">{nameOf(about.name)}</Pill>}</p>
+        {about && inputs && <p className="mb-2 break-words text-xs text-slate-500 dark:text-slate-400">{inputs}</p>}
+        {running && (
+          <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+            <span className="animate-spin inline-block h-3 w-3 rounded-full border-2 border-indigo-500 border-t-transparent" aria-hidden="true" />
+            {choice && state === "running" && !message.waiting_for ? "Choosing the right tool" : STATE_WORDS[message.waiting_for ?? state] ?? state}… {Math.max(0, Math.floor((now - started) / 1000))} s
+            {state !== "cancel_requested" && <button type="button" onClick={() => actions.cancel(message)} className={buttonStyle}>Stop</button>}
+          </p>
+        )}
+        {waits && message.proposal && (message.proposal.runs_directly
+          ? <p className="flex flex-wrap items-center gap-2 text-sm">{message.proposal.tool === "talk" ? "Ready to write an answer." : `Ready: ${nameOf(message.proposal.tool)}.`}
+              <button type="button" className={buttonStyle} onClick={() => void actions.run(message, message.proposal?.tool ?? "talk", message.proposal?.arguments ?? {}, false).catch((e: unknown) => setError(explain(e)))}>Run</button></p>
+          : <ProposalCard proposal={message.proposal} tools={tools} onRun={(name, args) => actions.run(message, name, args, true)} />)}
+        {!choice && state === "succeeded" && result && (
+          message.tool === "ask" ? <AskView result={result as unknown as AskResult} />
+            : about ? <ToolView name={about.name} result={result} />
+              : "text" in result ? <TextView result={result as unknown as TextResult} /> : message.step === "run" ? <ToolView name={message.tool ?? ""} result={result} /> : <AskView result={result as unknown as AskResult} />)}
+        {state === "unavailable" && (
+          <p className="text-sm text-slate-600 dark:text-slate-300">This answer is no longer available under your current access (for example, your grant ended).</p>
+        )}
+        {!running && state !== "succeeded" && state !== "unavailable" && (
+          <p className="text-sm text-slate-600 dark:text-slate-300">{STATE_WORDS[state] ?? state}{message.error_code ? ` (${message.error_code.replaceAll("_", " ")})` : ""}.</p>
+        )}
+        {error && <p role="alert" className="mt-2 text-sm text-rose-800 dark:text-rose-200">{error}</p>}
+        {changing && about && (
+          <div className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+            <ToolForm about={about} initial={message.arguments} action="Run" busy={false} onCancel={() => setChanging(false)}
+              onRun={(args) => { setError(null); again(args, true).then(() => setChanging(false), (e: unknown) => setError(explain(e))); }} />
+          </div>
+        )}
+        {!running && !waits && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {about ? (
+              <button type="button" className={buttonStyle} onClick={() => setChanging((c) => !c)}>Run again</button>
+            ) : wrote && message.step === "run" ? (
+              <button type="button" className={buttonStyle} onClick={() => { setError(null); again({}, false).catch((e: unknown) => setError(explain(e))); }}>Ask again</button>
+            ) : (
+              <button type="button" onClick={() => actions.retry(message)} className={buttonStyle}>{state === "succeeded" ? "Ask again" : "Retry"}</button>
+            )}
+            {!choice && <button type="button" aria-pressed={chosen} onClick={onChoose} className={buttonStyle}>How it ran</button>}
+          </div>
+        )}
+      </div>
     </article>
   );
 }
 
+function clockOf(iso: string): string {
+  const at = new Date(iso);
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return at.toDateString() === new Date().toDateString() ? `Today ${time}` : `${at.toLocaleDateString()} ${time}`;
+}
+
+/** The person's own words, with each attached file as a chip. */
+function Said({ message }: { message: ChatMessage }) {
+  const body = message.body ?? "";
+  const files = [...body.matchAll(FILE_NOTE)].map((m) => m[1] ?? "file");
+  const words = body.replace(FILE_NOTE, "").trim();
+  const picked = /^\/([a-z][a-z0-9_]+)$/.exec(words)?.[1];
+  return (
+    <div data-message className="rounded-2xl bg-slate-100 p-4 dark:bg-slate-800/60">
+      <p className="mb-1 flex items-center gap-2 text-sm"><strong>You</strong><span className="text-xs text-slate-500">{clockOf(message.created_at)}</span>
+        <span className="text-xs text-slate-500">{MODE_WORDS[message.mode]}</span></p>
+      <p className="whitespace-pre-wrap break-words text-sm">{picked ? `Use the tool: ${nameOf(picked)}` : words}</p>
+      {files.length > 0 && <p className="mt-2 flex flex-wrap gap-2">{files.map((f, i) => <FileChip key={i} name={f} />)}</p>}
+    </div>
+  );
+}
+
+function FileChip({ name, onRemove }: { name: string; onRemove?: () => void }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-2 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900">
+      <Icon name="file" className="h-4 w-4 text-rose-700 dark:text-rose-300" /><span className="truncate">{name}</span>
+      {onRemove && <button type="button" aria-label={`Remove ${name}`} onClick={onRemove}><Icon name="close" className="h-3.5 w-3.5" /></button>}
+    </span>
+  );
+}
+
+/** First questions for an empty conversation: only for tools this person may use. */
+const IDEAS: [string, string][] = [
+  ["get_my_permissions", "What am I allowed to do here?"],
+  ["compute_privately", "What is the average salary in engineering?"],
+  ["answer_from_documents", "What do my documents say about travel costs?"],
+  ["generate_image", "Create a picture of a paper boat on a calm lake"],
+  ["summarize_documents", "Summarise my documents"],
+  ["get_system_status", "Is everything working?"],
+];
+
 /** What a finished answer says aloud: only text the page already shows for it. */
 function wordsOf(m: ChatMessage): string {
+  if (m.step === "choice" && m.proposal) return "Please check the card on the screen. Nothing has run yet.";
   if (m.state !== "succeeded") return m.state === "canceled" ? "" : "That did not work. The details are on the screen.";
   const result = m.result as Partial<AskResult & TextResult> | undefined;
   if (typeof result?.text === "string") return result.text;
   if (typeof result?.answer === "string") return result.answer;
+  const seen = (m.result as { caption?: unknown } | undefined)?.caption;
+  if (typeof seen === "string") return seen;
   const texts = (result?.results ?? []).map((r) => r.output.text).filter((t): t is string => typeof t === "string");
   return texts.length > 0 ? texts.join("\n") : "The result is on the screen.";
 }
@@ -300,13 +352,20 @@ function withOlder(shown: Shown | null, fresh: Shown): Shown {
   return older.length === 0 ? fresh : { ...fresh, messages: [...older, ...fresh.messages], earlier: shown.earlier };
 }
 
-function Conversation({ id, modes, preference, projects, voice, onChanged, onDeleted }: {
-  id: string; voice: VoiceTools | null; modes: Mode[]; preference: "quality" | "speed"; projects: Project[];
+function Conversation({ id, modes, preference, projects, voice, tools, onChanged, onDeleted }: {
+  id: string; voice: VoiceTools | null; tools: Tool[]; modes: Mode[]; preference: "quality" | "speed"; projects: Project[];
   onChanged: () => void; onDeleted: () => void;
 }) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(takeDraft);
+  const byName = useMemo(() => new Map(tools.map((t) => [t.name, t])), [tools]);
+  const [menu, setMenu] = useState(false);
+  const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+  const [panel, setPanel] = useState(() => window.matchMedia("(min-width: 1280px)").matches);
+  const [looking, setLooking] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement | null>(null);
   const [mode, setMode] = useState<Mode>(modes[0] ?? "auto");
   const [speed, setSpeed] = useState<"quality" | "speed">(preference);
   const [sending, setSending] = useState(false);
@@ -321,11 +380,12 @@ function Conversation({ id, modes, preference, projects, voice, onChanged, onDel
   useEffect(() => {
     setSpeed(preference);
   }, [preference]);
+  const waiting = shown?.messages.at(-1)?.proposal !== undefined; // a card that needs a click is brought into view
   useEffect(() => {
     // a block body on purpose: newer browsers return a Promise from scroll methods, and an
     // effect must return nothing or a cleanup function
     void end.current?.scrollIntoView?.({ block: "end" });
-  }, [shown?.messages.at(-1)?.id]);
+  }, [shown?.messages.at(-1)?.id, waiting]);
 
   // Older messages go in above what the person is reading, which stays where it is on the screen.
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -380,8 +440,10 @@ function Conversation({ id, modes, preference, projects, voice, onChanged, onDel
   // the server answers with the message it already has instead of starting a second job.
   const attempt = useRef<{ key: string; sent: string } | null>(null);
   const [aloud, setAloud] = useState<string | null>(null); // the answer to speak when it is ready
+  const mine = useRef(new Set<string>()); // choosing steps this page itself asked for
   const send = (words?: string) => {
-    const body = (words ?? draft).trim();
+    const typed = (words ?? draft).trim();
+    const body = typed && files.length > 0 ? `${typed}${files.map((f) => `\n[file: ${f.name} = ${f.id}]`).join("")}` : typed;
     if (sending && words !== undefined) setDraft((d) => (d ? `${d} ${words}` : words)); // never lost
     if (!body || sending) return;
     setSending(true);
@@ -394,13 +456,56 @@ function Conversation({ id, modes, preference, projects, voice, onChanged, onDel
     }).then(
       (sent) => {
         attempt.current = null;
+        setFiles([]);
+        setNote(null);
+        setLooking(null);
+        mine.current.add(sent.answer.id);
         if (words === undefined) setDraft("");
         else setAloud(sent.answer.id);
+        if (shown?.title === UNTITLED && shown.messages.length === 0) {
+          const title = typed.split("\n")[0]?.slice(0, 60) ?? UNTITLED;
+          api.patch(`conversations/${id}`, { title }).then(() => { setShown((s) => (s ? { ...s, title } : s)); onChanged(); }, () => undefined);
+        }
         setShown((s) => (s ? { ...s, messages: [...s.messages.filter((m) => m.id !== sent.message.id), sent.message, sent.answer] } : s));
         onChanged();
       },
       (e: unknown) => { setError(describe(e)); if (words !== undefined) setDraft((d) => (d ? d : words)); },
     ).finally(() => setSending(false));
+  };
+  // Tools in the chat (ADR-0060): running a suggestion is a second request, decided by the gateway.
+  const add = (sent: { message?: ChatMessage; answer: ChatMessage }, over?: string) => {
+    setLooking(null);
+    setShown((s) => {
+      if (s === null) return s;
+      const fresh = [sent.message, sent.answer].filter((m): m is ChatMessage => m !== undefined);
+      const ids = new Set(fresh.map((m) => m.id));
+      const kept = s.messages.filter((m) => !ids.has(m.id) || m.role === "user").map((m) => (m.id === over ? { ...m, superseded: true } : m));
+      return { ...s, messages: [...kept, ...fresh.filter((m) => m.role !== "user" || !kept.some((k) => k.id === m.id))] };
+    });
+  };
+  const runTool = async (m: ChatMessage, name: string, args: Record<string, unknown>, confirmed: boolean) => {
+    IN_THE_CHAT.add(name);
+    const sent = await api.post<{ message: ChatMessage; answer: ChatMessage }>(`answers/${m.id}/run`, { tool: name, arguments: args, confirmed });
+    setAloud((a) => (a === m.id ? sent.answer.id : a));
+    add(sent, m.step === "choice" ? m.id : undefined);
+  };
+  const useTool = async (about: Tool, args: Record<string, unknown>) => {
+    IN_THE_CHAT.add(about.name);
+    add(await api.post<{ message: ChatMessage; answer: ChatMessage }>(`conversations/${id}/tools`, { tool: about.name, arguments: args, confirmed: true, client_key: newKey() }));
+  };
+  // A suggestion that only reads, or only makes something for this person, runs at once; but only
+  // for a message sent from this page just now, never because an old conversation was opened.
+  const ready = shown?.messages.find((m) => m.step === "choice" && m.state === "succeeded" && m.proposal?.runs_directly && !m.superseded
+    && mine.current.has(m.id) && Date.now() - Date.parse(m.created_at) < RUN_LATER_MS);
+  useEffect(() => {
+    if (!ready?.proposal) return;
+    mine.current.delete(ready.id);
+    runTool(ready, ready.proposal.tool, ready.proposal.arguments, false).catch((e: unknown) => setError(explain(e)));
+  }, [ready?.id]);
+  const attach = async (file: File | undefined) => {
+    if (!file) return;
+    const kept = await storeFile(file, "L2", { sound: byName.has("transcribe_audio"), video: byName.has("process_video") }, setNote);
+    if (kept) setFiles((f) => [...f, { id: kept.artifact_id, name: file.name.replace(/[\]=\n\r]/g, " ").slice(-100) }]);
   };
   // Spoken words become an ordinary message (ADR-0050): the same request a typed one makes.
   const latestSend = useRef(send);
@@ -409,7 +514,7 @@ function Conversation({ id, modes, preference, projects, voice, onChanged, onDel
     if (now) latestSend.current(words.slice(0, 2000));
     else setDraft((d) => (d ? `${d} ${words}` : words).slice(0, 2000));
   }, []);
-  const answered = shown?.messages.find((m) => m.id === aloud && !RUNNING.has(m.state ?? "queued"));
+  const answered = shown?.messages.find((m) => m.id === aloud && !RUNNING.has(m.state ?? "queued") && !m.superseded && !(m.step === "choice" && m.proposal?.runs_directly));
   const say = useMemo(() => (answered ? { key: answered.id, text: wordsOf(answered) } : null), [answered]);
   const showPreview = () =>
     api.post<Preview>("preview", { body: draft, mode, preference: mode === "text" ? speed : undefined }).then(setPreview, (e: unknown) => setError(describe(e)));
@@ -420,7 +525,7 @@ function Conversation({ id, modes, preference, projects, voice, onChanged, onDel
     );
   const retry = (mid: string) =>
     api.post<{ answer: ChatMessage }>(`messages/${mid}/retry`, { preference: speed }).then(
-      (r) => setShown((s) => (s ? { ...s, messages: [...s.messages, r.answer] } : s)),
+      (r) => { mine.current.add(r.answer.id); add({ answer: r.answer }); },
       (e: unknown) => setError(describe(e)),
     );
   const fetchPatch = (body: Record<string, unknown>) =>
@@ -440,103 +545,133 @@ function Conversation({ id, modes, preference, projects, voice, onChanged, onDel
 
   if (shown === null) return error ? <p role="alert" className="text-sm">{error}</p> : <p>Loading…</p>;
   const limit = LIMITS[mode];
+  const visible = shown.messages.filter((m) => !m.superseded);
+  const inspected = visible.find((m) => m.id === looking) ?? visible.filter((m) => m.role === "assistant").at(-1) ?? null;
+  const actions: Actions = { cancel: (m) => void cancel(m.id), retry: (m) => void retry(m.id), run: runTool };
+  const ideas = mode === "assistant" ? IDEAS.filter(([name]) => byName.has(name)).slice(0, 4) : [];
+  const iconButton = "rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800";
   return (
-    <div className="flex min-h-[60vh] flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {renaming === null ? (
-          <h2 className="text-base font-semibold">{shown.title}</h2>
-        ) : (
-          <input aria-label="Conversation title" value={renaming} maxLength={120} onChange={(e) => setRenaming(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && rename()} className="rounded-lg border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" />
-        )}
-        {renaming === null ? (
-          <button type="button" className={buttonStyle} onClick={() => setRenaming(shown.title)}>Rename</button>
-        ) : (
-          <button type="button" className={buttonStyle} onClick={rename}>Save title</button>
-        )}
-        <label className="text-sm">
-          <span className="sr-only">Project</span>
-          <select aria-label="Project" value={shown.project_id ?? ""} onChange={(e) => fetchPatch(e.target.value ? { project_id: e.target.value } : { clear_project: true })}
-            className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900">
-            <option value="">No project</option>
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </label>
-        <button type="button" className={`${buttonStyle} text-rose-800 dark:text-rose-200`} onClick={remove}>Delete</button>
-      </div>
-      {error && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">{error}</p>}
-      {shown.earlier > 0 && (
-        <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-          {shown.earlier === 1 ? "1 earlier message is not shown." : `${shown.earlier} earlier messages are not shown.`}
-          <button type="button" className={buttonStyle} onClick={older} disabled={loadingOlder}>{loadingOlder ? "Loading…" : "Show older messages"}</button>
-        </p>
-      )}
-      <div ref={list} className="flex-1 space-y-3" aria-live={loadingOlder ? "off" : "polite"}>
-        {shown.messages.length === 0 && (
-          <p className="text-sm text-slate-600 dark:text-slate-300">Describe what you need in plain words. MCP-PEL chooses the tools you may use, runs them on this Spark and shows only what is released to you.</p>
-        )}
-        {shown.messages.map((m) =>
-          m.role === "user" ? (
-            <div key={m.id} data-message className="ml-auto max-w-[85%] rounded-2xl bg-indigo-600 px-3 py-2 text-sm text-white whitespace-pre-wrap">
-              {m.body}
-              <span className="mt-1 block text-right text-[10px] opacity-75">{m.mode === "auto" ? "auto" : "text model"}</span>
-            </div>
+    <div className={panel ? "gap-4 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem]" : ""}>
+      <div className="flex min-h-[calc(100vh-9rem)] min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {renaming === null ? (
+            <h2 className="min-w-0 flex-1 truncate text-2xl font-bold tracking-tight">{shown.title}</h2>
           ) : (
-            <Answer key={m.id} message={m} onCancel={() => cancel(m.id)} onRetry={() => retry(m.id)} />
-          ),
-        )}
-        <div ref={end} />
-      </div>
-      <div className="sticky bottom-20 rounded-2xl border border-slate-200 bg-white p-3 shadow md:bottom-2 dark:border-slate-800 dark:bg-slate-900">
-        <label className="block">
-          <span className="sr-only">Message</span>
-          <textarea value={draft} maxLength={limit} rows={3} placeholder="Ask anything you are allowed to…"
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send(); }}
-            className="w-full resize-y rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
-        </label>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {modes.length > 1 && (
-            <label className="text-sm">
-              <span className="sr-only">How to answer</span>
-              <select aria-label="How to answer" value={mode} onChange={(e) => setMode(e.target.value as Mode)}
-                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900">
-                <option value="auto">Auto: MCP-PEL picks the tools</option>
-                <option value="text">Text model with this conversation</option>
-              </select>
-            </label>
+            <input aria-label="Conversation title" value={renaming} maxLength={120} onChange={(e) => setRenaming(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && rename()} className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1 text-lg dark:border-slate-700 dark:bg-slate-900" />
           )}
-          {mode === "text" && (
-            <label className="text-sm">
-              <span className="sr-only">Model</span>
-              <select aria-label="Model" value={speed} onChange={(e) => setSpeed(e.target.value as "quality" | "speed")}
-                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900">
-                <option value="quality">Best quality (Qwen4)</option>
-                <option value="speed">Fastest measured backend</option>
-              </select>
-            </label>
+          <label className="text-sm">
+            <span className="sr-only">Project</span>
+            <select aria-label="Project" value={shown.project_id ?? ""} onChange={(e) => fetchPatch(e.target.value ? { project_id: e.target.value } : { clear_project: true })}
+              className="max-w-44 rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900">
+              <option value="">No project</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+          {renaming === null ? (
+            <button type="button" className={buttonStyle} onClick={() => setRenaming(shown.title)}>Rename</button>
+          ) : (
+            <button type="button" className={buttonStyle} onClick={rename}>Save title</button>
           )}
-          <span className="text-xs text-slate-500">{draft.length}/{limit}</span>
-          <span className="flex-1" />
-          <button type="button" onClick={showPreview} className={buttonStyle}>Preview</button>
-          <button type="button" onClick={() => send()} disabled={sending || !draft.trim()}
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50">
-            {sending ? "Sending…" : "Send"}
-          </button>
+          <button type="button" className={`${buttonStyle} text-rose-800 dark:text-rose-200`} onClick={remove}>Delete</button>
+          {!panel && <button type="button" className={buttonStyle} onClick={() => setPanel(true)}>Execution</button>}
         </div>
-        {voice && <Talk voice={voice} onWords={heard} say={say} />}
-        {preview && (
-          <p role="status" className="mt-2 text-xs text-slate-600 dark:text-slate-300">
-            {preview.permitted ? "You may run this." : "You may not run this."}
-            {preview.runs_as_job ? " It runs as a background job you can stop." : ""}
-            {preview.approval && preview.approval !== "not_needed" ? " It needs an approval." : ""}
-            {preview.advice === "expect_cold_start" ? " The model has to start first (a few minutes)." : ""}
-            {preview.advice === "expect_wait" ? " Expect a short wait." : ""}
-            {preview.arguments_valid === false ? " The message does not fit this tool." : ""}
-            {" Nothing has run."}
+        {error && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">{error}</p>}
+        {shown.earlier > 0 && (
+          <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            {shown.earlier === 1 ? "1 earlier message is not shown." : `${shown.earlier} earlier messages are not shown.`}
+            <button type="button" className={buttonStyle} onClick={older} disabled={loadingOlder}>{loadingOlder ? "Loading…" : "Show older messages"}</button>
           </p>
         )}
+        <div ref={list} className="flex-1 space-y-3" aria-live={loadingOlder ? "off" : "polite"}>
+          {shown.messages.length === 0 && (
+            <div className="mx-auto max-w-2xl py-8 text-center">
+              <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-700 text-white"><Logo /></span>
+              <p className="text-lg font-semibold">What do you need?</p>
+              <p className="mx-auto mt-1 max-w-lg text-sm text-slate-600 dark:text-slate-300">Ask in plain words. MCP-PEL picks one of your {tools.length || ""} tools, runs it on this Spark and shows only what is released to you. Anything that changes something waits for your click.</p>
+              {ideas.length > 0 && (
+                <ul aria-label="Ideas" className="mt-5 grid gap-2 text-left sm:grid-cols-2">
+                  {ideas.map(([name, words]) => <li key={name}><button type="button" disabled={sending} onClick={() => setDraft(words)} className="h-full w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900">{words}</button></li>)}
+                </ul>
+              )}
+            </div>
+          )}
+          {visible.map((m) =>
+            m.role === "user" ? <Said key={m.id} message={m} /> : (
+              <Answer key={m.id} message={m} tools={byName} actions={actions} chosen={panel && inspected?.id === m.id} onChoose={() => { setLooking(m.id); setPanel(true); }} />
+            ),
+          )}
+          <div ref={end} className="scroll-mb-64" />
+        </div>
+        <div className="sticky bottom-14 -mx-1 bg-slate-50 px-1 pb-3 md:bottom-0 dark:bg-slate-950">
+          {menu && <ToolMenu tools={tools} onRun={useTool} onAttach={() => picker.current?.click()} onClose={() => setMenu(false)} />}
+          <div className="rounded-2xl border border-slate-300 bg-white p-3 shadow-lg shadow-slate-900/5 dark:border-slate-700 dark:bg-slate-900">
+            {files.length > 0 && <p aria-label="Attached files" className="mb-2 flex flex-wrap gap-2">{files.map((f) => <FileChip key={f.id} name={f.name} onRemove={() => setFiles((all) => all.filter((x) => x.id !== f.id))} />)}</p>}
+            <label className="block">
+              <span className="sr-only">Message</span>
+              <textarea value={draft} maxLength={limit} rows={2} placeholder="Ask anything, or describe a task…"
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+                className="w-full resize-y bg-transparent px-1 py-1 text-sm outline-none" />
+            </label>
+            <div className="mt-1 flex flex-wrap items-center gap-1 sm:gap-2">
+              {byName.has("store_artifact") && (
+                <>
+                  <button type="button" aria-label="Attach a file" title="Attach a file (stored privately, label L2)" className={iconButton} onClick={() => picker.current?.click()}><Icon name="attach" /></button>
+                  <input ref={picker} type="file" aria-label="File to attach" className="hidden" accept={accepted(byName.has("transcribe_audio"), byName.has("process_video"))}
+                    onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; void attach(file); }} />
+                </>
+              )}
+              {byName.has("start_vision_session") && <a href="#/live" aria-label="Live camera" title="Live camera" className={iconButton}><Icon name="camera" /></a>}
+              {tools.length > 0 && modes.includes("assistant") && (
+                <button type="button" aria-expanded={menu} className={`${buttonStyle} inline-flex items-center gap-1.5 py-1.5`} onClick={() => setMenu((m) => !m)}><Icon name="tools" className="h-4 w-4" />Tools</button>
+              )}
+              {modes.length > 1 && (
+                <label className="text-sm">
+                  <span className="sr-only">How to answer</span>
+                  <select aria-label="How to answer" value={mode} onChange={(e) => setMode(e.target.value as Mode)}
+                    className="max-w-40 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900">
+                    {modes.includes("assistant") && <option value="assistant">Assistant · Qwen4</option>}
+                    {modes.includes("auto") && <option value="auto">Planner: several steps (slow start)</option>}
+                    {modes.includes("text") && <option value="text">Text model with this conversation</option>}
+                  </select>
+                </label>
+              )}
+              {mode === "text" && (
+                <label className="text-sm">
+                  <span className="sr-only">Model</span>
+                  <select aria-label="Model" value={speed} onChange={(e) => setSpeed(e.target.value as "quality" | "speed")}
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-900">
+                    <option value="quality">Best quality (Qwen4)</option>
+                    <option value="speed">Fastest measured backend</option>
+                  </select>
+                </label>
+              )}
+              {draft.length > limit * 0.8 && <span className="text-xs text-slate-500">{draft.length}/{limit}</span>}
+              <span className="flex-1" />
+              <button type="button" onClick={showPreview} className="rounded-lg px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">Preview</button>
+              <button type="button" onClick={() => send()} disabled={sending || !draft.trim()}
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50">
+                <Icon name="send" className="h-4 w-4" />{sending ? "Sending…" : "Send"}
+              </button>
+            </div>
+            {note && <p role="status" className="mt-2 text-xs text-slate-600 dark:text-slate-300">{note}</p>}
+            {voice && <Talk voice={voice} onWords={heard} say={say} />}
+            {preview && (
+              <p role="status" className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+                {preview.permitted ? "You may run this." : "You may not run this."}
+                {preview.runs_as_job ? " It runs as a background job you can stop." : ""}
+                {preview.approval && preview.approval !== "not_needed" ? " It needs an approval." : ""}
+                {preview.advice === "expect_cold_start" ? " The model has to start first (a few minutes)." : ""}
+                {preview.advice === "expect_wait" ? " Expect a short wait." : ""}
+                {preview.arguments_valid === false ? " The message does not fit this tool." : ""}
+                {" Nothing has run."}
+              </p>
+            )}
+          </div>
+        </div>
       </div>
+      {panel && <div className="mt-4 xl:mt-0"><Execution answer={inspected} renderReceipt={(rid) => <Receipt id={rid} />} onClose={() => setPanel(false)} /></div>}
     </div>
   );
 }
@@ -550,7 +685,7 @@ function chosenFromHash(): string | null {
   return m?.[1] ?? null;
 }
 
-export function Chat({ preference, voice }: { preference: "quality" | "speed"; voice: VoiceTools | null }) {
+export function Chat({ preference, voice, tools }: { preference: "quality" | "speed"; voice: VoiceTools | null; tools: Tool[] }) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -594,8 +729,8 @@ export function Chat({ preference, voice }: { preference: "quality" | "speed"; v
   if (error && listing === null) return <p role="alert">{error}</p>;
   if (listing === null) return <p>Loading…</p>;
   return (
-    <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
-      <aside aria-label="Conversations" className={`space-y-3 ${chosen ? "hidden lg:block" : ""}`}>
+    <div className="grid gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
+      <aside aria-label="Conversations" className={`space-y-3 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto ${chosen ? "hidden lg:block" : ""}`}>
         <button type="button" onClick={create} className="w-full rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">New conversation</button>
         <label className="block">
           <span className="sr-only">Search conversations</span>
@@ -643,7 +778,7 @@ export function Chat({ preference, voice }: { preference: "quality" | "speed"; v
         {chosen ? (
           <>
             <button type="button" onClick={() => open(null)} className={`${buttonStyle} mb-3 lg:hidden`}>← Conversations</button>
-            <Conversation key={chosen} id={chosen} modes={listing.modes} preference={preference} projects={listing.projects} voice={voice}
+            <Conversation key={chosen} id={chosen} modes={listing.modes} preference={preference} projects={listing.projects} voice={voice} tools={tools}
               onChanged={load} onDeleted={() => { open(null); load(); }} />
           </>
         ) : (

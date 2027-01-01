@@ -3,6 +3,23 @@
 All numbers below are real measurements from this Spark (GB10, 128 GB unified memory), on the
 synthetic dataset only. They include the cases where PEL is slower or refuses something useful.
 
+## Which tool the chat picks (2027-01-01, ADR-0060)
+
+Real Qwen4-35B-A3B on Ollama through the running gateway, `tools/chat_questions.py`, all 74 tools and 12 made-up things offered each
+time. None of the suggested tools was run. The runner waited for the board to be below 68 °C before each question.
+
+| Questions | Right tool | Right tool and inputs |
+|---|---|---|
+| First set: at least one for each of the 74 tools, 79 in all | 79 | 78 |
+| Held back: other wording, short or misspelt, never used to change the instructions, 26 in all | 23 | 23 |
+
+One question takes 1.9 s (median; longest 2.7 s); the first one after a quiet time took 100 s with the model's start. Hottest 74 °C.
+
+- The instructions were changed three times on the first set, so its score is flattering. The held-back score is the honest one.
+- Misses: an average answered as a comparison, a file taken for a searchable document (the card then asks for one), "am i allowed to
+  delete files" answered in words, and a video length left out (the form shows it). None of them changes or deletes anything.
+- One run each. The same question can come out differently next time.
+
 ## 1. Baselines (P6.4, exit gate G10)
 
 `uv run python -m pel_core.bench.baselines --repeats 30` (2026-12-21, raw results in

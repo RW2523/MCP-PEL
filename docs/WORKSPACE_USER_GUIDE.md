@@ -23,6 +23,8 @@ purpose of your current grant. A red notice means the owner has stopped all work
 
 1. **New conversation**, type, **Send**. The answer appears when it is finished and checked, not word by word.
 2. **How to answer:**
+   - *Assistant: picks one of your tools* (the normal choice). Type what you need, for example "show my files", "create a
+     picture of a paper boat" or "what is the average salary in engineering?". See *Tools in the chat* below.
    - *Auto: MCP-PEL picks the tools.* For questions about data and documents. It sees only this message, not
      the earlier ones.
    - *Text model with this conversation.* For writing and discussing. It sees the conversation so far.
@@ -33,6 +35,24 @@ purpose of your current grant. A red notice means the owner has stopped all work
 The first answer after a quiet time can take a few minutes, because the model has to load. You can close the
 page: the job goes on, and the answer is there on any of your devices.
 
+### Tools in the chat
+
+The Assistant can use every tool that your role and grant allow, one for each message.
+
+| What happens | When |
+|---|---|
+| It runs at once | the tool only reads, or makes something just for you, and the page knows all the inputs |
+| A card waits for **Run** | the tool changes, deletes or starts something, or an input is missing. Nothing has run yet: check the inputs, change them, press *Run* or *Not now* |
+| "Waits for the owner's approval" | the owner decides it with `pelctl` or in the console, never on this page |
+| An ordinary answer in words | no tool fits |
+
+The local model only suggests the tool, and it can be wrong: read the card before you press *Run*.
+
+- **Tools** opens the list of all your tools. Pick one and fill in its form; no model takes part.
+- **Attach a file** stores a file (L2: private) and names it in your message, so you can write "summarise this".
+- **Execution** (right side, or under the chat on a small screen) shows the tool, its steps, sources and the receipt.
+- Some answers are shown once and not stored. When you open the conversation later, *Run it again* asks for them anew.
+
 Search, rename, delete and group conversations into **Projects**. Conversations are deleted after the number of
 days shown under the list. If a grant or permission is withdrawn, answers that depended on it become
 unavailable, also in old conversations.
@@ -40,7 +60,13 @@ unavailable, also in old conversations.
 **Saved notes** (Settings) are short facts about you, for example "I report in USD". They are used only if you
 switch them on, and only for the text model.
 
+## Studio
+
+Make pictures, videos and sound files, and see your files. Each finished file opens in the managed viewer.
+
 ## Knowledge
+
+The tabs show one part at a time; *All* shows everything on one page.
 
 **Your files.** Upload text, PDF, Word, Excel, PowerPoint, PNG or JPEG (up to 4.4 MB) and pick a label. Files expire.
 Their contents open in the managed viewer (a separate sign-in), never on this page.

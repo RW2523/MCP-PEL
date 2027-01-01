@@ -3,6 +3,14 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: every tool from the chat, and a new look (2027-01-01)
+
+- Workspace chat: type what you need and the local model suggests one of your tools with its inputs. Reading runs at once; what
+  changes something waits for your click; approvals still go to the owner (ADR-0060). Still 81 tools, migration 0041.
+- A Tools menu with a form for every permitted tool, file attachments, and an Execution panel with steps, sources and receipt.
+- New look for the workspace, the console and the viewer: dark side bar, question box on Home, Studio, tabs, phone and tablet.
+- A question list for the chat (`bench/chat_questions.toml`), asked to the real model with `tools/chat_questions.py`.
+
 ## 0.4.0rc1 (release candidate, not tagged): final acceptance (2026-12-31)
 
 - One list of everything still open: `docs/FINAL_ACCEPTANCE_CHECKLIST.md`. Notes: `docs/RELEASE_NOTES_0.4.0rc1.md`.

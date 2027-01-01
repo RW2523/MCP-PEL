@@ -185,4 +185,5 @@ GraphRAG (W3), video generation (A1). If hardware or upstream blocks one, it is 
 | D1 | **built and tested** (ADR-0040 to ADR-0043) except third-party MCP servers (each needs the owner's approval) |
 | Private application API (section 13) | **built and tested** (AP1–AP4, ADR-0045, 2026-12-27): service-tested against its published schemas, browser-tested with the sample application. Its computer-automation routes wait for NOCA; sound files have routes since A1; the tailnet is a separate owner decision |
 | I1 planner speed (ADR-0059) | **built, not measured** (2026-12-31): eight switches, all off; measuring waits for the cooling gate and does not hold the release |
+| I2 tools in the chat and new look (ADR-0060) | **built** (2027-01-01, owner request with design pictures): every permitted tool from a message or the Tools menu, 81 tools unchanged |
 | R1 | **final acceptance since 2026-12-31: [checklist](FINAL_ACCEPTANCE_CHECKLIST.md), candidate 0.4.0rc1**; prepared: guides, inventory, [acceptance report](STAGE2_ACCEPTANCE_REPORT.md) and [release readiness](RELEASE_READINESS.md) written. The Mac and phone checks, the GPU runs and the owner's decisions are open |

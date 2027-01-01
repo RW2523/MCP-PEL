@@ -502,3 +502,9 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - A speed claim from another project is a list of things to measure. Look first at what our own image supports: most of it was there.
 - A digest over `model_dump(mode="json")` of a model with a `frozenset` changes with every process (Python orders sets by a random
   seed). Use `pel_core.schemas._base.contract_json`, and test digests in new processes with different `PYTHONHASHSEED`.
+- A label such as `getByRole("button", { name: "Ask" })` in Playwright matches every name that contains it ("New task"). Use `exact: true`.
+- A browser test that fails with an open voice session makes the next voice tests fail too. Read the first failure first.
+- A model picks a tool better from a list with short references (`F3A9C1`) than from 32-digit ids, and the reference can be checked.
+- When a list in a prompt is cut, say so. The model otherwise takes the nearest listed value as if it were the only choice.
+- Keep some test questions back while tuning instructions, and ask them once at the end.
+- Qwen4's own deliberation (`</think>`) can end up inside a value of a structured answer. Drop such a value.

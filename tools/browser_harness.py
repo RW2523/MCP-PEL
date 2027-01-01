@@ -102,6 +102,26 @@ TEXT_ANSWER = (
 must show as plain text (never HTML, never a request to another site)."""
 
 
+#: What the stand-in suggests for a message: the real model's choice is checked on the Spark
+#: (``bench/chat_questions.toml``); the page's handling of each kind of choice is checked here.
+SUGGESTIONS: tuple[tuple[str, str, dict[str, str]], ...] = (
+    ("what am i allowed", "get_my_permissions", {}),
+    ("paper boat", "generate_image", {"prompt": "a paper boat on a calm lake"}),
+    ("make a collection", "create_collection", {"name": "Trips"}),
+    ("delete a file", "delete_artifact", {}),
+    ("no such tool", "run_shell", {"command": "id"}),
+)
+
+
+def _suggest(question: str) -> dict[str, Any]:
+    newest = question.rsplit("[Latest message]", 1)[-1].lower()
+    for words, tool, arguments in SUGGESTIONS:
+        if words in newest:
+            pairs = [{"name": k, "value": v} for k, v in arguments.items()]
+            return {"tool": tool, "arguments": pairs}
+    return {"tool": "talk", "arguments": []}
+
+
 def _fake_vision(request: httpx2.Request) -> httpx2.Response:
     """A stand-in for MCP-PEL's Ollama in the browser tests: every frame (live vision, E4) gets
     one fixed observation, every text chat (W2) one fixed Markdown answer; it keeps nothing."""
@@ -116,7 +136,9 @@ def _fake_vision(request: httpx2.Request) -> httpx2.Response:
     shape = sent.get("format")
     required = shape.get("required", []) if isinstance(shape, dict) else []
     said = " ".join(str(m.get("content", "")) for m in sent.get("messages", []))
-    if "triples" in required:  # W3: knowledge graph extraction
+    if required == ["tool", "arguments"]:  # the chat's tool suggestion (ADR-0060)
+        answer = json.dumps(_suggest(str(sent["messages"][-1].get("content", ""))))
+    elif "triples" in required:  # W3: knowledge graph extraction
         answer = json.dumps({"triples": GRAPH_TRIPLES if "Maria Lopez" in said else []})
     elif "citations" in required:  # cited answers (documents and graphs)
         answer = json.dumps({"answer": "Maria Lopez works for Acme Corp [1].", "citations": [1]})

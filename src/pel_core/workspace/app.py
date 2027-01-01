@@ -43,7 +43,9 @@ from pel_core.web.body import INVALID, has_nul, load_json, read_limited
 from pel_core.web.failclosed import FailClosed
 from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, HostSignIn, SignIn, error, json_response
+from pel_core.workspace.assistant import runs_directly
 from pel_core.workspace.chat import ChatApi
+from pel_core.workspace.manager import NOT_FROM_CHAT
 from pel_core.workspace.preferences import Preferences, PreferenceStore
 from pel_core.workspace.voice import VoiceApi
 
@@ -113,6 +115,7 @@ WORKSPACE_TOOLS = frozenset({
     "transcribe_audio", "generate_audio", "start_voice_session", "stop_voice_session",
     # ADR-0051: looking at and cutting the person's own stored videos
     "analyze_video", "process_video",
+    "preview_execution", "verify_receipt",  # ADR-0060: the chat's Execution panel
     "list_automation_targets", "execute_browser_task", "get_computer_session",
     "stop_computer_session",
 })  # fmt: skip
@@ -239,6 +242,8 @@ class Workspace:
             sections.insert(2, "models")
         if visible & set(KNOWLEDGE_TOOLS):
             sections.insert(1, "knowledge")
+        if visible & {"generate_image", "generate_video", "generate_audio"}:
+            sections.insert(sections.index("tools"), "studio")
         if "generate_structured_output" in visible:
             sections.insert(sections.index("tools"), "structured")  # ADR-0047
         if visible & {"list_my_jobs", "list_agents", "list_workflows"}:
@@ -273,6 +278,10 @@ class Workspace:
                 "group": self.groups.get(c.name, "Other"),
                 "kind": "read" if c.side_effect is SideEffectClass.NONE else "write",
                 "destructive": c.destructive,
+                # ADR-0060: the form of a tool used from the chat
+                "input_schema": c.input_schema,
+                "runs_directly": runs_directly(c),
+                "from_chat": c.name not in NOT_FROM_CHAT,
             }
             for c in sorted(self.service.visible_capabilities(ctx), key=lambda c: c.name)
         ]

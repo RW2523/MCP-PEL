@@ -174,3 +174,10 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 - All off. None has started on the GB10: their arguments were parsed by the pinned vLLM, no more.
 - The automatic return to the validated configuration covers a server that does not start, not one that answers worse.
 - Docker only. In K3s mode the gateway refuses them.
+
+## Tools in the chat (2027-01-01, ADR-0060)
+
+- The model's suggestion can be wrong: 23 of 26 held-back test questions got the right tool (`docs/BENCHMARKS.md`). Changes always
+  wait for a click. A wrong private figure can still cost one of the person's allowed questions.
+- One tool for each message. For several steps use Auto or a workflow.
+- Only tools that the person's role and grant allow are offered. Approvals are decided with `pelctl` or in the console, not in the chat.

@@ -2,6 +2,34 @@
    with a class-based dark theme (the person's preference, or the system's). */
 @import "tailwindcss" source("./");
 
+/* The product's own colours: a teal accent and cool neutrals. They take the places of Tailwind's
+   "indigo" (accent) and "slate" (neutral), so every screen uses the same two families. */
+@theme {
+  --color-indigo-50: #ecf6f2;
+  --color-indigo-100: #d5ebe3;
+  --color-indigo-200: #aed8ca;
+  --color-indigo-300: #7cc0ac;
+  --color-indigo-400: #479d87;
+  --color-indigo-500: #17806b;
+  --color-indigo-600: #0f6e5d;
+  --color-indigo-700: #0d5c4f;
+  --color-indigo-800: #0e4a41;
+  --color-indigo-900: #0f3d37;
+  --color-indigo-950: #0b2b28;
+  --color-slate-50: #f6f9f8;
+  --color-slate-100: #ecf1ef;
+  --color-slate-200: #dce4e1;
+  --color-slate-300: #c1cdc9;
+  --color-slate-400: #8b9b97;
+  --color-slate-500: #5c6c69;
+  --color-slate-600: #435350;
+  --color-slate-700: #2f403e;
+  --color-slate-800: #1d2e2f;
+  --color-slate-900: #112124;
+  --color-slate-950: #0a1719;
+  --color-rail: #0f2229;
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
@@ -10,6 +38,9 @@
   }
   body {
     @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-indigo-500;

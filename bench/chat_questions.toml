@@ -1,0 +1,460 @@
+# Test questions for the chat's tool suggestions (ADR-0060): what a person might type, the tool that
+# fits and the inputs that must be found in their words. Every suggestable tool has at least one
+# (tests/unit/test_chat_questions.py). `tools/chat_questions.py` asks the real model.
+# `also` names other tools that are a good answer too. `@name` is one of the things below.
+# Everything here is made up.
+
+[things]
+policy = ["art-3a9c1000000000000000000000000001", "travel-policy.txt (text, L2)"]
+plan = ["art-5d210000000000000000000000000002", "plan.pptx (presentation, L2)"]
+photo = ["art-b20d4000000000000000000000000003", "team-photo.png (image/png, L2)"]
+call = ["art-7e55a000000000000000000000000004", "phone-call.wav (audio/wav, L2)"]
+clip = ["art-91cc0000000000000000000000000005", "demo-clip.mp4 (video/mp4, L2)"]
+report = ["art-6c3f7000000000000000000000000006", "quarter-report.pdf (application/pdf, L2)"]
+travel = ["doc-07b2e000000000000000000000000001", "travel-policy.txt"]
+hotels = ["doc-c4411000000000000000000000000002", "hotel-rules.txt"]
+trips = ["col-e90a1000000000000000000000000001", "Trips"]
+camera = ["job-4f6d8000000000000000000000000001", "start_vision_session, running"]
+video = ["job-d0c52000000000000000000000000002", "generate_video, running"]
+done = ["job-a11b7000000000000000000000000003", "summarize_documents, succeeded"]
+desk = ["job-8be19000000000000000000000000004", "execute_browser_task, running"]
+daily = ["sch-2bb3c000000000000000000000000001", "run_workflow, active"]
+
+# --- no tool: an ordinary written answer
+[[question]]
+ask = "Write two sentences about a paper boat."
+tool = "talk"
+[[question]]
+ask = "Hello! How are you?"
+tool = "talk"
+[[question]]
+ask = "Explain in simple words what a knowledge graph is."
+tool = "talk"
+[[question]]
+ask = "Translate 'good morning' to Finnish."
+tool = "talk"
+
+# --- private figures
+[[question]]
+ask = "What is the average salary in engineering?"
+tool = "compute_privately"
+inputs = { operation = "calculate_average", parameters = { department = "engineering" } }
+[[question]]
+ask = "How many people work in sales?"
+tool = "compute_privately"
+inputs = { operation = "count", parameters = { department = "sales" } }
+[[question]]
+ask = "Is the average salary in finance above 90000?"
+tool = "compare_privately"
+inputs = { operation = "calculate_average", comparison = "above", threshold = 90000, parameters = { department = "finance" } }
+
+# --- files and documents
+[[question]]
+ask = "Show me my files"
+tool = "list_artifacts"
+[[question]]
+ask = "Which documents can I search?"
+tool = "list_documents"
+[[question]]
+ask = "What do my documents say about the hotel limit?"
+tool = "answer_from_documents"
+[[question]]
+ask = "Search my documents for the words 'train ticket'"
+tool = "search_documents"
+[[question]]
+ask = "Summarise the hotel rules document"
+tool = "summarize_documents"
+inputs = { document_ids = ["@hotels"] }
+[[question]]
+ask = "Compare the travel policy with the hotel rules"
+tool = "compare_documents"
+inputs = { document_ids = ["@travel", "@hotels"] }
+[[question]]
+ask = "Make travel-policy.txt searchable"
+tool = "index_document"
+inputs = { artifact_id = "@policy" }
+[[question]]
+ask = "Read the PDF quarter-report.pdf and tell me what is in it"
+tool = "analyze_document"
+inputs = { artifact_id = "@report" }
+[[question]]
+ask = "What is on each slide of plan.pptx?"
+tool = "extract_presentation"
+also = ["analyze_document"]
+inputs = { artifact_id = "@plan" }
+[[question]]
+ask = "Delete the file phone-call.wav"
+tool = "delete_artifact"
+inputs = { artifact_id = "@call" }
+[[question]]
+ask = "Remove the hotel rules document from search"
+tool = "delete_document"
+inputs = { document_id = "@hotels" }
+
+# --- collections
+[[question]]
+ask = "Show my collections"
+tool = "list_collections"
+[[question]]
+ask = "Make a collection called Contracts"
+tool = "create_collection"
+inputs = { name = "Contracts" }
+[[question]]
+ask = "Add the hotel rules document to my Trips collection"
+tool = "update_collection"
+inputs = { collection_id = "@trips", add_document_ids = ["@hotels"] }
+[[question]]
+ask = "Delete the collection Trips"
+tool = "delete_collection"
+inputs = { collection_id = "@trips" }
+
+# --- knowledge graph
+[[question]]
+ask = "Build a knowledge graph of the travel policy document"
+tool = "build_knowledge_graph"
+inputs = { document_id = "@travel" }
+[[question]]
+ask = "In my knowledge graph, what is connected to Acme Corp?"
+tool = "query_knowledge_graph"
+inputs = { entity = "Acme Corp" }
+[[question]]
+ask = "Use the knowledge graph to answer: who works for Acme Corp?"
+tool = "answer_from_graph"
+[[question]]
+ask = "Export the knowledge graph of the travel policy as a file"
+tool = "export_knowledge_graph"
+inputs = { document_id = "@travel" }
+[[question]]
+ask = "Delete the knowledge graph of the travel policy, keep the document"
+tool = "delete_knowledge_graph"
+inputs = { document_id = "@travel" }
+
+# --- pictures, video, sound
+[[question]]
+ask = "Create a picture of a red bicycle next to a wall"
+tool = "generate_image"
+[[question]]
+ask = "What can you see in team-photo.png?"
+tool = "analyze_image"
+inputs = { artifact_id = "@photo" }
+[[question]]
+ask = "Make a 3 second video of waves on a beach"
+tool = "generate_video"
+inputs = { duration_seconds = 3 }
+[[question]]
+ask = "Turn team-photo.png into a short video where the people wave"
+tool = "generate_video_from_image"
+inputs = { artifact_id = "@photo" }
+[[question]]
+ask = "Which video workflows are there?"
+tool = "list_video_workflows"
+[[question]]
+ask = "What happens in demo-clip.mp4?"
+tool = "analyze_video"
+inputs = { artifact_id = "@clip" }
+[[question]]
+ask = "Take the sound out of demo-clip.mp4 as its own file"
+tool = "process_video"
+inputs = { artifact_id = "@clip", operation = "sound" }
+[[question]]
+ask = "Write down what is said in phone-call.wav"
+tool = "transcribe_audio"
+inputs = { artifact_id = "@call" }
+[[question]]
+ask = "Read this aloud into a sound file: The meeting starts at nine."
+tool = "generate_audio"
+inputs = { text = "The meeting starts at nine." }
+[[question]]
+ask = "Give me the embedding vectors for the texts 'apple' and 'pear'"
+tool = "generate_embeddings"
+
+# --- live camera
+[[question]]
+ask = "Start a live camera session for 5 minutes"
+tool = "start_vision_session"
+inputs = { minutes = 5 }
+[[question]]
+ask = "What has my live camera session seen so far?"
+tool = "get_vision_observations"
+inputs = { session_id = "@camera" }
+[[question]]
+ask = "Change my live camera session to look for a red car"
+tool = "update_vision_session"
+inputs = { session_id = "@camera" }
+[[question]]
+ask = "Stop the live camera session"
+tool = "stop_vision_session"
+inputs = { session_id = "@camera" }
+
+# --- agents, workflows, schedules
+[[question]]
+ask = "Which agents can I run?"
+tool = "list_agents"
+[[question]]
+ask = "Let the researcher agent find out what my documents say about trains"
+tool = "run_agent"
+inputs = { profile = "researcher_v1" }
+[[question]]
+ask = "Apply the coder's change chg-00000000000000000000000000000001"
+tool = "apply_code_change"
+[[question]]
+ask = "Show the workflows"
+tool = "list_workflows"
+[[question]]
+ask = "Run the department brief workflow for sales about travel"
+tool = "run_workflow"
+inputs = { workflow = "department_brief_v1", inputs = { department = "sales" } }
+[[question]]
+ask = "Check whether the news digest workflow could run, but do not run it"
+tool = "validate_workflow"
+inputs = { workflow = "news_digest_v1" }
+[[question]]
+ask = "Run the news digest workflow every day at 08:00"
+tool = "schedule_task"
+inputs = { capability = "run_workflow", daily_at = "08:00" }
+[[question]]
+ask = "What do I have scheduled?"
+tool = "list_schedules"
+[[question]]
+ask = "Cancel my daily schedule"
+tool = "cancel_schedule"
+inputs = { schedule_id = "@daily" }
+
+# --- computer automation and private applications
+[[question]]
+ask = "Which sites can a browser task use?"
+tool = "list_automation_targets"
+[[question]]
+ask = "Start a browser task that reads the meal policy on the simulated expenses site"
+tool = "execute_browser_task"
+[[question]]
+ask = "How far is my browser task?"
+tool = "get_computer_session"
+also = ["get_job_status"]
+inputs = { session_id = "@desk" }
+[[question]]
+ask = "Stop my browser task"
+tool = "stop_computer_session"
+inputs = { session_id = "@desk" }
+[[question]]
+ask = "Which private applications can I use?"
+tool = "list_private_apis"
+[[question]]
+ask = "Call the action list_orders of the private application shop"
+tool = "invoke_private_api"
+inputs = { api = "shop", action = "list_orders" }
+
+# --- jobs
+[[question]]
+ask = "Show my jobs"
+tool = "list_my_jobs"
+[[question]]
+ask = "Is my video ready?"
+tool = "get_job_status"
+inputs = { job_id = "@video" }
+[[question]]
+ask = "Show me the result of the finished summary job"
+tool = "get_job_result"
+inputs = { job_id = "@done" }
+[[question]]
+ask = "Cancel the video job"
+tool = "cancel_job"
+inputs = { job_id = "@video" }
+[[question]]
+ask = "How long would generating a video take right now?"
+tool = "estimate_job_resources"
+inputs = { tool = "generate_video" }
+
+# --- access, approvals, receipts
+[[question]]
+ask = "What am I allowed to do here?"
+tool = "get_my_permissions"
+also = ["list_capabilities"]
+[[question]]
+ask = "List the tools I can use"
+tool = "list_capabilities"
+also = ["get_my_permissions"]
+[[question]]
+ask = "May I run delete_document, and would it need an approval?"
+tool = "preview_execution"
+inputs = { tool = "delete_document" }
+[[question]]
+ask = "Ask the owner for access for financial reporting for 60 minutes, for the quarter report"
+tool = "request_access"
+inputs = { purpose = "financial_reporting", minutes = 60 }
+[[question]]
+ask = "Did the owner answer my access request?"
+tool = "get_access_status"
+[[question]]
+ask = "Which of my requests still wait for an approval?"
+tool = "list_my_approvals"
+[[question]]
+ask = "How many private figures can I still ask for? What are the disclosure limits?"
+tool = "get_disclosure_status"
+[[question]]
+ask = "Check the receipt rcpt-00000000000000000000000000000001"
+tool = "verify_receipt"
+inputs = { receipt_id = "rcpt-00000000000000000000000000000001" }
+
+# --- this Spark and its models
+[[question]]
+ask = "Is everything working on the server?"
+tool = "get_system_status"
+[[question]]
+ask = "Which local models do you have?"
+tool = "list_models"
+[[question]]
+ask = "Is the Wan video model ready or does it need to start?"
+tool = "get_model_status"
+[[question]]
+ask = "Which inference engines are installed here?"
+tool = "list_inference_backends"
+[[question]]
+ask = "Which backend is faster, Ollama or TensorRT-LLM?"
+tool = "compare_inference_backends"
+[[question]]
+ask = "Run the speed benchmark on the ollama-qwen4 backend"
+tool = "benchmark_model"
+inputs = { backend = "ollama-qwen4" }
+[[question]]
+ask = "Run the quality test on trtllm-qwen3-8b"
+tool = "evaluate_model"
+inputs = { backend = "trtllm-qwen3-8b" }
+
+# --- outside world (off unless the owner turned it on)
+[[question]]
+ask = "What is the latest news from the NVIDIA blog?"
+tool = "read_news_feeds"
+inputs = { sources = ["nvidia_blog"] }
+[[question]]
+ask = "Find a free 30 minute slot in my calendar this week"
+tool = "propose_meeting_times"
+inputs = { duration_minutes = 30 }
+[[question]]
+ask = "Send me a Telegram message: the report is finished"
+tool = "send_agent_notification"
+
+# --- the same needs in other words, short, indirect or misspelt: written after the instructions
+# were finished and never used to change them
+[[question]]
+ask = "whats the avrage pay of finance team"
+tool = "compute_privately"
+held_back = true
+inputs = { operation = "calculate_average", parameters = { department = "finance" } }
+[[question]]
+ask = "headcount legal"
+tool = "compute_privately"
+held_back = true
+inputs = { operation = "count", parameters = { department = "legal" } }
+[[question]]
+ask = "do sales people earn less than 80000 on average?"
+tool = "compare_privately"
+held_back = true
+inputs = { comparison = "below", threshold = 80000 }
+[[question]]
+ask = "i need a pic of a cat on a boat"
+tool = "generate_image"
+held_back = true
+[[question]]
+ask = "make video dog running in park"
+tool = "generate_video"
+held_back = true
+[[question]]
+ask = "animate team-photo.png"
+tool = "generate_video_from_image"
+held_back = true
+inputs = { artifact_id = "@photo" }
+[[question]]
+ask = "what did they say in the phone call recording"
+tool = "transcribe_audio"
+held_back = true
+inputs = { artifact_id = "@call" }
+[[question]]
+ask = "who is in the picture team-photo"
+tool = "analyze_image"
+held_back = true
+inputs = { artifact_id = "@photo" }
+[[question]]
+ask = "tell me the main points of quarter-report.pdf"
+tool = "analyze_document"
+held_back = true
+inputs = { artifact_id = "@report" }
+[[question]]
+ask = "difference between travel-policy.txt and hotel-rules.txt"
+tool = "compare_documents"
+held_back = true
+inputs = { document_ids = ["@travel", "@hotels"] }
+[[question]]
+ask = "how much can i spend on a hotel according to our rules"
+tool = "answer_from_documents"
+held_back = true
+also = ["search_documents"]
+[[question]]
+ask = "new folder for invoices please"
+tool = "create_collection"
+held_back = true
+[[question]]
+ask = "throw away team-photo.png"
+tool = "delete_artifact"
+held_back = true
+inputs = { artifact_id = "@photo" }
+[[question]]
+ask = "stop that video thats being made"
+tool = "cancel_job"
+held_back = true
+inputs = { job_id = "@video" }
+[[question]]
+ask = "is my video done yet?"
+tool = "get_job_status"
+held_back = true
+also = ["list_my_jobs"]
+inputs = { job_id = "@video" }
+[[question]]
+ask = "what is running right now for me"
+tool = "list_my_jobs"
+held_back = true
+[[question]]
+ask = "is the spark ok"
+tool = "get_system_status"
+held_back = true
+[[question]]
+ask = "which ai models are installed"
+tool = "list_models"
+held_back = true
+also = ["list_inference_backends"]
+[[question]]
+ask = "am i allowed to delete files"
+tool = "preview_execution"
+held_back = true
+also = ["get_my_permissions"]
+[[question]]
+ask = "is anything waiting for the boss to approve"
+tool = "list_my_approvals"
+held_back = true
+[[question]]
+ask = "turn off the camera"
+tool = "stop_vision_session"
+held_back = true
+inputs = { session_id = "@camera" }
+[[question]]
+ask = "what does the camera see"
+tool = "get_vision_observations"
+held_back = true
+inputs = { session_id = "@camera" }
+[[question]]
+ask = "give me the news every morning at 7"
+tool = "schedule_task"
+held_back = true
+inputs = { daily_at = "07:00" }
+[[question]]
+ask = "write a birthday poem for my mother"
+tool = "talk"
+held_back = true
+[[question]]
+ask = "why is the sky blue"
+tool = "talk"
+held_back = true
+[[question]]
+ask = "thanks, that was helpful"
+tool = "talk"
+held_back = true

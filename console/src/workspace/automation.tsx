@@ -8,7 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { ApiError, FINISHED, JobUnknown, describe, tool, type Asked, type MyJob } from "./api";
-import { Structured } from "./chat";
+import { Structured } from "./data";
+import { Tabs } from "./tabs";
 import { GIVE_UP_MS, RETRYING, button, field, pause, primary, runJob, stateWord, temporary } from "./tools";
 
 type Agent = { profile: string; description: string; tools: string[]; max_turns: number; max_seconds: number; digest: string };
@@ -595,12 +596,14 @@ export function Automation({ tools, jobs, refreshJobs }: { tools: Set<string>; j
           </ul>
         ) : <p className="mt-2 text-xs text-slate-500">Changes appear here while this page is open (checked every 15 seconds while it is visible).</p>}
       </Card>
-      {tools.has("list_agents") && <Agents tools={tools} onApproval={refresh} />}
-      {tools.has("list_workflows") && <Workflows tools={tools} onScheduled={() => setVersion((v) => v + 1)} onApproval={refresh} />}
-      {tools.has("execute_browser_task") && <BrowserTasks jobs={jobs} onApproval={refresh} />}
-      {tools.has("list_schedules") && <Schedules version={version} />}
-      {tools.has("list_my_jobs") && <History jobs={jobs} onChanged={refresh} />}
-      {(tools.has("list_my_approvals") || tools.has("get_access_status")) && <Approvals approvals={approvals} access={access} tools={tools} onChanged={refresh} />}
+      <Tabs label="Automation" about="Agents, workflows and schedules run on this Spark as your own jobs. Steps that need an approval wait for the owner." tabs={[
+        { name: "Agents", icon: "models", shown: tools.has("list_agents"), view: <Agents tools={tools} onApproval={refresh} /> },
+        { name: "Workflows", icon: "automation", shown: tools.has("list_workflows"), view: <Workflows tools={tools} onScheduled={() => setVersion((v) => v + 1)} onApproval={refresh} /> },
+        { name: "Computer", icon: "sessions", shown: tools.has("execute_browser_task"), view: <BrowserTasks jobs={jobs} onApproval={refresh} /> },
+        { name: "Schedules", icon: "history", shown: tools.has("list_schedules"), view: <Schedules version={version} /> },
+        { name: "Activity", icon: "panel", shown: tools.has("list_my_jobs"), view: <History jobs={jobs} onChanged={refresh} /> },
+        { name: "Approvals", icon: "shield", shown: tools.has("list_my_approvals") || tools.has("get_access_status"), view: <Approvals approvals={approvals} access={access} tools={tools} onChanged={refresh} /> },
+      ]} />
     </div>
   );
 }

@@ -94,7 +94,8 @@ def build_workspace(
     )  # fmt: skip
     if conversations is not None:  # W2 (ADR-0036): conversations on the same call path
         manager = ConversationManager(
-            conversations, service, retention_days=settings.workspace_retention_days, clock=clock
-        )
+            conversations, service, retention_days=settings.workspace_retention_days, clock=clock,
+            assistant_on=True,
+        )  # fmt: skip
         workspace.chat = ChatApi(manager, conversations, policy, preferences, workspace.record)
     return workspace

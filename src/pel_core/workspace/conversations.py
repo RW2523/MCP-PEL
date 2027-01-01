@@ -5,25 +5,27 @@ matches it in SQL, so one person's handle never finds another's row (it looks li
 
 What is stored is only what the person typed: titles, project names, the text of their own
 messages and memory items they saved. An assistant message stores **no content**, only the job
-that answers it; ``ConversationManager`` fetches that content through the gateway each time.
+that answers it; ``ConversationManager`` fetches that content through the gateway each time. A
+tool run from the chat (ADR-0060) also keeps the inputs the person confirmed, never its result.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from sqlalchemy import Engine, text
 
 from pel_core.clock import Clock, utc_now
 
 Role = Literal["user", "assistant"]
-Mode = Literal["auto", "text"]
-Tool = Literal["ask", "generate_text"]
+Mode = Literal["auto", "text", "assistant"]
+Tool = str
 MAX_PROJECTS = 50
 MAX_CONVERSATIONS = 500
 MAX_MESSAGES = 400
@@ -67,6 +69,8 @@ class Message:
     tool: Tool | None
     reply_to: str | None
     created_at: datetime
+    arguments: dict[str, Any] | None = None
+    """The inputs of a tool run from the chat; None for every other message."""
 
 
 @dataclass(frozen=True)
@@ -111,6 +115,12 @@ class ConversationStore(Protocol):
         mode: Mode,
     ) -> Message | None: ...  # fmt: skip
     def answer_to(self, owner: Owner, message_id: str) -> Message | None: ...
+    def claim_run(
+        self, owner: Owner, conversation_id: str, reply_to: str, tool: Tool,
+        arguments: dict[str, Any], key: str | None,
+    ) -> tuple[Message, bool] | None: ...  # fmt: skip
+    def set_run_job(self, owner: Owner, message_id: str, job_id: str) -> bool: ...
+    def remove_message(self, owner: Owner, message_id: str) -> bool: ...
 
     def memory(self, owner: Owner) -> list[MemoryItem]: ...
     def add_memory(self, owner: Owner, body: str) -> MemoryItem: ...
@@ -326,7 +336,7 @@ class PostgresConversations:
         with self._engine.connect() as db:
             rows = db.execute(text(
                 "SELECT id, conversation_id, seq, role, mode, body, job_id, tool, reply_to, "
-                "created_at FROM pel.workspace_messages WHERE conversation_id = :c AND "
+                "created_at, arguments FROM pel.workspace_messages WHERE conversation_id = :c AND "
                 "tenant_id = :t AND user_id = :u "
                 "ORDER BY seq"), self._p(owner, c=cid)).all()  # fmt: skip
         return [_message(r) for r in rows]
@@ -338,8 +348,8 @@ class PostgresConversations:
         with self._engine.connect() as db:
             row = db.execute(text(
                 "SELECT id, conversation_id, seq, role, mode, body, job_id, tool, reply_to, "
-                "created_at FROM pel.workspace_messages WHERE id = :id AND tenant_id = :t AND "
-                "user_id = :u"),
+                "created_at, arguments FROM pel.workspace_messages WHERE id = :id AND "
+                "tenant_id = :t AND user_id = :u"),
                 self._p(owner, id=mid)).first()  # fmt: skip
         return None if row is None else _message(row)
 
@@ -370,7 +380,7 @@ class PostgresConversations:
             if client_key is not None:
                 row = db.execute(text(
                     "SELECT id, conversation_id, seq, role, mode, body, job_id, tool, reply_to, "
-                    "created_at FROM pel.workspace_messages "
+                    "created_at, arguments FROM pel.workspace_messages "
                     "WHERE conversation_id = :c AND client_key = :k AND tenant_id = :t AND "
                     "user_id = :u"),
                     self._p(owner, c=cid, k=client_key)).first()  # fmt: skip
@@ -427,10 +437,70 @@ class PostgresConversations:
         with self._engine.connect() as db:
             row = db.execute(text(
                 "SELECT id, conversation_id, seq, role, mode, body, job_id, tool, reply_to, "
-                "created_at FROM pel.workspace_messages WHERE reply_to = :m AND tenant_id = :t "
-                "AND user_id = :u "
+                "created_at, arguments FROM pel.workspace_messages WHERE reply_to = :m AND "
+                "tenant_id = :t AND user_id = :u "
                 "ORDER BY seq DESC LIMIT 1"), self._p(owner, m=mid)).first()  # fmt: skip
         return None if row is None else _message(row)
+
+    def claim_run(
+        self, owner: Owner, conversation_id: str, reply_to: str, tool: Tool,
+        arguments: dict[str, Any], key: str | None,
+    ) -> tuple[Message, bool] | None:  # fmt: skip
+        """The row of a tool run, written before the tool is called. With a ``key`` a second
+        claim gives back the first row (False), so one proposal never runs twice."""
+        cid, rid = _uuid(conversation_id), _uuid(reply_to)
+        if cid is None or rid is None:
+            return None
+        now = self._clock()
+        with self._engine.begin() as db:
+            seq = self._next_seq(db, owner, cid)  # locks the conversation: claims queue up
+            if seq is None or db.execute(text(
+                "SELECT 1 FROM pel.workspace_messages WHERE id = :r AND conversation_id = :c "
+                "AND role = 'user' AND tenant_id = :t AND user_id = :u"),
+                self._p(owner, r=rid, c=cid)).first() is None:  # fmt: skip
+                return None
+            if key is not None:
+                row = db.execute(text(
+                    "SELECT id, conversation_id, seq, role, mode, body, job_id, tool, reply_to, "
+                    "created_at, arguments FROM pel.workspace_messages "
+                    "WHERE conversation_id = :c AND client_key = :k AND tenant_id = :t AND "
+                    "user_id = :u"),
+                    self._p(owner, c=cid, k=key)).first()  # fmt: skip
+                if row is not None:
+                    return _message(row), False
+            new = Message(str(uuid.uuid4()), cid, seq, "assistant", "assistant", None, None, tool,
+                          rid, now, arguments)  # fmt: skip
+            db.execute(text(
+                "INSERT INTO pel.workspace_messages (id, conversation_id, tenant_id, user_id, seq, "
+                "role, mode, tool, arguments, reply_to, client_key, created_at) VALUES (:id, :c, "
+                ":t, :u, :seq, 'assistant', 'assistant', :tool, CAST(:args AS jsonb), :r, :k, "
+                ":at)"),
+                self._p(owner, id=new.id, c=cid, seq=seq, tool=tool, args=json.dumps(arguments),
+                        r=rid, k=key, at=now))  # fmt: skip
+        return new, True
+
+    def set_run_job(self, owner: Owner, message_id: str, job_id: str) -> bool:
+        mid, jid = _uuid(message_id), _job(job_id)
+        if mid is None or jid is None:
+            return False
+        with self._engine.begin() as db:
+            done = db.execute(text(
+                "UPDATE pel.workspace_messages SET job_id = :j WHERE id = :id AND tenant_id = :t "
+                "AND user_id = :u AND role = 'assistant' AND job_id IS NULL"),
+                self._p(owner, id=mid, j=jid))  # fmt: skip
+        return done.rowcount == 1
+
+    def remove_message(self, owner: Owner, message_id: str) -> bool:
+        """Take back a message whose run was refused (and the rows that answer it)."""
+        mid = _uuid(message_id)
+        if mid is None:
+            return False
+        with self._engine.begin() as db:
+            done = db.execute(text(
+                "DELETE FROM pel.workspace_messages WHERE id = :id AND tenant_id = :t AND "
+                "user_id = :u"),
+                self._p(owner, id=mid))  # fmt: skip
+        return done.rowcount == 1
 
     # memory
 
@@ -481,6 +551,7 @@ def _message(r: object) -> Message:
         str(r.id), str(r.conversation_id), r.seq, r.role, r.mode, r.body,  # type: ignore[attr-defined]
         r.job_id, r.tool,  # type: ignore[attr-defined]
         None if r.reply_to is None else str(r.reply_to), r.created_at,  # type: ignore[attr-defined]
+        r.arguments,  # type: ignore[attr-defined]
     )  # fmt: skip
 
 
@@ -666,6 +737,46 @@ class MemoryConversations:
         mid = _uuid(message_id)
         answers = [m for o, m, _ in self._messages.values() if o == owner and m.reply_to == mid]
         return max(answers, key=lambda m: m.seq) if answers else None
+
+    def claim_run(
+        self, owner: Owner, conversation_id: str, reply_to: str, tool: Tool,
+        arguments: dict[str, Any], key: str | None,
+    ) -> tuple[Message, bool] | None:  # fmt: skip
+        with self._lock:
+            current, asked = (
+                self.conversation(owner, conversation_id),
+                self.message(owner, reply_to),
+            )
+            if current is None or asked is None or asked.role != "user":
+                return None
+            if asked.conversation_id != current.id:
+                return None
+            if key is not None:
+                for o, m, k in self._messages.values():
+                    if o == owner and m.conversation_id == current.id and k == key:
+                        return m, False
+            new = Message(str(uuid.uuid4()), current.id, self._seq(owner, current.id),
+                          "assistant", "assistant", None, None, tool, asked.id, self.clock(),
+                          dict(arguments))  # fmt: skip
+            self._messages[new.id] = (owner, new, key)
+            return new, True
+
+    def set_run_job(self, owner: Owner, message_id: str, job_id: str) -> bool:
+        found = self.message(owner, message_id)
+        if found is None or found.job_id is not None or _job(job_id) is None:
+            return False
+        key = self._messages[found.id][2]
+        self._messages[found.id] = (owner, replace(found, job_id=job_id), key)
+        return True
+
+    def remove_message(self, owner: Owner, message_id: str) -> bool:
+        found = self.message(owner, message_id)
+        if found is None:
+            return False
+        for mid, (_, m, _) in list(self._messages.items()):
+            if mid == found.id or m.reply_to == found.id:
+                del self._messages[mid]
+        return True
 
     def memory(self, owner: Owner) -> list[MemoryItem]:
         return sorted((i for o, i in self._memory.values() if o == owner),

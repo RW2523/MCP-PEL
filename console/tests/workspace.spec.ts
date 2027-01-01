@@ -339,7 +339,7 @@ test("a person uploads a file, builds its knowledge graph, explores it and gets 
   await expect(conflicts.first().getByText("“Maria Lopez no longer works for Acme Corp.”").first()).toBeVisible();
 
   await page.getByLabel("Question").fill("Who does Maria Lopez work for?");
-  await page.getByRole("button", { name: "Ask" }).click();
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
   const cited = page.getByLabel("Cited answer");
   await expect(cited.getByText("Maria Lopez works for Acme Corp [1].")).toBeVisible({ timeout: 30_000 });
   await expect(cited.getByText("Every citation and number traced")).toBeVisible();
@@ -701,7 +701,7 @@ test("a long answer starts to play before all of it is made, and talking over it
   await signIn(page, "employee-a");
   // The answer comes from its own address, or with the reply when an earlier one is reused.
   type Answer = { result?: { text?: string } };
-  await page.route(/\/(answers\/[^/]+|messages)$/, async (route) => {
+  await page.route(/\/(answers\/[^/]+(\/run)?|messages)$/, async (route) => {
     const reply = await route.fetch();
     const body = (await reply.json()) as Answer & { answer?: Answer };
     const answer = body.answer ?? body;
@@ -805,10 +805,10 @@ test("words appear while someone talks, and a finished job is announced after th
   await page.getByRole("button", { name: "Done talking" }).click();
   await expect(page.getByText("Synthetic: summarise my fruit").last()).toBeVisible({ timeout: 15_000 });
   await expect(early).toHaveCount(0);
-  const after = listens;
 
   // The job ends while the answer is being turned into sound: the answer is heard first.
   await expect.poll(() => said.length, { timeout: 30_000 }).toBe(1);
+  const after = listens; // the words were written down before they were sent and answered
   state = "succeeded";
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await page.waitForTimeout(1000);
@@ -824,7 +824,7 @@ test("words appear while someone talks, and a finished job is announced after th
 
 test("a sound file is converted here, written down, and a text is read aloud into a private file", async ({ page }) => {
   await signIn(page, "employee-a");
-  await page.getByRole("link", { name: "Knowledge" }).click();
+  await page.getByRole("link", { name: "Studio" }).click();
   // One second of an 8 kHz two-channel WAV with a name hidden in it.
   const sound = Buffer.alloc(32_000);
   for (let i = 0; i < 16_000; i++) sound.writeInt16LE(Math.round(6000 * Math.sin(i / 9)), i * 2);
@@ -1131,7 +1131,7 @@ test("a new picture can start a video at once, and a deleted one no longer can",
     await route.fulfill({ response: reply, json: body });
   });
   await signIn(page, "employee-a");
-  await page.getByRole("link", { name: "Knowledge" }).click();
+  await page.getByRole("link", { name: "Studio" }).click();
   const start = page.getByLabel("Start image");
   await expect(start).toBeVisible();
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGM4IScHRAwQCgAfJgQRoo8irwAAAABJRU5ErkJggg==";
@@ -1171,7 +1171,7 @@ test("older messages load above what is on the screen, once each, until none are
   await expect(page.getByText("70 earlier messages are not shown.")).toBeVisible();
   await expect(shown).toHaveCount(60);
   for (const [first, total] of [[71, 120], [11, 130]] as const) {
-    const reading = shown.filter({ hasText: new RegExp(`^Synthetic message ${first}(?!\\d)`) });
+    const reading = shown.filter({ hasText: new RegExp(`Synthetic message ${first}(?!\\d)`) });
     await older.scrollIntoViewIfNeeded();
     const was = (await reading.boundingBox())?.y ?? -1;
     await older.click();
@@ -1182,6 +1182,99 @@ test("older messages load above what is on the screen, once each, until none are
   await expect(page.getByText("not shown", { exact: false })).toHaveCount(0);
   const order = await shown.evaluateAll((all) => all.map((e) => Number(/message (\d+)/.exec(e.textContent ?? "")?.[1])));
   expect(order).toEqual(all.map((m) => m.seq));
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete" }).first().click();
+});
+
+// --- every tool from the chat (ADR-0060) ------------------------------------------------------
+
+async function newChat(page: Page): Promise<string> {
+  await page.getByRole("button", { name: "New task" }).click();
+  await page.waitForURL(/#\/chat\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("picks one of your", { exact: false })).toBeVisible();
+  return /#\/chat\/([0-9a-f-]{36})$/.exec(page.url())?.[1] ?? "";
+}
+
+test("a question picks a tool: reading runs at once, a change waits for the person's click", async ({ page }) => {
+  await signIn(page, "employee-a");
+  const id = await newChat(page);
+  await page.getByRole("list", { name: "Ideas" }).getByRole("button", { name: "What am I allowed to do here?" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
+  const answers = page.getByRole("article", { name: "Answer" });
+  await expect(answers.getByRole("group", { name: "Result" })).toContainText("user-employee-a", { timeout: 20_000 });
+  await expect(answers).toHaveCount(1); // the suggestion gave way to the run
+  await expect(page.getByRole("heading", { name: "What am I allowed to do here?" })).toBeVisible(); // its title
+  const panel = page.getByRole("complementary", { name: "Execution" });
+  await expect(panel).toContainText("Get my permissions");
+  await expect(panel).toContainText("Allowed");
+
+  const count = async () => ((await relay(page, "list_collections", {})).collections as unknown[]).length;
+  const before = await count();
+  await page.getByLabel("Message").fill("Please make a collection for my trips");
+  await page.getByRole("button", { name: "Send" }).click();
+  const card = page.getByRole("group", { name: "Confirm Create collection" });
+  await expect(card.getByLabel("Name")).toHaveValue("Trips", { timeout: 20_000 });
+  await expect(card).toContainText("Nothing has run yet.");
+  expect(await count()).toBe(before);
+  // the wrong way: the same run without the person's confirmation is refused by the Spark
+  const refused = await page.evaluate(async (cid) => {
+    const { csrf } = (await (await fetch("api/v1/session")).json()) as { csrf: string };
+    const seen = (await (await fetch(`api/v1/conversations/${cid}`)).json()) as { messages: { id: string; proposal?: unknown }[] };
+    const choice = seen.messages.find((m) => m.proposal && JSON.stringify(m.proposal).includes("create_collection"));
+    const r = await fetch(`api/v1/answers/${choice?.id}/run`, { method: "POST", headers: { "Content-Type": "application/json", "X-PEL-CSRF": csrf },
+      body: JSON.stringify({ tool: "create_collection", arguments: { name: "Trips" } }) });
+    return [r.status, ((await r.json()) as { error: string }).error];
+  }, id);
+  expect(refused).toEqual([409, "confirmation_required"]);
+  const name = `Synthetic trips ${Date.now()}`;
+  await card.getByLabel("Name").fill(name);
+  await card.getByRole("button", { name: "Run" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(answers.last()).toContainText("Create collection");
+  expect(await count()).toBe(before + 1);
+  const made = ((await relay(page, "list_collections", {})).collections as { name: string; collection_id: string }[]).find((c) => c.name === name);
+  await relay(page, "delete_collection", { collection_id: made?.collection_id });
+
+  // opening the conversation again runs nothing: what was shown once is not stored
+  await page.reload();
+  await expect(page.getByText("This answer was shown once and is not stored").first()).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).first().waitFor();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete" }).first().click();
+});
+
+test("any permitted tool runs from the Tools menu, with a form made from its own inputs", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await newChat(page);
+  await page.getByRole("button", { name: "Tools", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "Use a tool" });
+  const offered = await page.evaluate(async () => ((await (await fetch("api/v1/capabilities")).json()) as { tools: { name: string }[] }).tools.length);
+  await expect(menu.getByRole("listitem")).toHaveCount(offered); // every tool this person may use
+  await menu.getByLabel("Find a tool").fill("estimate resources");
+  await menu.getByRole("button", { name: /Estimate job resources/ }).click();
+  await menu.getByRole("button", { name: "Run" }).click();
+  await expect(menu.getByRole("alert")).toContainText("needed"); // checked before anything is sent
+  await menu.getByLabel("Tool", { exact: true }).selectOption("generate_text");
+  await menu.getByRole("button", { name: "Run" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByText("Use the tool: Estimate job resources")).toBeVisible();
+  await expect(page.getByRole("article", { name: "Answer" }).getByRole("group", { name: "Result" })).toBeVisible();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete" }).first().click();
+});
+
+test("a suggestion for a tool that does not exist becomes an ordinary answer, and a file can be attached", async ({ page }) => {
+  await signIn(page, "employee-a");
+  await newChat(page);
+  await page.getByLabel("File to attach").setInputFiles({ name: "trip [plan]=1.txt", mimeType: "text/plain", buffer: Buffer.from("Synthetic: the hotel limit is 180 euros.") });
+  await expect(page.getByLabel("Attached files")).toContainText("trip", { timeout: 15_000 });
+  await page.getByLabel("Message").fill("Please use no such tool on this");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("heading", { name: "Synthetic summary" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-message]").first()).not.toContainText("art-");
+  await expect(page.locator("[data-message]").first()).toContainText("trip");
+  const files = (await relay(page, "list_artifacts", {})).artifacts as { artifact_id: string }[];
+  await relay(page, "delete_artifact", { artifact_id: files[0]?.artifact_id });
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Delete" }).first().click();
 });
@@ -1230,7 +1323,7 @@ test("a collection is made, searched, summarised, compared and deleted, and its 
     await page.getByLabel("Search in").selectOption({ label: "Collection: Synthetic <i>trips</i>" });
     await page.getByLabel("Way of searching").selectOption("keyword");
     await page.getByLabel("Question", { exact: true }).fill("TR-12");
-    await page.getByRole("button", { name: "Ask" }).click();
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(page.getByText("Searched by words: you asked for it.")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Clause TR-12", { exact: false })).toBeVisible();
 
@@ -1364,6 +1457,7 @@ test("work an answer started is followed on request, and one that needs the owne
   await page.route("**/tools/get_job_result", (route) => route.fulfill({ json: { job_id: JOB, state: "succeeded", result: { artifact_id: `art-${"a".repeat(32)}`, fps: 24 } } }));
   await page.getByRole("link", { name: "Chat" }).click();
   await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByLabel("How to answer").selectOption("text");
   await page.getByLabel("Message").fill("Synthetic: make a video");
   await page.getByRole("button", { name: "Send" }).click();
   const work = page.getByRole("group", { name: "Started work" });

@@ -5,6 +5,18 @@ Last updated 2027-01-01 (Stage 2: review fixes and the six missing planned parts
 
 
 
+## Tools in the chat and the new look (2027-01-01, ADR-0060)
+
+This Spark, one suite after the other, always-on gateway stopped meanwhile.
+
+| What | Result |
+|---|---|
+| `make test-parallel` | 2,542 passed |
+| `pytest -m services tests/services` (scripted models) | 580 passed (10 min 58 s) |
+| `playwright test` (Chromium, scripted models) | 68 passed (3 min 12 s) |
+| `tools/chat_questions.py` with the real Qwen4 | right tool for 102 of 105 questions, 23 of 26 held back; 1.9 s each, hottest 74 °C |
+| **Not checked** | the new pages on a real Mac, iPhone or Android; the chat's video and agent tools with their real models (cooling gate) |
+
 ## Always-on gateway (2027-01-01)
 
 `make gateway-install` on this Spark: the user service `mcp-pel-gateway` with text, documents, pictures, video (480p), live camera,

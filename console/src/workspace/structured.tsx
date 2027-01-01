@@ -5,7 +5,7 @@
 import { useState } from "react";
 
 import { describe, tool } from "./api";
-import { Structured } from "./chat";
+import { Structured } from "./data";
 import { button, field, primary, runJob, stateWord } from "./tools";
 
 type Kind = "string" | "integer" | "number" | "boolean" | "choice" | "list";
