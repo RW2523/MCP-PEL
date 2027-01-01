@@ -500,3 +500,5 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - vLLM's arguments can be checked without a GPU: run its own parser in the pinned image with the two compiled modules stubbed, the
   platform set to CUDA and the real model folder mounted read-only. It finds wrong names, not wrong results.
 - A speed claim from another project is a list of things to measure. Look first at what our own image supports: most of it was there.
+- A digest over `model_dump(mode="json")` of a model with a `frozenset` changes with every process (Python orders sets by a random
+  seed). Use `pel_core.schemas._base.contract_json`, and test digests in new processes with different `PYTHONHASHSEED`.

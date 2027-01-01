@@ -11,7 +11,7 @@ from typing import Annotated, Self
 
 from pydantic import Field, JsonValue, StringConstraints, model_validator
 
-from pel_core.schemas._base import Contract, sha256_hex, stable_json
+from pel_core.schemas._base import Contract, contract_json, sha256_hex, stable_json
 from pel_core.schemas.release import ReleaseFormat
 
 CapabilityName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{2,63}$")]
@@ -80,4 +80,4 @@ class CapabilityDefinition(Contract):
 
     def digest(self) -> str:
         """SHA-256 over the whole definition, for pinning and change detection."""
-        return sha256_hex(stable_json(self.model_dump(mode="json")))
+        return sha256_hex(stable_json(contract_json(self)))

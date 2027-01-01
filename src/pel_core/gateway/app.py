@@ -266,7 +266,7 @@ from pel_core.sandbox.runner import SandboxRunner
 from pel_core.sandbox.scope import user_scopes_available
 from pel_core.schedules import SCHEDULABLE, Scheduler, ScheduleStore
 from pel_core.schemas import CapabilityDefinition, TrustedContext
-from pel_core.schemas._base import stable_json
+from pel_core.schemas._base import contract_json, stable_json
 from pel_core.secrets import SecretFileError, check_owner_only, read_secret
 from pel_core.settings import PelMode, Settings, require_test_mode
 from pel_core.speech.engine import Speech, SpeechEngine
@@ -930,7 +930,7 @@ def _gpu_temperature() -> Callable[[], float | None]:
 
 
 def _record_policy_version(engine: Engine, policies: PolicySet) -> None:
-    documents = stable_json([d.model_dump(mode="json") for d in policies.documents]).decode()
+    documents = stable_json([contract_json(d) for d in policies.documents]).decode()
     with engine.begin() as db:
         db.execute(
             text(

@@ -22,7 +22,7 @@ from pel_core.schemas import (
     RecipientProfile,
     ReleaseFormat,
 )
-from pel_core.schemas._base import sha256_hex, stable_json
+from pel_core.schemas._base import contract_json, sha256_hex, stable_json
 from pel_core.schemas.capability import CapabilityName
 
 DocumentId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{2,63}$")]
@@ -152,9 +152,7 @@ class PolicySet:
         if not any(document.effect == "permit" for document in documents):
             raise PolicyError("a policy set with no permit would deny everything; refusing")
         self.documents = tuple(sorted(documents, key=lambda document: document.id))
-        self.hash = sha256_hex(
-            stable_json([document.model_dump(mode="json") for document in self.documents])
-        )
+        self.hash = sha256_hex(stable_json([contract_json(d) for d in self.documents]))
         self.version = f"pv-{self.hash[:16]}"
 
     def by_id(self, document_id: str) -> PolicyDocument:

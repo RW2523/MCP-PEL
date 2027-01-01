@@ -59,6 +59,12 @@ named in the table (`console/tests/workspace.spec.ts`, `roles.spec.ts`).
 | T5 | Before it was released: the new cards made the Knowledge screen ask for the same lists up to three times, so a few quick deletions met the request limit | Cards that ask for the same list at the same moment share one call; the limit is unchanged | "the Knowledge screen asks for each list once…" |
 | T6 | Before it was released: a question with an unknown code was answered from passages that shared only its ordinary words, and the search by meaning was skipped | The word search counts only when the code or quotation is really in a passage; otherwise every way is used | `tests/unit/test_r3_retrieval.py` |
 
+## Found on 2027-01-01, when the gateway was started again
+
+| # | What was wrong | Fix | Test |
+|---|---|---|---|
+| V1 | The policy version was calculated from sets in the order Python held them, so every start of the gateway gave receipts and the audit record a new version although no rule had changed. No decision was affected; approvals bind to other digests | Sets are put in one fixed order before the digest (`contract_json`). Versions recorded before this keep their old names: the same rules appear under many | `test_stable_policy_version.py` (starts Python four times) |
+
 ## Not verified
 
 - **No GPU was used** (the owner's cooling rule). L1, L2 and L3 were proved with stand-ins that behave

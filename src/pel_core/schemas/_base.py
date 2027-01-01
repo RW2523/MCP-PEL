@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from typing import Annotated, Any
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
+from pydantic_core import to_jsonable_python
 
 
 class Contract(BaseModel):
@@ -52,6 +53,25 @@ def stable_json(value: Any) -> bytes:
         ensure_ascii=False,
         allow_nan=False,
     ).encode("utf-8")
+
+
+def contract_json(model: BaseModel) -> Any:
+    """The model as plain JSON values with every set in one fixed order.
+
+    ``model_dump(mode="json")`` lists a set in the order Python happens to hold it, which changes
+    with every start of the process. A digest over that names the same content differently each time.
+    """
+    return _ordered(model.model_dump(mode="python"))
+
+
+def _ordered(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {to_jsonable_python(key): _ordered(item) for key, item in value.items()}
+    if isinstance(value, set | frozenset):
+        return sorted((_ordered(item) for item in value), key=stable_json)
+    if isinstance(value, list | tuple):
+        return [_ordered(item) for item in value]
+    return to_jsonable_python(value)
 
 
 def sha256_hex(data: bytes) -> str:
