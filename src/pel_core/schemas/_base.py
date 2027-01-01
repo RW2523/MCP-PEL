@@ -7,8 +7,7 @@ import json
 from datetime import datetime, timedelta
 from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
-from pydantic_core import to_jsonable_python
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints, TypeAdapter
 
 
 class Contract(BaseModel):
@@ -64,14 +63,17 @@ def contract_json(model: BaseModel) -> Any:
     return _ordered(model.model_dump(mode="python"))
 
 
+_ANY: TypeAdapter[Any] = TypeAdapter(Any)
+
+
 def _ordered(value: Any) -> Any:
     if isinstance(value, dict):
-        return {to_jsonable_python(key): _ordered(item) for key, item in value.items()}
+        return {_ANY.dump_python(key, mode="json"): _ordered(item) for key, item in value.items()}
     if isinstance(value, set | frozenset):
         return sorted((_ordered(item) for item in value), key=stable_json)
     if isinstance(value, list | tuple):
         return [_ordered(item) for item in value]
-    return to_jsonable_python(value)
+    return _ANY.dump_python(value, mode="json")
 
 
 def sha256_hex(data: bytes) -> str:
