@@ -59,7 +59,7 @@ def contract_json(model: BaseModel) -> Any:
     """The model as plain JSON values with every set in one fixed order.
 
     ``model_dump(mode="json")`` lists a set in the order Python happens to hold it, which changes
-    with every start of the process. A digest over that names the same content differently each time.
+    with every start of the process: the same content would get a different digest each time.
     """
     return _ordered(model.model_dump(mode="python"))
 
