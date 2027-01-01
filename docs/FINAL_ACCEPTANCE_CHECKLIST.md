@@ -79,8 +79,9 @@ uv run python tools/hardware_watch.py --seconds 14400
 
 ### B0. The cooling gate (owner)
 
-1. Firmware: **done 2027-01-01** (fan controller 3.13.7). After it, two minutes of text peaked at 82 °C on the board and levelled
-   off near 77 °C. Better, **not passed yet**: "The Spark overheats" in [KNOWN_ISSUES.md](references/KNOWN_ISSUES.md).
+1. Firmware: **done 2027-01-01** (fan controller 3.13.7), and the owner confirmed cleaning and placement. **B0 fails**: continuous
+   text reached 85 °C on the board after about three minutes. Next: NVIDIA support, by the owner. "The Spark overheats" in
+   [KNOWN_ISSUES.md](references/KNOWN_ISSUES.md). Steps 2 to 5 are for the repeat after a repair, a replacement or a new fix.
 2. Switch the Spark off fully, unplug it, let it cool, and clean both the front and back openings.
 3. Give it free space on every side, not in a cabinet and not on another warm device, in a room below about 25 °C.
 4. Switch it on and wait ten minutes. The resting board should be near 45 °C.

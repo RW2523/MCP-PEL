@@ -430,8 +430,13 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **Measured after the firmware update (2027-01-01 17:24 UTC; all three parts report success): better, not below 80 °C.** The
   same script and loads as on 2026-12-29, from 48 °C at rest: 10 s 60 °C, 30 s 70 °C, 2 minutes 82 °C on the board (GPU 72 °C,
   45 W, no clock limits). The curve changed: it levelled off at 76 to 78 °C with 6 single seconds at 80 °C or more, and was falling
-  at the end; on 2026-12-29 it was still rising when it reached 85 °C. One run, right after a restart. Whether the Spark was also
-  cleaned this time is not recorded. The ten-minute gate B0 was not started. GPU work stays paused.
+  at the end; on 2026-12-29 it was still rising when it reached 85 °C. One run, right after a restart.
+- **Longer load the same day: B0 fails.** The owner confirmed that everything asked for (cleaning, placement) was done. Continuous
+  text from 48 °C at rest reached 85 °C on the board after about three minutes and stopped itself; planned were ten. GPU 73 °C,
+  45 W, no clock limits. So it does **not** level off near 77 °C: two minutes were too short to judge. The hottest sensors are TSOC
+  and TS0P (84 °C), not the GPU's (78 °C). Next step: NVIDIA support, by the owner. The ticket text and the records are in
+  `var/support/` on the Spark (not in Git). NVIDIA's field diagnostic loads the machine hard: run it only as their support says.
+  GPU work stays paused.
 
 ## W4 (2026-12-24)
 
