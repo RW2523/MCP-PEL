@@ -3,6 +3,13 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: the model stays loaded, pictures in the chat (2027-01-01)
+
+- The chat's model is loaded when the gateway starts and stays loaded, so an answer no longer waits for it (ADR-0061). Switch:
+  `PEL_KEEP_TEXT_MODEL_LOADED`. It makes room when a job needs the memory and waits while the Spark is hot.
+- A picture, video or sound you made shows inside the chat answer and in Studio, in the same window. Only your own files.
+- Answers show sooner: a new job wakes the workers, and the page asks more often while an answer is young.
+
 ## Unreleased, branch `stage2-f1`: every tool from the chat, and a new look (2027-01-01)
 
 - Workspace chat: type what you need and the local model suggests one of your tools with its inputs. Reading runs at once; what

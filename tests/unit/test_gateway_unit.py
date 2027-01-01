@@ -58,3 +58,8 @@ def test_it_runs_as_the_user_without_new_privileges_and_restarts() -> None:
     assert "User" not in service
     assert service["ExecStart"] == "@REPO@/.venv/bin/python -m pel_core.gateway"
     assert unit["Install"]["WantedBy"] == "default.target"
+
+
+def test_the_main_model_stays_loaded_by_the_owners_decision() -> None:
+    assert _settings().keep_text_model_loaded is True
+    assert Settings.model_fields["keep_text_model_loaded"].default is False  # elsewhere a choice

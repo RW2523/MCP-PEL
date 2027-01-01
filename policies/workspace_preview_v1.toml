@@ -1,0 +1,10 @@
+id = "workspace_preview_v1"
+version = 1
+effect = "permit"
+description = """People with a data role may see their own pictures, videos and sound inside the \
+workspace page (owner, 2027-01-01, ADR-0061). Labels up to L2; no MCP host or application can ask \
+for it. Ownership is checked again on every read."""
+checks = ["allow_execution"]
+roles = ["financial_analyst", "employee", "hr_admin", "developer"]
+capabilities = ["workspace_preview"]
+recipient_profiles = ["external_safe"]

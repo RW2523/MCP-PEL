@@ -91,6 +91,7 @@ def test_the_repository_policy_set_loads_and_has_a_stable_version(policies: Poli
         "self_service_v1",  # F1 (ADR-0033)
         "speech_v1",  # A1 (ADR-0050)
         "workspace_memory_v1",  # W2 (ADR-0036)
+        "workspace_preview_v1",  # ADR-0061
         "workspace_v1",  # W1 (ADR-0035)
     ]
     assert load_policy_set(POLICY_DIR).hash == policies.hash

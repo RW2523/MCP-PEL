@@ -1,7 +1,7 @@
 """The managed viewer (P8, ADR-0018): a person sees their own private artifacts, in a browser.
 
-Raw artifact content reaches a person here and nowhere else: never an MCP host, and so never a
-model (blueprint 9.4). The viewer is served by the gateway, which holds data authority, under
+Raw artifact content reaches a person here, and for their own pictures, videos and sound also as a
+preview in the workspace page (ADR-0061): never an MCP host, and so never a model (blueprint 9.4). The viewer is served by the gateway, which holds data authority, under
 ``/viewer``, with its own Keycloak client (audience and scope ``pel-viewer``), its own session
 cookie and the ``managed_viewer`` recipient profile. Every read is authorized again: the session,
 the registry identity, Cedar (``allow_artifact_access``, permitted only for the managed viewer)
@@ -12,7 +12,6 @@ running or framing it.
 
 from __future__ import annotations
 
-import re
 import threading
 import time
 from collections.abc import Callable
@@ -40,6 +39,7 @@ from pel_core.policy import CedarPolicyEngine
 from pel_core.schemas import ErrorCode, ReasonCode, TrustedContext
 from pel_core.vision.live import MAX_FRAME_BYTES, LiveFrames, owner_of
 from pel_core.web.failclosed import FailClosed
+from pel_core.web.media import CONTENT_HEADERS, media_response
 from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, SignIn, error, json_response
 
@@ -77,18 +77,6 @@ TEXT_LIMIT = 200_000
 READ_SECONDS = 60.0
 MAX_READS = 2
 """Documents read at once for all viewers: each confined step may use up to 1 GiB."""
-PLAYED = frozenset({"video/mp4", "audio/wav"})
-"""What a browser's player fetches in byte ranges."""
-_RANGE = re.compile(r"^bytes=(\d{1,12})-(\d{0,12})$")
-CONTENT_HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; sandbox",
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
-    "Cache-Control": "no-store",
-    "Content-Disposition": "inline",
-    "Cross-Origin-Resource-Policy": "same-origin",
-    "X-Frame-Options": "DENY",
-}
 
 
 def document_text(media_type: str, data: bytes) -> str | None:
@@ -256,26 +244,10 @@ class Viewer:
         if download:  # an explicit, audited export
             name = f"{artifact_id}.{EXTENSIONS.get(record.media_type, 'bin')}"
             headers["Content-Disposition"] = f'attachment; filename="{name}"'
-        wanted = request.headers.get("range")
-        if record.media_type in PLAYED and wanted is not None:
-            # Players fetch media in byte ranges (Safari requires them); only the first part of a
-            # view is audited, not every range a player asks for.
-            match = _RANGE.fullmatch(wanted.strip())
-            if match is None or int(match.group(1)) >= len(data):
-                return Response(status_code=416, headers={**headers,
-                                "Content-Range": f"bytes */{len(data)}"})  # fmt: skip
-            start = int(match.group(1))
-            end = min(int(match.group(2) or len(data) - 1), len(data) - 1)
-            if start == 0:
-                self._record(ctx, VIEW_ACTION, "allowed")
-            part = {**headers, "Accept-Ranges": "bytes",
-                    "Content-Range": f"bytes {start}-{end}/{len(data)}"}  # fmt: skip
-            return Response(data[start : end + 1], status_code=206, headers=part,
-                            media_type=CONTENT_TYPES[record.media_type])  # fmt: skip
-        self._record(ctx, VIEW_ACTION, "allowed")
-        if record.media_type in PLAYED:
-            headers["Accept-Ranges"] = "bytes"
-        return Response(data, media_type=CONTENT_TYPES[record.media_type], headers=headers)
+        response, started = media_response(request, data, CONTENT_TYPES[record.media_type], headers)
+        if started:
+            self._record(ctx, VIEW_ACTION, "allowed")
+        return response
 
     def _document(self, ctx: TrustedContext, artifact_id: str, media_type: str, data: bytes, *,
                   download: bool) -> Response:  # fmt: skip

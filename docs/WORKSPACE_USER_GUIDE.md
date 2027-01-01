@@ -62,7 +62,8 @@ switch them on, and only for the text model.
 
 ## Studio
 
-Make pictures, videos and sound files, and see your files. Each finished file opens in the managed viewer.
+Make pictures, videos and sound files, and see your files. Each finished file shows on the page itself, and in the chat
+inside the answer. To download it, open the managed viewer.
 
 ## Knowledge
 

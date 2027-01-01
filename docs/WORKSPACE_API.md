@@ -114,7 +114,9 @@ answers 404: `store_artifact`, `list_artifacts`, `delete_artifact`, `analyze_doc
 - A refusal keeps the gateway's code: `policy_denied`, `release_denied`, `approval_required`
   403; `invalid_schema` 422; `resource_queued`, `canceled`, `timeout`, `quota_exceeded` 409;
   `result_expired` 410; others 503.
-- Raw file content never comes back here: it opens in the managed viewer (`/viewer`, its own
-  sign-in).
+- Raw file content never comes back from a tool: documents open in the managed viewer (`/viewer`, its
+  own sign-in).
+- `GET previews/{artifact_id}` (ADR-0061) shows the person's own PNG, JPEG, MP4 or WAV file inside the page
+  (byte ranges for MP4 and WAV). Anything else, and anyone else's file, is 404 `not_found`. Every view is audited.
 - `GET session` lists `knowledge` in `sections` when the person may use `list_documents` or
   `list_artifacts`.

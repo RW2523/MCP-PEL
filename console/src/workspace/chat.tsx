@@ -17,6 +17,9 @@ import { follow } from "./tools";
 import { accepted, storeFile } from "./upload";
 import { Talk, type VoiceTools } from "./voice";
 
+const SOON_MS = 400;
+const SOON_FOR_MS = 12_000;
+const LATER_MS = 2000;
 const RUNNING = new Set(["queued", "running", "retry_wait", "cancel_requested"]);
 const LIMITS: Record<Mode, number> = { assistant: 2000, auto: 2000, text: 8000 };
 const MODE_WORDS: Record<Mode, string> = { assistant: "assistant", auto: "planner", text: "text model" };
@@ -133,8 +136,7 @@ function StartedView({ job }: { job: StartedJob }) {
         {result === null && <button type="button" className={buttonStyle} disabled={state !== null} onClick={open}>{state ? `${STATE_WORDS[state] ?? state}…` : "Show the result here"}</button>}
       </p>
       {error && <p role="status">{error}</p>}
-      {file && <p><a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">Open the file in the managed viewer</a></p>}
-      {result !== null && <Structured value={result} />}
+      {file ? <ToolView name={job.capability} result={result as Record<string, unknown>} /> : result !== null && <Structured value={result} />}
     </div>
   );
 }
@@ -251,7 +253,7 @@ function Answer({ message, tools, actions, chosen, onChoose }: { message: ChatMe
           : <ProposalCard proposal={message.proposal} tools={tools} onRun={(name, args) => actions.run(message, name, args, true)} />)}
         {!choice && state === "succeeded" && result && (
           message.tool === "ask" ? <AskView result={result as unknown as AskResult} />
-            : about ? <ToolView name={about.name} result={result} />
+            : about ? <ToolView name={about.name} result={result} about={typeof message.arguments?.prompt === "string" ? message.arguments.prompt : undefined} />
               : "text" in result ? <TextView result={result as unknown as TextResult} /> : message.step === "run" ? <ToolView name={message.tool ?? ""} result={result} /> : <AskView result={result as unknown as AskResult} />)}
         {state === "unavailable" && (
           <p className="text-sm text-slate-600 dark:text-slate-300">This answer is no longer available under your current access (for example, your grant ended).</p>
@@ -420,20 +422,24 @@ function Conversation({ id, modes, preference, projects, voice, tools, onChanged
     return () => window.cancelAnimationFrame(frame);
   }, [firstShown]);
 
-  // Progress: only unfinished answers are asked about again, every two seconds.
+  // Progress: only unfinished answers are asked about again, soon at first (most take a few seconds).
   const pending = (shown?.messages ?? []).filter((m) => m.role === "assistant" && RUNNING.has(m.state ?? "queued")).map((m) => m.id);
   const pendingKey = pending.join(",");
   useEffect(() => {
     if (!pendingKey) return;
-    const timer = window.setInterval(() => {
-      for (const mid of pendingKey.split(",")) {
-        api.get<ChatMessage>(`answers/${mid}`, { background: true }).then(
-          (fresh) => setShown((s) => (s ? { ...s, messages: s.messages.map((m) => (m.id === mid ? fresh : m)) } : s)),
-          () => undefined,
-        );
-      }
-    }, 2000);
-    return () => window.clearInterval(timer);
+    const began = Date.now();
+    let timer = 0;
+    let left = false;
+    const ask = async () => {
+      await Promise.all(pendingKey.split(",").map((mid) => api.get<ChatMessage>(`answers/${mid}`, { background: true }).then(
+        (fresh) => { if (!left) setShown((s) => (s ? { ...s, messages: s.messages.map((m) => (m.id === mid ? fresh : m)) } : s)); },
+        () => undefined,
+      )));
+      if (!left) next(); // never a second question before the first is answered
+    };
+    const next = () => { timer = window.setTimeout(() => void ask(), Date.now() - began < SOON_FOR_MS ? SOON_MS : LATER_MS); };
+    next();
+    return () => { left = true; window.clearTimeout(timer); };
   }, [pendingKey]);
 
   // W6: a send whose reply was lost (a dropped connection) is sent again with the same key, so

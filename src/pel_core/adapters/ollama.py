@@ -44,6 +44,8 @@ PROFILE = REPO / "deploy" / "model-profiles" / "ollama.sh"
 LOCK = REPO / "deploy" / "model-profiles" / "ollama-models.lock.json"
 _LOOPBACK = re.compile(r"^http://127\.0\.0\.1:(\d{4,5})$")
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+PRELOAD_SECONDS = 300.0
+"""Loading Qwen4 from disk took 67 to 105 s on this Spark."""
 
 
 class ChatMessage(Contract):
@@ -269,6 +271,15 @@ class OllamaAdapter:
         if not isinstance(vectors, list) or len(vectors) != len(request.input):
             raise AdapterRefused("backend_error")
         return RunResult(output={"model": request.model, "embeddings": vectors})
+
+    def preload(self, model: str) -> bool:
+        """Load an approved model without a message (ADR-0061). False when it already was. The
+        container keeps what it loaded until the gateway stops it."""
+        self._check_model(model)
+        if any(entry.get("name") == model for entry in self.loaded()):
+            return False
+        self._post("/api/chat", {"model": model, "messages": [], "stream": False}, PRELOAD_SECONDS)
+        return True
 
     def loaded(self) -> list[dict[str, Any]]:
         """What Ollama has loaded now, with its memory use (``/api/ps``)."""

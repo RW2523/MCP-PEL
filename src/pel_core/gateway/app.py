@@ -39,6 +39,7 @@ from starlette.routing import Mount, Route
 from pel_core.access_requests import AccessRequests, requestable_purposes
 from pel_core.adapters import ApplicationAdapter, LifecycleManager
 from pel_core.adapters.comfyui import ComfyUIAdapter
+from pel_core.adapters.keep import KeepLoaded
 from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.adapters.state_store import PostgresAppStateStore
 from pel_core.adapters.trtllm import APP as TRTLLM_APP
@@ -129,7 +130,7 @@ from pel_core.jobs.documents import (
     SearchDocuments,
 )
 from pel_core.jobs.images import GENERATE_IMAGE, IMAGE_APP, GenerateImage
-from pel_core.jobs.inference import GENERATE_TEXT, TEXT_APP, GenerateText
+from pel_core.jobs.inference import GENERATE_TEXT, TEXT_APP, TEXT_MODEL, GenerateText
 from pel_core.jobs.knowledge import (
     ANSWER_FROM_GRAPH,
     BUILD_KNOWLEDGE_GRAPH,
@@ -488,6 +489,8 @@ class RealGateway:
     """The owner's emergency stop (F1, ADR-0033); the command runner sets it."""
     presence: GatewayPresence | None = None
     planner_extended: bool = False
+    keep_model: bool = False
+    """Keep the main text model loaded (ADR-0061)."""
     heat: HeatGuard | None = None
     """GPU pools wait while the Spark is hot and stop before it overheats (``PEL_HEAT_GUARD``)."""
     housekeeping_seconds: float = 30.0
@@ -784,6 +787,11 @@ class RealGateway:
             "housekeeping": housekeeping,
             "worker-status": publish,
         }
+        if self.keep_model and self.lifecycle is not None and self.lifecycle.has(TEXT_APP):
+            background["keep-loaded"] = KeepLoaded(
+                self.lifecycle, TEXT_APP, TEXT_MODEL,
+                admits=self.heat.admits if self.heat is not None else lambda: True,
+            )  # fmt: skip
         if scheduler is not None:
             background["scheduler"] = scheduler.run_due  # E5a: each as a direct call
 
@@ -799,10 +807,11 @@ class RealGateway:
                         self._worker_stop.wait(poll_seconds)
                         continue
                     control.busy(name)
+                    heard = self.jobs.submitted.rings
                     job = worker.run_once()
                     control.idle(name, job.state.value if job is not None else None)
-                    if job is None:
-                        self._worker_stop.wait(poll_seconds)
+                    if job is None and not self._worker_stop.is_set():
+                        self.jobs.submitted.wait(heard, poll_seconds)
                 except Exception as error:
                     control.idle(name, None)
                     _logger.warning("worker loop error: %s", type(error).__name__)
@@ -1579,6 +1588,7 @@ def _build_real_gateway(
                 preferences=PostgresPreferences(app_engine, clock),
                 audit=PostgresAuditLog(app_engine),
                 conversations=PostgresConversations(app_engine, clock), voice=voice,
+                artifacts=artifact_store,
             )  # fmt: skip
         except Exception as error:
             if app_state is not None:
@@ -1646,6 +1656,7 @@ def _build_real_gateway(
         emergency=emergency,
         presence=presence,
         planner_extended=settings.planner_extended,
+        keep_model=settings.keep_text_model_loaded,
         heat=_heat_guard(settings),
         documents=documents,
         graphs=graphs,

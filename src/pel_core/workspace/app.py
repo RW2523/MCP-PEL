@@ -28,6 +28,7 @@ from starlette.responses import FileResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from pel_core.artifacts import ArtifactStore
 from pel_core.audit.log import AuditEvent, AuditSink, new_event_id
 from pel_core.clock import Clock, utc_now
 from pel_core.errors import PelError
@@ -41,6 +42,7 @@ from pel_core.schemas import (
 )
 from pel_core.web.body import INVALID, has_nul, load_json, read_limited
 from pel_core.web.failclosed import FailClosed
+from pel_core.web.media import media_response
 from pel_core.web.session import SessionStore
 from pel_core.web.signin import SECURITY_HEADERS, HostSignIn, SignIn, error, json_response
 from pel_core.workspace.assistant import runs_directly
@@ -54,6 +56,11 @@ STATE_COOKIE = "pel_workspace_state"
 USE_ACTION = "use_workspace"
 PREFERENCES_ACTION = "workspace_preferences"
 SESSIONS_ACTION = "workspace_sessions"
+PREVIEW_ACTION = "workspace_preview"
+"""A person's own picture, video or sound inside the page (owner, 2027-01-01, ADR-0061)."""
+PREVIEWED = frozenset({"image/png", "image/jpeg", "video/mp4", "audio/wav"})
+"""Each was rebuilt or checked before it was stored. Documents and JSON stay in the viewer."""
+PREVIEW_LABELS = frozenset({"L0", "L1", "L2"})
 PAGE_HEADERS = {
     **SECURITY_HEADERS,
     "Content-Security-Policy": (
@@ -187,6 +194,8 @@ class Workspace:
     rate: RateLimit = field(default_factory=RateLimit)
     chat: ChatApi | None = None
     """Conversations, projects and memory (W2, ADR-0036)."""
+    artifacts: ArtifactStore | None = None
+    """The person's stored files, for previews in the page (ADR-0061)."""
     voice: VoiceApi | None = None
     """The microphone's side of a voice session (A1, ADR-0050)."""
 
@@ -381,6 +390,28 @@ class Workspace:
 
         return await anyio.to_thread.run_sync(call)
 
+    def preview(self, request: Request, ctx: TrustedContext) -> Response:
+        """The person's own picture, video or sound (ADR-0061): Cedar, then ownership, label and
+        digest in the store, and every view audited, as in the managed viewer."""
+        artifact_id = request.path_params["artifact_id"]
+        decision = self.policy.allow_execution(ctx, PREVIEW_ACTION)
+        if not decision.allowed or self.artifacts is None:
+            self.record(ctx, PREVIEW_ACTION, "denied", decision.reason)
+            return error("forbidden", 403)
+        found = self.artifacts.describe(ctx, artifact_id)
+        shown = (
+            found is not None and found.media_type in PREVIEWED and found.label in PREVIEW_LABELS
+        )
+        data = self.artifacts.read(ctx, artifact_id) if shown else None
+        if found is None or data is None:
+            # Someone else's, deleted, expired, altered, L3 or another kind: indistinguishable.
+            self.record(ctx, PREVIEW_ACTION, "denied", ReasonCode.EXPLICIT_DENY)
+            return error("not_found", 404)
+        response, started = media_response(request, data, found.media_type)
+        if started:
+            self.record(ctx, PREVIEW_ACTION, "allowed")
+        return response
+
     # --- the page and its files -------------------------------------------------------------
 
     async def index(self, request: Request) -> Response:
@@ -442,6 +473,9 @@ class Workspace:
         ]  # fmt: skip
         routes.append(Route(f"{api}/tools/{{name:str}}", self._limited(write(self.call_tool)),
                             methods=["POST"]))  # fmt: skip
+        if self.artifacts is not None:
+            routes.append(Route(f"{api}/previews/{{artifact_id:str}}",
+                                self._limited(read(self.preview))))  # fmt: skip
         if self.chat is not None:
             routes += self.chat.routes(api, read, write, self._limited)
         if self.voice is not None:

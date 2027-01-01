@@ -16,6 +16,7 @@ from pel_core.adapters import (
     NotReady,
     check_app_transition,
 )
+from pel_core.adapters.keep import CHECK_SECONDS, KeepLoaded
 from pel_core.adapters.lifecycle import _ALLOWED
 from pel_core.adapters.mock import MockAdapter
 
@@ -382,3 +383,108 @@ def test_a_ready_model_and_a_failed_start_are_not_waiting(clock: Any) -> None:
     adapter.health = watched  # type: ignore[method-assign]
     lifecycle.ensure_ready("mock-app", "job-2")
     assert seen == [False]
+
+
+# --- the main model stays loaded (ADR-0061) -----------------------------------------------
+
+
+class KeptAdapter(MockAdapter):
+    def __init__(self, **knobs: Any) -> None:
+        super().__init__(**knobs)
+        self.loads = 0
+        self.in_memory = False
+
+    def preload(self, model: str) -> bool:
+        if self.in_memory:
+            return False
+        self.loads += 1
+        self.in_memory = True
+        return True
+
+    def stop(self) -> None:
+        super().stop()
+        self.in_memory = False
+
+
+class Ticks:
+    """Time for the keeper: each look is well after the last one."""
+
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def __call__(self) -> float:
+        self.now += CHECK_SECONDS
+        return self.now
+
+
+def kept(clock: Any, **options: Any) -> tuple[LifecycleManager, KeptAdapter, KeepLoaded]:
+    adapter = KeptAdapter()
+    lifecycle = LifecycleManager({"mock-app": adapter}, clock)
+    keeper = KeepLoaded(lifecycle, "mock-app", "model:1", monotonic=Ticks(), **options)
+    return lifecycle, adapter, keeper
+
+
+def test_a_kept_application_loads_at_once_and_is_never_stopped_for_being_idle(clock: Any) -> None:
+    lifecycle, adapter, keeper = kept(clock)
+    assert keeper() is True
+    assert lifecycle.active_leases("mock-app") == 0
+    clock.advance(seconds=86_400)
+    assert lifecycle.reap_idle() == []
+    assert lifecycle.state("mock-app") is AppState.READY
+    assert keeper() is False  # still loaded: nothing is sent again
+    assert adapter.loads == 1
+
+
+def test_a_kept_application_that_died_is_brought_back(clock: Any) -> None:
+    lifecycle, adapter, keeper = kept(clock)
+    keeper()
+    adapter.healthy = adapter.in_memory = False
+    assert keeper() is True
+    assert lifecycle.state("mock-app") is AppState.READY
+    assert (adapter.start_calls, adapter.loads) == (2, 2)
+
+
+def test_an_operators_unload_lasts_until_a_job_uses_it_again(clock: Any) -> None:
+    lifecycle, adapter, keeper = kept(clock)
+    keeper()
+    assert lifecycle.unload("mock-app") == "stopped"
+    assert keeper() is False
+    assert lifecycle.state("mock-app") is AppState.STOPPED
+    lifecycle.release(lifecycle.ensure_ready("mock-app", "job-1"))
+    assert keeper() is True
+    assert adapter.loads == 2
+
+
+def test_nothing_is_loaded_while_hot_or_during_an_emergency_stop(clock: Any) -> None:
+    cool = False
+    lifecycle, adapter, keeper = kept(clock, admits=lambda: cool)
+    assert keeper() is False
+    cool = True
+    lifecycle.halted = lambda: True
+    assert keeper() is False
+    assert adapter.start_calls == 0
+    lifecycle.halted = lambda: False
+    assert keeper() is True
+
+
+def test_keeping_one_loaded_never_stops_another_but_it_makes_room_itself(
+    clock: Any, monkeypatch: Any
+) -> None:
+    from pel_core.adapters import lifecycle as module
+
+    monkeypatch.setattr(module, "EVICTION_WAIT_SECONDS", 0.0)
+    lifecycle, first, second, _ = two_apps(clock)
+    names = list(lifecycle._apps)
+    lifecycle.release(lifecycle.ensure_ready(names[0], "job-1"))
+    with pytest.raises(NotReady, match="insufficient_resources"):
+        lifecycle.ensure_ready(names[1], "keep-loaded", evict=False)
+    assert first.stop_calls == 0
+    lifecycle.keep(names[0])
+    lifecycle.release(lifecycle.ensure_ready(names[1], "job-2"))  # a job needs the memory
+    assert lifecycle.state(names[0]) is AppState.STOPPED
+    assert second.start_calls == 1
+
+
+def test_only_a_known_application_can_be_kept(clock: Any) -> None:
+    with pytest.raises(ValueError, match="unknown"):
+        manager(clock)[0].keep("other-app")

@@ -1030,6 +1030,7 @@ test("a workflow preview names each step, its permission, its approval and what 
 });
 
 const JOB = "job-00000000000000000000000000000003";
+const PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4UaGBFTEMLQkAUtVaAV8W4QQAAAAASUVORK5CYII="; // 8 by 8, one colour
 
 /** Automation with a job tool that never reaches the Spark; ``status`` answers each question. */
 async function runs(page: Page, status: (n: number) => { lost?: true; code?: number; json?: unknown }): Promise<{ started: () => number }> {
@@ -1440,6 +1441,29 @@ test("the coder's test runs are shown as plain text with what was taken out", as
   expect(await tests.locator("img").count()).toBe(0);
 });
 
+test("a picture made from the chat is shown inside the answer, in the same page", async ({ page, context }) => {
+  await signIn(page, "employee-a");
+  const stored = String((await relay(page, "store_artifact", { media_type: "image/png", content_base64: PICTURE })).artifact_id);
+  await page.route("**/api/v1/answers/*", async (route) => { // the scripted stack makes no pictures: a stored one stands in
+    const sent = await route.fetch();
+    const body = (await sent.json()) as Record<string, unknown>;
+    if (body.state !== "succeeded") return route.fulfill({ response: sent });
+    return route.fulfill({ response: sent, json: { ...body, step: "run", tool: "generate_image", arguments: { prompt: "a cat on a wall" }, result: { artifact_id: stored, width: 8, height: 8, seed: 0 } } });
+  });
+  await page.getByRole("link", { name: "Chat" }).click();
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByLabel("How to answer").selectOption("text");
+  await page.getByLabel("Message").fill("Synthetic: a picture please");
+  await page.getByRole("button", { name: "Send" }).click();
+  const picture = page.getByRole("article", { name: "Answer" }).getByRole("img", { name: "Picture: a cat on a wall" });
+  await expect(picture).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0); // really loaded, past the page's own rules
+  expect(context.pages()).toHaveLength(1);
+  await relay(page, "delete_artifact", { artifact_id: stored });
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete" }).first().click();
+});
+
 test("work an answer started is followed on request, and one that needs the owner says so", async ({ page }) => {
   await signIn(page, "employee-a");
   await page.route("**/api/v1/answers/*", async (route) => {
@@ -1464,7 +1488,8 @@ test("work an answer started is followed on request, and one that needs the owne
   await expect(work).toContainText("run workflow: waits for the owner's approval (request apr-synthetic). Nothing has started.", { timeout: 30_000 });
   expect(asked).toBe(0); // nothing is fetched until the person asks
   await work.getByRole("button", { name: "Show the result here" }).click();
-  await expect(work.getByRole("link", { name: "Open the file in the managed viewer" })).toBeVisible();
+  await expect(work.getByText("This video cannot be shown here.")).toBeVisible(); // a made-up file
+  await expect(work.getByRole("link", { name: "Download it in the managed viewer" })).toBeVisible();
   expect(asked).toBe(1);
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Delete" }).click();

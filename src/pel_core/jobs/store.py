@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import secrets
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -145,6 +146,31 @@ def backoff(attempt: int) -> timedelta:
     return min(timedelta(seconds=2**exponent), MAX_BACKOFF)
 
 
+class JobBell:
+    """Wakes this gateway's waiting workers when a job is stored. Only a hint: a job stored by
+    another process, or a missed ring, is found at the next ordinary look."""
+
+    def __init__(self) -> None:
+        self._changed = threading.Condition()
+        self._rings = 0
+
+    @property
+    def rings(self) -> int:
+        with self._changed:
+            return self._rings
+
+    def ring(self) -> None:
+        with self._changed:
+            self._rings += 1
+            self._changed.notify_all()
+
+    def wait(self, heard: int, seconds: float) -> None:
+        """Until it rings again after ``heard``, or ``seconds`` have passed."""
+        with self._changed:
+            if self._rings == heard:
+                self._changed.wait(seconds)
+
+
 class PostgresJobStore:
     def __init__(
         self,
@@ -161,6 +187,8 @@ class PostgresJobStore:
         self.pools = pools
         self.disk = disk
         """Admission on free disk space (final stabilization): below the floor, no new job."""
+        self.submitted = JobBell()
+        """Rung after each stored job, so that a waiting worker need not finish its pause."""
         self.cache = cache
         """D1 execution cache (ADR-0041); None never reuses a result."""
 
@@ -230,6 +258,26 @@ class PostgresJobStore:
         idempotency_key: str | None = None,
         timeout: timedelta | None = None,
         max_attempts: int = 3,
+    ) -> Job:
+        """Create a queued job, or return an existing one (see ``_submit``), and wake the
+        workers once it is stored."""
+        job = self._submit(
+            ctx, capability, arguments, side_effect=side_effect, idempotency_key=idempotency_key,
+            timeout=timeout, max_attempts=max_attempts,
+        )  # fmt: skip
+        self.submitted.ring()
+        return job
+
+    def _submit(
+        self,
+        ctx: TrustedContext,
+        capability: str,
+        arguments: Mapping[str, Any],
+        *,
+        side_effect: str,
+        idempotency_key: str | None,
+        timeout: timedelta | None,
+        max_attempts: int,
     ) -> Job:
         """Create a queued job, or return an existing one.
 

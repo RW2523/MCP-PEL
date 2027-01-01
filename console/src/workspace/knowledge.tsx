@@ -1,13 +1,15 @@
 // Knowledge (W3, ADR-0037): a person's files, searchable documents, knowledge graphs, cited
 // answers and images. Every action is one tool call through the workspace's relay, which asks
 // the gateway under the same policies as an MCP host; long work runs as the person's own jobs.
-// Raw file content is never shown here: it opens in the managed viewer (separate sign-in).
+// Documents open in the managed viewer (separate sign-in). A picture, video or sound made here is
+// shown here as well (ADR-0061).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { describe, tool } from "./api";
 import { Markdown } from "./markdown";
+import { Preview } from "./preview";
 import { Collections, Found, Reading, STRATEGIES, type Group, type Retrieval } from "./reading";
 import { VideoTools } from "./recorded";
 import { Tabs } from "./tabs";
@@ -525,7 +527,7 @@ function Images({ onMade }: { onMade: () => void }) {
         <button type="button" className={primary} onClick={go} disabled={state !== null}>{state ? `${stateWord(state)}…` : "Create"}</button>
       </div>
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}
-      {made && <p role="status" className="mt-2 text-sm">Created <code>{short(made)}</code>, stored privately. <a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">See it in the managed viewer</a>.</p>}
+      {made && <div className="mt-2 space-y-2"><p role="status" className="text-sm">Created <code>{short(made)}</code>, stored privately.</p><Preview key={made} id={made} kind="picture" /></div>}
       <p className="mt-2 text-xs text-slate-500">Made by the reviewed image template on this Spark (ComfyUI).</p>
     </Card>
   );
@@ -535,13 +537,15 @@ function Images({ onMade }: { onMade: () => void }) {
 function Speech({ onMade }: { onMade: () => void }) {
   const [text, setText] = useState("");
   const [voice, setVoice] = useState("us_heart");
+  const [made, setMade] = useState<string | null>(null);
   const [state, setState] = useState<string | null>(null);
   const [message, setMessage] = useState<ReactNode>(null);
   const go = () => {
-    setMessage(null); setState("queued");
+    setMessage(null); setMade(null); setState("queued");
     runJob<{ artifact_id: string; duration_seconds: number }>("generate_audio", { text: text.trim(), voice }, setState).then(
       (r) => {
-        setMessage(<>Made {Math.round(r.duration_seconds)} seconds of sound, <code>{short(r.artifact_id)}</code>, stored privately. <a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">Play it in the managed viewer</a>.</>);
+        setMessage(<>Made {Math.round(r.duration_seconds)} seconds of sound, <code>{short(r.artifact_id)}</code>, stored privately.</>);
+        setMade(r.artifact_id);
         onMade();
       },
       (e: unknown) => setMessage(describe(e)),
@@ -557,6 +561,7 @@ function Speech({ onMade }: { onMade: () => void }) {
         <button type="button" className={primary} onClick={go} disabled={state !== null || !text.trim()}>{state ? `${stateWord(state)}…` : "Make sound file"}</button>
       </div>
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}
+      {made && <div className="mt-2"><Preview key={made} id={made} kind="sound" /></div>}
     </Card>
   );
 }
@@ -643,10 +648,10 @@ function Videos({ tools, version, onMade }: { tools: Set<string>; version: numbe
       </div>
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}
       {made && (
-        <p role="status" className="mt-2 text-sm">
-          Created <code>{short(made.artifact_id)}</code>: {made.width}×{made.height}, {made.duration_seconds} s at {made.fps} fps, stored privately.{" "}
-          <a href="../viewer/" className="text-indigo-700 underline dark:text-indigo-300">Watch or download it in the managed viewer</a>.
-        </p>
+        <div className="mt-2 space-y-2">
+          <p role="status" className="text-sm">Created <code>{short(made.artifact_id)}</code>: {made.width}×{made.height}, {made.duration_seconds} s at {made.fps} fps, stored privately.</p>
+          <Preview key={made.artifact_id} id={made.artifact_id} kind="video" />
+        </div>
       )}
       <p className="mt-2 text-xs text-slate-500">Wan 2.2 (5B, Apache-2.0) on this Spark with a reviewed workflow. A 3-second video takes about a minute and a half. 720p is off on this Spark for now.</p>
     </Card>
@@ -676,7 +681,7 @@ export function Studio({ tools }: { tools: Set<string> }) {
   const [version, setVersion] = useState(0);
   const bump = () => setVersion((v) => v + 1);
   return (
-    <Tabs label="Studio" about="Create and look at pictures, video and sound on this Spark. Finished files open in the managed viewer." tabs={[
+    <Tabs label="Studio" about="Create and look at pictures, video and sound on this Spark. Finished files are shown here; download them in the managed viewer." tabs={[
       { name: "Image", icon: "image", shown: tools.has("generate_image"), view: <Images onMade={bump} /> },
       { name: "Video", icon: "studio", shown: tools.has("generate_video"), view: <Videos tools={tools} version={version} onMade={bump} /> },
       { name: "Audio", icon: "live", shown: tools.has("generate_audio"), view: <Speech onMade={bump} /> },

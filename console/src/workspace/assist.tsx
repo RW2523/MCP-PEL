@@ -10,6 +10,7 @@ import { Structured } from "./data";
 import { ToolForm } from "./form";
 import { Icon } from "./icons";
 import { Markdown } from "./markdown";
+import { Preview, kindOf } from "./preview";
 import { button } from "./tools";
 
 export const nameOf = (name: string): string => { const w = name.replaceAll("_", " "); return w.charAt(0).toUpperCase() + w.slice(1); };
@@ -40,22 +41,25 @@ export function sourcesIn(result: unknown): Source[] {
 const PROSE = ["answer", "text", "caption", "description", "summary"];
 const HIDDEN = new Set([...PROSE, "release", "sources", "citations", "status"]);
 
-export function ToolView({ name, result }: { name: string; result: Record<string, unknown> }) {
+export function ToolView({ name, result, about }: { name: string; result: Record<string, unknown>; about?: string | undefined }) {
   const inner = (typeof result.result === "object" && result.result !== null ? result.result : result) as Record<string, unknown>;
   const prose = PROSE.filter((k) => typeof inner[k] === "string" && inner[k]);
   const rest = Object.fromEntries(Object.entries(inner).filter(([k, v]) => !HIDDEN.has(k) && v !== null && !(Array.isArray(v) && v.length === 0 && prose.length > 0)));
   const sources = sourcesIn(inner);
+  const made = typeof inner.artifact_id === "string" && /^(generate|process|export)/.test(name) ? inner.artifact_id : null;
+  const kind = made ? kindOf(name, inner) : null;
   const empty = Object.values(rest).every((v) => Array.isArray(v) && v.length === 0) && prose.length === 0;
   return (
     <div className="space-y-3">
       {prose.map((k) => <Markdown key={k} text={String(inner[k])} />)}
       {inner.answer === null && <p className="text-sm">Your documents do not answer this, or the answer could not be traced to them.</p>}
-      {typeof inner.artifact_id === "string" && /^(generate|process|export)/.test(name) && (
+      {made && kind && <Preview key={made} id={made} kind={kind} about={about} />}
+      {made && !kind && (
         <p className="flex items-center gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"><Icon name="file" /><a href="../viewer/" className={link}>Open or download the file in the managed viewer</a></p>
       )}
       {typeof inner.viewer_path === "string" && <p className="text-sm"><a href="../viewer/#vision" className={link}>Open the camera in the managed viewer</a></p>}
       {empty ? <p className="text-sm text-slate-600 dark:text-slate-300">Done. There is nothing to list.</p>
-        : Object.keys(rest).length > 0 && (prose.length > 0
+        : Object.keys(rest).length > 0 && (prose.length > 0 || kind
           ? <details><summary className="cursor-pointer text-xs text-slate-500 dark:text-slate-400">Details</summary><div className="mt-2"><Structured value={rest} /></div></details>
           : <Fields value={rest} />)}
       {sources.length > 0 && (

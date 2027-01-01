@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from pel_core.artifacts import ArtifactStore
 from pel_core.audit.log import AuditSink
 from pel_core.clock import Clock
 from pel_core.identity.jwks import IssuerKeys
@@ -49,6 +50,7 @@ def build_workspace(
     static_dir: Path | None = STATIC_DIR,
     conversations: ConversationStore | None = None,
     voice: LiveVoice | None = None,
+    artifacts: ArtifactStore | None = None,
 ) -> Workspace:
     issuer = str(settings.issuer_url).rstrip("/")
     internal = str(settings.issuer_keys_url or settings.issuer_url).rstrip("/")
@@ -89,7 +91,7 @@ def build_workspace(
     )
     workspace = Workspace(
         signin=signin, service=service, policy=policy, preferences=preferences, audit=audit,
-        groups=tool_groups(), clock=clock, static_dir=static_dir,
+        groups=tool_groups(), clock=clock, static_dir=static_dir, artifacts=artifacts,
         voice=VoiceApi(voice, service, audit, clock) if voice is not None else None,
     )  # fmt: skip
     if conversations is not None:  # W2 (ADR-0036): conversations on the same call path

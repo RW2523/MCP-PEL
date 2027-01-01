@@ -137,6 +137,10 @@ class Settings(BaseSettings):
     """Real mode: register generate_text, served by MCP-PEL's own Ollama container (P4.2).
     Off by default; turning it on lets permitted callers start the model (about 55 GiB)."""
 
+    keep_text_model_loaded: bool = False
+    """Load Qwen4 on MCP-PEL's Ollama when the gateway starts and keep it loaded (ADR-0061, owner
+    decision 2027-01-01): about 40 GiB stay in use. It makes room for the planner when needed."""
+
     strict_local: bool = True
     """No external model or network fallback. This release has no fallback to turn on, so
     ``false`` is refused at start-up rather than silently ignored (stabilization R11). It is

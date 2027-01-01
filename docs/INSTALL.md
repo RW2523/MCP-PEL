@@ -82,7 +82,8 @@ systemctl --user stop mcp-pel-gateway       # before the services, browser and d
 make gateway-uninstall                      # no longer always on
 ```
 
-Models are not held in memory: the first question starts one (one to two minutes) and it is unloaded after 15 idle minutes.
+The chat's model is loaded when the gateway starts (one to two minutes) and stays loaded (`PEL_KEEP_TEXT_MODEL_LOADED` in the service
+file, ADR-0061). The other models start on the first use and are unloaded after 15 idle minutes.
 Someone still needs a grant (at most 24 hours) before anything is answered.
 
 ## 5. Connect a Mac

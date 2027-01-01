@@ -67,3 +67,4 @@ the implementer.
 | [0058](0058-extended-planner.md) | More tools for the Auto planner | Accepted (2026-12-31); off until measured |
 | [0059](0059-planner-speed-switches.md) | Speed switches for the planner's vLLM server | Accepted (2026-12-31); all off, none measured |
 | [0060](0060-tools-in-the-chat.md) | Every permitted tool from the chat | Accepted (2027-01-01) |
+| [0061](0061-model-stays-loaded-and-previews-in-the-page.md) | The main model stays loaded; previews in the workspace page | Accepted (2027-01-01) |

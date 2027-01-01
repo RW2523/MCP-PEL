@@ -9,6 +9,8 @@
 #     deploy/model-profiles/ollama-models.lock.json;
 #   - no internet: a bridge network with outbound NAT disabled, so pulls cannot work even if
 #     requested (and the read-only store would refuse them anyway);
+#   - a loaded model stays loaded until the container stops (KEEP_ALIVE=-1): the gateway alone decides
+#     how long that is (idle time, memory, operator; ADR-0061);
 #   - read-only root filesystem, all capabilities dropped, no-new-privileges, memory and process
 #     caps (the cgroup limits ADR-0010 lists as missing for plain executors).
 set -euo pipefail
@@ -53,7 +55,7 @@ case "${1:-}" in
       -e OLLAMA_MODELS=/models \
       -e OLLAMA_HOST=0.0.0.0:11434 \
       -e OLLAMA_NOPRUNE=1 \
-      -e OLLAMA_KEEP_ALIVE=10m \
+      -e OLLAMA_KEEP_ALIVE=-1 \
       -e OLLAMA_MAX_LOADED_MODELS=2 \
       -e OLLAMA_NUM_PARALLEL=2 \
       "$IMAGE" >/dev/null

@@ -181,3 +181,31 @@ def test_a_backend_error_line_is_refused() -> None:
 
     with pytest.raises(AdapterRefused, match="backend_error"):
         adapter(transport=httpx2.MockTransport(handler)).execute("ollama.chat", chat(), GRANT)
+
+
+def test_preload_sends_no_message_and_only_when_it_is_not_loaded() -> None:
+    sent: list[dict[str, Any]] = []
+    loaded: list[str] = []
+
+    def serve(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/api/ps":
+            return httpx2.Response(200, json={"models": [{"name": n} for n in loaded]})
+        sent.append({"path": request.url.path, **json.loads(request.content)})
+        loaded.append("qwen4:35b-a3b")
+        return httpx2.Response(200, json={"done": True, "done_reason": "load"})
+
+    a = adapter(transport=httpx2.MockTransport(serve))
+    assert a.preload("qwen4:35b-a3b") is True
+    assert a.preload("qwen4:35b-a3b") is False
+    assert sent == [
+        {"path": "/api/chat", "model": "qwen4:35b-a3b", "messages": [], "stream": False}
+    ]
+    with pytest.raises(AdapterRefused, match="model_not_allowed"):
+        a.preload("llama3.1:latest")
+
+
+def test_the_gateway_alone_decides_how_long_a_model_stays() -> None:
+    root = Path(__file__).resolve().parents[2] / "deploy"
+    assert "OLLAMA_KEEP_ALIVE=-1" in (root / "model-profiles" / "ollama.sh").read_text()
+    k3s = (root / "k3s" / "apps" / "ollama.yaml").read_text()
+    assert '{name: OLLAMA_KEEP_ALIVE, value: "-1"}' in k3s

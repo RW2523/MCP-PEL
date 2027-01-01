@@ -420,6 +420,7 @@ The target is simulated: these test MCP-PEL's rules, not NOCA.
 | Access follows the document | a graph is visible only where its document is (owner, shared roles, same tenant), checked at every query; only the owner builds; a deleted document's graph rows are deleted | `tests/services/test_w3_knowledge_graph.py` |
 | One call path, narrow relay | the workspace relays only an allowlisted set of tools, each through `GatewayService.call`; anything else is 404; CSRF and Origin on every relayed call; someone else's job looks like none | `tests/services/test_w3_workspace_tools.py`, `console/tests/workspace.spec.ts` |
 | Data authority | file content never comes back through the relay; it opens in the managed viewer | the same |
+| Previews in the page (ADR-0061) | only the person's own picture, video or sound up to L2; someone else's, L3, deleted or another kind all look like none; no session or a bearer token gets 401; no tool of that name | `tests/services/test_adr61_previews.py` |
 
 ## Added in W2 (2026-12-24, ADR-0036)
 

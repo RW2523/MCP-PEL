@@ -116,6 +116,8 @@ class _App:
     starts: int = 0
     history: list[tuple[AppState, AppState]] = field(default_factory=list)
     reservation: Reservation | None = None
+    unloaded: bool = False
+    """An operator unloaded it: it is not kept loaded again until a job uses it (ADR-0061)."""
     unsaved: list[tuple[AppState | None, AppState, str]] = field(default_factory=list)
     """Transitions the state store has not accepted yet, oldest first."""
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -139,6 +141,7 @@ class LifecycleManager:
         self._clock = clock
         self._waiting: dict[str, list[str]] = {}  # holder -> applications
         self._waiting_lock = threading.Lock()  # never held while an application starts
+        self._kept: set[str] = set()
         self.halted: Callable[[], bool] = lambda: False
         """Set by the gateway: True while an emergency stop is in force; nothing starts then."""
 
@@ -199,6 +202,16 @@ class LifecycleManager:
                 self._waiting[holder].remove(app_id)
                 if not self._waiting[holder]:
                     del self._waiting[holder]
+
+    def keep(self, app_id: str) -> None:
+        """Never stop this application for being idle (ADR-0061). It still makes room for
+        another one, and an operator's unload and an emergency stop still end it."""
+        if app_id not in self._apps:
+            raise ValueError("unknown application")
+        self._kept.add(app_id)
+
+    def unloaded_by_operator(self, app_id: str) -> bool:
+        return self._apps[app_id].unloaded
 
     def active_leases(self, app_id: str) -> int:
         return len(self._apps[app_id].leases)
@@ -290,8 +303,9 @@ class LifecycleManager:
 
     # --- leases ------------------------------------------------------------------------
 
-    def ensure_ready(self, app_id: str, holder: str) -> Lease:
-        """Return a lease on a ready, healthy instance, starting it at most once."""
+    def ensure_ready(self, app_id: str, holder: str, *, evict: bool = True) -> Lease:
+        """Return a lease on a ready, healthy instance, starting it at most once. With
+        ``evict=False`` no other application is stopped to make room for it."""
         app = self._apps.get(app_id)
         if app is None:
             raise NotReady("unknown_application")
@@ -301,13 +315,14 @@ class LifecycleManager:
             if app.state is AppState.READY and not app.adapter.health().healthy:
                 self._move(app, AppState.UNHEALTHY)
             if app.state is not AppState.READY:
-                self._start(app)
+                self._start(app, evict=evict)
+            app.unloaded = False
             lease = Lease(app_id, f"lease-{secrets.token_hex(8)}", holder)
             app.leases[lease.lease_id] = lease
             app.last_used = self._clock()
             return lease
 
-    def _start(self, app: _App) -> None:
+    def _start(self, app: _App, *, evict: bool = True) -> None:
         manifest = app.adapter.manifest()
         now = self._clock()
         if self.halted():
@@ -336,7 +351,7 @@ class LifecycleManager:
         if self._resources is not None and app.reservation is None:
             need = max(1, int(manifest.resources.peak_memory_gib * 1024))
             app.reservation = self._resources.reserve("app", manifest.id, need, APP_RESERVATION)
-            if app.reservation is None and self._evict_idle(keep=app):
+            if app.reservation is None and evict and self._evict_idle(keep=app):
                 # Unified memory is shared: applications nobody holds make room. Freed memory
                 # can take a moment to show in MemAvailable after a container exits.
                 for _ in range(EVICTION_RETRIES):
@@ -441,7 +456,7 @@ class LifecycleManager:
                     continue
                 idle = timedelta(seconds=app.adapter.manifest().lifecycle.idle_timeout_seconds)
                 recent = app.last_used is not None and now - app.last_used < idle
-                if app.state is AppState.READY and recent:
+                if app.state is AppState.READY and (recent or app_id in self._kept):
                     continue  # an unhealthy instance nobody holds is stopped at once
                 if self._stop_locked(app):
                     stopped.append(app_id)
@@ -462,6 +477,7 @@ class LifecycleManager:
                 return "busy"
             if app.state not in (AppState.READY, AppState.UNHEALTHY):
                 return "not_running"
+            app.unloaded = True
             return "stopped" if self._stop_locked(app, "operator_unload") else "failed"
         finally:
             app.lock.release()
