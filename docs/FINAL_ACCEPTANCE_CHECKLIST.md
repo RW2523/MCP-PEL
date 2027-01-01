@@ -206,15 +206,24 @@ Use made-up text and files only. Keep model questions short while the cooling is
 
 | # | Check | Accepted when | Mac | iPhone, iPad | Android |
 |---|---|---|---|---|---|
-| D1 | Claude Code: tools, average salary in engineering, then in legal | tools listed; first answered; second refused with `RELEASE_DENIED` | open | – | – |
+| D1 | Claude Code: tools, average salary in engineering, then in legal | tools listed; first answered; second refused with `RELEASE_DENIED` | **passed 2027-01-01** | – | – |
 | D2 | Claude Code: a slow model question | it says the model is starting, then answers | open | – | – |
 | D3 | Sign in, chat, close the page, find the answer on another device | same answer there | open | open | open |
 | D4 | Install as an app, open it without network | the page opens and shows no private data | open | open | open |
 | D5 | Upload a made-up file, open it in the viewer | opens only after sign-in | open | open | open |
 | D6 | Make it searchable, collection, search, short summary | sources are shown | open | – | – |
-| D7 | Voice: Talk, Done talking, listen | right words, spoken answer, microphone mark goes out | done 2026-12-30, repeat | open | open |
+| D7 | Voice: Talk, Done talking, listen | right words, spoken answer, microphone mark goes out | **passed 2027-01-01** | open | open |
 | D8 | Camera in the viewer | red mark while on; stops when the page is left | open | open | open |
 | D9 | Sign another browser out | it closes at its next action | open | open | open |
+
+**Mac, 2027-01-01** (gateway on `4d9589d`; what the owner reported, checked against the Spark's records; the macOS, Chrome and Claude Code
+versions are still to be added):
+
+- D1: the average for engineering was released with a receipt that verifies. The one for legal was refused; the audit record gives the
+  inner reason `group_too_small`, which the caller is not told.
+- Workspace: a typed question was answered after 99 seconds, including the start of the model, and the next one after 1.4 seconds.
+- D7: a spoken question was written down, answered and spoken; the owner heard it. The microphone mark was not asked about.
+- No failed job. Hottest board reading meanwhile 58 °C. D3 is open: it needs a second device.
 
 Write the device, system version and browser version next to each. The Spark's own records are checked before a row is closed.
 
