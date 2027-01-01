@@ -1,9 +1,19 @@
 # Status
 
-Last updated 2026-12-31 (Stage 2: review fixes and the six missing planned parts). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
+Last updated 2027-01-01 (Stage 2: review fixes and the six missing planned parts). P0–P9 are built; the stabilization fixes (R01–R29) and what is still open are tracked in `docs/MVP_REMEDIATION_PLAN.md` and summarised in `docs/MVP_ACCEPTANCE_REPORT.md`. P2.8 (Tailscale HTTPS) is on, and the Mac test (A12) passed on 2026-12-21 with Claude Code over Tailscale (acceptance report section 11). Baseline tagged `v0.1.0`. Final stabilization passed the Mac check again on 2026-12-23 (extended report section 9a) and is tagged `v0.2.0` (pushed to GitHub with `main` on 2026-12-23, owner approved). The final remediation (ADR-0032) is validated on `276ae08` except the Mac check, which the owner runs later. This file records what exists and what has actually been run; the per-phase sections below are a history, and a row a later phase changed says so.
 "Verified" always names the machine and the command.
 
 
+
+## Services and browser suites on `3200844` (2027-01-01)
+
+This Spark, scripted models, **no GPU**, one suite after the other. Nothing of the planner's speed switches (ADR-0059) was measured.
+
+| What | Result |
+|---|---|
+| `uv run pytest -m services tests/services` | 574 passed (10 min 28 s) |
+| `playwright test` (Chromium, pages rebuilt first) | 65 passed (2 min 42 s) |
+| GitHub on `main` | ARM64 and x86 green |
 
 ## The six missing planned parts (2026-12-31)
 

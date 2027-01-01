@@ -23,7 +23,8 @@ States: **done** · **ready** (someone can do it now) · **waits** (for what the
 | Check | Result |
 |---|---|
 | Code `c1fa72b` | offline 2,345, services 574, browser 65, all passed; GitHub ARM64 and x86 green on `main` |
-| Candidate `969af82` (version, benchmark pause, one hardware test) | offline suite green on GitHub ARM64 and x86; services and browser suites **not repeated yet**: the gateway is in use for the Mac test |
+| Candidate `969af82` (version, benchmark pause, one hardware test) | offline suite green on GitHub ARM64 and x86 |
+| `3200844` (speed switches, all off; now `main`) | services 574 and browser 65 passed on this Spark on 2027-01-01, one after the other, no GPU; offline suite green on GitHub ARM64 and x86 |
 | Package scan (OSV) | 166 locked packages, no known advisory |
 | Image scan (Trivy, fresh database) | **382 critical findings in third-party images, 299 fixable**: row F4 |
 | Encrypted backup and restore drill | passed: schema 0040, 196,800 audit events, chain intact, 2,968 private files |
@@ -78,10 +79,13 @@ uv run python tools/hardware_watch.py --seconds 14400
 
 ### B0. The cooling gate (owner)
 
-1. Switch the Spark off fully, unplug it for a minute, and clean both the front and back openings.
-2. Give it free space on every side, not in a cabinet and not on another warm device, in a room below about 25 °C.
-3. Switch it on and wait ten minutes. The resting board should be near 45 °C.
-4. Run ten minutes of mixed work with the text model. It stops itself at 85 °C:
+1. Update the firmware first. On 2027-01-01 the fan controller (embedded controller) runs 3.5.8 and NVIDIA offers 3.13.7; see
+   "The Spark overheats" in [KNOWN_ISSUES.md](references/KNOWN_ISSUES.md). `sudo fwupdmgr upgrade`, then a restart, at a time that
+   suits EchoMind, with the original 240 W adapter and never cutting the power meanwhile.
+2. Switch the Spark off fully, unplug it, let it cool, and clean both the front and back openings.
+3. Give it free space on every side, not in a cabinet and not on another warm device, in a room below about 25 °C.
+4. Switch it on and wait ten minutes. The resting board should be near 45 °C.
+5. Run ten minutes of mixed work with the text model. It stops itself at 85 °C:
 
 ```bash
 PEL_HEAT_STOP_C=85 uv run python tools/soak.py --minutes 10 --with-model
