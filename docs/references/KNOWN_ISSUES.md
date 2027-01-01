@@ -437,6 +437,9 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   and TS0P (84 °C), not the GPU's (78 °C). Next step: NVIDIA support, by the owner. The ticket text and the records are in
   `var/support/` on the Spark (not in Git). NVIDIA's field diagnostic loads the machine hard: run it only as their support says.
   GPU work stays paused.
+- **Other programs are not the cause (2027-01-01).** With the owner's OK two idle engines were stopped (the owner's Ollama and the
+  EchoMind Council engine, whose `llama-server` kept the GPU awake). At rest the GPU went from 48 °C and 10 W to 42 °C and 3.5 W.
+  The same continuous text still reached 85 °C, after 200 s instead of 183 s. Both start again at the next boot.
 
 ## W4 (2026-12-24)
 
