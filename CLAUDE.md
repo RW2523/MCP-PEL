@@ -387,3 +387,7 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
 - ADR-0059 (2026-12-31): planner speed switches are names from the closed list in `pel_core.adapters.vllm_switches`, chosen only with
   `PEL_PLANNER_OPTIMIZATIONS` (empty). Never change `qwen4-35b-a3b-fp8.sh` for speed, never patch vLLM's sources, never pass free-form
   arguments. A switch is proposed only after `tools/measure_planner.py` (needs B0) and its `verdict`; the owner decides.
+- Always-on gateway (owner, 2027-01-01): `make gateway-install` runs it as the user service `mcp-pel-gateway`, which also starts OpenShell.
+  Stop it before the services, browser and device suites, and start it again afterwards. Its switches are in
+  `deploy/systemd/mcp-pel-gateway.service`; `tests/unit/test_gateway_unit.py` keeps egress, the application API, automation, private
+  applications, the bridge, the extended planner and 720p out of it. Hermes, OpenClaw and NemoClaw are references only, not installed.

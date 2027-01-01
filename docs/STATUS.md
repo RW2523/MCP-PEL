@@ -5,6 +5,20 @@ Last updated 2027-01-01 (Stage 2: review fixes and the six missing planned parts
 
 
 
+## Always-on gateway (2027-01-01)
+
+`make gateway-install` on this Spark: the user service `mcp-pel-gateway` with text, documents, pictures, video (480p), live camera,
+speech, agents, viewer and workspace. Checked through its own `/mcp` as the synthetic analyst.
+
+| What | Result |
+|---|---|
+| Services and browser suites on `372bb60`, before it was installed | 574 and 65 passed |
+| Tools offered to the analyst | 68 |
+| Released average, real text, real picture (512x512) | answered; text 100 s with the model's start, then 1 s; picture 45 s with the start of ComfyUI |
+| Hottest board reading meanwhile | 63 °C |
+| Gateway process killed | restarted by the service and answering again |
+| **Not checked** | start at boot; `ask` and the agents with the planner's model, and video, in this service (the cooling gate is open) |
+
 ## Services and browser suites on `3200844` (2027-01-01)
 
 This Spark, scripted models, **no GPU**, one suite after the other. Nothing of the planner's speed switches (ADR-0059) was measured.

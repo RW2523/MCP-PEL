@@ -71,6 +71,20 @@ make console-run                       # operator console on 127.0.0.1:8766
 make test-browser                      # browser tests per role
 ```
 
+**Always on** (owner, 2027-01-01): `make gateway-install` runs the gateway as a user service that starts with the Spark and again
+after a failure, with text, documents, pictures, video (480p), live camera, speech, agents, the viewer and the workspace. The
+switches are in `deploy/systemd/mcp-pel-gateway.service`. It starts the OpenShell gateway too, which agents need.
+
+```bash
+systemctl --user status mcp-pel-gateway     # is it running?
+journalctl --user -u mcp-pel-gateway -n 50  # its log
+systemctl --user stop mcp-pel-gateway       # before the services, browser and device tests
+make gateway-uninstall                      # no longer always on
+```
+
+Models are not held in memory: the first question starts one (one to two minutes) and it is unloaded after 15 idle minutes.
+Someone still needs a grant (at most 24 hours) before anything is answered.
+
 ## 5. Connect a Mac
 
 Two ways, both keeping the gateway itself on loopback:

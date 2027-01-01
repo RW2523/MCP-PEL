@@ -1,0 +1,35 @@
+# MCP-PEL's gateway as a systemd *user* service, so that it always runs (owner, 2027-01-01).
+# Installed by `make gateway-install`, which writes this repository's folder in place of @REPO@.
+# It listens on 127.0.0.1 only. Stop it before the services, browser and device tests:
+#   systemctl --user stop mcp-pel-gateway
+[Unit]
+Description=MCP-PEL gateway (loopback; policy-governed MCP server and workspace)
+# Agents calculate in the OpenShell sandbox; without it the gateway refuses to start.
+Wants=mcp-pel-openshell-gateway.service
+After=mcp-pel-openshell-gateway.service
+# At boot Docker may still be starting PostgreSQL, Keycloak and Qdrant: keep trying.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=@REPO@
+ExecStart=@REPO@/.venv/bin/python -m pel_core.gateway
+Environment=PYTHONUNBUFFERED=1
+Environment=PEL_ENABLE_LOCAL_INFERENCE=true
+Environment=PEL_ENABLE_DOCUMENTS=true
+Environment=PEL_ENABLE_IMAGE_GENERATION=true
+Environment=PEL_ENABLE_LIVE_VISION=true
+Environment=PEL_ENABLE_SPEECH=true
+Environment=PEL_ENABLE_AGENTS=true
+Environment=PEL_ENABLE_VIEWER=true
+Environment=PEL_ENABLE_WORKSPACE=true
+# This Spark overheats (docs/references/KNOWN_ISSUES.md): stop model work earlier than the default.
+Environment=PEL_HEAT_STOP_C=85
+NoNewPrivileges=yes
+UMask=0077
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=120
+
+[Install]
+WantedBy=default.target

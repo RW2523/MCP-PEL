@@ -111,6 +111,21 @@ openshell-verify:  ## Check MCP-PEL's OpenShell install (binaries, images, keys,
 k3s-verify:  ## Check MCP-PEL's K3s without sudo (E6): GPU, identities, admission, pod lockdown, Ollama
 	$(UV) run pytest -m spark tests/services/test_e6_k3s_device.py -v -s
 
+GATEWAY_UNIT = $(HOME)/.config/systemd/user/mcp-pel-gateway.service
+
+.PHONY: gateway-install
+gateway-install:  ## Run the gateway always: install, enable and start it as a user service (needs make stack-up)
+	mkdir -p "$(dir $(GATEWAY_UNIT))"
+	sed 's|@REPO@|$(CURDIR)|g' deploy/systemd/mcp-pel-gateway.service > "$(GATEWAY_UNIT)"
+	systemctl --user daemon-reload
+	systemctl --user enable --now mcp-pel-gateway.service
+
+.PHONY: gateway-uninstall
+gateway-uninstall:  ## Stop the always-on gateway and remove its user service
+	systemctl --user disable --now mcp-pel-gateway.service
+	rm -f "$(GATEWAY_UNIT)"
+	systemctl --user daemon-reload
+
 openshell-start:  ## Start MCP-PEL's OpenShell gateway (user service, loopback, mTLS)
 	systemctl --user start mcp-pel-openshell-gateway.service
 
