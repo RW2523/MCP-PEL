@@ -12,6 +12,7 @@ the phase in progress. Nothing here was taken from a vendor page without checkin
 | OS | DGX OS 7.2.3, Ubuntu 24.04.4, kernel 6.17.0-1026-nvidia | `/etc/os-release`, `uname -r` |
 | CPU | 20 cores | `nproc` |
 | Memory | 127.6 GB total, about 121 GB available at idle; 16 GB swap | `/proc/meminfo` |
+| Firmware | embedded controller 3.13.7 (`0x03000d07`), SoC 2.158.15 (`0x02009e0f`), USB-C power `0x00000519`; updated 2027-01-01, driver and kernel unchanged. Real models on it so far: one Ollama text load only | `fwupdmgr get-devices` |
 | GPU | GB10, compute capability 12.1 (SM121), driver 580.159.03 | `nvidia-smi --query-gpu=driver_version,compute_cap` |
 | GPU memory reporting | `N/A` (unified memory) | `nvidia-smi --query-gpu=memory.total` |
 | CUDA | 13.0 (12.8 also present) | toolkit paths |

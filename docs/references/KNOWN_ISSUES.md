@@ -415,8 +415,8 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   (GPU 72 °C, 45 W), still rising at the end. Loading the model 61 °C instead of 77 °C. Video was not run.
 - **Video finishes again since 2026-12-31 (ADR-0053)**: MCP-PEL holds its own ComfyUI still from 70 °C to 60 °C while a video is
   made. Clips of 5 seconds stayed at 77 °C or below. The heat itself is not solved: without pauses one second of video reached 84 °C.
-- **Firmware is behind (found 2027-01-01, not installed; owner action).** `fwupdmgr get-updates` offers, all marked urgent by
-  NVIDIA: embedded controller `0x03000508` (3.5.8) to `0x03000d07` (3.13.7), SoC `0x02009b0b` (2.155.11) to `0x02009e0f`
+- **Firmware was behind (found 2027-01-01; installed by the owner the same day).** `fwupdmgr get-updates` offered, all marked
+  urgent by NVIDIA: embedded controller `0x03000508` (3.5.8) to `0x03000d07` (3.13.7), SoC `0x02009b0b` (2.155.11) to `0x02009e0f`
   (2.158.15), USB-C power `0x00000516` to `0x00000519`. NVIDIA's
   [release notes](https://docs.nvidia.com/dgx/dgx-spark/release-notes.html) for October 2026 list a fix for fans that stopped
   responding in headless mode **at low idle power draw**. Ours overheats under load, so it may not be the cure: measure B0 again.
@@ -427,6 +427,11 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
   There a firmware update stopped the power cut but not the heat, and the owner reports an approved replacement after NVIDIA's
   field diagnostic failed. Forum reports, not NVIDIA's finding for this machine. NVIDIA's documents give no normal or shutdown temperature in
   degrees, and say that a missing fan reading does not mean the fans have stopped.
+- **Measured after the firmware update (2027-01-01 17:24 UTC; all three parts report success): better, not below 80 °C.** The
+  same script and loads as on 2026-12-29, from 48 °C at rest: 10 s 60 °C, 30 s 70 °C, 2 minutes 82 °C on the board (GPU 72 °C,
+  45 W, no clock limits). The curve changed: it levelled off at 76 to 78 °C with 6 single seconds at 80 °C or more, and was falling
+  at the end; on 2026-12-29 it was still rising when it reached 85 °C. One run, right after a restart. Whether the Spark was also
+  cleaned this time is not recorded. The ten-minute gate B0 was not started. GPU work stays paused.
 
 ## W4 (2026-12-24)
 

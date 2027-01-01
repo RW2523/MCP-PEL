@@ -79,9 +79,8 @@ uv run python tools/hardware_watch.py --seconds 14400
 
 ### B0. The cooling gate (owner)
 
-1. Update the firmware first. On 2027-01-01 the fan controller (embedded controller) runs 3.5.8 and NVIDIA offers 3.13.7; see
-   "The Spark overheats" in [KNOWN_ISSUES.md](references/KNOWN_ISSUES.md). `sudo fwupdmgr upgrade`, then a restart, at a time that
-   suits EchoMind, with the original 240 W adapter and never cutting the power meanwhile.
+1. Firmware: **done 2027-01-01** (fan controller 3.13.7). After it, two minutes of text peaked at 82 °C on the board and levelled
+   off near 77 °C. Better, **not passed yet**: "The Spark overheats" in [KNOWN_ISSUES.md](references/KNOWN_ISSUES.md).
 2. Switch the Spark off fully, unplug it, let it cool, and clean both the front and back openings.
 3. Give it free space on every side, not in a cabinet and not on another warm device, in a room below about 25 °C.
 4. Switch it on and wait ten minutes. The resting board should be near 45 °C.
@@ -91,7 +90,8 @@ uv run python tools/hardware_watch.py --seconds 14400
 PEL_HEAT_STOP_C=85 uv run python tools/soak.py --minutes 10 --with-model
 ```
 
-*Accepted when* the run ends normally and every reading in the record stays **below 80 °C**. On 2026-12-29 two minutes of text took
+*Accepted when* the run ends normally and every reading in the record stays **below 80 °C**. This run asks the model for a few
+words every five seconds, so it is light: two minutes of continuous text must stay below 80 °C too. On 2026-12-29 two minutes of text took
 the board to 85 °C. If it fails again after cleaning, ask the maker of the device for service: software cannot fix it.
 
 ### B1 to B11
