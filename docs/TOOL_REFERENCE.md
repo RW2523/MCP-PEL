@@ -174,9 +174,9 @@ Embed up to 16 short texts you send with the local embedding model and get the v
 
 Enabled by: always (real mode), in confined steps; a scan also needs local inference (ADR-0033).
 
-### `analyze_document` (0.2.0)
+### `analyze_document` (0.3.0)
 
-Read one of your stored PDF, Word, Excel or PowerPoint files, or a PNG or JPEG scan: its structure, and its text for labels up to L2. The local vision model reads scans and up to 10 PDF pages without text, and may misread; unread_pages counts pages left out.
+Read one of your stored text, PDF, Word, Excel or PowerPoint files, or a PNG or JPEG scan: its structure, and its text for labels up to L2. The local vision model reads scans and up to 10 PDF pages without text, and may misread; unread_pages counts pages left out.
 
 - Kind: write. Hints: readOnly=False, destructive=False, idempotent=False, openWorld=False.
 - Release formats: summary.

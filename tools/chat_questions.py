@@ -42,6 +42,7 @@ class Question:
     tool: str
     also: tuple[str, ...] = ()
     inputs: dict[str, Any] = field(default_factory=dict)
+    attached: str | None = None
     held_back: bool = False
     """Never used to change the instructions, so its score is the honest one."""
 
@@ -63,9 +64,18 @@ def load(path: Path = QUESTIONS) -> tuple[list[assistant.Item], list[Question]]:
     items = [assistant.Item(identity, name) for identity, name in things.values()]
     return items, [
         Question(q["ask"], q["tool"], tuple(q.get("also", ())),
-                 _with_ids(q.get("inputs", {}), things), q.get("held_back", False))
+                 _with_ids(q.get("inputs", {}), things), q.get("attached"),
+                 q.get("held_back", False))
         for q in data["question"]
     ]  # fmt: skip
+
+
+def words(question: Question, items: list[assistant.Item], refs: dict[str, str]) -> str:
+    """The message as the workspace would give it to the model."""
+    if question.attached is None:
+        return question.ask
+    (item,) = [i for i in items if i.name.startswith(question.attached)]
+    return f"{question.ask}\n{assistant.attached(refs, item.id, item.name)}"
 
 
 def catalog() -> list[CapabilityDefinition]:
@@ -164,7 +174,9 @@ def main() -> int:
         for question in questions[args.first - 1 : args.first - 1 + args.count]:
             wait()
             began = time.monotonic()
-            said = ask(assistant.choice_prompt(visible, items, refs, [], question.ask))
+            said = ask(
+                assistant.choice_prompt(visible, items, refs, [], words(question, items, refs))
+            )
             seconds = round(time.monotonic() - began, 1)
             celsius = read_zone_celsius() or 0.0
             proposal = assistant.read_choice(said, visible, refs, items)

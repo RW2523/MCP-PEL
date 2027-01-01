@@ -11,6 +11,8 @@ import pytest
 
 from pel_core.catalog import all_groups
 from pel_core.errors import PelError
+from pel_core.jobs.analysis import read_text
+from pel_core.jobs.worker import HandlerFailed
 from pel_core.schemas import CapabilityDefinition, ErrorCode, ReasonCode, TrustedContext
 from pel_core.workspace import assistant as a
 from pel_core.workspace.conversations import MemoryConversations, Owner
@@ -369,3 +371,26 @@ def test_a_document_made_from_an_attached_file_keeps_the_files_name(
     (ref,) = [r for r, i in a.references([a.Item(DOC, "")]).items() if i == DOC]
     (line,) = [x for x in asked[-1]["prompt"].splitlines() if ref in x]
     assert "travel-policy.txt" in line
+
+
+def test_an_attached_file_reaches_the_model_by_reference_and_name(
+    manager: ConversationManager, gateway: Gateway, ctx: TrustedContext
+) -> None:
+    """The real Qwen4, shown the raw 32-digit note, answered that it cannot open files."""
+    art = "art-" + "7" * 32
+    line = a.attached({"F777777": art}, art, "boat\n rules.txt")
+    assert line == '[attached file F777777: "boat rules.txt"]'
+    suggest(manager, ctx, start(manager, ctx), f"Read this\n[file: boat-rules.txt = {art}]")
+    prompt = gateway.made(a.CHOOSER)[-1]["prompt"]
+    assert prompt.endswith('Read this\n[attached file: "boat-rules.txt"]')
+    assert art not in prompt
+
+
+def test_a_text_file_is_read_without_a_parser_or_a_model() -> None:
+    found = read_text(b"One two.\n\nThree four five.\r\n\r\n\r\nSix")
+    assert found["units"] == 3
+    assert found["words"] == 6
+    assert not found["truncated"]
+    assert read_text(b"x" * 20_001)["truncated"]
+    with pytest.raises(HandlerFailed, match="control_characters"):
+        read_text("hidden \u202e text".encode())

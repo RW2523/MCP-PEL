@@ -1,6 +1,7 @@
 """``analyze_document`` and ``generate_embeddings`` jobs (F1, ADR-0033).
 
-- ``analyze_document`` reads one of the caller's own stored files. PDF, Word, Excel and
+- ``analyze_document`` reads one of the caller's own stored files. A plain text file is decoded and
+  checked again here (ADR-0060). PDF, Word, Excel and
   PowerPoint files are read in a confined step (``pel_core.sandbox.document_extract``: no network,
   only ``pdftotext`` may run, and only for a PDF). A PNG or JPEG scan is transcribed by the local
   vision model with a fixed prompt, and the result says ``model_read``. So are the pages of a PDF
@@ -14,6 +15,7 @@
 from __future__ import annotations
 
 import base64
+import re
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -22,7 +24,15 @@ from pel_core.adapters import AdapterCanceled, AdapterRefused
 from pel_core.adapters.lifecycle import NotReady
 from pel_core.jobs.inference import RETRY_LATER, TEXT_APP, TEXT_MODEL
 from pel_core.jobs.worker import Canceled, Deferred, HandlerFailed
-from pel_core.media import DOCUMENT_FORMATS, JPEG, PDF, SCANS, MediaRefused, sanitize_png
+from pel_core.media import (
+    DOCUMENT_FORMATS,
+    JPEG,
+    PDF,
+    SCANS,
+    MediaRefused,
+    check_text,
+    sanitize_png,
+)
 from pel_core.models import EMBEDDING_MODEL
 from pel_core.sandbox.runner import MAX_OUTPUT_BYTES, SandboxFailed, run_confined
 from pel_core.sandbox.scope import user_scopes_available
@@ -39,6 +49,7 @@ GENERATE_EMBEDDINGS = "generate_embeddings"
 TEXT_LABELS = frozenset({"L0", "L1", "L2"})
 """Labels whose text may come back to the caller (and may be shown to a local model)."""
 MAX_TEXT_CHARS = 20_000
+TEXT = "text/plain"
 WORK_ROOT = Path.home() / ".local/share/mcp-pel/work/extract"
 EXTRACT_MEMORY_MIB, EXTRACT_CPU_SECONDS, EXTRACT_TASKS, EXTRACT_TIMEOUT = 1024, 120, 16, 150.0
 EMBED_BATCH = 16
@@ -60,6 +71,17 @@ SCAN_SYSTEM = (
 )
 NO_TEXT = "NO TEXT"
 SCAN_TOKENS = 4000
+
+
+def read_text(data: bytes) -> dict[str, Any]:
+    """A plain text file: no parser and no model, the same check as on upload."""
+    try:
+        text = check_text(data)
+    except MediaRefused as refused:
+        raise HandlerFailed(str(refused)) from None
+    sections = [part for part in re.split(r"\n\s*\n", text.replace("\r\n", "\n")) if part.strip()]
+    return {"unit_kind": "sections", "units": len(sections), "words": len(text.split()),
+            "text": text[:MAX_TEXT_CHARS], "truncated": len(text) > MAX_TEXT_CHARS}  # fmt: skip
 
 
 def extract_document(
@@ -170,7 +192,9 @@ class AnalyzeDocument(_ModelSteps):
         artifact_id = str(job.request["artifact_id"])
         record = self._artifacts.describe(ctx, artifact_id)
         if record is None or (
-            record.media_type not in DOCUMENT_FORMATS and record.media_type not in SCANS
+            record.media_type not in DOCUMENT_FORMATS
+            and record.media_type not in SCANS
+            and record.media_type != TEXT
         ):
             raise HandlerFailed("artifact_not_found")
         data = self._artifacts.read(ctx, artifact_id)  # owner-scoped, digest checked
@@ -186,6 +210,8 @@ class AnalyzeDocument(_ModelSteps):
             text, cut = self._transcribe(job, grant, should_cancel, data)
             found = {"unit_kind": "pages", "units": 1, "words": len(text.split()), "text": text,
                      "model_read_pages": 1, "truncated": cut}  # fmt: skip
+        elif record.media_type == TEXT:
+            found = read_text(data)
         elif record.media_type == PDF:
             found = self._pdf(job, grant, should_cancel, data, may_show=shows_text)
         else:
@@ -194,7 +220,8 @@ class AnalyzeDocument(_ModelSteps):
         text = str(found.get("text", ""))
         return {
             "artifact_id": artifact_id,
-            "format": DOCUMENT_FORMATS.get(record.media_type, "scan"),
+            "format": "text" if record.media_type == TEXT
+            else DOCUMENT_FORMATS.get(record.media_type, "scan"),
             "unit_kind": str(found.get("unit_kind", "pages")),
             "units": int(found.get("units", 0)),
             "words": int(found.get("words", 0)),

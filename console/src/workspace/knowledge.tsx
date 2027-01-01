@@ -142,7 +142,7 @@ function Files({ version, onChanged, sound, video, look }: { version: number; on
                   {a.media_type === "image/png" && a.label !== "L3" && (
                     <button type="button" className={button} onClick={() => analyze(a, true)}>Analyze</button>
                   )}
-                  {a.media_type !== "text/plain" && (PICTURES.has(a.media_type) || DOCUMENT_TYPES.has(a.media_type)) && a.label !== "L3" && (
+                  {(a.media_type === "text/plain" || PICTURES.has(a.media_type) || DOCUMENT_TYPES.has(a.media_type)) && a.label !== "L3" && (
                     <button type="button" className={button} onClick={() => analyze(a)}>{PICTURES.has(a.media_type) ? "Read text" : "Analyze"}</button>
                   )}
                   <button type="button" className={`${button} text-rose-800 dark:text-rose-200`} onClick={() => remove(a)}>Delete</button>

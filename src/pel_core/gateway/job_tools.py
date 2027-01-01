@@ -70,8 +70,8 @@ JOB_POLICY_NAMES = {
     "invoke_private_api": "invoke_private_api",  # ADR-0052
 }
 """Which public capability's policy governs each internal job capability (for grants)."""
-READABLE = frozenset({*DOCUMENT_FORMATS, *SCANS})
-"""What ``analyze_document`` reads: PDF, Word, Excel, PowerPoint and PNG or JPEG scans."""
+READABLE = frozenset({"text/plain", *DOCUMENT_FORMATS, *SCANS})
+"""What ``analyze_document`` reads: text, PDF, Word, Excel, PowerPoint, PNG or JPEG scans."""
 Payload = dict[str, JsonValue]
 Permits = Callable[[TrustedContext, str], "bool | None"]
 """True when the caller may use the tool now, False when not, None when the name is not a gateway

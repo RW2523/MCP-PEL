@@ -324,18 +324,22 @@ class ConversationManager:
         self, ctx: TrustedContext, conversation_id: str, asked: Message, key: str
     ) -> dict[str, Any]:
         items = self._items(ctx, conversation_id)
+        refs = assistant.references(items)
+
+        def said(body: str) -> str:
+            return FILE_NOTE.sub(lambda m: assistant.attached(refs, m[2], m[1]), body)
+
         earlier: list[str] = []
         for m in self.store.messages(self.owner(ctx), conversation_id):
             # The person's words and which tool ran: a result or a file never steers the choice.
             if m.seq >= asked.seq:
                 break
             if m.role == "user" and m.body:
-                earlier.append(f"Person: {m.body}")
+                earlier.append(f"Person: {said(m.body)}")
             elif m.arguments is not None:
                 earlier.append(f"Used {m.tool}")
         prompt = assistant.choice_prompt(
-            self.service.visible_capabilities(ctx), items, assistant.references(items), earlier,
-            asked.body or "",
+            self.service.visible_capabilities(ctx), items, refs, earlier, said(asked.body or ""),
         )  # fmt: skip
         return {"prompt": prompt, "json_schema": json.dumps(assistant.CHOICE_SCHEMA),
                 "max_tokens": assistant.MAX_TOKENS, "wait_seconds": 0,

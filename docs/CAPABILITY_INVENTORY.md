@@ -76,7 +76,7 @@ that no offline test calls the tool by name; its parts usually have offline test
 
 | Tool | Kind | Mock | Service | Browser | Hardware | Strongest now |
 |---|---|---|---|---|---|---|
-| `analyze_document` 0.2.0 | write | – | [yes](../tests/services/test_f1_documents.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-29](../tests/services/test_scans_device.py) | hardware-verified |
+| `analyze_document` 0.3.0 | write | – | [yes](../tests/services/test_f1_documents.py) | [yes](../console/tests/workspace.spec.ts) | [2026-12-29](../tests/services/test_scans_device.py) | hardware-verified |
 
 - `analyze_document`: only a scanned page uses the model.
 

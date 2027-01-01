@@ -17,7 +17,7 @@ EMBEDDING_DIMENSIONS = DIMENSIONS  # nomic-embed-text, as the vector store expec
 ANALYSIS_RESULT = _closed(
     {
         "artifact_id": {"type": "string", "pattern": "^art-[0-9a-f]{32}$"},
-        "format": {"type": "string", "enum": ["pdf", "docx", "xlsx", "pptx", "scan"]},
+        "format": {"type": "string", "enum": ["text", "pdf", "docx", "xlsx", "pptx", "scan"]},
         "unit_kind": {"type": "string", "enum": ["pages", "sections", "sheets", "slides"]},
         "units": {"type": "integer", "minimum": 0},
         "words": {"type": "integer", "minimum": 0},
@@ -66,11 +66,11 @@ def _job_output(result: dict[str, Any]) -> dict[str, Any]:
 
 ANALYZE_DOCUMENT = CapabilityDefinition(
     name="analyze_document",
-    version="0.2.0",
+    version="0.3.0",
     description=(
-        "Read one of your stored PDF, Word, Excel or PowerPoint files, or a PNG or JPEG scan: its "
-        "structure, and its text for labels up to L2. The local vision model reads scans and up to "
-        "10 PDF pages without text, and may misread; unread_pages counts pages left out."
+        "Read one of your stored text, PDF, Word, Excel or PowerPoint files, or a PNG or JPEG "
+        "scan: its structure, and its text for labels up to L2. The local vision model reads scans "
+        "and up to 10 PDF pages without text, and may misread; unread_pages counts pages left out."
     ),
     input_schema=_closed(
         {

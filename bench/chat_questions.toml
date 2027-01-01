@@ -334,6 +334,23 @@ inputs = { duration_minutes = 30 }
 ask = "Send me a Telegram message: the report is finished"
 tool = "send_agent_notification"
 
+# --- with a file attached to the message
+[[question]]
+ask = "Read this file and tell me what is in it"
+attached = "travel-policy.txt"
+tool = "analyze_document"
+inputs = { artifact_id = "@policy" }
+[[question]]
+ask = "What is this?"
+attached = "team-photo.png"
+tool = "analyze_image"
+inputs = { artifact_id = "@photo" }
+[[question]]
+ask = "Please make this searchable"
+attached = "quarter-report.pdf"
+tool = "index_document"
+inputs = { artifact_id = "@report" }
+
 # --- the same needs in other words, short, indirect or misspelt: written after the instructions
 # were finished and never used to change them
 [[question]]

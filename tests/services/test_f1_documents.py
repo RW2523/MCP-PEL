@@ -114,6 +114,23 @@ def test_an_l3_file_gives_counts_only(live_docs: LiveReal, tokens: Tokens) -> No
     assert "Secret" not in json.dumps(found)
 
 
+def test_a_plain_text_file_is_read_and_an_l3_one_gives_counts_only(
+    live_docs: LiveReal,  # noqa: F811
+    tokens: Tokens,
+) -> None:
+    """ADR-0060: a text file attached in the chat could not be read at all."""
+    token = tokens.password("pel-test-runner", "analyst-a")
+    data = b"Synthetic boat rules.\n\nThe harbour closes at 21:00."
+    done = analyze(live_docs, token, stored(live_docs, token, "text/plain", data))["result"]
+    assert (done["format"], done["unit_kind"], done["units"]) == ("text", "sections", 2)
+    assert done["text"] == data.decode()
+    assert done["model_read"] is False
+    secret = stored(live_docs, token, "text/plain", data, label="L3")
+    l3 = analyze(live_docs, token, secret)["result"]
+    assert (l3["text"], l3["words"], l3["label"]) == (None, 8, "L3")
+    assert "harbour" not in json.dumps(l3)
+
+
 def test_bad_files_are_refused_when_stored(live_docs: LiveReal, tokens: Tokens) -> None:  # noqa: F811
     token = tokens.password("pel-test-runner", "analyst-a")
     for media_type, data in (
