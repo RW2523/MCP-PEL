@@ -74,7 +74,7 @@ def words(question: Question, items: list[assistant.Item], refs: dict[str, str])
     """The message as the workspace would give it to the model."""
     if question.attached is None:
         return question.ask
-    (item,) = [i for i in items if i.name.startswith(question.attached)]
+    (item,) = [i for i in items if i.id.startswith("art-") and i.name.startswith(question.attached)]
     return f"{question.ask}\n{assistant.attached(refs, item.id, item.name)}"
 
 

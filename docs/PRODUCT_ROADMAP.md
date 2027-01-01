@@ -59,7 +59,7 @@ Interfaces: MCP (`/mcp`), the workspace (`/workspace`), the managed viewer (`/vi
 | list_models | implemented (F1) | reviewed model list kept equal to the deployment by a test |
 | get_model_status | implemented (F1) | the lifecycle outlook |
 | generate_embeddings | verified (F1) | the caller's own text only; device-verified with nomic-embed-text |
-| analyze_document | verified (F1) | PDF, DOCX, XLSX, PPTX in a confined step; PNG scans by the vision model and JPEG scans and scanned PDF pages (ADR-0049), all device-verified |
+| analyze_document | verified (F1) | plain text (ADR-0060), PDF, DOCX, XLSX, PPTX in a confined step; PNG scans by the vision model and JPEG scans and scanned PDF pages (ADR-0049), all device-verified |
 | request_access | implemented (F1) | a pending row (migration 0024); the owner decides with `pelctl` |
 | get_access_status | implemented (F1) | the caller's own requests |
 | get_my_permissions | implemented (F1) | resolved identity, grant expiry and tools |

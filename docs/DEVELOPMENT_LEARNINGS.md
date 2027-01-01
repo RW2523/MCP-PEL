@@ -508,3 +508,5 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - When a list in a prompt is cut, say so. The model otherwise takes the nearest listed value as if it were the only choice.
 - Keep some test questions back while tuning instructions, and ask them once at the end.
 - Qwen4's own deliberation (`</think>`) can end up inside a value of a structured answer. Drop such a value.
+- Use the finished screen with the real model before calling it done. Scripted tests passed while an attached text file could not be read.
+- Say in the tool list what a tool does **not** know. A rule at the top of a long prompt helped less.

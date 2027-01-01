@@ -45,6 +45,8 @@ its own screen or only reachable from an MCP host. A person wants to type what t
 ## Consequences
 
 - Migration 0041: `workspace_messages` takes the mode `assistant`, any tool name, and `arguments`.
+- `analyze_document` reads plain text files too: an attached `.txt` could otherwise not be read by any one tool. Same owner, label
+  and release rules; no parser and no model.
 - A new tool appears in the chat by itself, waits for a click by itself, and needs a question in `bench/chat_questions.toml`
   (`tests/unit/test_chat_questions.py` fails otherwise). Adding it to `RUNS_DIRECTLY` is a reviewed decision.
 - Tests: `tests/unit/test_adr60_assistant.py`, `tests/services/test_adr60_chat_tools.py`, `console/tests/workspace.spec.ts`.

@@ -9,6 +9,7 @@ synthetic data only. Labels follow the project rule: device-verified means a tes
   changes something waits for your click; approvals still go to the owner (ADR-0060). Still 81 tools, migration 0041.
 - A Tools menu with a form for every permitted tool, file attachments, and an Execution panel with steps, sources and receipt.
 - New look for the workspace, the console and the viewer: dark side bar, question box on Home, Studio, tabs, phone and tablet.
+- `analyze_document` also reads plain text files (0.3.0).
 - A question list for the chat (`bench/chat_questions.toml`), asked to the real model with `tools/chat_questions.py`.
 
 ## 0.4.0rc1 (release candidate, not tagged): final acceptance (2026-12-31)

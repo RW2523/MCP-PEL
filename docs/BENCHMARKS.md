@@ -10,15 +10,19 @@ time. None of the suggested tools was run. The runner waited for the board to be
 
 | Questions | Right tool | Right tool and inputs |
 |---|---|---|
-| First set: at least one for each of the 74 tools, 79 in all | 79 | 78 |
-| Held back: other wording, short or misspelt, never used to change the instructions, 26 in all | 23 | 23 |
+| First set: at least one for each of the 74 tools, 82 in all | 82 | 82 |
+| Held back: other wording, short or misspelt, 26 in all | 25 | 25 |
 
-One question takes 1.9 s (median; longest 2.7 s); the first one after a quiet time took 100 s with the model's start. Hottest 74 °C.
+One question takes 1.9 s (median; longest 2.7 s); the first one after a quiet time takes about 100 s with the model's start.
+Hottest 75 °C.
 
-- The instructions were changed three times on the first set, so its score is flattering. The held-back score is the honest one.
-- Misses: an average answered as a comparison, a file taken for a searchable document (the card then asks for one), "am i allowed to
-  delete files" answered in words, and a video length left out (the form shows it). None of them changes or deletes anything.
-- One run each. The same question can come out differently next time.
+- The instructions were changed six times on the first set, so its score is flattering. No held-back question was used for a change,
+  but that set was asked three times (23, 24 and 25 right); treat 23 to 25 of 26 as the honest range.
+- The miss: a PDF taken for a searchable document. The card then asks for one; nothing runs.
+- One run of each version. The same question can come out differently next time.
+
+The chat itself, in a real browser on the gateway with the real models: my access, two written sentences, the server's state, a list,
+an attached text file and a 512x512 picture, 2.5 to 7 s each once the model had started, the picture 21 s. Hottest 63 °C.
 
 ## 1. Baselines (P6.4, exit gate G10)
 

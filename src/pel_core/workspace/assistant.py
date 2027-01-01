@@ -78,6 +78,12 @@ CHOICE_SCHEMA: dict[str, Any] = {
     },
 }
 
+TALK_SIGNATURE = (
+    "- talk(): write an answer in words. It knows nothing about this organisation, its people and "
+    "figures, this server and its models, or this person's files, jobs and access"
+)
+"""What the text model cannot know is said here, or it is chosen for such questions."""
+
 INSTRUCTIONS = (
     "Choose one tool for the person's latest message and fill in its inputs from their words.\n"
     "- Use `talk` for a general question, for writing, explaining or chatting, and when no tool "
@@ -230,7 +236,7 @@ def choice_prompt(
         (110, True, True), (70, True, True), (40, True, True), (40, False, True), (0, False, True),
         (0, False, False),
     ):  # fmt: skip
-        parts = [INSTRUCTIONS, "[Tools]", "- talk(): write an answer in words"]
+        parts = [INSTRUCTIONS, "[Tools]", TALK_SIGNATURE]
         parts += [signature(c, words) for c in tools]
         if keep_things and things:
             parts += ["", "[The person's own things]", *things]

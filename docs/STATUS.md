@@ -11,10 +11,11 @@ This Spark, one suite after the other, always-on gateway stopped meanwhile.
 
 | What | Result |
 |---|---|
-| `make test-parallel` | 2,542 passed |
-| `pytest -m services tests/services` (scripted models) | 580 passed (10 min 58 s) |
+| `make test-parallel` | 2,550 passed |
+| `pytest -m services tests/services` (scripted models) | 581 passed (10 min 59 s) |
 | `playwright test` (Chromium, scripted models) | 68 passed (3 min 12 s) |
-| `tools/chat_questions.py` with the real Qwen4 | right tool for 102 of 105 questions, 23 of 26 held back; 1.9 s each, hottest 74 °C |
+| `tools/chat_questions.py` with the real Qwen4 | right tool and inputs for 107 of 108 questions, 25 of 26 held back; 1.9 s each, hottest 75 °C |
+| The chat in a real browser with the real gateway, Qwen4 and the local Stable Diffusion 1.5 picture model | six requests, all answered; an attached text file read, one picture made |
 | **Not checked** | the new pages on a real Mac, iPhone or Android; the chat's video and agent tools with their real models (cooling gate) |
 
 ## Always-on gateway (2027-01-01)

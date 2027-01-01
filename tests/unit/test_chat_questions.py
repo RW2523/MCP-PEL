@@ -13,7 +13,14 @@ import pytest
 from pel_core.workspace import assistant
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.chat_questions import Question, catalog, holds, judge, load
+from tools.chat_questions import (
+    Question,
+    catalog,
+    holds,
+    judge,
+    load,
+    words,
+)
 
 ITEMS, QUESTIONS = load()
 TOOLS = {c.name: c for c in assistant.suggestable(catalog())}
@@ -62,3 +69,12 @@ def test_the_question_sent_always_fits_the_tool() -> None:
         catalog(), ITEMS, refs, [], max((q.ask for q in QUESTIONS), key=len)
     )
     assert len(longest) <= assistant.PROMPT_LIMIT
+
+
+@pytest.mark.parametrize("question", [q for q in QUESTIONS if q.attached], ids=lambda q: q.ask)
+def test_an_attached_file_is_named_by_its_own_reference(question: Question) -> None:
+    refs = assistant.references(ITEMS)
+    said = words(question, ITEMS, refs)
+    assert question.attached is not None
+    assert question.attached in said
+    assert any(f"file {r}:" in said for r, i in refs.items() if i == question.inputs["artifact_id"])
