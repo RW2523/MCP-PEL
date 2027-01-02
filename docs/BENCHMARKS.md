@@ -3,6 +3,23 @@
 All numbers below are real measurements from this Spark (GB10, 128 GB unified memory), on the
 synthetic dataset only. They include the cases where PEL is slower or refuses something useful.
 
+## How soon an answer starts (2027-01-01, ADR-0061, ADR-0063)
+
+Real Qwen4 on Ollama, a real browser on the Spark over the tailnet name, one question at a time. Single runs, not averages.
+
+| What | First words | Whole answer |
+|---|---|---|
+| First question after loading, *Assistant*, before the practice question was added | 41.4 s | 46.2 s |
+| First question after a fresh start, *Assistant* | 3.5 s | 8.4 s |
+| Second question, *Assistant* | 3.5 s | 5.4 s |
+| *Text model with this conversation* | 1.1 and 1.5 s | 3.6 and 3.8 s |
+| Picture, with the start of ComfyUI | | 21 s |
+
+- After a start the gateway needs about 95 s before the chat is ready: 57 s to load and 38 s for one fixed practice question. A model that
+  is only loaded answers its first request at 83 tokens/s of reading and 2 of writing, later ones at about 1,700 and 60.
+- *Assistant* first chooses a tool (1 to 2 s), then writes.
+- Hottest board reading in the whole check: 77 °C, during the picture.
+
 ## Which tool the chat picks (2027-01-01, ADR-0060)
 
 Real Qwen4-35B-A3B on Ollama through the running gateway, `tools/chat_questions.py`, all 74 tools and 12 made-up things offered each

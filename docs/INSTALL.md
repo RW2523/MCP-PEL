@@ -82,7 +82,7 @@ systemctl --user stop mcp-pel-gateway       # before the services, browser and d
 make gateway-uninstall                      # no longer always on
 ```
 
-The chat's model is loaded when the gateway starts (one to two minutes) and stays loaded (`PEL_KEEP_TEXT_MODEL_LOADED` in the service
+The chat's model is loaded when the gateway starts, and answers one practice question (about a minute and a half) and stays loaded (`PEL_KEEP_TEXT_MODEL_LOADED` in the service
 file, ADR-0061). The other models start on the first use and are unloaded after 15 idle minutes.
 Written answers appear in the chat while the model writes them (`PEL_STREAM_TEXT_ANSWERS`, ADR-0063).
 Someone still needs a grant (at most 24 hours) before anything is answered.

@@ -448,6 +448,26 @@ function Conversation({ id, modes, preference, projects, voice, tools, onChanged
   // Progress: only unfinished answers are asked about again, soon at first (most take a few seconds).
   const pending = (shown?.messages ?? []).filter((m) => m.role === "assistant" && RUNNING.has(m.state ?? "queued")).map((m) => m.id);
   const pendingKey = pending.join(",");
+
+  // While an answer grows, and shortly after (a picture still loads), the page stays at its end, unless the
+  // person has scrolled up to read something else.
+  const growing = useRef(0);
+  if (pending.length > 0) growing.current = Infinity;
+  else if (growing.current === Infinity) growing.current = Date.now() + 5_000;
+  const openId = shown?.id;
+  useEffect(() => {
+    const grown = list.current;
+    if (grown === null) return;
+    let atEnd = true;
+    const look = () => { atEnd = document.documentElement.scrollHeight - window.innerHeight - window.scrollY < 80; };
+    const follow = new ResizeObserver(() => {
+      if (atEnd && Date.now() < growing.current) window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+    look();
+    window.addEventListener("scroll", look, { passive: true });
+    follow.observe(grown);
+    return () => { follow.disconnect(); window.removeEventListener("scroll", look); };
+  }, [openId]);
   useEffect(() => {
     if (!pendingKey) return;
     const began = Date.now();

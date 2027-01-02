@@ -15,7 +15,8 @@ sign-in. An answer also waited for two pauses: up to 0.5 s until a worker looked
 ## Decision
 
 1. **One switch, `PEL_KEEP_TEXT_MODEL_LOADED`**, off by default and on in the owner's gateway service. The gateway loads Qwen4 when
-   it starts and again when it is gone (`pel_core.adapters.keep`). Loading sends the model's name and no message.
+   it starts and again when it is gone (`pel_core.adapters.keep`). Loading sends the model's name, then one fixed made-up
+   text, because the first real request after loading took 39 s.
 2. **One place decides when the model leaves memory.** The container now keeps what it loaded (`OLLAMA_KEEP_ALIVE=-1`); the
    lifecycle manager never stops a kept application for being idle.
 3. **Keeping it loaded gives way to everything else.** It never stops another application to make room, and it does nothing during an

@@ -5,6 +5,18 @@ Last updated 2027-01-01 (Stage 2: review fixes and the six missing planned parts
 
 
 
+## Answers as they are written, the model kept loaded (2027-01-01, ADR-0061, ADR-0063)
+
+This Spark, one suite after the other, always-on gateway stopped meanwhile.
+
+| What | Result |
+|---|---|
+| `make test-parallel` | passed, all five parts |
+| `pytest -m services tests/services` (scripted models) | 587 passed (11 min 18 s), before the practice question was added; the affected files again afterwards |
+| `playwright test` (Chromium, scripted models) | 70 passed |
+| Real gateway, real Qwen4, a real browser over the tailnet name | words appeared while they were written; a picture showed in the same page. Times: `docs/BENCHMARKS.md` |
+| **Not checked** | on a real Mac, iPhone or Android |
+
 ## Tools in the chat and the new look (2027-01-01, ADR-0060)
 
 This Spark, one suite after the other, always-on gateway stopped meanwhile.

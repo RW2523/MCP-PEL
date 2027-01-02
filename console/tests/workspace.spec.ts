@@ -1491,6 +1491,15 @@ test("an answer appears while it is written, as text only, and a refusal takes i
   await expect(answer.getByRole("button", { name: "Stop" })).toBeVisible();
   const before = asked;
   await expect.poll(() => asked).toBeGreaterThan(before + 5); // the page keeps asking, and a gap keeps the words
+  // The page follows a growing answer, and stays put for a person who scrolled up.
+  const toEnd = () => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight - window.scrollY);
+  words.push(words[2] + "\n\nSynthetic line.".repeat(60));
+  await expect.poll(async () => (await answer.textContent())?.split("Synthetic line.").length).toBeGreaterThan(60);
+  await expect.poll(toEnd).toBeLessThan(80);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  words.push(words[3] + "\n\nSynthetic line.".repeat(30));
+  await expect.poll(async () => (await answer.textContent())?.split("Synthetic line.").length).toBeGreaterThan(90);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(answer.locator("[data-writing]")).toContainText("end.");
   refused = true;
   await expect(answer).toContainText("no longer available");
