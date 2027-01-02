@@ -25,6 +25,7 @@ import wave
 from pathlib import Path
 from typing import Any
 
+import pel_core.jobs.worker  # noqa: F401  (first: the speech step needs the jobs package loaded)
 from pel_core.media.wav import check_wav
 from pel_core.speech.engine import SpeechEngine
 from pel_core.system.heat import read_zone_celsius
