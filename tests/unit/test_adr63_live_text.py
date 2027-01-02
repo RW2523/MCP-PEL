@@ -4,6 +4,7 @@ authorized and audited, in memory only, and never changing what the finished job
 from __future__ import annotations
 
 import json
+import platform
 import subprocess
 import sys
 import threading
@@ -26,6 +27,7 @@ from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.errors import PelError
 from pel_core.jobs.grants import SignedGrant
 from pel_core.jobs.inference import GenerateText
+from pel_core.sandbox.confine import landlock_abi
 from pel_core.sandbox.runner import SandboxFailed, _collect
 from pel_core.schemas import ErrorCode, ReasonCode, TrustedContext
 from pel_core.settings import Settings
@@ -192,6 +194,10 @@ def slow_model() -> Iterator[None]:
     server.server_close()
 
 
+@pytest.mark.skipif(
+    platform.machine() != "aarch64" or platform.system() != "Linux" or landlock_abi() < 6,
+    reason="confinement is implemented for Linux aarch64 with Landlock ABI >= 6",
+)
 def test_the_real_confined_step_hands_on_words_before_it_ends(
     tmp_path: Path, slow_model: None
 ) -> None:
