@@ -59,3 +59,6 @@ node_modules/
 .vscode/
 .claude/settings.local.json
 *.log
+
+# Id of the locally built VoiceChat image: differs for every build (ADR-0062)
+/deploy/model-profiles/*.image-id
