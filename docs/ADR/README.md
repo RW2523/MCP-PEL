@@ -68,3 +68,5 @@ the implementer.
 | [0059](0059-planner-speed-switches.md) | Speed switches for the planner's vLLM server | Accepted (2026-12-31); all off, none measured |
 | [0060](0060-tools-in-the-chat.md) | Every permitted tool from the chat | Accepted (2027-01-01) |
 | [0061](0061-model-stays-loaded-and-previews-in-the-page.md) | The main model stays loaded; previews in the workspace page | Accepted (2027-01-01) |
+| [0062](0062-voicechat-experiment.md) | NVIDIA VoiceChat 11B as an isolated experiment | Accepted as an experiment (2027-01-01) |
+| [0063](0063-written-answers-as-they-are-written.md) | A written answer shows while it is written | Accepted (2027-01-01) |

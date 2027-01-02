@@ -471,8 +471,8 @@ fields (P4.4), operator tool nits (P5), waiting thread in `generate_text` (P8).
 - **Auto mode plans one message at a time.** The planner sees the latest message only, so a
   follow-up such as "and in Sales?" is planned without the earlier turn. Text mode carries the
   conversation. Multi-turn planning changes the planner's prompt and needs a PEL-Bench run first.
-- **No streaming.** An answer appears when its job finishes and is released; the page shows its
-  state and elapsed time meanwhile.
+- **Streaming is for written answers only** (ADR-0063, 2027-01-01). In the workspace's chat they appear while Qwen4 writes them; every
+  answer from private data, and every answer to an MCP host or application, still appears when it is finished and released.
 - **Search covers titles and the person's own words, not answers** (answers are not stored).
 - **Opening a long conversation re-reads each shown answer through the gateway** (at most the
   newest 60 messages), and each read is an audited call.
@@ -549,9 +549,9 @@ like the other confinement tests. They run on GitHub's ARM64 machine and on the 
   answers. Opening the conversation again showed it. In a voice session the page said "The result is on the screen".
 - **Fixed 2026-12-31: talking while an answer was still being turned into sound could lose the words** ("The last turn is
   still being worked on"). They now wait for the part being made.
-- **The text model is unloaded after 10 idle minutes** (`OLLAMA_KEEP_ALIVE=10m`), and the next answer waits for it: 67–96 s
-  in four cases on 2026-12-31, against 3–4 s when it is loaded. This frees about 50 GiB. Keeping it longer is a choice for the
-  owner, because the planner needs the same memory.
+- **Closed 2027-01-01: the text model was unloaded after 10 idle minutes**, and the next answer waited 67 to 105 s for it. By the
+  owner's decision it now stays loaded (ADR-0061). The Auto planner needs the same memory, so after an Auto question the
+  chat model has to load again.
 - **Fixed 2026-12-31: Auto refused general questions** ("Why does it rain?") or answered with the list of tools. The planner had
   no category for them. It now has `general_question`, answered by the text model and marked as not checked. A fixed
   rule in code (`settle_general`) turns such a question into "out of scope" when it is about the organisation, its people or

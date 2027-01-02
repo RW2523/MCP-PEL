@@ -521,3 +521,13 @@ Security findings S1–S7 and their tests are in `docs/REMEDIATION_2026-12-31.md
 | A result is stored with the conversation | `test_a_reading_tool_runs_from_a_message_and_its_answer_is_not_stored`, `test_a_private_figure_is_asked_for_in_words_and_released_with_its_receipt` |
 | Someone else's suggestion is run or read | `test_someone_elses_step_is_not_found`, `test_nobody_runs_or_reads_another_persons_suggestion` |
 | Opening a conversation runs something | `workspace.spec.ts`, "a question picks a tool" |
+
+## ADR-0063 (2027-01-01)
+
+| Risk | Test |
+|---|---|
+| Someone else reads an unfinished answer | `test_the_owner_sees_the_words_grow_and_nobody_else_does` |
+| Words stay visible after the permission ends | `test_a_revoked_grant_takes_the_words_away_while_they_are_written` |
+| Unfinished text is stored, or its reading leaves no record | `test_the_owner_sees_the_words_grow_and_nobody_else_does` (no row holds it; one audit record per text) |
+| An answer from private data shows before its release; the confined step says something else than words | `tests/unit/test_adr63_live_text.py` |
+| Markup in unfinished words runs in the page | `workspace.spec.ts`, "an answer appears while it is written" |

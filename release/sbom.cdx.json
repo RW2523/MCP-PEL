@@ -3297,6 +3297,29 @@
       "hashes": [
         {
           "alg": "SHA-256",
+          "content": "1dc787f5c6264fcc1c99809f99b84823e73ed4588d5a581b94290fc2a8fecff8"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "see image"
+        }
+      ],
+      "name": "nvcr.io/nvidia/pytorch",
+      "properties": [
+        {
+          "name": "mcp-pel:pinned-in",
+          "value": "deploy/voicechat/build.sh"
+        }
+      ],
+      "purl": "pkg:oci/pytorch@sha256:1dc787f5c6264fcc1c99809f99b84823e73ed4588d5a581b94290fc2a8fecff8",
+      "type": "container",
+      "version": "sha256:1dc787f5c6264fcc1c99809f99b84823e73ed4588d5a581b94290fc2a8fecff8"
+    },
+    {
+      "hashes": [
+        {
+          "alg": "SHA-256",
           "content": "4f30c464ead64fb9727a24064b25057dacc07bef848022421108e544c91f0965"
         }
       ],

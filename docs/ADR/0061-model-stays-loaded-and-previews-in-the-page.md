@@ -35,7 +35,7 @@ sign-in. An answer also waited for two pauses: up to 0.5 s until a worker looked
 ## Not decided here
 
 **Words that appear one by one (streaming).** ADR-0036 keeps its rule: no model output reaches the browser before its release. Changing
-it is a change of the security model and the owner's decision.
+it is a change of the security model and the owner's decision. (Decided later the same day: ADR-0063.)
 
 ## Consequences
 

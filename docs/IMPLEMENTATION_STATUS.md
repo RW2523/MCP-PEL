@@ -205,6 +205,9 @@ the owner's cooling check.
 | ADR-0054 to ADR-0058 | **built** (2026-12-31): collections, retrieval strategies, cited summaries and comparisons, coder test output, graph deletion, extended planner (off), Structured output screen; service- and browser-tested with a scripted model |
 | ADR-0059 planner speed switches | **built** (2026-12-31), all off; tested without a GPU; none measured. Next: B0, then part H of the final acceptance checklist |
 | ADR-0060 tools in the chat | **built** (2027-01-01): mode `assistant`, Tools menu, Execution panel, new look; migration 0041; service- and browser-tested with a scripted model. Real-model questions: `docs/BENCHMARKS.md` |
+| ADR-0061 model stays loaded, previews in the page | **built** (2027-01-01); service- and browser-tested with scripted models |
+| ADR-0062 VoiceChat experiment | **files being fetched** (2027-01-01); not built, not measured, not connected to MCP-PEL |
+| ADR-0063 written answers as they are written | **built** (2027-01-01); service- and browser-tested with a scripted model |
 | ADR-0047 `generate_structured_output` | built; service-tested; three examples right with the real Qwen4 (2026-12-29) |
 
 Waiting on the owner: whether agents should default to the confined backend. To use the coder on

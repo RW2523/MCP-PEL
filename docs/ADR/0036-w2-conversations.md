@@ -32,7 +32,8 @@ security path.
    is shown, used as context or read from another device, it is fetched again with
    `get_job_status` and `get_job_result` through the gateway. So it follows the live grant and
    permissions (ADR-0032): after a revocation it shows as `unavailable`. No model output reaches
-   the browser before release: there is no streaming of tokens.
+   the browser before release: there is no streaming of tokens. (Changed for plain written answers
+   only by ADR-0063, 2027-01-01.)
 3. **Context, bounded and labelled.** For a text message the manager builds one prompt: fixed
    instructions, the person's saved notes (if memory is on), as many of the newest earlier turns
    as fit (at most 12 fetched, released answers only), then the latest message, within

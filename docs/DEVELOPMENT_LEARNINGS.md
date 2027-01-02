@@ -510,3 +510,6 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - Qwen4's own deliberation (`</think>`) can end up inside a value of a structured answer. Drop such a value.
 - Use the finished screen with the real model before calling it done. Scripted tests passed while an attached text file could not be read.
 - Say in the tool list what a tool does **not** know. A rule at the top of a long prompt helped less.
+- A git worktree needs its own `.venv` (path file and script headers). With the main one, confined steps quietly run the main folder's code.
+- A test that repeats a question gets the cached answer for an hour (ADR-0041). Put a random word in it when the test looks at the model.
+- Since a new job wakes the workers, a test that cancels must keep the model held until the state says `canceled`.

@@ -395,3 +395,11 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   ordinary gateway call. A suggestion is never a confirmation: only tools that read, or are in the reviewed `RUNS_DIRECTLY`, run without the
   person's click. Every new tool needs a question in `bench/chat_questions.toml`; after changing `INSTRUCTIONS` or tool descriptions run
   `tools/chat_questions.py` on the real model in short, cool batches. Show only measured data in the pages, never example numbers.
+- Main model and previews (owner, 2027-01-01, ADR-0061): `PEL_KEEP_TEXT_MODEL_LOADED` keeps Qwen4 loaded through `pel_core.adapters.keep`, which never
+  evicts another application. The workspace page shows a person's own PNG, JPEG, MP4 and WAV files (`workspace_preview_v1`), nothing else.
+- Streaming (owner, 2027-01-01, ADR-0063): `PEL_STREAM_TEXT_ANSWERS` shows `generate_text` answers in the workspace's chat while they are written, through
+  `GatewayService.live_text` only. Never add a tool that reads private data to it; MCP hosts and applications get finished results only.
+- VoiceChat (owner, 2027-01-01, ADR-0062): an experiment apart from the product, alone on the GPU, in our own closed container. Their launcher is never
+  run. Connecting it to MCP-PEL is a later decision of the owner.
+- In a git worktree the confined steps import the *installed* `pel_core`, which is the main folder's. Give the worktree its own `.venv`
+  (`cp -al`, then its own `.pth` file and script headers) before trusting a test of a confined step.

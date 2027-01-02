@@ -35,7 +35,7 @@ What MCP-PEL does not do, or does not yet prove. The threat model's own limits a
 - **TensorRT-LLM (F2):** serves one model, Qwen3-8B FP8 (7 of 12 exact answers on the fixed
   suite against Qwen4's 11). TensorRT-LLM 1.3.0rc13 cannot serve the Qwen4 or Qwen3.6 models, so
   the planner stays on vLLM. `generate_text`'s `speed` preference follows measurements and mostly
-  picks Qwen4 on Ollama; answers are returned whole (no streaming to the caller). Docker only.
+  picks Qwen4 on Ollama; answers are returned whole to an MCP host or application. Only the workspace's chat shows a written answer while it is written, and only from Qwen4 on Ollama (ADR-0063). Docker only.
 
 ## By design
 

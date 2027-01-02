@@ -3,6 +3,12 @@
 No release has been published. Everything below is local work on the reference DGX Spark,
 synthetic data only. Labels follow the project rule: device-verified means a test ran on the GB10.
 
+## Unreleased, branch `stage2-f1`: answers appear as they are written (2027-01-01)
+
+- A written answer in the workspace's chat appears while the model writes it (ADR-0063). Switch: `PEL_STREAM_TEXT_ANSWERS`. Your permission
+  is checked at every reading. Answers from private data still appear only after their release checks.
+- NVIDIA VoiceChat 11B: requirement saved, files pinned by fingerprint, a plan for a closed test (ADR-0062). Not connected to anything.
+
 ## Unreleased, branch `stage2-f1`: the model stays loaded, pictures in the chat (2027-01-01)
 
 - The chat's model is loaded when the gateway starts and stays loaded, so an answer no longer waits for it (ADR-0061). Switch:

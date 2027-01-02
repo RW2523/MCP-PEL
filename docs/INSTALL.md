@@ -84,6 +84,7 @@ make gateway-uninstall                      # no longer always on
 
 The chat's model is loaded when the gateway starts (one to two minutes) and stays loaded (`PEL_KEEP_TEXT_MODEL_LOADED` in the service
 file, ADR-0061). The other models start on the first use and are unloaded after 15 idle minutes.
+Written answers appear in the chat while the model writes them (`PEL_STREAM_TEXT_ANSWERS`, ADR-0063).
 Someone still needs a grant (at most 24 hours) before anything is answered.
 
 ## 5. Connect a Mac

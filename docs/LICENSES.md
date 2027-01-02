@@ -180,12 +180,13 @@ flagged; a flag is a prompt to review how the component is used, not a finding.
 | typescript | 7.1.2 | Apache-2.0 |  |
 | vite | 8.4.4 | MIT |  |
 
-## Container images (pinned by digest) (13)
+## Container images (pinned by digest) (14)
 
 | Component | Version | Licence | Flag |
 |---|---|---|---|
 | grafana/grafana | sha256:5fe99657a248… | AGPL-3.0-only | copyleft: review use |
 | nvcr.io/nvidia/k8s-device-plugin | sha256:7673383d44a8… | Apache-2.0 |  |
+| nvcr.io/nvidia/pytorch | sha256:1dc787f5c626… | see image |  |
 | nvcr.io/nvidia/tensorrt-llm/release | sha256:4f30c464ead6… | see image |  |
 | ollama/ollama | sha256:d77166071334… | MIT |  |
 | postgres | sha256:5bf055c7e002… | PostgreSQL |  |

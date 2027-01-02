@@ -21,7 +21,8 @@ purpose of your current grant. A red notice means the owner has stopped all work
 
 ## Chat
 
-1. **New conversation**, type, **Send**. The answer appears when it is finished and checked, not word by word.
+1. **New conversation**, type, **Send**. A written answer appears while the model writes it. An answer from
+   your organisation's data or documents appears when it is finished and checked.
 2. **How to answer:**
    - *Assistant: picks one of your tools* (the normal choice). Type what you need, for example "show my files", "create a
      picture of a paper boat" or "what is the average salary in engineering?". See *Tools in the chat* below.
@@ -32,7 +33,8 @@ purpose of your current grant. A red notice means the owner has stopped all work
    Nothing runs.
 4. While it works you can cancel; afterwards you can retry.
 
-The first answer after a quiet time can take a few minutes, because the model has to load. You can close the
+The chat's model stays loaded, so answers start quickly. After a restart, a video or an *Auto* question it loads again,
+which takes one to two minutes. You can close the
 page: the job goes on, and the answer is there on any of your devices.
 
 ### Tools in the chat
