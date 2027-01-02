@@ -4,7 +4,8 @@
 # Source: pipecat-ai/nemotron-voicechat-dgx-spark @ 587c3e08 (both Dockerfiles and the scripts they
 # run were read 2027-01-01). Their launcher and their build script are not used. Different here:
 #   - the build uses Docker's ordinary network, not the host's (--network host);
-#   - few compile jobs, so that the Spark stays cool and other programs keep their processors;
+#   - few compile jobs, each on the cooler processors and waiting while the Spark is warm
+#     (cool/cool-compile, added to the base image; their sources stay unchanged);
 #   - their own hashing code runs in a container without a network, not on the host.
 # Needs the internet, and the owner's OK (given 2027-01-01). Starts nothing.
 set -euo pipefail
@@ -12,6 +13,7 @@ set -euo pipefail
 COMMIT=587c3e08df6da1b99454aa11afd28392e9c5a5e8
 VLLM=b31e9326a7d9394aab8c767f8ebe225c65594b60
 BASE=nvcr.io/nvidia/pytorch:25.12-py3@sha256:1dc787f5c6264fcc1c99809f99b84823e73ed4588d5a581b94290fc2a8fecff8
+COOL=mcp-pel.local/voicechat-base:25.12
 NATIVE=mcp-pel.local/voicechat-vllm:b31e9326
 IMAGE=mcp-pel.local/voicechat:587c3e08
 WORK="$HOME/.local/share/mcp-pel/build/voicechat"
@@ -33,8 +35,11 @@ source_at https://github.com/vllm-project/vllm.git "$VLLM" "$WORK/vllm"
 docker image inspect "$BASE" >/dev/null 2>&1 || docker pull --quiet --platform linux/arm64 "$BASE"
 
 export DOCKER_BUILDKIT=1
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+docker build --platform linux/arm64 --progress plain --build-arg "BASE=$BASE" \
+  --label org.mcp-pel=voicechat-build --tag "$COOL" "$HERE/cool"
 docker build --platform linux/arm64 --progress plain \
-  --build-arg "MAX_JOBS=$JOBS" --build-arg NVCC_THREADS=1 \
+  --build-arg "BASE_IMAGE=$COOL" --build-arg "MAX_JOBS=$JOBS" --build-arg NVCC_THREADS=1 \
   --label org.mcp-pel=voicechat-build \
   --file "$WORK/src/container/Dockerfile.public-vllm" --tag "$NATIVE" "$WORK/vllm"
 

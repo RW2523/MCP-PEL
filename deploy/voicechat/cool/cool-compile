@@ -1,0 +1,12 @@
+#!/bin/sh
+# Starts one compiler: only on the slower, cooler processors, and not while the Spark is warm.
+# Four compilers on all processors took the board to 85 C in nine minutes (2027-01-01).
+limit=72000
+waited=0
+while [ "$waited" -lt 600 ]; do
+  hottest=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -1)
+  [ "${hottest:-0}" -lt "$limit" ] && break
+  sleep 2
+  waited=$((waited + 2))
+done
+exec taskset -c 0-4,10-14 nice -n 15 "$@"
