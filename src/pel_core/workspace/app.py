@@ -151,6 +151,8 @@ class Service(Protocol):
 
     def call(self, ctx: TrustedContext | None, name: object, arguments: Any) -> dict[str, Any]: ...
 
+    def live_text(self, ctx: TrustedContext, job_id: str) -> str | None: ...
+
 
 @dataclass
 class _Budget:

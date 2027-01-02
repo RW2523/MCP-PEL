@@ -20,6 +20,7 @@ import { Talk, type VoiceTools } from "./voice";
 const SOON_MS = 400;
 const SOON_FOR_MS = 12_000;
 const LATER_MS = 2000;
+const WRITING_MS = 300; // while an answer is being written in front of the person (ADR-0063)
 const RUNNING = new Set(["queued", "running", "retry_wait", "cancel_requested"]);
 const LIMITS: Record<Mode, number> = { assistant: 2000, auto: 2000, text: 8000 };
 const MODE_WORDS: Record<Mode, string> = { assistant: "assistant", auto: "planner", text: "text model" };
@@ -196,6 +197,26 @@ function AskView({ result }: { result: AskResult }) {
   );
 }
 
+/** Between the last word and the finished answer there is a moment without text: keep what was shown.
+ *  A refusal is a state of its own, so a withdrawn answer never stays on the page this way. */
+function stillWriting(was: ChatMessage, fresh: ChatMessage): ChatMessage {
+  return fresh.partial === undefined && was.partial !== undefined && fresh.state === "running" && fresh.attempts === was.attempts
+    ? { ...fresh, partial: was.partial } : fresh;
+}
+
+/** An answer while the model writes it: new words flow in between two questions to the Spark. */
+function Writing({ text }: { text: string }) {
+  const calm = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
+  const [count, setCount] = useState(0);
+  const length = text.length;
+  useEffect(() => {
+    if (calm || count >= length) return;
+    const t = window.setTimeout(() => setCount((c) => Math.min(length, c + Math.max(2, Math.ceil((length - c) / 8)))), 40);
+    return () => window.clearTimeout(t);
+  }, [calm, count, length]);
+  return <div data-writing aria-busy="true" className="mt-2"><Markdown text={calm ? text : text.slice(0, count)} /></div>;
+}
+
 function TextView({ result }: { result: TextResult }) {
   return (
     <div>
@@ -233,6 +254,7 @@ function Answer({ message, tools, actions, chosen, onChoose }: { message: ChatMe
   const again = (args: Record<string, unknown>, confirmed: boolean) => actions.run(message, wrote ? "talk" : message.tool ?? "", args, confirmed);
   const waits = choice && !running && state === "succeeded" && message.proposal !== undefined;
   const inputs = inputsOf(message.arguments);
+  const wish = typeof message.arguments?.prompt === "string" ? message.arguments.prompt : undefined; // what a made picture shows
   return (
     <article aria-label="Answer" data-message className={`flex gap-3 rounded-2xl border bg-white p-4 dark:bg-slate-900 ${chosen ? "border-indigo-300 dark:border-indigo-800" : "border-slate-200 dark:border-slate-800"}`}>
       <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-700 text-white sm:flex"><Logo className="h-5 w-5" /></span>
@@ -243,18 +265,19 @@ function Answer({ message, tools, actions, chosen, onChoose }: { message: ChatMe
         {running && (
           <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
             <span className="animate-spin inline-block h-3 w-3 rounded-full border-2 border-indigo-500 border-t-transparent" aria-hidden="true" />
-            {choice && state === "running" && !message.waiting_for ? "Choosing the right tool" : STATE_WORDS[message.waiting_for ?? state] ?? state}… {Math.max(0, Math.floor((now - started) / 1000))} s
+            {choice && state === "running" && !message.waiting_for ? "Choosing the right tool" : message.partial ? "Writing" : STATE_WORDS[message.waiting_for ?? state] ?? state}… {Math.max(0, Math.floor((now - started) / 1000))} s
             {state !== "cancel_requested" && <button type="button" onClick={() => actions.cancel(message)} className={buttonStyle}>Stop</button>}
           </p>
         )}
+        {running && message.partial && <Writing text={message.partial} />}
         {waits && message.proposal && (message.proposal.runs_directly
           ? <p className="flex flex-wrap items-center gap-2 text-sm">{message.proposal.tool === "talk" ? "Ready to write an answer." : `Ready: ${nameOf(message.proposal.tool)}.`}
               <button type="button" className={buttonStyle} onClick={() => void actions.run(message, message.proposal?.tool ?? "talk", message.proposal?.arguments ?? {}, false).catch((e: unknown) => setError(explain(e)))}>Run</button></p>
           : <ProposalCard proposal={message.proposal} tools={tools} onRun={(name, args) => actions.run(message, name, args, true)} />)}
         {!choice && state === "succeeded" && result && (
           message.tool === "ask" ? <AskView result={result as unknown as AskResult} />
-            : about ? <ToolView name={about.name} result={result} about={typeof message.arguments?.prompt === "string" ? message.arguments.prompt : undefined} />
-              : "text" in result ? <TextView result={result as unknown as TextResult} /> : message.step === "run" ? <ToolView name={message.tool ?? ""} result={result} /> : <AskView result={result as unknown as AskResult} />)}
+            : about ? <ToolView name={about.name} result={result} about={wish} />
+              : "text" in result ? <TextView result={result as unknown as TextResult} /> : message.step === "run" ? <ToolView name={message.tool ?? ""} result={result} about={wish} /> : <AskView result={result as unknown as AskResult} />)}
         {state === "unavailable" && (
           <p className="text-sm text-slate-600 dark:text-slate-300">This answer is no longer available under your current access (for example, your grant ended).</p>
         )}
@@ -430,14 +453,19 @@ function Conversation({ id, modes, preference, projects, voice, tools, onChanged
     const began = Date.now();
     let timer = 0;
     let left = false;
+    let writing = false;
     const ask = async () => {
+      writing = false;
       await Promise.all(pendingKey.split(",").map((mid) => api.get<ChatMessage>(`answers/${mid}`, { background: true }).then(
-        (fresh) => { if (!left) setShown((s) => (s ? { ...s, messages: s.messages.map((m) => (m.id === mid ? fresh : m)) } : s)); },
+        (fresh) => {
+          if (fresh.partial !== undefined) writing = true;
+          if (!left) setShown((s) => (s ? { ...s, messages: s.messages.map((m) => (m.id === mid ? stillWriting(m, fresh) : m)) } : s));
+        },
         () => undefined,
       )));
       if (!left) next(); // never a second question before the first is answered
     };
-    const next = () => { timer = window.setTimeout(() => void ask(), Date.now() - began < SOON_FOR_MS ? SOON_MS : LATER_MS); };
+    const next = () => { timer = window.setTimeout(() => void ask(), writing ? WRITING_MS : Date.now() - began < SOON_FOR_MS ? SOON_MS : LATER_MS); };
     next();
     return () => { left = true; window.clearTimeout(timer); };
   }, [pendingKey]);

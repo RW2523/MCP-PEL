@@ -156,6 +156,9 @@ class Gateway:
     def permits(self, ctx: TrustedContext, name: str) -> bool | None:
         return name in self.allowed
 
+    def live_text(self, ctx: TrustedContext, job_id: str) -> str | None:
+        return None
+
     def made(self, name: str) -> list[dict[str, Any]]:
         return [args for n, args in self.calls if n == name]
 

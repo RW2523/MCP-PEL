@@ -40,6 +40,7 @@ from pel_core.access_requests import AccessRequests, requestable_purposes
 from pel_core.adapters import ApplicationAdapter, LifecycleManager
 from pel_core.adapters.comfyui import ComfyUIAdapter
 from pel_core.adapters.keep import KeepLoaded
+from pel_core.adapters.live import LiveTexts
 from pel_core.adapters.ollama import OllamaAdapter
 from pel_core.adapters.state_store import PostgresAppStateStore
 from pel_core.adapters.trtllm import APP as TRTLLM_APP
@@ -490,6 +491,8 @@ class RealGateway:
     presence: GatewayPresence | None = None
     planner_extended: bool = False
     keep_model: bool = False
+    live_texts: LiveTexts | None = None
+    """Written answers as they are written (ADR-0063); None when that is off."""
     """Keep the main text model loaded (ADR-0061)."""
     heat: HeatGuard | None = None
     """GPU pools wait while the Spark is hot and stop before it overheats (``PEL_HEAT_GUARD``)."""
@@ -561,7 +564,7 @@ class RealGateway:
             handlers[BENCHMARK_JOB] = SuiteJob(self.lifecycle, "benchmark")
             handlers[EVALUATE_JOB] = SuiteJob(self.lifecycle, "evaluate")
         if self.lifecycle.has(TEXT_APP):
-            handlers[GENERATE_TEXT] = GenerateText(self.lifecycle)
+            handlers[GENERATE_TEXT] = GenerateText(self.lifecycle, texts=self.live_texts)
             handlers[GENERATE_STRUCTURED] = GenerateStructured(self.lifecycle)
             if self.frames is not None:
                 handlers[VISION_SESSION] = VisionSession(self.lifecycle, self.owners, self.frames)
@@ -1514,7 +1517,9 @@ def _build_real_gateway(
         capabilities = (*capabilities, *schedule_capabilities(schedulable))
         schedule_tools = ScheduleTools(ScheduleStore(app_engine, clock), engine, schedulable)
     capabilities = _mark_open_world(capabilities, templates)
+    live_texts = LiveTexts() if settings.stream_text_answers else None
     service = GatewayService(
+        live_texts=live_texts,
         incidents=incidents,
         emergency_stop=emergency.active,
         tool_scopes=_tool_scopes(),  # applications' ceilings by catalog group (ADR-0045)
@@ -1657,6 +1662,7 @@ def _build_real_gateway(
         presence=presence,
         planner_extended=settings.planner_extended,
         keep_model=settings.keep_text_model_loaded,
+        live_texts=live_texts,
         heat=_heat_guard(settings),
         documents=documents,
         graphs=graphs,

@@ -25,6 +25,7 @@ import argparse
 import json
 import signal
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -157,6 +158,13 @@ def _emit(document: dict[str, Any]) -> int:
     return 0
 
 
+def _piece(text: str) -> None:
+    """A piece of the answer while it is written (ADR-0063): one line of its own, before the one
+    JSON object that ends the step."""
+    sys.stdout.write(json.dumps({"piece": text}) + "\n")
+    sys.stdout.flush()
+
+
 _STOP: list[bool] = [False]
 """Set by SIGTERM: the gateway asks the step to stop (cancel or revocation, remediation R1)."""
 
@@ -186,6 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     _PROBE_APP[:] = [args.app, args.probe_home]
 
     # Everything the step will need is imported before confinement (imports read files).
+    from pel_core.adapters import live
     from pel_core.adapters.base import AdapterCanceled, AdapterRefused
 
     adapter = _adapter(args.app)
@@ -232,8 +241,10 @@ def main(argv: list[str] | None = None) -> int:
     body = GrantVerifier({grant.key_id: key}, utc_now).signed_body(grant)
     if body is None or body.get("capability") not in APPS[args.app][1]:
         return _emit({"ok": False, "error": "not_authorized"})
+    wanted = live.listening(_piece) if message.get("live") is True else nullcontext()
     try:
-        result = adapter.execute(operation, parameters, grant, should_cancel=lambda: _STOP[0])
+        with wanted:
+            result = adapter.execute(operation, parameters, grant, should_cancel=lambda: _STOP[0])
     except AdapterRefused as refused:
         code = str(refused) if str(refused).replace("_", "").isalnum() else "refused"
         return _emit({"ok": False, "error": f"refused:{code[:48]}"})

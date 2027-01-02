@@ -11,10 +11,11 @@ prompt and the generated text stay in this process and the job row; nothing is l
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from typing import Any
 
-from pel_core.adapters import AdapterCanceled, AdapterRefused
+from pel_core.adapters import AdapterCanceled, AdapterRefused, live
 from pel_core.adapters.lifecycle import LifecycleManager, NotReady
 from pel_core.inference.backends import (
     BACKENDS,
@@ -67,7 +68,9 @@ class GenerateText:
         lifecycle: LifecycleManager,
         app_id: str = TEXT_APP,
         measurements: Mapping[str, Mapping[str, float]] | None = None,
+        texts: live.LiveTexts | None = None,
     ) -> None:
+        self._texts = texts
         self._lifecycle = lifecycle
         self._app = app_id
         self._measured = load_measurements() if measurements is None else measurements
@@ -88,6 +91,15 @@ class GenerateText:
         )  # fmt: skip
         return chosen or default
 
+    @contextmanager
+    def _live(self, job_id: str) -> Iterator[None]:
+        """Keep the text as it is written, for its owner to watch (ADR-0063), if that is on."""
+        if self._texts is None:
+            yield
+            return
+        with self._texts.writing(job_id) as add, live.listening(add):
+            yield
+
     def __call__(
         self, job: Job, should_cancel: Callable[[], bool], grant: SignedGrant
     ) -> Mapping[str, Any]:
@@ -105,12 +117,13 @@ class GenerateText:
                 raise Deferred(f"app_{not_ready.reason}") from None
             raise HandlerFailed(f"app_{not_ready.reason}") from None
         try:
-            result = self._lifecycle.adapter(app).execute(
-                chosen.text_operation,
-                text_parameters(chosen, prompt, max_tokens),
-                grant,
-                should_cancel=should_cancel,
-            )
+            with self._live(job.id):
+                result = self._lifecycle.adapter(app).execute(
+                    chosen.text_operation,
+                    text_parameters(chosen, prompt, max_tokens),
+                    grant,
+                    should_cancel=should_cancel,
+                )
         except AdapterCanceled:
             raise Canceled from None
         except AdapterRefused as refused:

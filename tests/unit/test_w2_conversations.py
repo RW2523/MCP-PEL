@@ -42,6 +42,14 @@ class FakeGateway:
         self.jobs: dict[str, dict[str, Any]] = {}
         self.withdrawn: set[str] = set()
         self.refuse_next: ErrorCode | None = None
+        self.writing: str | PelError | None = None
+        self.watched: list[str] = []
+
+    def live_text(self, ctx: TrustedContext, job_id: str) -> str | None:
+        self.watched.append(job_id)
+        if isinstance(self.writing, PelError):
+            raise self.writing
+        return self.writing
 
     def visible_capabilities(self, ctx: TrustedContext | None) -> tuple[CapabilityDefinition, ...]:
         return ()

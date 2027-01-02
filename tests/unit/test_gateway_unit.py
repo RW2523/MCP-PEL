@@ -63,3 +63,8 @@ def test_it_runs_as_the_user_without_new_privileges_and_restarts() -> None:
 def test_the_main_model_stays_loaded_by_the_owners_decision() -> None:
     assert _settings().keep_text_model_loaded is True
     assert Settings.model_fields["keep_text_model_loaded"].default is False  # elsewhere a choice
+
+
+def test_written_answers_show_as_they_are_written_by_the_owners_decision() -> None:
+    assert _settings().stream_text_answers is True
+    assert Settings.model_fields["stream_text_answers"].default is False  # elsewhere a choice

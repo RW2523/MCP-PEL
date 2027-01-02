@@ -14,7 +14,9 @@ A person's message becomes one ordinary gateway call, made with their own ``Trus
 Nothing here authorizes anything: the gateway decides each call, and a denial is passed on as its
 code. The assistant's content is never stored; it is the released ``get_job_result`` of that job,
 fetched again each time (so it follows the live grant and permissions, ADR-0032). Earlier answers
-used as context are fetched the same way. No model output reaches the browser before release.
+used as context are fetched the same way. No model output reaches the browser before release,
+except the person's own plain written answer while it is written (ADR-0063), which
+``GatewayService.live_text`` authorizes at every reading.
 """
 
 from __future__ import annotations
@@ -76,6 +78,8 @@ class Service(Protocol):
     def permits(self, ctx: TrustedContext, name: str) -> bool | None: ...
 
     def call(self, ctx: TrustedContext | None, name: object, arguments: Any) -> dict[str, Any]: ...
+
+    def live_text(self, ctx: TrustedContext, job_id: str) -> str | None: ...
 
 
 class Refused(Exception):
@@ -154,6 +158,9 @@ class ConversationManager:
     clock: Clock = utc_now
     assistant_on: bool = False
     """The ``assistant`` mode is the workspace's; an application calls tools itself (ADR-0060)."""
+
+    watch_on: bool = False
+    """Show a written answer while it is being written (ADR-0063): the workspace's own chat only."""
 
     @staticmethod
     def owner(ctx: TrustedContext) -> Owner:
@@ -503,6 +510,13 @@ class ConversationManager:
         if found is None or found.role != "assistant":
             raise Refused("not_found", 404)
         shown = {**_message(found), **self.state(ctx, found)}
+        if (self.watch_on and shown["state"] == "running" and found.tool == TEXT_TOOL
+                and found.job_id is not None):  # fmt: skip
+            try:
+                partial = self.service.live_text(ctx, found.job_id)
+            except PelError as e:
+                return {**shown, "state": "unavailable", "error_code": _code(e)}
+            return shown if partial is None else {**shown, "partial": partial}
         if _is_choice(found) and shown["state"] == "succeeded":
             return {**shown, **self._proposal(ctx, found)}
         if shown["state"] == "succeeded":

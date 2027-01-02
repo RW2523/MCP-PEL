@@ -1464,6 +1464,40 @@ test("a picture made from the chat is shown inside the answer, in the same page"
   await page.getByRole("button", { name: "Delete" }).first().click();
 });
 
+test("an answer appears while it is written, as text only, and a refusal takes it away", async ({ page }) => {
+  // The scripted model answers at once, so the page is told of one that is still writing.
+  let asked = 0;
+  let refused = false;
+  const words = ["Synthetic **bold", "Synthetic **bold** words <img src=x onerror=alert(1)>", "Synthetic **bold** words <img src=x onerror=alert(1)> end."];
+  page.on("dialog", (d) => { if (d.message().includes("1") && d.type() === "alert") throw new Error("a script ran"); });
+  await page.route("**/api/v1/answers/*", async (route) => {
+    const sent = await route.fetch();
+    const { result: _, ...body } = (await sent.json()) as Record<string, unknown>;
+    if (refused) return route.fulfill({ response: sent, json: { ...body, state: "unavailable", error_code: "policy_denied" } });
+    const partial = words[Math.min(asked++, words.length - 1)];
+    return route.fulfill({ response: sent, json: { ...body, state: "running", attempts: 1, ...(asked % 4 === 0 ? {} : { partial }) } }); // now and then none
+  });
+  await signIn(page, "employee-a");
+  await page.getByRole("link", { name: "Chat" }).click();
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByLabel("How to answer").selectOption("text");
+  await page.getByLabel("Message").fill("Synthetic: write slowly");
+  await page.getByRole("button", { name: "Send" }).click();
+  const answer = page.getByRole("article", { name: "Answer" }).last();
+  await expect(answer.getByRole("status")).toContainText("Writing");
+  await expect(answer.locator("[data-writing]")).toContainText("words <img src=x onerror=alert(1)> end.");
+  await expect(answer.locator("[data-writing] strong")).toHaveText("bold");
+  expect(await answer.locator("img").count()).toBe(0);
+  await expect(answer.getByRole("button", { name: "Stop" })).toBeVisible();
+  const before = asked;
+  await expect.poll(() => asked).toBeGreaterThan(before + 5); // the page keeps asking, and a gap keeps the words
+  await expect(answer.locator("[data-writing]")).toContainText("end.");
+  refused = true;
+  await expect(answer).toContainText("no longer available");
+  await expect(answer.locator("[data-writing]")).toHaveCount(0);
+  await expect(answer).not.toContainText("Synthetic bold");
+});
+
 test("work an answer started is followed on request, and one that needs the owner says so", async ({ page }) => {
   await signIn(page, "employee-a");
   await page.route("**/api/v1/answers/*", async (route) => {

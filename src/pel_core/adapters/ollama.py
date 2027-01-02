@@ -26,6 +26,7 @@ import httpx2
 from pydantic import Field, ValidationError
 
 from pel_core import loopback
+from pel_core.adapters import live
 from pel_core.adapters.base import AdapterCanceled, AdapterRefused
 from pel_core.adapters.contracts import (
     AdapterManifest,
@@ -245,6 +246,7 @@ class OllamaAdapter:
                 if piece and first is None:
                     first = time.monotonic() - started
                 parts.append(piece)
+                live.emit(piece)
                 if chunk.get("done"):
                     final = chunk
                     break

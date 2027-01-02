@@ -8,6 +8,7 @@ workspace; people never see one another's conversations; writes need CSRF."""
 
 from __future__ import annotations
 
+import secrets
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -32,6 +33,8 @@ from tests.services.test_p45_ask import FakePlanner, aggregate
 from tests.services.test_w1_workspace import Person
 
 pytestmark = pytest.mark.services
+ONCE = secrets.token_hex(6)
+"""In words an earlier run must not have used: its answer would be reused for an hour (ADR-0041)."""
 FINISHED = {"succeeded", "failed", "canceled", "timed_out", "unavailable"}
 
 
@@ -178,7 +181,7 @@ def test_text_messages_carry_the_conversation_and_opted_in_notes_as_context(
 ) -> None:  # fmt: skip
     person = Person(live, identities, "employee-a")
     cid = conversation(person)
-    first = send(person, cid, "Synthetic question QZX-PLUM: what is 12 times 17?", "text")
+    first = send(person, cid, f"Synthetic question QZX-PLUM {ONCE}: 12 times 17?", "text")
     shown = settle(person, first["answer"]["id"])
     assert shown["state"] == "succeeded", shown
     assert shown["result"]["text"] == "12 x 17 = 204"
@@ -264,19 +267,21 @@ def test_cancel_then_retry_starts_a_new_job_and_search_rename_delete_work(
     cid = conversation(person, "Synthetic budget notes")
     ollama.hold.clear()  # the model "thinks" until released
     try:
-        sent = send(person, cid, "Synthetic: a long answer please", "text")
+        sent = send(person, cid, f"Synthetic: a long answer please {ONCE}stop", "text")
         stopped = ok(person.request("POST", f"/api/v1/answers/{sent['answer']['id']}/cancel", {}))
         assert stopped["state"] in {"canceled", "cancel_requested"}
+        # Still held: a job that finishes before it hears the stop may say so (jobs.states), and
+        # since ADR-0061 a job starts at once, so releasing the model first would be a race.
+        assert settle(person, sent["answer"]["id"])["state"] == "canceled"
     finally:
         ollama.hold.set()
-    assert settle(person, sent["answer"]["id"])["state"] == "canceled"
     again = ok(person.request("POST", f"/api/v1/messages/{sent['message']['id']}/retry", {}), 201)
     assert again["answer"]["id"] != sent["answer"]["id"]
     assert settle(person, again["answer"]["id"])["state"] == "succeeded"
     assert len({r["job_id"] for r in stored(app_engine, cid) if r["role"] == "assistant"}) == 2
 
     ok(person.request("PATCH", f"/api/v1/conversations/{cid}", {"title": "Synthetic renamed"}))
-    found = ok(person.get("/api/v1/conversations?q=long%20answer"))["conversations"]
+    found = ok(person.get(f"/api/v1/conversations?q={ONCE}stop"))["conversations"]
     assert [c["title"] for c in found] == ["Synthetic renamed"]
     ok(person.request("DELETE", f"/api/v1/conversations/{cid}"))
     assert person.get(f"/api/v1/conversations/{cid}").status_code == 404

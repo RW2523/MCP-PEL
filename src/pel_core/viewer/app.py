@@ -1,10 +1,11 @@
 """The managed viewer (P8, ADR-0018): a person sees their own private artifacts, in a browser.
 
 Raw artifact content reaches a person here, and for their own pictures, videos and sound also as a
-preview in the workspace page (ADR-0061): never an MCP host, and so never a model (blueprint 9.4). The viewer is served by the gateway, which holds data authority, under
-``/viewer``, with its own Keycloak client (audience and scope ``pel-viewer``), its own session
-cookie and the ``managed_viewer`` recipient profile. Every read is authorized again: the session,
-the registry identity, Cedar (``allow_artifact_access``, permitted only for the managed viewer)
+preview in the workspace page (ADR-0061): never an MCP host, and so never a model (blueprint 9.4).
+The viewer is served by the gateway, which holds data authority, under ``/viewer``, with its own
+Keycloak client (audience and scope ``pel-viewer``), its own session cookie and the
+``managed_viewer`` recipient profile. Every read is authorized again: the session, the registry
+identity, Cedar (``allow_artifact_access``, permitted only for the managed viewer)
 and ownership in the store (tenant, user, agent, not deleted, not expired, digest still matching).
 Each read is audited. Content goes out with an exact type and headers that keep the browser from
 running or framing it.

@@ -23,6 +23,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 from pydantic import JsonValue
 
+from pel_core.adapters.live import LiveTexts
 from pel_core.audit.log import AuditEvent, AuditSink, identity_fields, new_event_id
 from pel_core.clock import Clock
 from pel_core.emergency import ALLOWED_DURING_STOP
@@ -126,7 +127,10 @@ class GatewayService:
         incidents: Incidents | None = None,
         emergency_stop: Callable[[], bool] | None = None,
         tool_scopes: Mapping[str, str] | None = None,
+        live_texts: LiveTexts | None = None,
     ) -> None:
+        self._live_texts = live_texts
+        self._job_tools = job_tools
         self._tool_scopes: Mapping[str, str] = tool_scopes or {}
         """Tool → its catalog group's scope name, for applications' ceilings (ADR-0045)."""
         self._incidents = incidents
@@ -277,6 +281,36 @@ class GatewayService:
             definition.side_effect is SideEffectClass.NONE
             or self._policy.authorize_effect(ctx, definition.name).allowed
         )
+
+    def live_text(self, ctx: TrustedContext, job_id: str) -> str | None:
+        """The caller's own ``generate_text`` answer as far as it is written (ADR-0063), or None.
+        Not an MCP tool: only the workspace's chat asks. Each reading is authorized like
+        ``get_job_result``; the first one of each text is audited before anything leaves, and so
+        is every refusal.
+
+        Raises:
+            PelError: when the caller may not read it (any more).
+        """
+        if self._live_texts is None or self._job_tools is None:
+            return None
+        trace = _Trace(capability="get_job_result")
+        try:
+            if not ctx.is_active(self._clock()):
+                raise PelError(ErrorCode.UNAUTHORIZED, ReasonCode.CONTEXT_INACTIVE)
+            if self._emergency_stop is not None and self._emergency_stop():
+                raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.EMERGENCY_STOP)
+            if self.permits(ctx, "get_job_result") is not True:
+                raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.NO_MATCHING_POLICY)
+            return self._job_tools.unfinished_text(
+                ctx, job_id, self._live_texts,
+                lambda: self._record("call", "allowed", ctx, trace, None),
+            )  # fmt: skip
+        except PelError as error:
+            self._record_quietly("call", "denied", ctx, trace, error)
+            raise
+        except Exception as error:
+            _logger.error("live text failed: %s", type(error).__name__)
+            raise PelError(ErrorCode.INTERNAL_ERROR, ReasonCode.INTERNAL_FAILURE) from None
 
     # --- calls -------------------------------------------------------------
 

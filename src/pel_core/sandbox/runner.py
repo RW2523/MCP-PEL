@@ -126,6 +126,7 @@ def run_confined(
     max_output: int = MAX_OUTPUT_BYTES,
     cpu_quota_percent: int | None = None,
     cancel_grace_seconds: float = 0.0,
+    on_piece: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Run one of MCP-PEL's confined modules (``python -I -m <module> ...``) with an empty
     environment, a new session, a fresh owner-only work directory and, where this machine allows
@@ -134,7 +135,9 @@ def run_confined(
     the process group; only one bounded JSON object of the expected shape is accepted back. With
     ``cancel_grace_seconds``, a cancel first asks the module to stop (SIGTERM) so it can undo its
     own work elsewhere (an adapter step removes its prompt from the model server), and kills the
-    group only if it has not exited by then (remediation R1)."""
+    group only if it has not exited by then (remediation R1). With ``on_piece``, the module may
+    write lines of exactly ``{"piece": "..."}`` before that object; each is handed on as it
+    arrives (ADR-0063), and any other line makes the step's output invalid."""
     if not module or module[0] not in CONFINED_MODULES:
         raise ValueError("not one of MCP-PEL's confined modules")
     workdir = Path(tempfile.mkdtemp(prefix="job-", dir=work_root))
@@ -175,7 +178,7 @@ def run_confined(
         )
         try:
             return _collect(process, payload, should_cancel, timeout_seconds, max_output,
-                            cancel_grace_seconds)  # fmt: skip
+                            cancel_grace_seconds, on_piece)  # fmt: skip
         finally:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGKILL)
@@ -205,6 +208,7 @@ def _collect(
     timeout_seconds: float,
     max_output: int,
     cancel_grace_seconds: float = 0.0,
+    on_piece: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     if process.stdin is None or process.stdout is None:
         raise SandboxFailed("no_pipes")
@@ -228,13 +232,33 @@ def _collect(
     total = [0]
     stdout = process.stdout
 
+    bad_piece = [False]
+
     def drain() -> None:
         while chunk := stdout.read(65536):
             if total[0] <= max_output:
                 received.append(chunk)
             total[0] += len(chunk)
 
-    reader = threading.Thread(target=drain, daemon=True)
+    def drain_pieces(hand_on: Callable[[str], None]) -> None:
+        # os.read: what has arrived, not a full buffer. Lines are pieces; the rest is the result.
+        rest = b""
+        while chunk := os.read(stdout.fileno(), 65536):
+            total[0] += len(chunk)
+            if total[0] > max_output or bad_piece[0]:
+                continue  # read and dropped, so the child never blocks
+            *lines, rest = (rest + chunk).split(b"\n")
+            for line in lines:
+                piece = _piece(line)
+                if piece is None:
+                    bad_piece[0] = True
+                    break
+                hand_on(piece)
+        received.append(rest)
+
+    reader = threading.Thread(
+        target=drain if on_piece is None else lambda: drain_pieces(on_piece), daemon=True
+    )
     reader.start()
     deadline = time.monotonic() + timeout_seconds
     while process.poll() is None:
@@ -249,6 +273,8 @@ def _collect(
     output = b"".join(received)
     if total[0] > max_output or reader.is_alive():
         raise SandboxFailed("output_too_large")
+    if bad_piece[0]:
+        raise SandboxFailed("bad_output")
     try:
         document = json.loads(output)
     except ValueError:
@@ -267,6 +293,16 @@ def _collect(
     if not isinstance(result, dict) or not _check_scalars(result):
         raise SandboxFailed("bad_output")
     return result
+
+
+def _piece(line: bytes) -> str | None:
+    try:
+        document = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(document, dict) or set(document) != {"piece"}:
+        return None
+    return document["piece"] if isinstance(document["piece"], str) else None
 
 
 def _check_scalars(value: Any) -> bool:

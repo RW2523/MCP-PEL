@@ -18,6 +18,7 @@ Environment=PYTHONUNBUFFERED=1
 Environment=PEL_ENABLE_LOCAL_INFERENCE=true
 # The main text model stays loaded, so an answer does not wait for it (owner, 2027-01-01; ADR-0061).
 Environment=PEL_KEEP_TEXT_MODEL_LOADED=true
+Environment=PEL_STREAM_TEXT_ANSWERS=true
 Environment=PEL_ENABLE_DOCUMENTS=true
 Environment=PEL_ENABLE_IMAGE_GENERATION=true
 Environment=PEL_ENABLE_LIVE_VISION=true

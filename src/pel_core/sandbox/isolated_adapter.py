@@ -26,6 +26,7 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from pel_core.adapters import live
 from pel_core.adapters.base import AdapterCanceled, AdapterRefused, ApplicationAdapter
 from pel_core.adapters.contracts import (
     AdapterManifest,
@@ -156,12 +157,15 @@ class IsolatedAdapter:
         body = GrantVerifier({grant.key_id: key}, utc_now).signed_body(grant)
         if body is None or body.get("capability") not in APPS[self._app][1]:
             raise AdapterRefused("not_authorized")
-        message = {
+        message: dict[str, Any] = {
             "operation": operation,
             "parameters": dict(parameters),
             "grant": grant_document(grant),
             "public_key": public_key_pem(key),
         }
+        on_piece = live.listener()  # someone may watch this answer being written (ADR-0063)
+        if on_piece is not None:
+            message["live"] = True
         limits = self._limits
         try:
             output = run_confined(
@@ -170,7 +174,7 @@ class IsolatedAdapter:
                 cpu_seconds=limits.cpu_seconds, max_tasks=limits.max_tasks, cgroup=self._cgroup,
                 timeout_seconds=limits.timeout_seconds, should_cancel=should_cancel,
                 max_output=limits.max_output_bytes, cpu_quota_percent=limits.cpu_quota_percent,
-                cancel_grace_seconds=CANCEL_GRACE_SECONDS,
+                cancel_grace_seconds=CANCEL_GRACE_SECONDS, on_piece=on_piece,
             )  # fmt: skip
         except SandboxFailed as failed:
             if failed.code == "canceled":

@@ -14,6 +14,7 @@ from typing import Annotated, Any, Literal, cast
 
 from pydantic import Field, JsonValue
 
+from pel_core.adapters.live import LiveTexts
 from pel_core.artifacts import ArtifactStore
 from pel_core.errors import PelError
 from pel_core.guard import parse_arguments
@@ -778,6 +779,24 @@ class JobTools:
                 and not self.reads_repository(ctx, str(repository))):  # fmt: skip
             return False
         return self.owner_is_live is None or self.owner_is_live(ctx, job)
+
+    def unfinished_text(
+        self, ctx: TrustedContext, job_id: str, texts: LiveTexts, record: Callable[[], None]
+    ) -> str | None:
+        """The caller's own text while it is being written (ADR-0063): the same checks as for the
+        finished result, at every reading. Only ``generate_text``: nothing that carries private
+        figures, documents or a planner's steps is ever shown before its release."""
+        job = self.store.get_for_owner(ctx, job_id)
+        if job is None:
+            raise _not_yours()
+        if job.capability != TEXT_CAPABILITY or job.state is not JobState.RUNNING:
+            return None
+        if not self._still_permitted(ctx, job):
+            raise PelError(ErrorCode.POLICY_DENIED, ReasonCode.GRANT_NO_LONGER_VALID)
+        text = texts.read(job.id)
+        if text is not None:
+            texts.audit_once(job.id, record)
+        return text
 
     def _released(self, ctx: TrustedContext, job: Job) -> dict[str, Any]:
         """The only way a finished job's result leaves: authorized at this moment, whichever

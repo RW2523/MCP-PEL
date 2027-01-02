@@ -231,6 +231,8 @@ export type ChatMessage = {
   attempts?: number;
   waiting_for?: string;
   result?: unknown;
+  /** A written answer as far as it is written (ADR-0063); only while it is running. */
+  partial?: string;
   error_code?: string;
   /** ``assistant`` mode: the step that suggests a tool, or a tool run with its inputs. */
   step?: "choice" | "run";

@@ -141,6 +141,10 @@ class Settings(BaseSettings):
     """Load Qwen4 on MCP-PEL's Ollama when the gateway starts and keep it loaded (ADR-0061, owner
     decision 2027-01-01): about 40 GiB stay in use. It makes room for the planner when needed."""
 
+    stream_text_answers: bool = False
+    """Show a plain written answer in the workspace's chat while the model writes it (ADR-0063,
+    owner decision 2027-01-01). Answers from private data always wait for their release."""
+
     strict_local: bool = True
     """No external model or network fallback. This release has no fallback to turn on, so
     ``false`` is refused at start-up rather than silently ignored (stabilization R11). It is
