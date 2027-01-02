@@ -20,6 +20,13 @@ MODELS="$HOME/.local/share/mcp-pel/models/voicechat-11b"
 CACHE="$HOME/.local/share/mcp-pel/voicechat-cache"
 POCKET=/models/huggingface/hub/models--kyutai--pocket-tts-without-voice-cloning/snapshots
 NETWORK=mcp-pel-noegress
+# On all processors the board reached 80 C after 45 s of talk. These ten are the slower, cooler ones; the
+# sound decoder still pins itself to two fast ones (EA_CPU_CODEC_CORES). CORES= (empty) uses all.
+CORES="${CORES-0-4,10-14}"
+# The image is built with CUDA 13.1 and the Spark's driver offers 13.0. NVIDIA's image brings the matching
+# user library and its shell start-up file puts it first; we start Python directly, so it is named here.
+PY=/usr/local/lib/python3.12/dist-packages
+CUDA_LIBRARIES="/usr/local/cuda/compat/lib.real:/usr/local/nvidia/lib64:/usr/local/cuda/lib64:$PY/torch/lib:$PY/torch_tensorrt/lib"
 PORT=8786
 
 case "${1:-}" in
@@ -48,6 +55,8 @@ case "${1:-}" in
       -e VLLM_CACHE_ROOT=/pel-cache/vllm -e TRITON_CACHE_DIR=/pel-cache/triton \
       -e TORCHINDUCTOR_CACHE_DIR=/pel-cache/torchinductor -e NUMBA_CACHE_DIR=/pel-cache/numba \
       -e MPLCONFIGDIR=/pel-cache/matplotlib \
+      -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/opt/Speech \
+      -e "LD_LIBRARY_PATH=$CUDA_LIBRARIES" \
       -e VLLM_NO_USAGE_STATS=1 -e DO_NOT_TRACK=1 \
       -e HF_HOME=/models/huggingface -e HUGGINGFACE_HUB_CACHE=/models/huggingface/hub \
       -e HF_MODULES_CACHE=/tmp/voicechat-hf-modules \
@@ -58,7 +67,7 @@ case "${1:-}" in
       -v "$MODELS/pocket-model:$POCKET/d29db7978e464fb90cb3359ee0c69a273b9142cc:ro" \
       -v "$MODELS/pocket-voice:$POCKET/e041936c75475d350b405bc870bcf7c22da4e9e6:ro" \
       "$IMAGE" \
-      python3 -m nemotron_voicechat_runtime.server \
+      ${CORES:+taskset -c "$CORES"} python3 -m nemotron_voicechat_runtime.server \
       --speech-root /opt/Speech \
       --checkpoint-root /models/voicechat \
       --hf-skeleton /models/NVIDIA-Nemotron-Nano-9B-v2 \

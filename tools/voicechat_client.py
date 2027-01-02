@@ -9,6 +9,7 @@ sent at the speed of talking, silence included, as an open microphone would.
 
 from __future__ import annotations
 
+import array
 import asyncio
 import base64
 import json
@@ -20,7 +21,12 @@ import websockets
 
 FRAME = 2560  # 80 ms of 16 kHz PCM16
 TICK = 0.08
+AUDIBLE = 330  # about -40 dBFS: the server also sends silence, which nobody hears
 VAD_FRAMES = 3  # a real microphone page notices the start or end of speech after about 240 ms
+
+
+def audible(pcm: bytes) -> bool:
+    return max(map(abs, array.array("h", pcm[: len(pcm) // 2 * 2])), default=0) > AUDIBLE
 
 
 class Talk:
@@ -96,12 +102,13 @@ class Talk:
                 got["text"] += str(event.get("delta") or "")
             elif kind == "response.output_audio.delta":
                 sound = base64.b64decode(event["delta"])
+                loud = audible(sound)
                 if over:
-                    last = at
+                    last = at if loud else last
                 else:
-                    first = first or at
+                    first = first or (at if loud else None)
                     got["audio"] += sound
-                if interrupt and not over and len(got["audio"]) > 1.5 * 44100:
+                if interrupt and not over and first and at - first > 1.5:
                     over = self.say(interrupt)
             elif kind == "response.function_call_arguments.done":
                 calls += 1
