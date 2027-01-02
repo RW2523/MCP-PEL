@@ -47,6 +47,11 @@ _LOOPBACK = re.compile(r"^http://127\.0\.0\.1:(\d{4,5})$")
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 PRELOAD_SECONDS = 300.0
 """Loading Qwen4 from disk took 67 to 105 s on this Spark."""
+WARM_UP = "Count the boats, then say ready.\n" + "\n".join(
+    f"Day {n}: {n * 37 % 101} boats, {n * 53 % 89} lamps, {n * 71 % 97} ropes in harbour {n % 9}."
+    for n in range(1, 111)
+)
+"""Fixed made-up text, about as long as a request from the chat; never anybody's words."""
 
 
 class ChatMessage(Contract):
@@ -275,12 +280,24 @@ class OllamaAdapter:
         return RunResult(output={"model": request.model, "embeddings": vectors})
 
     def preload(self, model: str) -> bool:
-        """Load an approved model without a message (ADR-0061). False when it already was. The
-        container keeps what it loaded until the gateway stops it."""
+        """Load an approved model and let it answer ``WARM_UP`` once (ADR-0061). False when it was
+        loaded already. The container keeps what it loaded until the gateway stops it.
+
+        Loading alone is not enough: the first real request afterwards took 39 s on this Spark,
+        and every later one 1 to 5 s (2027-01-01). The gateway waits for that one, not a person."""
         self._check_model(model)
         if any(entry.get("name") == model for entry in self.loaded()):
             return False
         self._post("/api/chat", {"model": model, "messages": [], "stream": False}, PRELOAD_SECONDS)
+        self._post(
+            "/api/chat",
+            {
+                "model": model, "stream": False, "think": False,
+                "messages": [{"role": "user", "content": WARM_UP}],
+                "options": {"temperature": 0, "num_predict": 16},
+            },
+            PRELOAD_SECONDS,
+        )  # fmt: skip
         return True
 
     def loaded(self) -> list[dict[str, Any]]:

@@ -5,7 +5,7 @@ The first answer after a quiet time waited about 100 seconds for Qwen4 to load. 
 like any other user of the application (a lease from the one lifecycle manager) and always gives
 way: it never stops another application to make room, and it does nothing during an emergency stop,
 while the Spark is hot, or after an operator unloaded the application, until a job uses it again.
-No person's data is involved: loading sends the model's name and no message.
+No person's data is involved: loading sends the model's name and one fixed made-up text.
 """
 
 from __future__ import annotations

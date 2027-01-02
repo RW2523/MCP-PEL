@@ -10,7 +10,7 @@ import httpx2
 import pytest
 
 from pel_core.adapters import AdapterRefused
-from pel_core.adapters.ollama import OllamaAdapter, load_lock
+from pel_core.adapters.ollama import WARM_UP, OllamaAdapter, load_lock
 from pel_core.jobs.grants import SignedGrant
 
 GRANT = SignedGrant(grant_id="xg-test", key_id="k", body_canonical="{}", signature="s")
@@ -183,7 +183,7 @@ def test_a_backend_error_line_is_refused() -> None:
         adapter(transport=httpx2.MockTransport(handler)).execute("ollama.chat", chat(), GRANT)
 
 
-def test_preload_sends_no_message_and_only_when_it_is_not_loaded() -> None:
+def test_preload_warms_up_with_a_fixed_text_and_only_when_it_is_not_loaded() -> None:
     sent: list[dict[str, Any]] = []
     loaded: list[str] = []
 
@@ -197,9 +197,14 @@ def test_preload_sends_no_message_and_only_when_it_is_not_loaded() -> None:
     a = adapter(transport=httpx2.MockTransport(serve))
     assert a.preload("qwen4:35b-a3b") is True
     assert a.preload("qwen4:35b-a3b") is False
-    assert sent == [
-        {"path": "/api/chat", "model": "qwen4:35b-a3b", "messages": [], "stream": False}
-    ]
+    assert sent[0] == {
+        "path": "/api/chat", "model": "qwen4:35b-a3b", "messages": [], "stream": False,
+    }  # fmt: skip
+    (warm,) = sent[1:]  # the first real request is the slow one: the gateway makes it itself
+    assert warm["messages"] == [{"role": "user", "content": WARM_UP}]
+    assert warm["think"] is False
+    assert warm["options"]["num_predict"] <= 16
+    assert 4_000 < len(WARM_UP) < 12_000
     with pytest.raises(AdapterRefused, match="model_not_allowed"):
         a.preload("llama3.1:latest")
 
