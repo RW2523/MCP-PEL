@@ -18,6 +18,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 IMAGE_ID_FILE="$HERE/voicechat-11b.image-id"
 MODELS="$HOME/.local/share/mcp-pel/models/voicechat-11b"
 CACHE="$HOME/.local/share/mcp-pel/voicechat-cache"
+# release-fhw8 is their production candidate 3 (one more 8-bit layer, faster per step); release is candidate 1.
+RELEASE="${VOICECHAT_RELEASE:-release-fhw8}"
+case "$RELEASE" in release|release-fhw8) ;; *) echo "refusing: unknown release" >&2; exit 2 ;; esac
 POCKET=/models/huggingface/hub/models--kyutai--pocket-tts-without-voice-cloning/snapshots
 NETWORK=mcp-pel-noegress
 # On all processors the board reached 80 C after 45 s of talk. These ten are the slower, cooler ones; the
@@ -28,6 +31,11 @@ CORES="${CORES-0-4,10-14}"
 PY=/usr/local/lib/python3.12/dist-packages
 CUDA_LIBRARIES="/usr/local/cuda/compat/lib.real:/usr/local/nvidia/lib64:/usr/local/cuda/lib64:$PY/torch/lib:$PY/torch_tensorrt/lib"
 PORT=8786
+# Two fast cores decode the sound (their code accepts only fast ones). Theirs, 5 and 6, are neighbours and heat one
+# spot; 6 and 16 belong to different groups.
+DECODER_CORES="${DECODER_CORES:-6,16}"
+# GOMP_SPINCOUNT: their decoder asks for OMP_WAIT_POLICY=ACTIVE itself, so a fast core spins at full speed between
+# frames. This limit wins over that: a thread waits awake for a moment, then sleeps.
 
 case "${1:-}" in
   start)
@@ -57,13 +65,14 @@ case "${1:-}" in
       -e MPLCONFIGDIR=/pel-cache/matplotlib \
       -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/opt/Speech \
       -e "LD_LIBRARY_PATH=$CUDA_LIBRARIES" \
+      -e GOMP_SPINCOUNT=100000 -e "EA_CPU_CODEC_CORES=$DECODER_CORES" \
       -e VLLM_NO_USAGE_STATS=1 -e DO_NOT_TRACK=1 \
       -e HF_HOME=/models/huggingface -e HUGGINGFACE_HUB_CACHE=/models/huggingface/hub \
       -e HF_MODULES_CACHE=/tmp/voicechat-hf-modules \
       -v "$CACHE:/pel-cache:rw" \
       -v "$MODELS/parent:/models/voicechat:ro" \
       -v "$MODELS/skeleton:/models/NVIDIA-Nemotron-Nano-9B-v2:ro" \
-      -v "$MODELS/release:/models/derived:ro" \
+      -v "$MODELS/$RELEASE:/models/derived:ro" \
       -v "$MODELS/pocket-model:$POCKET/d29db7978e464fb90cb3359ee0c69a273b9142cc:ro" \
       -v "$MODELS/pocket-voice:$POCKET/e041936c75475d350b405bc870bcf7c22da4e9e6:ro" \
       "$IMAGE" \

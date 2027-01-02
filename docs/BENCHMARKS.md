@@ -507,6 +507,18 @@ Wan 2.2 TI2V 5B on MCP-PEL's ComfyUI, 20 steps, one run each, starting at 49 to 
 Memory: up to 25.7 GiB in use. Movement (mean change between frames, 0 to 255): boat 2.8, lighthouse from a picture 0.5. A stronger
 negative prompt, close to the model maker's, gave 0.6 with the same seed, so the default was not changed.
 
+## VoiceChat 11B, experiment (2027-01-02, GB10, ADR-0062)
+
+Not part of MCP-PEL. One run each, synthetic speech. All figures and conditions: ADR-0062, Result.
+
+| Test | Measured |
+|---|---|
+| First sound, 20 short questions | median 1.08 s, slowest 1.42 s |
+| Quiet after an interruption | 0.35 to 0.57 s |
+| Right tool | 10 of 20 |
+| Long answers spoken to the end | 9 of 10 |
+| Talk without a pause | first sound grew from 0.9 to 2.1 s, 75.8 °C |
+
 ## Finding passages, without a model (2026-12-31, ADR-0055)
 
 A synthetic library and 28 questions (`src/pel_core/bench/retrieval.py`), run in PostgreSQL on the Spark by

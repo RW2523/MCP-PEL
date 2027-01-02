@@ -40,6 +40,7 @@ def test_the_profile_keeps_no_speech_and_starts_only_what_was_reviewed() -> None
     assert "IMAGE_ID_FILE" in before
     assert "voicechat_files.py" in before
     assert "needs the GPU alone" in before
+    assert "release|release-fhw8) ;;" in before  # no other folder can be mounted as the weights
 
 
 def test_every_file_is_pinned_and_a_changed_one_is_noticed(

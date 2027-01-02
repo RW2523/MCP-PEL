@@ -401,5 +401,6 @@ Do not reinvent what reliable official libraries, APIs, SDKs or implementations 
   `GatewayService.live_text` only. Never add a tool that reads private data to it; MCP hosts and applications get finished results only.
 - VoiceChat (owner, 2027-01-01, ADR-0062): an experiment apart from the product, alone on the GPU, in our own closed container. Their launcher is never
   run. Connecting it to MCP-PEL is a later decision of the owner.
+  Tested 2027-01-02: it does not pass (right tool 10 of 20, the delay grows). Do not connect it.
 - In a git worktree the confined steps import the *installed* `pel_core`, which is the main folder's. Give the worktree its own `.venv`
   (`cp -al`, then its own `.pth` file and script headers) before trusting a test of a confined step.

@@ -511,7 +511,11 @@ Short, actionable lessons, so research is not repeated. Each has the date and wh
 - Use the finished screen with the real model before calling it done. Scripted tests passed while an attached text file could not be read.
 - Say in the tool list what a tool does **not** know. A rule at the top of a long prompt helped less.
 - Long compiles on this Spark: run them on the slower processors only (`taskset -c 0-4,10-14`). Four CUDA compilers took the board to 85 °C
-  on all processors and to 57 °C on these (`deploy/voicechat/cool/cool-compile`).
+  on all processors. On these it mostly stayed near 57 °C, with short peaks of 80 °C (`deploy/voicechat/cool/cool-compile`).
+- When the board is hot, look at every core (`/proc/stat`) next to the seven zones. With the GPU at 60 °C, one spinning core was heating it.
+- Read whether a program sets an environment variable itself before relying on yours. `OMP_WAIT_POLICY` was overwritten, `GOMP_SPINCOUNT` was not.
+- Two busy fast cores of one group (5-9 or 15-19) heat one spot. Use one of each group.
+- A speech server also sends silence. Count the first *audible* sound, or a delay looks better than it is.
 - A loaded model is not a ready one: Ollama's first real request took 39 s, later ones 1 to 5 s. Time the first question after a start.
 - A git worktree needs its own `.venv` (path file and script headers). With the main one, confined steps quietly run the main folder's code.
 - A test that repeats a question gets the cached answer for an hour (ADR-0041). Put a random word in it when the test looks at the model.

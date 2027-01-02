@@ -1,5 +1,5 @@
 {
-  "about": "NVIDIA VoiceChat 11B experiment (ADR-0062). Owner's OK for the download: 2027-01-01.",
+  "about": "NVIDIA VoiceChat 11B experiment (ADR-0062). Owner's OK for the downloads: 2027-01-01 (release-fhw8: 5.5 GB, the same evening).",
   "parts": {
     "parent": {
       "repository": "nvidia/NVIDIA-NemotronLabs-VoiceChat-11B",
@@ -186,6 +186,106 @@
         "languages/english_2026-04/embeddings/alba.safetensors": {
           "bytes": 6194424,
           "sha256": "69c32db63ca56843d994f81f343f62e0bf2d73f7e4c9bc73e44bb1110b1d8845"
+        }
+      }
+    },
+    "release-fhw8": {
+      "repository": "pipecat-ai/NVIDIA-NemotronLabs-VoiceChat-11B-Spark",
+      "revision": "fdf70edf9d8b7665e520615275f6351fcb8614d7",
+      "license": "OpenMDW-1.1",
+      "left_out": "calibration/ (4.4 GB, only needed to convert the weights again)",
+      "files": {
+        "LICENSE": {
+          "bytes": 2704,
+          "sha256": "c55ed9a3dd7c5df14a2496d8ff0f6b1941f807af1769b09611012c4ec56960a0"
+        },
+        "README.md": {
+          "bytes": 4496,
+          "sha256": "36d3ec75c35406ca5105898c5c516883c92564e3f60bc1a3d227501e9e8cc5e4"
+        },
+        "THIRD_PARTY_NOTICES.md": {
+          "bytes": 2141,
+          "sha256": "59a42c89dbefdea381eea44a1d26873cff7a182c1111744fa3e8d6a3f209b0f2"
+        },
+        "eartts/config.json": {
+          "bytes": 3513,
+          "sha256": "f1b445f141fb7db1acdf2b76d7e9da0939831bac5c2363f40af99968cce385e8"
+        },
+        "eartts/model-00001-of-00001.safetensors": {
+          "bytes": 1412084716,
+          "sha256": "aa4c17d2f313d357cf1ef8b7f8f3da05cbb65d4d2a747cdee089ad6bac0b7d56"
+        },
+        "eartts/model.safetensors.index.json": {
+          "bytes": 61634,
+          "sha256": "e90d07f540b7614480689df6a3a46639b1a3f3e655753732765a85e6a32aeef2"
+        },
+        "eartts/quantize_config.json": {
+          "bytes": 33,
+          "sha256": "2bbd43e9c7715806ca2b2d4dbebd58b04dbb74d1c07e29397038e056b4ec409b"
+        },
+        "manifests/release.json": {
+          "bytes": 8055,
+          "sha256": "5e8edfd4b6fc9ace40e1bd875ec94576ecfd50942c6631fdf2c21bbe3e5e2d56"
+        },
+        "nano/artifact.sha256.json": {
+          "bytes": 1182,
+          "sha256": "09ed428991123ebcd6ca300cc02452112c8b1eb3df2cdc080826ead39f1d3098"
+        },
+        "nano/chat_template.jinja": {
+          "bytes": 4070,
+          "sha256": "b7a3a520a4bc1beae6a25d615f9215580df8eea926f488256c2bef74039433c0"
+        },
+        "nano/config.json": {
+          "bytes": 3994,
+          "sha256": "289b47e1aa92bf31c7767ea3cdb934f148820ba087b3001418f2df3f3470f3d8"
+        },
+        "nano/configuration_nemotron_h.py": {
+          "bytes": 12176,
+          "sha256": "18186204622431c336a7c2813a80f0d37937dde962b8aebddf24caf5bffa03f7"
+        },
+        "nano/model-00001-of-00004.safetensors": {
+          "bytes": 2348810384,
+          "sha256": "ff1f20fb81c18448e8744cc8a6142ee817a6a4d47b99571b370d58e7d86f92a8"
+        },
+        "nano/model-00002-of-00004.safetensors": {
+          "bytes": 1945452632,
+          "sha256": "659f015df802e9ec6696def3a194b12610feaaa2d8fcbe6fb3ffa0490b49e32c"
+        },
+        "nano/model-00003-of-00004.safetensors": {
+          "bytes": 4259170776,
+          "sha256": "8def47e0827bc1678804afce6a003f591bca58bbc2cc7ef11c01d8b802aebf21"
+        },
+        "nano/model-00004-of-00004.safetensors": {
+          "bytes": 3564975568,
+          "sha256": "ac118ef7f5262be37c37e44ff71b6f95598e0a2e9a8af2912e94aff627948f4a"
+        },
+        "nano/model.safetensors.index.json": {
+          "bytes": 56678,
+          "sha256": "70fd0aa041ea5c4c121032b676c5fbe580f66ebce8b5fa948101ff58be2c2e0f"
+        },
+        "nano/quantize_config.json": {
+          "bytes": 429,
+          "sha256": "32008b58f9497fc019c994ee8b49af6751461b989b696d497ee807fa7f161354"
+        },
+        "nano/special_tokens_map.json": {
+          "bytes": 422,
+          "sha256": "2a4d2e7403546286e5d75f5b6b3c197490be67fb1e2118e5c60ad5c26e6668b1"
+        },
+        "nano/tokenizer.json": {
+          "bytes": 17078330,
+          "sha256": "3277c00fe5fb3963b3cb7c07b7f183722d2af4d775a4aea7cfb3684d7cccbc2f"
+        },
+        "nano/tokenizer_config.json": {
+          "bytes": 177181,
+          "sha256": "d05c050a1cffa3b00df7b0d2596425a17a3e5a03159ea04e0457f6cdf8d29cd4"
+        },
+        "reports/eartts-conversion.json": {
+          "bytes": 56192,
+          "sha256": "6b7864f0685ce9abf9cd1b0f652f6224bfb96f56b9c5826708c0e194f60981f8"
+        },
+        "reports/nano-conversion.json": {
+          "bytes": 2982,
+          "sha256": "2348f90db187fdf1234f9b56ee4917983b84c1b5dc3942dd2522c36b43883f3a"
         }
       }
     }

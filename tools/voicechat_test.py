@@ -4,7 +4,7 @@
     python tools/voicechat_test.py run PART [PART..]  # turns interrupt tools long minute
 
 The server must run already (deploy/model-profiles/voicechat-11b.sh start). Each part waits until the
-Spark is below 55 C and is cut off at 80 C: the container is stopped. Results and the sounds the model
+Spark is below 57 C and is cut off at 80 C: the container is stopped. Results and the sounds the model
 made go to ~/.local/share/mcp-pel/voicechat-test (owner only). The pass marks are ADR-0062's.
 """
 
@@ -34,7 +34,7 @@ NAME = "mcp-pel-voicechat"
 DOCKER = "/usr/bin/docker"
 OUT = Path.home() / ".local/share/mcp-pel/voicechat-test"
 CLIENT = Path(__file__).with_name("voicechat_client.py")
-START_BELOW, STOP_AT = 55, 80
+START_BELOW, STOP_AT = 57, 80  # with the model loaded the board rests at 55
 VOICES = ("us_heart", "us_michael")
 
 TURNS = [
